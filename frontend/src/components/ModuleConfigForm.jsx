@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLanguage } from '../LanguageContext';
+import {useLanguage, useUiText} from '../LanguageContext';
 
 // Per-module-type field specs. The form stores raw input STRINGS; all number
 // parsing and JSON nesting happens in buildModuleConfig, so a half-typed value
@@ -27,7 +27,10 @@ const FIELD_SPECS = {
     { key: 'pm_type', kind: 'select', label: 'pmType', options: ['I', 'II'] },
   ],
   coating_tmm: [
-    { key: 'curve_unit', kind: 'select', label: 'curveUnit', options: ['percent', 'fraction'], optionLabels: { percent: '百分数 / %（99.5 = 99.5%）', fraction: '分数 / 0–1（0.995 = 99.5%）' } },
+    { key: 'curve_unit', kind: 'select', label: 'curveUnit', options: ['percent', 'fraction'], optionLabels: {
+      percent:['百分数 / %（99.5 = 99.5%）','Percent / % (99.5 = 99.5%)'],
+      fraction:['分数 / 0–1（0.995 = 99.5%）','Fraction / 0–1 (0.995 = 99.5%)'],
+    } },
     { key: 'nominal_function', kind: 'select', label: 'coatFunction', options: ['HR', 'AR', 'PR'] },
     { key: 'nominal_wavelength_nm', kind: 'number', label: 'coatDesignWl', placeholder: '1123' },
     { key: 'query_wavelengths', kind: 'text', label: 'coatQuery', placeholder: '1064, 808' },
@@ -230,6 +233,7 @@ export function configToFormValues(moduleType, config = {}) {
 
 export default function ModuleConfigForm({ moduleType, values, onChange }) {
   const { t } = useLanguage();
+  const q = useUiText();
   const spec = FIELD_SPECS[moduleType];
   if (!spec) return null;
   return (
@@ -244,7 +248,9 @@ export default function ModuleConfigForm({ moduleType, values, onChange }) {
             {field.kind === 'select' ? (
               <select value={values[field.key] || ''} onChange={(e) => onChange(field.key, e.target.value)}>
                 <option value="">{t('caseDetail.modulesTab.form.keepDefault')}</option>
-                {field.options.map((opt) => <option key={opt} value={opt}>{field.optionLabels?.[opt] || (field.key.endsWith('_unit') ? opt : opt.toUpperCase())}</option>)}
+                {field.options.map((opt) => <option key={opt} value={opt}>
+                  {field.optionLabels?.[opt] ? q(...field.optionLabels[opt]) : (field.key.endsWith('_unit') ? opt : opt.toUpperCase())}
+                </option>)}
               </select>
             ) : (
               <input

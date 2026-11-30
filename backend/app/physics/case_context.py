@@ -95,7 +95,7 @@ def _coating_configs(params: dict) -> list[dict]:
 
 def _placement_from(candidate: dict) -> list:
     """Element positions (mm from M1) for a searched candidate geometry."""
-    return _placement(candidate["length_mm"], candidate.get("crystal"))
+    return _placement(candidate["length_mm"], candidate.get("crystal"), candidate["R1_mm"], candidate["R2_mm"])
 
 
 def _envelope_from(candidate: dict, wavelength_nm: float) -> dict:

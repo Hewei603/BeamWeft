@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 import logging
 from time import perf_counter
 from typing import Any, Awaitable
@@ -41,6 +42,23 @@ def _full_case_data(case: ExperimentCase, *, physics: dict[str, Any] | None = No
         # instead of inventing its own geometry.
         data["computed_physics"] = physics
     return data
+
+
+def _generation_basis(data):
+    return deepcopy({"geometry_source": data.get("geometry_source"),
+            "project_revision_id": (data.get("optical_project") or {}).get("revision_id"),
+            "historical_design_revision_id": data.get("historical_design_revision_id"),
+            "workbench_content_id": (data.get("latest_workbench_result") or {}).get("content_id"),
+            "modules": [{"id": row["module_id"], "title": row["title"], "type": row["module_type"]}
+                        for row in data.get("module_results", [])],
+            "case_record": {key: data.get(key) for key in ("id", "title", "goal", "parameters", "symptoms", "measurements", "conclusions")}})
+
+
+@router.get("/{case_id}/generation-basis")
+def generation_basis(case_id: int, db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
+    case = _get_case_or_404(case_id, db)
+    assert_case_view(db, case, principal)
+    return _generation_basis(_full_case_data(case))
 
 
 def _query_for(case: ExperimentCase, content_type: str) -> str:
@@ -177,9 +195,11 @@ async def generate_troubleshooting(
     assert_case_edit(db, case, principal)
     case_data = _full_case_data(case)
     retrieval = _prepare_rag(case, "troubleshooting", case_data, request, db)
+    basis = _generation_basis(case_data)
     provider = get_ai_provider()
     content, latency_ms = await _run_generation("troubleshooting", provider.generate_troubleshooting(case.symptoms, case_data))
     _attach_retrieval(content, retrieval)
+    content["generation_basis"] = {**basis, "retrieval_run_id": retrieval.get("retrieval", {}).get("run_id")}
     return _save_generated_content(case_id, "troubleshooting", content, db, latency_ms=latency_ms)
 
 
@@ -196,8 +216,10 @@ async def generate_report(
     provider = get_ai_provider()
     case_data = _full_case_data(case)
     retrieval = _prepare_rag(case, "report", case_data, request, db)
+    basis = _generation_basis(case_data)
     content, latency_ms = await _run_generation("report", provider.generate_report(case_data))
     _attach_retrieval(content, retrieval)
+    content["generation_basis"] = {**basis, "retrieval_run_id": retrieval.get("retrieval", {}).get("run_id")}
     return _save_generated_content(case_id, "report", content, db, latency_ms=latency_ms)
 
 

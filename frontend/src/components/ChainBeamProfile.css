@@ -1,0 +1,128 @@
+.chain-beam-profile {
+  min-width: 0;
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--ui-border, #49616a);
+  border-radius: 10px;
+  background: var(--ui-panel, #15222b);
+  color: var(--ui-text, #dce5ef);
+}
+
+.chain-beam-heading, .chain-beam-toolbar, .chain-beam-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+.chain-beam-heading { justify-content: space-between; margin-bottom: .65rem; }
+.chain-beam-heading h3 { margin: 0; font-size: 1rem; }
+.chain-beam-range { display: flex; flex-wrap: wrap; gap: .3rem .7rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.chain-beam-range span, .chain-beam-footer { color: var(--ui-muted, #b9cbd1); }
+
+.chain-beam-toolbar { margin-bottom: .65rem; font-size: .82rem; }
+.chain-beam-zoom { display: flex; gap: .3rem; }
+.chain-beam-profile .chain-beam-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  flex-direction: row;
+  flex: 0 1 auto;
+  gap: .4rem;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+.chain-beam-toolbar :is(button, select) {
+  min-height: 34px;
+  max-width: min(20rem, 100%);
+  padding: .35rem .55rem;
+  border: 1px solid var(--ui-border, #557471);
+  border-radius: 6px;
+  background: var(--ui-inset, #172b31);
+  color: inherit;
+  font: inherit;
+}
+.chain-beam-toolbar button:not(:disabled) { cursor: pointer; }
+.chain-beam-toolbar button:hover:not(:disabled) { border-color: #83c5b5; }
+.chain-beam-toolbar :disabled { opacity: .5; }
+.chain-beam-toolbar .chain-beam-export { margin-inline-start: auto; }
+.chain-beam-profile :focus-visible { outline: 2px solid #9de1d2; outline-offset: 3px; }
+
+.chain-beam-figure {
+  position: relative;
+  border: 1px solid var(--ui-border, #49616a);
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(180deg,#14262d,#101e25);
+}
+.chain-beam-figure svg { display: block; width: 100%; height: 252px; touch-action: pan-y; user-select: none; }
+.chain-beam-figure svg:focus-visible { outline-offset: -3px; }
+.chain-beam-figure svg text { fill: #b5c9cd; font: 11px system-ui, sans-serif; pointer-events: none; }
+.chain-beam-pannable { cursor: grab; }
+.chain-beam-pannable:active { cursor: grabbing; }
+.chain-beam-axes, .chain-beam-grid, .chain-beam-cursor { fill: none; stroke: #8aafb5; stroke-width: 1; pointer-events: none; }
+.chain-beam-grid { opacity: .18; }
+.chain-beam-axes { opacity: .55; }
+.chain-beam-cursor { stroke-dasharray: 3 4; }
+.chain-beam-curve { pointer-events: none; }
+.chain-beam-curve path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.chain-beam-curve.sagittal path { stroke-dasharray: 5 4; stroke-width: 1.5; }
+.chain-beam-curve circle { fill: currentColor; }
+
+.chain-beam-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 1rem;
+  text-align: center;
+  color: #cadadc;
+  font-size: .85rem;
+  pointer-events: none;
+}
+.chain-beam-readout {
+  position: absolute;
+  top: .45rem;
+  right: .6rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: .15rem .65rem;
+  max-width: calc(100% - 1.2rem);
+  padding: .4rem .6rem;
+  border: 1px solid #4e6d74;
+  border-radius: 6px;
+  background: #14252eef;
+  font-size: .73rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.chain-beam-readout b { grid-column: 1 / -1; color: #ecf7f7; }
+.chain-beam-readout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.chain-beam-profile label.chain-beam-slider {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: .7rem;
+  margin: .65rem 0;
+  font-size: .8rem;
+}
+.chain-beam-slider input[type=range] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  accent-color: #76dcd2;
+  cursor: ew-resize;
+}
+.chain-beam-slider input[type=range]:disabled { opacity: .45; cursor: default; }
+.chain-beam-footer { justify-content: space-between; font-size: .8rem; }
+.chain-beam-legend { display: flex; flex-wrap: wrap; gap: .55rem; }
+.chain-beam-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.chain-beam-legend i { width: .65rem; height: .15rem; border-radius: .1rem; background: var(--beam-profile-wave); }
+
+@media (max-width: 540px) {
+  .chain-beam-profile { padding: .65rem; }
+  .chain-beam-toolbar .chain-beam-export { margin-inline-start: 0; }
+  .chain-beam-toolbar :is(button, select) { min-height: 40px; }
+}

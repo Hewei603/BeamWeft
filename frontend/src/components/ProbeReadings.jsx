@@ -34,18 +34,20 @@ function BeamReading({beam, name, showSymbol, compact, scale}) {
 }
 
 export default function ProbeReadings({beams, paths, branchUid, cavity}) {
-  const [footprintOpen,setFootprintOpen]=useState(false);
+  const [footprintPreference,setFootprintPreference]=useState(null);
   if (!beams?.length) return null;
   const visible = beams.filter(b=>b.uid==='primary' || b.uid===branchUid);
   const others = beams.filter(b=>b.uid!=='primary' && b.uid!==branchUid);
   const comparable = visible.filter(b=>Object.values(b.radii_mm || {}).some(Number.isFinite));
   const scale = comparable.length>1 ? Math.max(...comparable.flatMap(b=>Object.values(b.radii_mm).filter(Number.isFinite))) : null;
+  const footprintOpen = footprintPreference ?? (visible.length > 1);
   const pathNames=componentLabels(paths);
   const name = b=>b.uid==='primary' ? (cavity?'腔模':'主光束') : pathNames.get(b.uid) || b.uid;
   return <div className="probe-readings">
     {scale>0 && <small className="probe-scale">半径共用刻度 0 – {microns(scale)} μm</small>}
     {visible.map(beam=><BeamReading key={beam.uid} beam={beam} name={name(beam)} showSymbol={!!branchUid} compact={!branchUid} scale={scale}/>)}
-    <StationFootprint beams={visible} name={name} open={footprintOpen} onToggle={setFootprintOpen}/>
+    <StationFootprint beams={visible} name={name} open={footprintOpen}
+      onToggle={next=>{if(next!==footprintOpen)setFootprintPreference(next);}}/>
     {others.length>0 && <details className="probe-other"><summary>此面的其他光束（{others.length}）</summary>
       {others.map(beam=><BeamReading key={beam.uid} beam={beam} name={name(beam)}/>)}</details>}
   </div>;

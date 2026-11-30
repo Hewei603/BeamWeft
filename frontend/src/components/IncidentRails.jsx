@@ -1,14 +1,35 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import { adjustableGap, elementMarkerZ, incidentControl, moveIncidentElement } from './benchGeometry';
+import {actionLabel} from './sharedInteractions.js';
 import AssemblySpan from './AssemblySpan';
 import ThinLensSymbol from './ThinLensSymbol';
+import {ApertureGlyph, LensBody, MirrorGlyph} from './OpticGlyph';
+import {mirrorOrientation} from './opticSurface';
+import {opticalMedia} from './opticalMedia';
+import MaterialGlyph from './MaterialGlyph';
 import {positionText} from './plotViewport';
 import {svgButton} from './usePointerGesture';
 
 const format = n => Number(n.toPrecision(5));
 const short = (name, limit=32) => name.length > limit ? name.slice(0, limit-1)+'…' : name;
 
-export default function IncidentRails({project, routes, activeUid, selected, x, inView, overlaps, left, right, disabled, onSelect, onSelectHost, onInspect, startHostMove, start}) {
+function RailGlyph({row, x1, x2, y, mode, projection, medium}) {
+  const {element} = row;
+  if (element.kind==='mirror') return <MirrorGlyph x={x1} y={y} halfHeight={9} element={element}
+    orientation={mirrorOrientation(mode,row.index)} className="rail-glyph"/>;
+  if (element.kind==='thick_lens') return <LensBody x1={x1} x2={x2} y={y} halfHeight={8} element={element} className="rail-glyph"/>;
+  if (element.kind==='lens') return <ThinLensSymbol x={x1} y={y} halfHeight={9} focal={element.focal_mm} className="rail-glyph"/>;
+  if (element.clear_aperture && (!element.length_mm || (element.kind==='space' && medium?.region==='air'))) return <ApertureGlyph x={x1} y={y} halfHeight={9}
+    aperture={element.clear_aperture} axis={projection} className="rail-glyph"/>;
+  if (medium && medium.region !== 'air') return <MaterialGlyph x1={x1} x2={x2} y={y} halfHeight={7} medium={medium}/>;
+  if (element.kind==='space' && medium?.region==='air' && element.length_mm>0) return <path
+    d={`M${x1} ${y+6}v3H${x2}v-3`} fill="none" stroke="currentColor"/>;
+  return element.length_mm>0 ? <rect className="rail-glyph" x={x1} y={y-6} width={Math.max(2,x2-x1)} height="12"/> :
+    <path className="rail-glyph" d={`M${x1} ${y-8}v16`}/>;
+}
+
+export default function IncidentRails({project, media, projection, routes, activeUid, selected, x, inView, overlaps, left, right, disabled, onSelect, onSelectHost, onInspect, startHostMove, start}) {
+  const armMedia = useMemo(()=>routes.map(({arm})=>opticalMedia(arm.system.elements,arm.component_context,arm.parts)),[routes]);
   return routes.map((route, i) => {
     const {path, entrance, sourceZ, endZ, rows} = route;
     const y = 340 + 46*i, active = path.uid === activeUid;
@@ -38,8 +59,8 @@ export default function IncidentRails({project, routes, activeUid, selected, x, 
         {route.shared.filter(row=>overlaps(row.start,row.end) && !adjustableGap(project,row.index)).map(row=>
           <g key={row.element.uid} {...svgButton(el=>{onSelectHost(row.index);onInspect(el);},true)}
             className="rail-optic" aria-label={'查看共享元件 '+path.name+' / '+row.element.name} onPointerDown={e=>startHostMove(e,row.index)}>
-            <title>{row.element.name} · 共享实物 · {positionText(row.start)} mm</title>
-            <rect className="rail-glyph" x={x(row.start)-2} y={y-2} width={Math.max(4,x(row.end)-x(row.start))} height="11"/>
+            <title>{row.element.name} · 共享实物{row.element.kind==='mirror' && ' · '+actionLabel(path,row.element)} · {positionText(row.start)} mm</title>
+            <RailGlyph row={row} x1={x(row.start)} x2={x(row.end)} y={y} mode={project.system.mode} projection={projection} medium={media[row.index]}/>
             <rect x={x(row.start)-5} y={y-3} width={Math.max(14,x(row.end)-x(row.start)+10)} height="15" fill="transparent"/>
           </g>)}
         {inView(endZ) && <circle cx={x(endZ)} cy={y} r="2.7" className="rail-stop"><title>已接入段终点 {positionText(endZ)} mm</title></circle>}
@@ -61,9 +82,7 @@ export default function IncidentRails({project, routes, activeUid, selected, x, 
               choose(r.index); start(e,control,moveIncidentElement,onInspect);
             }}>
             <title>{r.element.name} · {positionText(z)} mm</title>
-            {r.element.length_mm>0 ? <rect className="rail-glyph" x={px} y={y-6} width={Math.max(2,x(sourceZ+r.end)-px)} height="12" /> :
-              r.element.kind==='lens' ? <ThinLensSymbol className="rail-glyph" x={px} y={y} halfHeight={9} focal={r.element.focal_mm}/> :
-              <path className="rail-glyph" d={`M${px} ${y-8}v16`}/>}
+            <RailGlyph row={r} x1={px} x2={x(sourceZ+r.end)} y={y} mode={route.arm.system.mode} projection={projection} medium={armMedia[i][r.index]}/>
             <rect className="rail-target" x={px-9} y={y-12} width="18" height="24" fill="transparent"/>
           </g>;
         })}

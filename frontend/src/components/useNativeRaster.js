@@ -16,7 +16,7 @@ export function useNativeRaster(caseId,recordId,digest,view,maxSide){
         const data=await workbenchApi.nativeGridView(caseId,recordId,{...bounds,max_side:maxSide},controller.signal);
         if(data.grid_sha256!==digest)throw new Error('返回网格的指纹与当前计算记录不符。');
         if(!controller.signal.aborted)setReply({key,data});
-      }catch(error){if(!controller.signal.aborted)setReply({key,error:error.message});}
+      }catch(error){if(!controller.signal.aborted)setReply({key,error});}
     },xMin==null?0:110);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[caseId,recordId,digest,maxSide,xMin,xMax,yMin,yMax,attempt,key]);

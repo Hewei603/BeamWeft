@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {workbenchApi} from '../api/workbench';
 import {useStudyDefinition} from './CapabilityBrowser';
+import {useUiText} from '../LanguageContext';
 import {InputField, shape, valueFor} from './ScientificInput';
 import {ScientificStudyOutput} from './StudyPanels';
 import {useBenchPreview} from './useBenchPreview';
@@ -209,6 +210,7 @@ function LiveMethod({caseId, definition, layout, revision, previewRevision, sele
 }
 
 export default function LiveLayoutStudy({caseId, methods, layout, opticalLayout, revision, previewRevision=revision, selections, disabled, selectedPlane, sections, onOpenStudy}) {
+  const ui=useUiText();
   const [open,setOpen]=useState(false), [choice,setChoice]=useState(''),[attempt,retry]=useState(0);
   const [drafts,setDrafts]=useState({});
   const [bindings,setBindings]=useState({});
@@ -219,9 +221,9 @@ export default function LiveLayoutStudy({caseId, methods, layout, opticalLayout,
   const draftKey=reply?.data && JSON.stringify([caseId,name,reply.data.provider,reply.data.version]);
   if(!name)return null;
   return <details className="bench-live-study" onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}>
-    <summary>随光路更新的计算</summary>{open && <><label>计算方法<select aria-label="随动计算方法" value={name} onChange={e=>setChoice(e.target.value)}>
+    <summary>{ui('随光路更新的计算','Live calculation from path')}</summary>{open && <><label>{ui('计算方法','Calculation method')}<select aria-label={ui('随动计算方法','Live calculation method')} value={name} onChange={e=>setChoice(e.target.value)}>
       {applicable.map(m=><option key={m.name} value={m.name}>{m.title}</option>)}</select></label>
-    {reply?.error?<p role="alert">{reply.error.message} <button onClick={()=>retry(n=>n+1)}>重读方法</button></p>
+    {reply?.error?<p role="alert">{reply.error.message} <button onClick={()=>retry(n=>n+1)}>{ui('重读方法','Reload method')}</button></p>
       :reply?.data?<LiveMethod key={draftKey} caseId={caseId} definition={reply.data}
         layout={reply.data.ignores_diagram_positions && opticalLayout ? opticalLayout : layout} revision={revision} previewRevision={previewRevision}
         selections={selections} disabled={disabled} selectedPlane={selectedPlane} sections={sections} onOpenStudy={onOpenStudy}

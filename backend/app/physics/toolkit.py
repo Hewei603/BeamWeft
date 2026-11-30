@@ -284,7 +284,7 @@ def run_cavity_design(config: dict[str, Any]) -> dict[str, Any]:
         except ValueError as exc:
             return {"status": "failed", "message": str(exc)}
         base["analysis"] = {**analysis, **margin}
-        base["placement"] = _placement(l_mm, crystal)
+        base["placement"] = _placement(l_mm, crystal, base["geometry"]["R1_mm"], base["geometry"]["R2_mm"])
         # Sampled only for the single geometry being reported — never inside the
         # scan loop, which evaluates thousands of lengths.
         base["beam_envelope"] = beam_envelope(l_mm, r1, r2, wavelength_nm, crystal)
@@ -332,7 +332,7 @@ def run_cavity_design(config: dict[str, Any]) -> dict[str, Any]:
             **recommended,
             **margin,
         }
-        base["placement"] = _placement(recommended["length_mm"], crystal)
+        base["placement"] = _placement(recommended["length_mm"], crystal, base["geometry"]["R1_mm"], base["geometry"]["R2_mm"])
         base["beam_envelope"] = beam_envelope(
             recommended["length_mm"], r1, r2, wavelength_nm, crystal
         )
@@ -356,13 +356,13 @@ def run_cavity_design(config: dict[str, Any]) -> dict[str, Any]:
     return base
 
 
-def _placement(l_mm: float, crystal: dict | None) -> list[dict[str, Any]]:
-    placement = [{"element": "Mirror M1", "position_mm": 0.0}]
+def _placement(l_mm: float, crystal: dict | None, r1_mm: float | None, r2_mm: float | None) -> list[dict[str, Any]]:
+    placement = [{"element": "Mirror M1", "position_mm": 0.0, "radius_mm": r1_mm}]
     if crystal:
         pos = float(crystal.get("position_mm", (l_mm - float(crystal["thickness_mm"])) / 2.0))
         placement.append({"element": "Crystal entrance", "position_mm": round(pos, 3)})
         placement.append({"element": "Crystal exit", "position_mm": round(pos + float(crystal["thickness_mm"]), 3)})
-    placement.append({"element": "Mirror M2", "position_mm": round(l_mm, 3)})
+    placement.append({"element": "Mirror M2", "position_mm": round(l_mm, 3), "radius_mm": r2_mm})
     return placement
 
 

@@ -1,4 +1,8 @@
 {
+  "save_system_chain": "保存系统链方案",
+  "run_system_chain": "执行系统链各阶段",
+  "read_system_chain": "读取整机光路与连接",
+  "update_system_chain_layout": "保存光路调整后的整机版本",
   "edit_project_details": "读写工程资料",
   "inspect_native_grid": "复核全分辨率网格与选区积分",
   "adopt_optical_snapshot": "采用试算快照",

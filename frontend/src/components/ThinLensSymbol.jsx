@@ -1,4 +1,5 @@
 import React from 'react';
+import './OpticGlyph.css';
 
 // Paraxial power fixes the direction of the arrows, not the shapes of the glass surfaces.
 export default function ThinLensSymbol({x, y, halfHeight, focal, className}) {
@@ -11,8 +12,11 @@ export default function ThinLensSymbol({x, y, halfHeight, focal, className}) {
   const inset = focal < 0 ? head : 0;
   const start = upper+inset, end = lower-inset;
   const shoulder = focal < 0 ? -head : head;
-  return <path className={className+' thin-lens-symbol'} strokeWidth={2}
-    d={`M${x} ${start}V${end} M${x-wing} ${start+shoulder}L${x} ${start}l${wing} ${shoulder} M${x-wing} ${end-shoulder}L${x} ${end}l${wing} ${-shoulder}`}>
-    <title>{focal < 0 ? '发散' : '会聚'}薄透镜 · f = {focal} mm</title>
-  </path>;
+  const arrows = `M${x-wing} ${start+shoulder}L${x} ${start}l${wing} ${shoulder} M${x-wing} ${end-shoulder}L${x} ${end}l${wing} ${-shoulder}`;
+  return <g className="optic-thin-lens">
+    <path className={className+' thin-lens-symbol'} strokeWidth={2} d={`M${x} ${start}V${end} ${arrows}`}>
+      <title>{`${focal < 0 ? '发散' : '会聚'}薄透镜 · f = ${focal} mm`}</title>
+    </path>
+    <path className="optic-arrow-highlight" d={arrows} pointerEvents="none" aria-hidden="true"/>
+  </g>;
 }

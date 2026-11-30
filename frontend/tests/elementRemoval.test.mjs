@@ -64,6 +64,19 @@ test('last element and installed mounts preserve valid topology or require an ex
   assert.equal(removeOptic(group,1,{unlocked:true}),group);
 });
 
+test('system removal can leave a passive crystal station at the same registered coordinate',()=>{
+  const plane={uid:'station',name:'Camera',target_uid:'sample',depth_mm:6};
+  const model={...project,observation_planes:[plane]};
+  assert.equal(removeOptic(model,1),model);
+  const saved=removeOptic(model,1,{keepObservationPositions:true});
+  assert.deepEqual(saved.observation_planes,[{uid:'station',name:'Camera',position_reference:'fixed_z',
+    z_mm:16,boundary_side:'upstream'}]);
+  assert.equal(benchLayout(saved).positions.at(-1).start,16);
+  assert.equal(removeOptic(model,1,{geometry:'close',keepObservationPositions:true}),model);
+  const tied={...model,incident_paths:[{...arm,target_uid:'sample'}]};
+  assert.equal(removeOptic(tied,1,{keepObservationPositions:true}),tied);
+});
+
 test('unmounting a complete assembly checks every member and retains independent installations',()=>{
   const elements=[space('lead',3),space('cap',2,1.8),space('active',7,1.8),space('copy',7,1.8),space('end',3)];
   const group={uid:'mount',name:'Bonded sample',path_uid:'primary',element_uids:['cap','active']};

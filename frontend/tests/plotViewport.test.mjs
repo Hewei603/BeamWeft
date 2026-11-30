@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {axialPixel, axisTicks, displayProfile, fitInterval, profileInView, revealPosition, zoomInterval} from '../src/components/plotViewport.js';
+import {axialPixel, axisTicks, cavityInterval, cavityModeExtent, displayProfile, fitInterval, profileInView, revealPosition, updateAxialFrame, workspaceInterval, zoomInterval} from '../src/components/plotViewport.js';
+import {engineeringInView, engineeringProfile} from '../src/components/beamProjection.js';
 import {moveAlongAxis, moveObservationPlane} from '../src/components/benchGeometry.js';
 
 test('view navigation respects negative source coordinates, the selected optic and changed model extents', () => {
@@ -19,6 +20,21 @@ test('view navigation respects negative source coordinates, the selected optic a
   assert.deepEqual(revealPosition(local,bounds,90),{start:88,end:90});
 });
 
+test('moving an end mirror preserves the reference ruler and a separate action reveals an offscreen position', () => {
+  const view = workspaceInterval({start:0,end:150});
+  const baseline = updateAxialFrame(null,'80-150',view);
+  const changed = updateAxialFrame(baseline,'80-180',workspaceInterval({start:0,end:180}));
+  const markerX = (z, frame)=>axialPixel(z,frame,50,650);
+  assert.equal(changed.anchor,view);
+  assert.equal(markerX(80,changed.anchor),markerX(80,view));
+  assert.equal(markerX(180,changed.anchor)-markerX(150,view),96);
+  const far = updateAxialFrame(changed,'80-500',workspaceInterval({start:0,end:500}));
+  assert.equal(far.anchor,view);
+  const revealed = revealPosition(view,far.fit,500);
+  assert.ok(revealed.start < 500 && revealed.end > 500);
+  assert.equal(revealed.end-revealed.start,view.end-view.start);
+});
+
 test('a clipped envelope preserves coincident jumps, empty interiors and isolated known faces', () => {
   const points = [[-2,1],[0,3],[0,2],[1,3],[3,6],[5,4]];
   assert.deepEqual(profileInView(points,[4],{start:-1,end:4}),[
@@ -27,6 +43,35 @@ test('a clipped envelope preserves coincident jumps, empty interiors and isolate
   assert.deepEqual(profileInView([[10,3]],[],{start:9,end:10}),[[[10,3]]]);
   assert.deepEqual(profileInView([[5,1],[10,3]],[],{start:10,end:12}),[[[10,3]]]);
   assert.deepEqual(profileInView([[0,2],[20,4]],[],{start:5,end:10}),[[[5,2.5],[10,3]]]);
+});
+
+test('cavity framing follows the edited resonator ends and the whole unfolded ring', () => {
+  const row=(kind,start,end)=>({element:{kind},start,end});
+  const train=[row('mirror',0,0),row('space',0,80),row('mirror',80,80)];
+  assert.deepEqual(cavityInterval('standing_wave',train), {start:0,end:80});
+  const edited=[train[0],row('space',0,110),row('mirror',110,110)];
+  assert.deepEqual(cavityInterval('standing_wave',edited), {start:0,end:110});
+  assert.equal(cavityInterval('single_pass',train),null);
+  assert.equal(cavityInterval('standing_wave',train.slice(1)),null);
+  assert.equal(cavityInterval('standing_wave',[train[0],train[0]]),null);
+  const ring=[row('space',0,30),row('mirror',30,30),row('space',30,45)];
+  assert.deepEqual(cavityInterval('ring',ring),{start:0,end:45});
+});
+
+test('local cavity scaling uses the current mode and the selected window, even with wider pump and history', () => {
+  const plane=(width,center)=>({profile:[[0,width],[20,width*2]],center_profile:[[0,center],[20,center]]});
+  const t=plane(.2,-.6), s=plane(.3,0), pump=plane(8,4), old=plane(2,0);
+  const view={start:0,end:10};
+  const beams=[t,s,pump,old];
+  const widths=new Map(beams.map(p=>[p,profileInView(p.profile,[],view)]));
+  assert.ok(Math.abs(cavityModeExtent({t,s},widths,[],false)-.45)<1e-12);
+  assert.equal(cavityModeExtent({},widths,[],false),0);
+  assert.equal(cavityModeExtent({t},new Map(),[],false),0);
+  const trace=(uid,layer,p)=>engineeringInView({uid,layer,...engineeringProfile(p)},view);
+  const projected=[trace('primary','baseline',old),trace('arm','current',pump),trace('primary','current',t)];
+  assert.ok(Math.abs(cavityModeExtent(null,widths,projected,true)-.9)<1e-12);
+  const centerOnly=trace('primary','current',{center_profile:t.center_profile});
+  assert.equal(cavityModeExtent(null,widths,[...projected.slice(0,2),centerOnly],true),0);
 });
 
 test('coincident reference faces retain each transformed radius without an artificial propagation distance', () => {

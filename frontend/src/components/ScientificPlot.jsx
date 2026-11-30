@@ -1,9 +1,11 @@
+import {useErrorText,useUiText} from '../LanguageContext';
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 let library;
 const loadPlotly = () => library ||= import('plotly.js-cartesian-dist-min').then(module => module.default).catch(error => { library = null; throw error; });
 
 const ScientificPlot = forwardRef(function ScientificPlot({ data, layout, onPoint, onXRange, onViewport, onResetViewport, wheelZoom=false, showToolbar=true, filename, ariaLabel, defer = false }, ref) {
+  const ui=useUiText(), errorText=useErrorText();
   const host = useRef(null);
   const plotly = useRef(null);
   const draw = useRef(null);
@@ -63,7 +65,7 @@ const ScientificPlot = forwardRef(function ScientificPlot({ data, layout, onPoin
       });
     });
     draw.current = start;
-    const paint = () => start().catch(err => { if (alive) setError(`绘图加载失败：${err.message}`); });
+    const paint = () => start().catch(err => { if (alive) setError(err); });
     let observer;
     if (defer && !element._fullLayout && typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver(entries => {
@@ -81,7 +83,7 @@ const ScientificPlot = forwardRef(function ScientificPlot({ data, layout, onPoin
     observer.observe(element);
     return () => { observer.disconnect(); plotly.current?.purge(element); };
   }, []);
-  return <div className="oa-plot-host">{error && <p role="alert">{error} <button className="btn btn-secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>重新加载图表</button></p>}<div ref={host} className="oa-plot" role="img" aria-label={ariaLabel || (onPoint ? '可缩放光学分析图，点击曲线选择精确游标位置' : '可缩放光学分析图')} /></div>;
+  return <div className="oa-plot-host">{error && <p role="alert">{ui('绘图加载失败。','The chart failed to load. ')}{errorText(error)} <button className="btn btn-secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>{ui('重新加载图表','Reload chart')}</button></p>}<div ref={host} className="oa-plot" role="img" aria-label={ariaLabel || (onPoint ? ui('可缩放光学分析图，点击曲线选择精确游标位置','Zoomable optical analysis chart. Select a curve point to place the cursor.') : ui('可缩放光学分析图','Zoomable optical analysis chart'))} /></div>;
 });
 
 export default ScientificPlot;

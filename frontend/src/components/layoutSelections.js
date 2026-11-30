@@ -55,6 +55,8 @@ export function orderedSelections(layout, selectedPath) {
   return {
     'path-uid': {label:'计算光路', choices:choices(pathsOf(layout)), current:selectedPath, follow:'跟随画布光路'},
     'plane-uid': {label:'取样面', choices:choices(layout.observation_planes || []), follow:'光路末端'},
+    ...(Array.isArray(layout.elements || layout.system?.elements) && {'gain-uid': {label:'增益介质',choices:(layout.elements || layout.system.elements).filter(e=>e.kind==='space' && e.n>1 && e.length_mm>0)
+      .map(e=>({value:e.uid,label:[e.name || e.uid,e.entrance_mm!=null?'入口 '+e.entrance_mm+' mm':'',e.length_mm+' mm','n='+e.n].filter(Boolean).join(' · ')}))}}),
   };
 }
 

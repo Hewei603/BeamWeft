@@ -60,7 +60,7 @@ def _terms(value, *, indexing=False):
 
 
 class CapabilityDirectory:
-    def __init__(self, registry, studies, labels):
+    def __init__(self, registry, studies, labels, *, search_aliases=None):
         self.entries = {}
         self.terms = defaultdict(dict)
         self.studies = studies
@@ -75,6 +75,8 @@ class CapabilityDirectory:
             if study:
                 quantities += " " + " ".join(study.metrics.values())
             keywords = " ".join(study.keywords) if study else ""
+            if search_aliases:
+                keywords += " " + search_aliases.get(name, "")
             display_name = provider_display_name(provider)
             self.entries[name] = {"name": name, "kind": "study" if study else "action", "title": title,
                                   "provider": provider, "provider_display_name": display_name, "scope": description,

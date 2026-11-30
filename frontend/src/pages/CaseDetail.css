@@ -1,0 +1,115 @@
+.app:has(.case-workspace) .navbar { padding-block: .25rem; }
+.app:has(.case-workspace) .product-wordmark { font-size: 1.12rem; }
+.app:has(.case-workspace) > .disclaimer { padding: .35rem .85rem; font-size: .8rem; }
+.main-content:has(.case-workspace) { max-width: 1800px; padding: .35rem clamp(.65rem, 1.6vw, 1.75rem) 1rem; }
+
+.case-project-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "name views actions";
+  align-items: center;
+  column-gap: clamp(.45rem, 1.7vw, 1.65rem);
+  row-gap: .35rem;
+  margin-bottom: .5rem;
+  padding: .35rem 0 .5rem;
+  border-bottom: 1px solid #293c45;
+}
+.case-project-name { grid-area: name; min-width: 0; }
+.case-project-name h1 {
+  margin: 0;
+  color: #e2edf1;
+  font-size: clamp(1.02rem, 1.7vw, 1.43rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.case-project-name h1:focus { outline: none; }
+.case-document-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .16rem .7rem;
+  margin-top: .25rem;
+  color: #afc5cc;
+  font-size: .76rem;
+  line-height: 1.45;
+}
+.case-document-version { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.case-document-dirty { color: var(--ui-warning); }
+.project-file-location { position: relative; max-width: 100%; color: #afc5cc; font-size: .8rem; overflow-wrap: anywhere; }
+.project-file-location > summary { cursor: pointer; }
+.case-document-context .project-file-location > div {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + .3rem);
+  left: 0;
+  width: min(24rem, 52vw);
+  padding: .55rem .7rem;
+  border: 1px solid #405762;
+  border-radius: .45rem;
+  background: #182934;
+  color: #deebef;
+}
+
+.case-project-bar .tab-row {
+  grid-area: views;
+  align-items: center;
+  gap: .15rem;
+  margin: 0;
+  border: 0;
+}
+.case-project-bar .tab { padding: .5rem .65rem; font-size: .85rem; white-space: nowrap; color:var(--ui-muted); }
+.case-project-bar .tab.active { font-weight:650; color:var(--ui-link); border-bottom-color:var(--ui-link); }
+.case-project-bar .case-record-navigation { width: auto; padding: 0; }
+.case-project-bar .case-record-navigation select { max-width: 10rem; font-size: .78rem; }
+.case-file-actions { grid-area: actions; display: flex; align-items: center; gap: .28rem; }
+.case-file-save.btn { padding: .48rem .65rem; font-size: .82rem; white-space: nowrap; }
+.case-manage { position: relative; }
+.case-manage > summary {
+  display: grid;
+  place-items: center;
+  min-width: 2.15rem;
+  min-height: 2.15rem;
+  list-style: none;
+  cursor: pointer;
+  color: #cadce1;
+  border-radius: .35rem;
+}
+.case-manage > summary::-webkit-details-marker { display: none; }
+.case-manage > summary:is(:hover, :focus-visible), .case-manage[open] > summary { background: #1c323d; }
+.case-manage-menu {
+  position: absolute;
+  z-index: 7;
+  right: 0;
+  top: 100%;
+  min-width: 12rem;
+  display: grid;
+  gap: .4rem;
+  padding: .65rem;
+  background: #192b36;
+  border: 1px solid #405762;
+  border-radius: .5rem;
+  box-shadow: 0 8px 20px #0006;
+}
+.case-manage-menu small { color: #b7cbd2; }
+.case-file-feedback { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.case-file-feedback small { overflow-wrap: anywhere; color: #b8d5d4; }
+.case-file-feedback [role="alert"] { color: #ffbdb6; }
+
+@media (max-width: 760px) {
+  .case-project-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name actions" "views views";
+    padding-top: .17rem;
+  }
+  .case-project-bar .tab-row { flex-wrap: wrap; }
+  .case-project-bar .tab { padding: .42rem .48rem; }
+}
+@media (max-width: 425px) {
+  .case-project-bar .tab, .case-file-save.btn { padding-inline: .35rem; font-size: .79rem; }
+  .case-manage > summary { min-width: 1.85rem; }
+}
+@media print {
+  .case-project-bar { display: block; border-color: #aaa; }
+  .case-project-name h1, .case-document-context { color: #222; }
+  .case-file-actions, .case-file-feedback, .case-document-dirty { display: none; }
+}

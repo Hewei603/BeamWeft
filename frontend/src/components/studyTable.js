@@ -1,16 +1,19 @@
 // A wildcard in a column addresses records inside one parent row. Only columns
 // from the same child collection share a row index.
-export function tableRows(rows, columns, limit) {
+export function tableRows(rows, columns, limit, withContexts=false) {
   const fields = Object.keys(columns);
   const paths = fields.map(field => field.split('.'));
   const groups = new Set(paths.filter(path => path.includes('*')).map(path => path.slice(0, path.indexOf('*')).join('.')));
   const group = groups.size === 1 ? [...groups][0] : null;
   const output = [];
+  const contexts = [];
+  const result=more=>({rows:output,more,...(withContexts && {contexts})});
   for (const parent of rows) {
     const children = group === null ? null : group === '' ? parent : propertyValue(parent, group);
     const count = Array.isArray(children) ? Math.max(1, children.length) : 1;
     for (let i = 0; i < count; i++) {
-      if (output.length === limit) return {rows: output, more: true};
+      if (output.length === limit) return result(true);
+      contexts.push(parent);
       output.push(paths.map(path => {
         const star = path.indexOf('*');
         if (group !== null && star >= 0) return descend(children?.[i], path, star + 1);
@@ -18,7 +21,7 @@ export function tableRows(rows, columns, limit) {
       }));
     }
   }
-  return {rows: output, more: false};
+  return result(false);
 }
 
 function descend(value, path, index) {
@@ -51,10 +54,10 @@ export function sourceRowGroups(definition, evidence = []) {
   return groups;
 }
 
-export function sourceRowLabel(group, inputIndex, qualify) {
+export function sourceRowLabel(group, inputIndex, qualify, ui=(zh)=>zh) {
   const row = Number.isSafeInteger(inputIndex) && inputIndex > 0 ? group.rowNumbers[inputIndex - 1] : null;
   const source = qualify ? group.labels.join('、') + ' · ' + group.source : group.source;
-  return source + ' · ' + (Number.isSafeInteger(row) && row > 0 ? '第 ' + row + ' 行' : '无对应行号');
+  return source + ' · ' + (Number.isSafeInteger(row) && row > 0 ? ui('第 ' + row + ' 行','Row '+row) : ui('无对应行号','No matched row'));
 }
 
 export function curveTraces(series, output) {

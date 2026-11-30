@@ -8,6 +8,8 @@ from ..version import provider_display_name
 from .network import Terminal, declared_ports
 from .optics import StrictInput
 from .projects import current_project_input, read_project_inputs
+from .chain_agent import inspect_chain
+from .chain_graph import read_chain
 
 
 def attachment_page(db, case_id, *, query="", before_id=None, page_size=12):
@@ -41,6 +43,7 @@ class ObservationTarget(StrictInput):
 class InputRefs(StrictInput):
     """Object identities can refer to the working draft supplied with a new run."""
     project_revision_id: int | None = Field(default=None, gt=0)
+    system_chain_id: int | None = Field(default=None, gt=0)
     element_uids: list[str] = Field(default_factory=list, max_length=200)
     project_objects: list[PathObject | Terminal | ObservationTarget] = Field(default_factory=list, max_length=200)
     inventory_ids: list[int] = Field(default_factory=list, max_length=100)
@@ -50,6 +53,8 @@ class InputRefs(StrictInput):
 
     @model_validator(mode="after")
     def valid_references(self):
+        if self.system_chain_id is not None and (self.project_revision_id is not None or self.selects_objects()):
+            raise ValueError("请选择整机系统或单段工程作为输入。")
         for name in ("inventory_ids", "attachment_ids", "tool_call_ids", "artifact_ids"):
             values = getattr(self, name)
             if any(value <= 0 for value in values):
@@ -75,6 +80,8 @@ class ContextRefs(InputRefs):
 
 def validate_context_refs(db, case_id, refs: ContextRefs):
     """Reject stale identities or references belonging to another experiment."""
+    if refs.system_chain_id is not None:
+        read_chain(db, case_id, refs.system_chain_id)
     if refs.project_revision_id is not None:
         revision = read_project_inputs(db, case_id, [refs.project_revision_id])[refs.project_revision_id]
         project = revision["project"]
@@ -120,6 +127,8 @@ def validate_context_refs(db, case_id, refs: ContextRefs):
 def selected_context(db, case_id, refs):
     refs = validate_context_refs(db, case_id, ContextRefs.model_validate(refs or {}))
     result = refs.model_dump()
+    if refs.system_chain_id is not None:
+        result["system_chain"] = inspect_chain(db, case_id, refs.system_chain_id)
     if refs.tool_call_ids:
         rows = db.query(AgentToolCall.id, AgentToolCall.tool_name, AgentToolCall.status).join(AgentTask).filter(
             AgentTask.case_id == case_id, AgentToolCall.id.in_(refs.tool_call_ids))

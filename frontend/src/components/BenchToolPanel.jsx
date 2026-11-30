@@ -1,8 +1,10 @@
 import React, {useId, useLayoutEffect, useRef} from 'react';
 import './BenchToolPanel.css';
+import {useUiText} from '../LanguageContext';
 
 // Keep the working prescription interactive while browsing its versions or reusable parts.
 export default function BenchToolPanel({caseId, title, className, open, onOpenChange, children}) {
+  const ui=useUiText();
   const details=useRef(null), trigger=useRef(null), body=useRef(null);
   const titleId=useId(), panelId=useId();
   const close=restoreFocus=>{
@@ -74,7 +76,7 @@ export default function BenchToolPanel({caseId, title, className, open, onOpenCh
     <summary ref={trigger} id={titleId} aria-controls={panelId}>{title}</summary>
     {open && <div ref={body} id={panelId} className="bench-tool-body" tabIndex={-1} role="group" aria-labelledby={titleId}>
       <div className="bench-tool-heading"><strong>{title}</strong>
-        <button type="button" onClick={()=>close(true)} aria-label={'收起'+title}>收起</button></div>
+        <button type="button" onClick={()=>close(true)} aria-label={ui('收起','Close ')+title}>{ui('收起','Close')}</button></div>
       {children}
     </div>}
   </details>;

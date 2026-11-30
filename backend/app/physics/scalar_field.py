@@ -5,6 +5,8 @@ import math
 
 import numpy as np
 from scipy.fft import fft2, ifft2, fftfreq
+from scipy.ndimage import map_coordinates
+from scipy.signal import find_peaks
 
 from .apertures import aperture_mask
 
@@ -160,6 +162,32 @@ def integrate_cells(solve, finite_pupil):
     return estimate
 
 
+def centered_dark_ring(intensity, dx, view_width):
+    """Resolved first circular intensity minimum about an on-axis central maximum."""
+    center = (np.array(intensity.shape)-1)/2
+    angles = np.arange(24)*math.tau/24
+    radii = np.arange(0., view_width/(2*dx)-1,.5)
+    if len(radii) < 12:
+        return None
+    x = center[1]+np.outer(np.cos(angles),radii)
+    y = center[0]+np.outer(np.sin(angles),radii)
+    spokes = map_coordinates(intensity,[y,x],order=1)
+    profile = spokes.mean(axis=0)
+    if profile[0] <= 0 or profile[0] < .9*intensity.max():
+        return None
+    minima = find_peaks(-profile,prominence=.003*profile[0])[0]
+    if not len(minima):
+        return None
+    i = int(minima[0])
+    # Require a dark annulus on all sampled rays and resolve the central lobe.
+    if radii[i] < 4 or max(spokes[:,i]) > .04*profile[0] or np.ptp(spokes[:,i//2]) > .1*profile[0]:
+        return None
+    left,bottom,right = profile[i-1:i+2]
+    curvature = left-2*bottom+right
+    offset = .25*(left-right)/curvature if curvature > 0 else 0
+    return (radii[i]+offset)*dx
+
+
 def field_result(fine, coarse, width, cells):
     density = fine.density
     coarse_density = coarse.density
@@ -184,10 +212,16 @@ def field_result(fine, coarse, width, cells):
     if total < 1e-12:
         warnings.append("通过功率太低，当前网格不能可靠解析残余光场。请核对光束与孔径位置。")
     raster,window_power = display_raster(density,width,cells)
+    ring = centered_dark_ring(density,fine.dx,width) if fine.rows else None
+    coarse_ring = centered_dark_ring(coarse_density,coarse.dx,width) if ring else None
+    rings = {}
+    if coarse_ring and abs(coarse_ring-ring) <= .1*ring:
+        rings = {"first_dark_ring_mm":ring, "first_dark_ring_coarse_mm":coarse_ring}
     return {
         "status": "partial" if warnings else "completed",
         "warnings": warnings,
         "throughput": total,
+        **rings,
         "window_power": window_power,
         "source_fraction": fine.source_fraction,
         "shape_change": relative_shape_error,

@@ -126,6 +126,14 @@ def _progress(call):
             kind, summary = "source", f"已读取原件 #{rid}《{_label(out.get('filename'), '归档资料')}》。"
         else:
             kind, summary = "discovery", "已查阅归档文件目录。"
+    elif name == "save_system_chain" and out.get("id"):
+        kind, summary = "snapshot", f"已保存系统链 #{out['id']}；保存方案本身不代表已执行计算。"
+    elif name == "run_system_chain" and isinstance(out.get("nodes"), list):
+        nodes = out["nodes"]
+        completed = sum(node.get("status") in {"completed", "ok", "converged"} for node in nodes)
+        kind, summary = "calculation", f"系统链 #{out.get('chain_id')} 已保存执行记录 #{out.get('id')}，{completed}/{len(nodes)} 个阶段完成。"
+        if out.get("warnings"):
+            summary += " 仍有范围或部分结果提示："+"、".join(map(str,out["warnings"][:6]))+"。"
     elif isinstance(out.get("study_record"), dict) and out["study_record"].get("id"):
         study = out["study_record"]
         verb = {"reused":"已复用", "computed":"已保存"}.get(study.get("execution"), "工具返回")
@@ -156,7 +164,7 @@ def summary_progress(progress):
 
 
 def _row_problems(out):
-    rows = out.get("rows")
+    rows = out.get("nodes", out.get("rows"))
     if not isinstance(rows, list):
         return ""
     examples, count = [], 0
@@ -164,9 +172,11 @@ def _row_problems(out):
         if not isinstance(row, dict):
             continue
         state = row.get("status", row.get("state"))
-        if state not in ("failed","needs_input","partial","unsupported","invalid","unavailable") and not (state is None and out.get("status") in ("needs_input","failed")):
+        if state not in ("failed","needs_input","partial","unsupported","invalid","unavailable","blocked") and not (state is None and out.get("status") in ("needs_input","failed")):
             continue
         message = _label(row.get("message"), "")
+        if "nodes" in out and message:
+            message = _label(row.get("uid"), "阶段")+"："+message
         if message:
             count += 1
             if len(examples) < 2 and message not in examples:

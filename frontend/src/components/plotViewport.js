@@ -1,5 +1,5 @@
 // The camera is expressed in the same unfolded millimetres as the model.
-// A null camera follows the complete path as its physical extent changes.
+// Automatic framing follows the path until the user starts positioning optics.
 export function positionText(z) {
   return Number.isFinite(z) ? String(Number(z.toPrecision(16))) : '—';
 }
@@ -41,6 +41,37 @@ export function revealPosition(view, bounds, position) {
       (position >= view.start && position <= view.end)) return view;
   const span = view.end - view.start;
   return fitInterval(position - span / 2, span, bounds);
+}
+
+export function workspaceInterval({start, end}) {
+  // Reserve room beyond the last face so an end mirror can visibly move.
+  return {start, end:end + (end - start) / 4};
+}
+
+export function updateAxialFrame(previous, geometry, fit) {
+  if (previous?.geometry === geometry && (previous.anchor ||
+      previous.fit.start === fit.start && previous.fit.end === fit.end)) return previous;
+  return {geometry, fit, anchor:previous && (previous.anchor ??
+    (previous.geometry !== geometry ? previous.fit : null))};
+}
+
+// The main train is a single unfolded circuit for rings, and runs from
+// end mirror to end mirror for standing waves. Input arms have other origins.
+export function cavityInterval(mode, positions) {
+  if (!positions.length || !['standing_wave','ring'].includes(mode)) return null;
+  const first = positions[0], last = positions.at(-1);
+  if (mode === 'standing_wave' && (first.element.kind !== 'mirror' || last.element.kind !== 'mirror')) return null;
+  return last.end > first.start ? {start:first.start, end:last.end} : null;
+}
+
+// A center ray can exist without a stable mode. Only calculated envelopes
+// of the current primary beam are evidence for the cavity-mode scale.
+export function cavityModeExtent(axes, widths, projections, engineering) {
+  if (engineering) {
+    const primary = projections.find(trace=>trace.uid === 'primary' && trace.layer === 'current');
+    return transverseExtent((primary?.bands || []).flatMap(({upper,lower})=>[upper,lower]));
+  }
+  return Math.max(0,...Object.values(axes || {}).map(plane=>transverseExtent(widths.get(plane) || [])));
 }
 
 // Clip the existing polyline before projecting it into pixels. This retains

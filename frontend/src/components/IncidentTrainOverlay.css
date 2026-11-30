@@ -1,0 +1,14 @@
+.incident-train-label { cursor:pointer; }
+.incident-train-label rect { fill:#2a2824; stroke:#665744; }
+.incident-train-label line { stroke:#9c8064; }
+.incident-train-label:is(.chosen,:hover,:focus-visible) rect { fill:#3c332a; stroke:#efc896; }
+.incident-train-name,.incident-train-select {
+  color:#ead6bb; font:12px/18px system-ui,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.incident-train-name { display:block; text-align:center; }
+.incident-train-select { width:100%; height:20px; background:#2a2824; border:1px solid #806c54; border-radius:3px; cursor:pointer; }
+.incident-source { cursor:pointer; }
+.incident-source-port { fill:#485057; stroke:#d4b893; stroke-width:1.25; }
+.incident-source-lead { fill:none; stroke:#c0a27a; stroke-width:2; }
+.incident-source-face { fill:none; stroke:#ffd7ac; stroke-width:2; }
+.incident-source:is(.chosen,:focus-visible) .incident-source-port { stroke:#fff2dd; }

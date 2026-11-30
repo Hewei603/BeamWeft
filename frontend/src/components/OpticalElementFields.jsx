@@ -2,6 +2,8 @@ import React from 'react';
 import RayMatrixFields from './RayMatrixFields';
 import DeviceParameters from './DeviceParameters';
 import {installedDevice} from './deviceCatalog';
+import {NumberEntry} from './NetworkNumeric';
+import {useUiText} from '../LanguageContext';
 
 const indexDirections={ordinary:'o 光',extraordinary:'e 光',x:'晶体 X 轴',y:'晶体 Y 轴',z:'晶体 Z 轴'};
 
@@ -43,20 +45,33 @@ function IndexFields({catalog,element,stockBound,frozenModel,wavelengthNm,readin
   </div>;
 }
 
-export default function OpticalElementFields({catalog, element, wavelengthNm, materialReading, stockBound, frozenModel, change, locked = () => false, nameLabel = '元件名称', prefix = '', matrixPrefix = '', className}) {
+const parameterEnglish = {
+  focal_mm:'Focal length / mm', radius_mm:'Radius of curvature R / mm', angle_deg:'Incidence angle / °',
+  length_mm:'Length / mm', n:'Refractive index', r1_mm:'First surface R / mm', r2_mm:'Second surface R / mm',
+  thickness_mm:'Thickness / mm', gradient_per_mm:'GRIN coefficient / mm⁻¹',
+};
+
+export default function OpticalElementFields({catalog, element, wavelengthNm, materialReading, stockBound, frozenModel, change, locked = () => false, nameLabel = '元件名称', prefix = '', matrixPrefix = '', className, commitNumbers=false, onNumberNotice}) {
+  const ui=useUiText();
   const device = installedDevice(catalog.devices, element.prescription);
   const aperture = element.clear_aperture;
   return <>
-    <label>元件名称<input aria-label={nameLabel} value={element.name} disabled={locked('name')}
+    <label>{ui('元件名称','Element name')}<input aria-label={nameLabel} value={element.name} disabled={locked('name')}
       onChange={event => change('name', event.target.value)} /></label>
     <div className={className}>{catalog.models[element.kind]?.parameters.map(key => {
-      const label = catalog.parameters[key];
+      const originalLabel = catalog.parameters[key];
+      const label = ui(originalLabel,parameterEnglish[key] || originalLabel);
       if(key==='n' && element.kind==='space')return <IndexFields key={key} catalog={catalog} element={element}
         wavelengthNm={wavelengthNm} reading={materialReading} stockBound={stockBound} frozenModel={frozenModel} change={change} locked={locked} prefix={prefix}/>;
       const indexExpired=key==='n' && element.index_reference && element.index_reference.wavelength_nm!==wavelengthNm;
+      const value=indexExpired?null:element[key]??null;
+      const placeholder=indexExpired ? ui('请填写新波长的折射率','Enter the refractive index at the new wavelength') :
+        key.includes('radius') ? ui('空白 = 平面','Blank = flat') : '';
+      if (commitNumbers) return <NumberEntry key={JSON.stringify([element.uid,key,value,placeholder])} field={key}
+        label={label} accessibleName={prefix+label} value={value} placeholder={placeholder} optional
+        disabled={locked(key)} owner={element.name} notify={onNumberNotice} change={next=>change(key,next)}/>;
       return <label key={key}>{label}<input aria-label={prefix + label} data-element-field={key} type="number" step="any"
-        disabled={locked(key)} value={indexExpired ? '' : element[key] ?? ''}
-        placeholder={indexExpired ? '请填写新波长的折射率' : key.includes('radius') ? '空白 = 平面' : ''}
+        disabled={locked(key)} value={value??''} placeholder={placeholder}
         onChange={event => change(key, event.target.value === '' ? null : Number(event.target.value))} /></label>;
     })}</div>
     {element.kind === 'matrix' && <RayMatrixFields element={element} locked={locked} change={change} prefix={matrixPrefix}/>}

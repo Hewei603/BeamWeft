@@ -82,7 +82,7 @@ def _round_trip_with_lens(
     return B.system_matrix(forward + [_cavity_mirror(r2_mm)] + backward + [_cavity_mirror(r1_mm)])
 
 
-def thermal_lens_margin(length_mm, r1_mm, r2_mm, crystal, *, ceiling_dioptre=_DIOPTRE_CEILING):
+def thermal_lens_margin(length_mm, r1_mm, r2_mm, crystal, *, ceiling_dioptre=_DIOPTRE_CEILING, direction=1):
     """First strict stability boundary reached from a cold, two-mirror resonator.
 
     In (height, n*angle), let a,b be the reduced propagation lengths to either
@@ -94,6 +94,8 @@ def thermal_lens_margin(length_mm, r1_mm, r2_mm, crystal, *, ceiling_dioptre=_DI
     """
     length = Fraction(str(length_mm))
     ceiling = Fraction(str(ceiling_dioptre))
+    if direction not in (-1, 1):
+        raise ValueError("热透镜方向必须取 +1（聚焦）或 -1（发散）。")
     if length <= 0 or ceiling < 0:
         raise ValueError("腔长须为正，热光焦度上限须为非负有限值。")
     n = Fraction(1)
@@ -132,7 +134,7 @@ def thermal_lens_margin(length_mm, r1_mm, r2_mm, crystal, *, ceiling_dioptre=_DI
         ]
         for constant, slope, boundary_m in factors:
             if slope:
-                power = -1000 * constant / (slope*n)
+                power = -1000 * constant / (slope*n*direction)
                 if 0 < power <= limit:
                     limit, kind, critical_m = power, "critical", boundary_m
     return {

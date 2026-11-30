@@ -412,7 +412,7 @@ def solve_design(facts: dict, inventory: list[dict], *, assumption_policy: str =
         result["next_steps"] = [
             "读取当前光学工程与晶体库存分段，保留每段材料、长度和吸收体角色。",
             "使用 read_optical_project / analyze_optical_system / scan_optical_system 计算声明假设下的冷腔几何，不使用本专用连续设计器替代。",
-            "若要预测调Q脉冲或平均功率，补入增益和可饱和吸收体动力学及相应实测参数；当前没有这些求解能力。",
+            "此专用几何求解器不计算脉冲或平均输出。可在研究目录查找与工况匹配的激光动力学方法；主动调Q方法不能替代含可饱和吸收体的被动调Q动力学。",
         ]
         return result
 

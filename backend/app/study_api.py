@@ -306,6 +306,10 @@ class Study:
     # A live method may reuse a result when only network-component diagram_xy changes.
     # Existing extensions receive the complete layout, including drawing positions.
     ignores_diagram_positions: bool = False
+    # Separate observables retain their own units instead of sharing a misleading axis.
+    plots: dict[str, tuple[str, str, list[tuple[str, str, str, Literal["lines", "markers", "lines+markers"]]]]] = field(default_factory=dict)
+    # Opt-in frozen-record reports; paths reference saved data, never live project state.
+    report: dict[str, str] = field(default_factory=dict)
 
     @cached_property
     def text_column_inputs(self):
@@ -423,6 +427,8 @@ class Study:
                 "provider_display_name": provider_display_name(provider),
                 **({"keywords": self.keywords} if self.keywords else {}),
                 "scope": self.scope, "metrics": self.metrics, "table": self.table, "chart": self.chart, "view": self.view,
+                **({"plots": self.plots} if self.plots else {}),
+                **({"report": self.report} if self.report else {}),
                 **({"table_input_rows": self.table_input_rows} if self.table_input_rows else {}),
                 **({"native_grid": True} if self.native_grid else {}),
                 "paired_inputs": self.paired_inputs,

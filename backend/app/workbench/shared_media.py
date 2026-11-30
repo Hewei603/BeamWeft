@@ -2,7 +2,47 @@
 import math
 
 from ..physics.materials import MaterialError, index_info, load_materials, resolve_material
-from .optics import SCAN_PARAMETERS
+from .optics import OpticalElement, SCAN_PARAMETERS
+
+
+def archived_interactions(document):
+    """Reproduce the previous inclusive-range solver only at the archived document boundary."""
+    paths = document.get("incident_paths", ())
+    if not any(path.get("through_uid") and "shared_interactions" not in path for path in paths):
+        return document
+    elements = document["system"]["elements"]
+    positions = {el["uid"]: i for i, el in enumerate(elements) if el.get("uid")}
+    restored = []
+    for path in paths:
+        lo, hi = positions.get(path.get("target_uid")), positions.get(path.get("through_uid"))
+        if "shared_interactions" not in path and lo is not None and hi is not None and lo <= hi:
+            mirrors = {el["uid"]: "legacy_reflect" for el in elements[lo:hi+1] if el.get("uid") and el["kind"] == "mirror"}
+            if mirrors:
+                path = {**path, "shared_interactions": mirrors}
+                budget = path.get("power_budget")
+                if budget:
+                    path["power_budget"] = {**budget, "stages": [
+                        {**s, "interaction": "reflect"} if s.get("scope") == "host" and s["element_uid"] in mirrors else s
+                        for s in budget.get("stages", ())]}
+        restored.append(path)
+    return {**document, "incident_paths": restored}
+
+
+def reconcile_shared_interactions(layout, original=None):
+    """Carry recorded choices through old editors without inventing choices for a new element or arm."""
+    old_paths = {p["uid"]: p for p in (original or {}).get("incident_paths", ())}
+    paths = []
+    for path in layout.incident_paths:
+        old = old_paths.get(path.uid) or {}
+        previous = old.get("shared_interactions") or {}
+        choices = path.shared_interactions
+        if "shared_interactions" not in path.model_fields_set and previous:
+            choices = previous
+        if choices:
+            choices = {uid: value for uid, value in choices.items() if value != "legacy_reflect" or
+                       (previous.get(uid) == value and path.wavelength_nm == old.get("wavelength_nm"))}
+        paths.append(path if choices == path.shared_interactions else path.model_copy(update={"shared_interactions": choices}))
+    return layout if paths == layout.incident_paths else layout.model_copy(update={"incident_paths": paths})
 
 
 def _shared_index(path, optic, override, *, independent, same_wavelength):
@@ -68,6 +108,23 @@ def resolved_host_route(path, anchors, host_wavelength_nm=None):
     for _, optic, position in physical:
         index = _shared_index(path, optic, indices.get(optic.uid), independent=optic.uid in independent,
                               same_wavelength=same_wave)
+        choices = path.shared_interactions
+        if optic.kind == "mirror":
+            action = (choices or {}).get(optic.uid)
+            if action is None:
+                issue = f"在“{optic.name}”处尚未选择支路“{path.name}”的出射方向。请选择沿展开光路反射，或在薄面近似适用时选择透射。该面之后的传播待定。"
+                break
+            index.update(interaction="reflect" if action == "legacy_reflect" else action,
+                         interaction_source="legacy_reflection" if action == "legacy_reflect" else "explicit")
+            if action == "transmit_thin":
+                # A zero-length uniform section is an identity for rays, Gaussian beams and sampled fields.
+                # Keep its aperture at the real surface. Substrate refraction and power are independent inputs.
+                optic = OpticalElement(uid=optic.uid, name=optic.name, kind="space", length_mm=0,
+                                       n=1., clear_aperture=optic.clear_aperture)
+                index["n"] = 1.
+        elif choices and optic.uid in choices:
+            issue = f"“{optic.name}”当前的元件模型没有可选透反端口，旧的支路选择与模型不符。请核对此元件及支路范围。"
+            break
         result.append((optic, position, index))
     return result, issue
 

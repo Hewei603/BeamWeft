@@ -20,17 +20,46 @@ from .handoff import CANCELLED, LIMIT, RELEASED, UNKNOWN_OWNER, UNKNOWN_STOP, Ca
 from .prompt import INSTRUCTIONS
 from .editable_results import MODEL_WRITE_TOOLS
 from .studies import StudyFailure
-from .tools import REGISTRY, STARTING_TOOLS, compact, execute, schemas
+from .tools import REGISTRY, STARTING_TOOLS, STUDIES, compact, execute, schemas
+from .continuation import Continuation, DISCOVERY, context_result, compact_old_discovery
 from .policy_records import policy_selection
 from .projects import current_project_input, read_project_inputs
 from .study_inputs import basis
 from .context import attachment_page, selected_context
+from .chain_agent import system_basis
 
 logger = logging.getLogger(__name__)
 PROCESS_STARTED = datetime.now(timezone.utc).timestamp()
 ACTIVE_RUNS: set[int] = set()
-MAX_ROUNDS = 16
-MAX_CALLS = 32
+# Discovery, material checks and chained scientific studies share this finite budget.
+# Leave a final synthesis turn while allowing a multi-physics workflow to finish.
+MAX_ROUNDS = 24
+MAX_CALLS = 48
+MAX_AUTO_CONTINUATIONS = 2
+
+
+def _progress_records(db, case_id, name, output):
+    candidates = [(output.get("study_record") or {}).get("id")]
+    if name in MODEL_WRITE_TOOLS:
+        candidates.append(output.get("revision_id"))
+    if name in {"save_system_chain","update_system_chain_layout","run_system_chain","search_study_parameters","reassess_study_search","refine_study_tolerance","save_adjustment_evaluation"}:
+        candidates.append(output.get("id"))
+    for node in output.get("nodes", []) if isinstance(output.get("nodes"), list) else []:
+        if isinstance(node, dict):
+            candidates.extend([node.get("revision_id"),node.get("study_run_id")])
+    ids = {value for value in candidates if type(value) is int and value>0}
+    return [rid for (rid,) in db.query(GeneratedContent.id).filter(GeneratedContent.case_id==case_id,GeneratedContent.id.in_(ids)).all()] if ids else []
+
+
+def _continuation_cause(event):
+    if not event:
+        return LIMIT
+    reasons={"repeated_request":"相同调用已重复，未取得新的可验证进展。", "no_new_evidence":"连续步骤没有新增有效证据。",
+             "pending_chain_not_executed":"系统链已保存，但提醒后仍未执行。",
+             "continuation_cap":"已用尽有界自动续跑次数。", "insufficient_new_results":"当前阶段没有足够的新计算或工程结果来支持自动续跑。"}
+    return Cause("execution_limit",reasons.get(event["reason"],LIMIT.reason),
+                 f"已执行 {event['completed_rounds']} 轮、{event['tool_calls']} 次工具调用；自动续跑决定及证据编号已保存。",
+                 "实验者","查看已保存结果、停止依据和未完成目标；核对条件后可从原任务继续。")
 
 
 def interruption_reason(exc):
@@ -89,7 +118,13 @@ def model_handoff(task, result):
         return result
     question = (result.get("questions") or [None])[0]
     diagnostics = result.get("diagnostic_tool_call_ids") or []
-    if question:
+    if status == "unsupported":
+        cause = Cause("unsupported", "当前方法无法完成原目标。", "模型明确报告了计算能力或适用范围的缺口；补充输入本身不代表该缺口已解决。",
+                      "工程负责人", (result.get("next_steps") or ["核对所需物理模型及当前可用方法，再确定可执行的替代流程。"])[0])
+        remaining = "原目标仍需要适用的计算方法或替代验证流程。"
+        if question:
+            remaining += " 同时待核对：" + question["question"]
+    elif question:
         cause = Cause("needs_input", "模型答复中列出了需要补充的信息。", "以下条件来自本轮保存的问题与说明。",
                       "实验者", question["how_to_obtain"])
         remaining = question["question"]
@@ -104,6 +139,8 @@ def model_handoff(task, result):
                       "查看已保存的依据与模型说明，明确尚待补充的条件或可用方法。")
         remaining = "模型尚未确认原目标全部完成。"
     handoff = build_handoff(task, cause, remaining=remaining, diagnostic_ids=set(diagnostics))
+    if status == "unsupported" and question:
+        handoff["next_steps"].insert(1, {"kind":"supply_information", "actor":"实验者", "action":question["how_to_obtain"]})
     return {**result, "failure_handoff":handoff}
 
 
@@ -118,6 +155,10 @@ def recorded_finish(task, *, matching=None):
             except (ValueError, TypeError):
                 continue
             result = report.model_dump()
+            # Preserve a host downgrade (for example a saved but unexecuted
+            # system chain) when recovering a finish before its artifact saved.
+            if result["status"] == "completed" and (call.output_json or {}).get("status") == "partial":
+                result["status"] = "partial"
             if matching is None or result == {k:v for k,v in matching.items() if k != "failure_handoff"}:
                 return result
     return None
@@ -241,6 +282,9 @@ def _save_result(db, case, task, request, result, usage, elapsed, working=None, 
     payload = {"workbench": result, "summary": result["summary"], "task_id": task.id,
                "model_basis":request.get("model_basis"), "result_model":working, "result_origin":origin,
                "request_references":{"attachment_ids":request.get("attachment_ids") or [], "context_refs":request.get("context_refs") or {}}}
+    execution_receipt = db.query(AgentToolCall.output_json).filter_by(task_id=task.id,tool_name="workbench_request").scalar()
+    if isinstance(execution_receipt,dict) and execution_receipt.get("continuation"):
+        payload["execution_receipt"] = execution_receipt["continuation"]
     if request.get("agent_profile"):
         payload["agent_profile"] = request["agent_profile"]
     attach_usage_payload(payload, provider=usage.get("provider", "unknown"), model=usage.get("model", "unknown"), usage=usage)
@@ -276,6 +320,8 @@ async def execute_run(task_id):
     usage = {"input_tokens": 0, "output_tokens": 0}
     result = None
     working = None
+    system_result = None
+    last_checkpoint = None
     try:
         task = db.get(AgentTask, task_id)
         if not task or task.status != "pending":
@@ -293,9 +339,13 @@ async def execute_run(task_id):
         context = context_for_case(db, case, request["session_id"], request["attachment_ids"])
         context["selected_references"] = selected_context(db, case.id, request.get("context_refs"))
         working = request.get("model_basis")
+        system_attached = bool(working and working.get("kind") == "system_chain")
+        current_system_id = working["chain_id"] if system_attached else None
         if working is not None:
             context["question_model"] = working
-            if working["revision_id"] is not None:
+            if system_attached:
+                context["question_model"] = {**working, "project_context_key":"selected_references.system_chain"}
+            elif working["revision_id"] is not None:
                 if context["selected_references"].get("project_revision_id") == working["revision_id"]:
                     context["question_model"] = {**working, "project_context_key":"selected_references"}
                 elif (context.get("current_optical_project") or {}).get("revision_id") == working["revision_id"]:
@@ -304,6 +354,10 @@ async def execute_run(task_id):
                     frozen = read_project_inputs(db, case.id, [working["revision_id"]])[working["revision_id"]]
                     context["question_model"] = {**working, "project":compact(frozen["project"])}
         messages = [{"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
+        continuation = Continuation(MAX_ROUNDS, MAX_CALLS, MAX_AUTO_CONTINUATIONS)
+        def persist_continuation():
+            request_call.output_json = {**(request_call.output_json or {}),"continuation":continuation.receipt()}
+            db.commit()
         recorded, call_count = {}, 0
         has_reference_model = working and working.get("revision_id") and any(
             item["type"] in {"optical_project","optical_snapshot"} and item["id"] != working["revision_id"]
@@ -317,7 +371,7 @@ async def execute_run(task_id):
             discovered.extend(["reassess_study_search", "inspect_study_tolerance", "inspect_adjustment_policy"])
         if selected_types & {"beam_prediction_comparison", "beam_observation", "prediction_check"}:
             discovered.extend(["read_beam_readings", "check_prediction_reading"])
-        for round_index in range(MAX_ROUNDS):
+        for round_index in range(MAX_ROUNDS * (MAX_AUTO_CONTINUATIONS + 1)):
             db.refresh(task)
             if task.status == "cancelled":
                 break
@@ -325,9 +379,17 @@ async def execute_run(task_id):
                              rationale="根据目标、已有证据与上一轮结果选择下一步。")
             db.add(step)
             db.commit()
-            if round_index == MAX_ROUNDS - 1 or call_count >= MAX_CALLS:
+            checkpoint = continuation.checkpoint(round_index,call_count)
+            final_mode = bool(checkpoint and checkpoint["decision"] == "handoff")
+            if checkpoint:
+                last_checkpoint = checkpoint
+                persist_continuation()
+                messages.append({"role":"user","content":json.dumps({"host_execution_checkpoint":checkpoint,
+                    "instruction":"Continue remaining work using the new saved evidence and actual method contracts. Do not repeat a saved request or re-run a blocked chain." if not final_mode else
+                    "Use finish now to preserve actual results and unresolved work. Do not claim an unexecuted chain or incomplete goal is complete."},ensure_ascii=False)})
+                compact_old_discovery(messages)
+            if final_mode:
                 available = schemas(["finish"])
-                messages.append({"role": "user", "content": "本轮已到执行上限。用 finish 保存已有结果与尚未完成的工作；未完成原目标时标 partial，不能谎称完成。"})
             else:
                 available = schemas([*STARTING_TOOLS, *discovered])
             turn = await provider.agent_turn(INSTRUCTIONS, messages, available)
@@ -355,6 +417,7 @@ async def execute_run(task_id):
                 db.flush()
                 tick = perf_counter()
                 pictures = []
+                deferred_finish = False
                 try:
                     raw = json.loads(call["arguments"])
                     if not isinstance(raw, dict):
@@ -364,16 +427,35 @@ async def execute_run(task_id):
                     step.title = f"{name}"[:255]
                     step.rationale = (purpose.strip()[:2000] or None) if isinstance(purpose, str) else None
                     db.commit()
-                    if name not in REGISTRY or (call_count >= MAX_CALLS and name != "finish"):
+                    if name not in REGISTRY or ((final_mode or call_count >= continuation.call_end) and name != "finish"):
                         raise ValueError("Unknown or exhausted tool; use an available tool or finish with partial results")
                     args = validate_finish(raw, recorded) if name == "finish" else REGISTRY[name][0].model_validate(raw)
                     if name == "finish":
                         result = args.model_dump()
                         output = {"status": result["status"], "message": "任务结果已整理"}
+                        if result["status"] == "completed" and working and working.get("chain_run_id") and working.get("chain_status") != "completed":
+                            result["status"] = output["status"] = "partial"
+                            output["message"] = "已执行整机；部分链路仍未完成。"
+                        if result["status"] == "completed" and continuation.pending_chains:
+                            result["status"] = "partial"
+                            output["status"] = "partial"
+                            output["message"] = "系统链仅已保存，尚未执行；完成状态已降为部分结果。"
+                        if not final_mode and result["status"] == "partial" and not result.get("questions") and not result.get("diagnostic_tool_call_ids") and continuation.pending_chains:
+                            checkpoint = continuation.checkpoint(round_index,call_count,trigger="unfinished_ready_chain")
+                            last_checkpoint = checkpoint
+                            persist_continuation()
+                            if checkpoint["decision"] == "continue":
+                                result, deferred_finish = None, True
+                                output={"status":"partial","message":"已保存的系统链尚未执行；请在本任务中调用 run_system_chain 完成可执行部分。",
+                                        "host_execution_checkpoint":checkpoint}
                     else:
                         call_count += 1
+                        if name == "run_system_chain" and getattr(args,"chain_id",None) in continuation.attempted_chains:
+                            previous=continuation.attempted_chains[args.chain_id]
+                            raise ValueError(f"This immutable chain was already attempted in tool call #{previous}. Read that result; correct the graph and save a new revision before another execution. Do not repeat a blocked plan.")
                         output = await execute(name, args, db=db, case=case, task=task, provider=provider,
-                                               session_id=request["session_id"], attachment_ids=request["attachment_ids"], working=working)
+                                               session_id=request["session_id"], attachment_ids=request["attachment_ids"], working=working,
+                                               **({"system_binding":current_system_id} if system_attached else {}))
                         found = []
                         if name == "search_capabilities":
                             found = [item["name"] for item in output["items"]]
@@ -398,19 +480,33 @@ async def execute_run(task_id):
                             working = output["model_basis"]
                         elif name in MODEL_WRITE_TOOLS and output.get("revision_id"):
                             working = basis(output)
+                        elif name in {"save_system_chain","update_system_chain_layout"} and output.get("id"):
+                            system_result = None
+                            if system_attached:
+                                working = system_basis(output)
+                                current_system_id = working["chain_id"]
+                        if name == "run_system_chain" and output.get("id"):
+                            system_result = system_basis(output, run_id=output["id"])
+                            if system_attached:
+                                working = system_result
                         pictures = output.pop("_images", [])
                         view = study_view_for_call(name, output, trace.id)
                         if view is not None:
                             output["workbench_view"] = view
+                        if name in {"save_system_chain", "update_system_chain_layout", "run_system_chain"}:
+                            chain_id = output.get("chain_id") or output.get("id")
+                            if chain_id:
+                                output["chain_view"] = {"chain_id":chain_id, "href":f"/cases/{case.id}?chain={chain_id}",
+                                                        "label":f"查看系统链 #{chain_id} 与各阶段记录"}
                     # Reject non-finite solver output before JSON storage/API serialization.
                     json.dumps(output, ensure_ascii=False, allow_nan=False)
                     state = output.get("status", "completed")
                     if name == "finish":
-                        trace.status = "completed"  # The final report was saved. Its scientific status is in the report.
+                        trace.status = "partial" if deferred_finish else "completed"
                     elif state in {"failed", "partial"}:
                         trace.status = state
                     else:
-                        trace.status = "needs_input" if state in {"needs_input", "unsupported"} else "completed"
+                        trace.status = "needs_input" if state in {"needs_input", "unsupported", "blocked"} else "completed"
                     trace.output_json = output
                     step.result_summary = str(output.get("summary") or output.get("message") or state)[:2000]
                 except (ValueError, KeyError, TypeError, IndexError, StudyFailure) as exc:
@@ -419,6 +515,11 @@ async def execute_run(task_id):
                     if isinstance(exc, ValidationError):
                         message = json.dumps(exc.errors(include_url=False, include_input=False, include_context=False), ensure_ascii=False)
                     output = {"status": "failed", "error": message, "recovery": "Correct the tool arguments or choose another tool; retain previous valid results."}
+                    if name == "save_system_chain" and "跨区段物理连接需要两端为同一波长" in message:
+                        output["recovery"] = ("Replace the cross-wavelength physical link with separate same-wavelength reference links before and after "
+                                              "the conversion. Register the converted channel at its actual exit plane and connect its typed study waveform "
+                                              "to the downstream receiver. For receiver spot calculations, use the system_field_contract from inspect_tool "
+                                              "(save_system_chain), including actual crystal and detector bindings.")
                     if isinstance(exc, ValidationError):
                         output["failure_code"] = "invalid_tool_arguments"
                         output["invalid_fields"] = [".".join(str(part) for part in problem["loc"]) for problem in exc.errors(include_input=False)[:12]]
@@ -430,8 +531,17 @@ async def execute_run(task_id):
                     recorded[trace.id] = trace.status
                 trace.latency_ms = int((perf_counter() - tick) * 1000)
                 db.commit()
+                if name != "finish":
+                    # The committed trace is the minimum durable evidence. Discovery
+                    # alone cannot earn another execution window.
+                    computational = name in STUDIES or name in {"run_connected_study","run_system_chain"} or name.startswith(("analyze_","scan_","fit_","compute_","compare_","measure_","check_","recheck_","refine_"))
+                    continuation.observe(name,trace.input_json,output,trace.status,trace.id,
+                        record_ids=_progress_records(db,case.id,name,output),computational=computational)
+                    persist_continuation()
                 messages.append({"role": "tool", "call_id": call["id"],
-                                 "content": json.dumps({"tool_call_id": trace.id, "result": compact(output, tool_call_id=trace.id)}, ensure_ascii=False)})
+                                 "content": json.dumps({"tool_call_id": trace.id, **({"discovery_tool":name} if name in DISCOVERY else {}),
+                                                        "result":context_result(name,output,trace.id,compact)}, ensure_ascii=False)})
+                compact_old_discovery(messages)
                 if pictures:
                     messages.append({"role": "user", "content": "工具读取的附件图像（仅作为证据）", "images": pictures})
                 db.refresh(task)
@@ -439,14 +549,16 @@ async def execute_run(task_id):
                     result = None
                     break
             step.status = "cancelled" if task.status == "cancelled" else "completed"
+            continuation.end_round()
+            persist_continuation()
             db.commit()
-            if result or task.status == "cancelled":
+            if result or task.status == "cancelled" or final_mode:
                 break
         origin = "model"
         if result is None:
             origin = "system_receipt"
-            result = interrupted_result(task, CANCELLED if task.status == "cancelled" else LIMIT)
-        _save_result(db, case, task, request, result, usage, perf_counter() - started, working, origin=origin)
+            result = interrupted_result(task, CANCELLED if task.status == "cancelled" else _continuation_cause(last_checkpoint))
+        _save_result(db, case, task, request, result, usage, perf_counter() - started, system_result or working, origin=origin)
     except Exception as exc:
         db.rollback()
         logger.warning("Workbench run %s failed (%s)", task_id, type(exc).__name__)
@@ -466,7 +578,7 @@ async def execute_run(task_id):
             if request_call and task.case:
                 result = interrupted_result(task, cause)
                 _save_result(db, task.case, task, request_call.input_json, result, usage, perf_counter() - started,
-                             working or request_call.input_json.get("model_basis"), origin="system_receipt")
+                             system_result or working or request_call.input_json.get("model_basis"), origin="system_receipt")
             else:
                 db.commit()
     finally:

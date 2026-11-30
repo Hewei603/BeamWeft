@@ -16,12 +16,21 @@ import {hasLockedParameters, portReferences} from './elementRemovalPlan.js';
 import PowerMeasurements from './PowerMeasurements';
 import {SharedIndexRow} from './SharedMediumIndices';
 import {withIncidentWavelength} from './sharedMedium.js';
+import SharedMirrorChoice from './SharedMirrorChoice';
+import {actionLabel,mirrorAction,upstreamFaces} from './sharedInteractions.js';
 import {frozenIndexModel} from './inventoryTargets';
 import './RegisteredSections.css';
 
 const fmt = value => Number.isFinite(value) ? Number(value.toPrecision(5)) : '—';
 
-const powerStage=(el,scope)=>({scope,element_uid:el.uid,name:el.name});
+const powerStage=(el,scope,path)=>{
+  const stage={scope,element_uid:el.uid,name:el.name};
+  if (path && scope==='host' && el.kind==='mirror') {
+    const action=mirrorAction(path,el.uid);
+    stage.interaction=action==='legacy_reflect'?'reflect':action || null;
+  }
+  return stage;
+};
 
 function PathEditor({catalog,draft,route,trace,materialReadings,change,remove,onEdit,elements,hostWavelength,openRequest,unlock}) {
   const { path, arm } = route;
@@ -39,17 +48,20 @@ function PathEditor({catalog,draft,route,trace,materialReadings,change,remove,on
       if(entry){entry.open=true;target=entry;}
     }
     if(openRequest.sharedUid){
-      const row=Array.from(root.querySelectorAll('.shared-index-row')).find(item=>item.dataset.elementUid===openRequest.sharedUid);
+      const row=Array.from(root.querySelectorAll('.shared-index-row,.shared-mirror-choice')).find(item=>item.dataset.elementUid===openRequest.sharedUid);
       if(row){row.closest('details').open=true;target=row;}
     }
     target.scrollIntoView({block:'center'});
-    target.querySelector('summary, input:not(:disabled), button')?.focus({preventScroll:true});
+    target.querySelector('summary, input:not(:disabled), select:not(:disabled), button')?.focus({preventScroll:true});
   },[openRequest,path.uid]);
   const edit=(k,v)=>change({...path,[k]:v});
   const downstream=path.downstream||[];
   const anchor=elements.findIndex(el=>el.uid===path.target_uid);
   const ends=anchor<0?[]:elements.slice(anchor).filter(el=>el.uid);
   const end=path.through_uid || downstream.at(-1)?.target_uid || path.target_uid;
+  const mirrors=route.shared.filter(({element})=>element.kind==='mirror');
+  const priorFaces=anchor>0 ? upstreamFaces(elements,anchor) : [];
+  const choices=mirrors.map(({element})=>mirrorAction(path,element.uid));
   const sameWavelength = Number.isFinite(hostWavelength) && Number.isFinite(path.wavelength_nm)
     && Math.abs(hostWavelength - path.wavelength_nm) <= 1e-12 * Math.max(hostWavelength, path.wavelength_nm);
   const media = route.shared.filter(({element})=>usesIndex(element));
@@ -72,11 +84,23 @@ function PathEditor({catalog,draft,route,trace,materialReadings,change,remove,on
       <Num label="入射波长 / nm" value={path.wavelength_nm} change={value=>change(withIncidentWavelength(path,value))}/>
       <label>参数来源或假设<input value={path.source_note ?? ''} onChange={e=>edit('source_note',e.target.value)}/></label>
     </div>
+    <div className="shared-path-scope">
+      <small>从入口的入射面算到终点的出射面，包含两端元件。
+        {priorFaces.length>0 && '入口紧邻 '+priorFaces.map(el=>el.name).join('、')+' 的下游侧。若要经过该元件，请把入口移到它。'}</small>
+      {mirrors.length>0 && <><div className="section-fields">
+        {mirrors.map(({element})=><SharedMirrorChoice key={element.uid} element={element} path={path} change={change}
+          label={element.name+' · '+(path.wavelength_nm==null?'支路波长待定':path.wavelength_nm+' nm')}/>)}
+      </div>
+        {choices.includes('legacy_reflect') && <small>旧版本按主光路的镜面反射计算。可根据实际走向逐面确认。</small>}
+        {choices.includes('') && <small>这条支路的计算会停在第一个尚未选择传播动作的镜面。</small>}
+        {choices.includes('transmit_thin') && <small>薄面透射保留登记的孔径。基底厚度、折射和镀膜损耗需要独立模型或功率数据。</small>}
+      </>}
+    </div>
     {media.some(({element})=>element.uid===path.target_uid) && renderIndex(elements[anchor])}
     {path.through_uid && media.length>0 && <label className="section-inline"><input type="checkbox" checked={path.inherit_index_at_same_wavelength ?? true}
       onChange={e=>edit('inherit_index_at_same_wavelength',e.target.checked)}/> 使用支路波长处的材料模型。同波长时，未填写的支路折射率沿用主路值</label>}
     <details key={path.uid} ref={sharedFields}><summary>共享元件与介质折射率</summary>
-      <p>{route.shared.map(r=>r.element.name).join(' → ')}</p>
+      <p>{route.shared.map(({element})=>element.name+'（'+actionLabel(path,element,catalog.models)+'）').join(' → ')}</p>
       {route.broken && <p role="alert">原路径已断开，请重新选择入口或终点。</p>}
       {!path.through_uid && !route.broken && media.length>0 && <p>此路径按段登记折射率。切换后，入口至终点间的元件随主光路更新，已填的支路值继续优先。
         <button type="button" onClick={()=>change(bindSharedRange(path,elements,path.target_uid,end))}>改为按端点共享</button></p>}
@@ -165,7 +189,7 @@ export default function RegisteredSections({catalog,draft, positions, routes, cu
     elements={draft.system.elements} trace={result?.sections?.paths?.find(t=>t.uid===p.uid)} materialReadings={result?.material_indices}
     openRequest={openRequest} change={alter} onEdit={onEdit} remove={()=>onEdit({...draft,incident_paths:paths.filter(item=>item.uid!==p.uid),assemblies:(draft.assemblies || []).filter(g=>g.path_uid!==p.uid)})}/></fieldset>
     <PathPower title={p.name+' · 功率收支'} budget={p.power_budget} wavelength={p.wavelength_nm} disabled={disabled}
-      stages={[...p.elements.filter(e=>e.uid).map(e=>powerStage(e,'arm')),...routes.find(r=>r.path.uid===p.uid).shared.map(r=>powerStage(r.element,'host'))]}
+      stages={[...p.elements.filter(e=>e.uid).map(e=>powerStage(e,'arm')),...routes.find(r=>r.path.uid===p.uid).shared.map(r=>powerStage(r.element,'host',p))]}
       result={budgets.find(b=>b.path_uid===p.uid)} plane={plane} change={v=>alter({...p,power_budget:v,elements:p.elements.map(el=>el.uid?el:{...el,uid:localId()})})}/>
   </React.Fragment>;
   return <section className="registered-sections" aria-label="共面光束对照"><div className="section-heading"><div><h3>观察面</h3>

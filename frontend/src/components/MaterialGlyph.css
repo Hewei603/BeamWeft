@@ -1,0 +1,14 @@
+.material-optic { color:#8aafc2; }
+.material-optic[data-medium-kind=crystal] { color:#b79bde; }
+.material-optic.active { color:#76ccad; }
+.material-optic.absorber { color:#d8aa77; }
+.material-optic.cap { color:#94b6c8; }
+.material-optic .material-silhouette { stroke-width:1; stroke-opacity:.66; }
+.material-optic .material-polish { stroke:none; fill:currentColor; fill-opacity:.30; }
+.material-optic .material-facets { fill:none; stroke:currentColor; stroke-width:.8; stroke-opacity:.58; }
+.material-optic.is-selected .material-silhouette,
+.rail-optic:is(.selected,:focus-visible) .material-silhouette { stroke:#e1f6f8; stroke-opacity:.95; stroke-width:1.5; }
+@media print, (forced-colors:active) {
+  .material-optic .material-silhouette { fill:none; stroke:currentColor; stroke-opacity:1; }
+  .material-optic .material-polish { display:none; }
+}

@@ -3,5 +3,5 @@ import {deferredPanel} from './deferredPanel';
 import './ScientificStudies.css';
 
 const loadStudies = () => import('./ScientificStudies');
-export const ScientificStudyOutput = deferredPanel(loadStudies, '计算结果', 'ScientificStudyOutput');
-export default deferredPanel(loadStudies, '分析记录');
+export const ScientificStudyOutput = deferredPanel(loadStudies, ['计算结果','Calculation results'], 'ScientificStudyOutput');
+export default deferredPanel(loadStudies, ['分析记录','Analysis records']);

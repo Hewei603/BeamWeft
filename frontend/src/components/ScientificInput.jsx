@@ -4,6 +4,8 @@ import StudyObjectInput from './StudyObjectInput';
 import OriginalFileInput,{fileRef} from './OriginalFileInput';
 import {choiceLabel, objectInputSchema} from './studyObjectSchema';
 import {choiceValue} from './useLayoutStudyChoices';
+import {useUiText} from '../LanguageContext';
+import {englishInputTitle} from './studyEnglishLabels';
 
 export function shape(field) {
   const options=field.anyOf?.filter(s=>s.type!=='null');
@@ -81,7 +83,7 @@ function OriginalList({title,refs,files,onChange,disabled,min,max,id}) {
   </fieldset>;
 }
 export function InputField({name,field:original,value,required,onChange,port,schema,files=[],disabled=false,markOptional=true,onBlur,inheritedTitle,choices}) {
-  const field=shape(original), title=original.title || name, id=useId();
+  const ui=useUiText(),field=shape(original), title=ui(original.title || name,englishInputTitle(name,original.title || name)), id=useId();
   const props={id,name,disabled,onBlur,value:value??'',required,onChange:e=>onChange(e.target.value)};
   let control;
   const originalKind=originalField(schema,original);
@@ -91,8 +93,8 @@ export function InputField({name,field:original,value,required,onChange,port,sch
   if(choices){
     const selected=choiceValue(inputWidget(original),value);
     const missing=selected && !choices.some(item=>item.value===selected);
-    control=<select {...props} value={selected}><option value="">{choices.length?(required?'请选择':'未指定'):'所选光路中没有此类对象'}</option>
-      {missing && <option value={selected}>{selected}（所选光路中缺失）</option>}
+    control=<select {...props} value={selected}><option value="">{choices.length?(required?ui('请选择','Select'):ui('未指定','Not specified')):ui('所选光路中没有此类对象','No matching objects in this layout')}</option>
+      {missing && <option value={selected}>{selected} · {ui('所选光路中缺失','Missing from this layout')}</option>}
       {choices.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select>;
   }else if(originalKind==='list'){
     let refs;
@@ -106,19 +108,19 @@ export function InputField({name,field:original,value,required,onChange,port,sch
     control=<OriginalFileInput id={id} name={name} required={required} disabled={disabled} onBlur={onBlur}
       files={files} reference={ref} onSelect={next=>onChange(next?JSON.stringify(next):'')}/>;
   } else if (port?.shape==='interval') {
-    control=<input {...props} type="text" placeholder="单个数值，或 下限, 上限"/>;
+    control=<input {...props} type="text" placeholder={ui('单个数值，或 下限, 上限','One value, or lower, upper')}/>;
   } else if (field.enum || field.type==='boolean') {
-    control=<select {...props}><option value="">{required?'请选择':'未指定'}</option>{(field.enum || [true,false]).map(v=>
-      <option value={JSON.stringify(v)} key={JSON.stringify(v)}>{choiceLabel(field,v)}</option>)}</select>;
+    control=<select {...props}><option value="">{required?ui('请选择','Select'):ui('未指定','Not specified')}</option>{(field.enum || [true,false]).map(v=>
+      <option value={JSON.stringify(v)} key={JSON.stringify(v)}>{ui(choiceLabel(field,v),typeof v==='boolean'?(v?'Yes':'No'):String(v))}</option>)}</select>;
   } else if (['number','integer','string'].includes(field.type)) {
     control=<input {...props} type={field.type==='string'?'text':'number'} step={field.type==='integer'?1:'any'}
       min={field.minimum} max={field.maximum} minLength={field.minLength} maxLength={field.maxLength}/>;
   } else {
     const numericList=numericSequence(field);
-    const hint = field.type==='array' && field.items?.type==='string' ? '每行一项，或粘贴 JSON 字符串数组' : '输入 JSON';
-    control=<textarea {...props} rows={numericList?2:4} spellCheck={false} placeholder={numericList?'用空格或逗号分隔数值，或粘贴 JSON 数组':hint}/>;
+    const hint = field.type==='array' && field.items?.type==='string' ? ui('每行一项，或粘贴 JSON 字符串数组','One item per line, or a JSON string array') : ui('输入 JSON','Enter JSON');
+    control=<textarea {...props} rows={numericList?2:4} spellCheck={false} placeholder={numericList?ui('用空格或逗号分隔数值，或粘贴 JSON 数组','Numbers separated by spaces or commas, or a JSON array'):hint}/>;
   }
-  return <div className="study-input"><label htmlFor={id}>{title}{!required && markOptional?'（可选）':''}</label>{control}
+  return <div className="study-input"><label htmlFor={id}>{title}{!required && markOptional?ui('（可选）',' (optional)'):''}</label>{control}
     {inheritedTitle && <small>留空沿用「{inheritedTitle}」中的值。</small>}
     {original.description && <small>{original.description}</small>}</div>;
 }

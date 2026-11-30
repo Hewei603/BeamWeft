@@ -22,6 +22,9 @@
 .shared-index-row { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:.45rem .9rem; align-items:center; padding:.55rem 0; border-top:1px solid #344957; }
 .shared-index-summary,.shared-index-edit label { display:grid; gap:.2rem; }
 .shared-index-summary strong { color:#dcecf0; font-size:.86rem; }
+.shared-path-scope { display:grid; gap:.3rem; }
+.shared-path-scope small { color:#b0c6d1; }
+.shared-path-scope .section-fields { margin:.2rem 0; }
 .shared-index-result { color:#b4dbd9; font-variant-numeric:tabular-nums; font-size:.85rem; }
 .shared-index-citation { color:#b1c2cc; overflow-wrap:anywhere; font-size:.75rem; }
 .shared-index-edit { display:flex; align-items:end; gap:.5rem; flex-wrap:wrap; }

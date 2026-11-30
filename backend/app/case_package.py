@@ -84,13 +84,16 @@ def _write_file(archive, obj, member):
 
 
 def _optical_inputs(generated):
-    from .workbench.observation import OpticalLayout
-    from .workbench.study_layouts import study_layout_inputs
-
     for row in generated:
         if row.content_type in {"optical_project", "optical_snapshot"}:
             yield (row.content or {}).get("project") or {}
+        elif row.content_type == "system_chain":
+            for node in (row.content or {}).get("graph", {}).get("nodes", []):
+                if node.get("kind") == "layout":
+                    yield node["project"]
         elif row.content_type == "scientific_study":
+            from .workbench.observation import OpticalLayout
+            from .workbench.study_layouts import study_layout_inputs
             for source in study_layout_inputs(row.id, row.content or {}):
                 if source["kind"] == "frozen":
                     frozen = row.content["inputs"][source["input_key"]]
@@ -117,16 +120,22 @@ def _refs(generated):
 
 
 def _history(db, case, generated, sources, principal):
-    from .design import service as design_service
-    from .workbench import service as workbench_service
-
     def rows(model, relation):
         return db.query(model).filter(relation).order_by(model.id).all()
 
     tasks = rows(AgentTask, (AgentTask.case_id == case.id) & AgentTask.mode.in_(["design", "workbench"]))
-    active = design_service.ACTIVE_RUNS | workbench_service.ACTIVE_RUNS
-    if any(task.status in {"pending", "running"} or task.id in active for task in tasks):
-        raise PackageError("案例有正在运行的任务。请等待完成，或在工作台停止任务后导出。")
+    if tasks:
+        from .design import service as design_service
+        from .workbench import service as workbench_service
+        from .run_ownership import owner_state
+        active = design_service.ACTIVE_RUNS | workbench_service.ACTIVE_RUNS
+        if any(task.status in {"pending", "running"} or task.id in active for task in tasks):
+            raise PackageError("案例有正在运行的任务。请等待完成，或在工作台停止任务后导出。")
+        for task in tasks:
+            if task.status == "cancelled":
+                request = db.query(AgentToolCall.input_json["execution_owner"]).filter_by(task_id=task.id,tool_name=task.mode+"_request").scalar()
+                if owner_state(db.get_bind(),request) == "live":
+                    raise PackageError("停止请求已接收，当前调用仍在结束。请等待工作台确认已停止后再导出。")
     task_ids = [task.id for task in tasks]
     calls = rows(AgentToolCall, AgentToolCall.task_id.in_(task_ids))
     params = case.parameters or {}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import {useErrorText, useUiText} from '../LanguageContext';
 
 // Keep the editor and its draft mounted while another panel downloads or retries.
 export function deferredPanel(load, label, exportName = 'default') {
@@ -13,6 +14,9 @@ export function deferredPanel(load, label, exportName = 'default') {
     return request;
   }
   return function DeferredPanel(props) {
+    const q = useUiText();
+    const errorText = useErrorText();
+    const name = Array.isArray(label) ? q(...label) : label;
     const [attempt, setAttempt] = useState(0);
     const [error, setError] = useState(null);
     const [Loaded, setLoaded] = useState(() => Component);
@@ -24,9 +28,9 @@ export function deferredPanel(load, label, exportName = 'default') {
       return () => { active = false; };
     }, [attempt, Loaded]);
     if (Loaded) return <Loaded {...props}/>;
-    if (error) return <div className="error" role="alert">{label}加载失败。{error.message}
+    if (error) return <div className="error" role="alert">{q(`${name}加载失败。`,`Could not load ${name}. `)}{errorText(error)}
       {' '}<button type="button" className="btn btn-secondary"
-        onClick={() => {setError(null); setAttempt(n => n + 1);}}>重新加载{label}</button></div>;
-    return <p role="status" className="field-note">正在加载{label}…</p>;
+        onClick={() => {setError(null); setAttempt(n => n + 1);}}>{q(`重新加载${name}`,`Reload ${name}`)}</button></div>;
+    return <p role="status" className="field-note">{q(`正在加载${name}…`,`Loading ${name}…`)}</p>;
   };
 }

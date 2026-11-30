@@ -1,17 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import { workbenchApi } from '../api/workbench';
 import { useBenchPreview } from './useBenchPreview';
+import {useErrorText,useUiText} from '../LanguageContext';
+import StationFootprint from './StationFootprint';
 
 const fmt = value => Number.isFinite(value) ? Number(value.toPrecision(6)).toString() : '—';
 const percent = value => fmt(100*value)+'%';
 
-export function ModeOverlapResult({result}) {
+export function ModeOverlapResult({result,canvasReadout=false}) {
+  const ui=useUiText();
   const {plane, beams, intensity, coherent}=result;
+  const [footprintOpen,setFootprintOpen]=useState(false);
+  const radius=(beam,axis)=>beam.radii_mm?.[axis]==null?'—':fmt(beam.radii_mm[axis]*1000);
   return <div className="mode-overlap-result">
-    <p><strong>{beams[0].name} × {beams[1].name}</strong> · {plane.name} · z = {fmt(plane.z_mm)} mm</p>
-    <dl><div><dt>横向强度相似度</dt><dd>{intensity.status==='completed' ? percent(intensity.cosine) : intensity.note}</dd></div>
-      <div><dt>空间基模投影功率比例</dt><dd>{coherent.status==='completed' ? percent(coherent.power_fraction) : coherent.note}</dd></div></dl>
-    <p>强度相似度反映两个光斑在此截面的形状、大小与位置是否一致。基模投影还计入波前曲率与指向，假设偏振相同。</p>
+    <p><strong>{canvasReadout?plane.name:beams[0].name+' × '+beams[1].name}</strong> · {canvasReadout?ui('局部 z','Local z'):plane.name+' · z'} = {fmt(plane.z_mm)} mm</p>
+    {canvasReadout&&<dl className="chain-mode-radii">{beams.map(beam=><div key={beam.uid}>
+      <dt>{fmt(beam.wavelength_nm)} nm</dt><dd>{ui('半径','Radius')} T {radius(beam,'tangential')} / S {radius(beam,'sagittal')} μm</dd>
+    </div>)}</dl>}
+    <dl><div><dt>{ui('横向强度相似度','Transverse intensity similarity')}</dt><dd>{intensity.status==='completed' ? percent(intensity.cosine) : intensity.note}</dd></div>
+      <div><dt>{ui('空间基模投影功率比例','Fundamental-mode power projection')}</dt><dd>{coherent.status==='completed' ? percent(coherent.power_fraction) : coherent.note}</dd></div></dl>
+    {canvasReadout?<StationFootprint beams={beams} name={beam=>beams.find(item=>item.uid===beam.uid)?.name||beam.uid} open={footprintOpen} onToggle={setFootprintOpen}/>:
+      <p>{ui('强度相似度比较两束光在此面上的形状、大小和位置。相干投影还计入波前曲率与指向，假设偏振相同。','Intensity similarity compares beam shape, size and position. Coherent projection also includes wavefront curvature and pointing, assuming equal polarization.')}</p>}
     {result.scope_warnings?.map(line=><p key={line} className="wb-warning">{line}</p>)}
     <details><summary>核对截面参数与假设</summary>
       <table><caption>沿登记光路正向 · 波前曲率 R 为正表示发散</caption>
@@ -30,10 +39,11 @@ export function ModeOverlapResult({result}) {
   </div>;
 }
 
-export default function ModeOverlap({caseId, draft, revision, dirty, plane, paths, selectedPath, disabled, onOpenStudy}) {
-  const [open,setOpen]=useState(false), [left,setLeft]=useState('primary'), [right,setRight]=useState(null);
+export default function ModeOverlap({caseId, draft, revision, dirty, plane, paths, selectedPath, disabled, onOpenStudy, canvasReadout=false}) {
+  const ui=useUiText(),errorText=useErrorText();
+  const [open,setOpen]=useState(canvasReadout), [left,setLeft]=useState('primary'), [right,setRight]=useState(null);
   const [pending,setPending]=useState(false), [receipt,setReceipt]=useState(null);
-  const options=[{uid:'primary',name:draft.system.mode==='single_pass'?'主光束':'腔基模'},...paths];
+  const options=[{uid:'primary',name:draft.system.mode==='single_pass'?ui('主光束','Main beam'):ui('腔基模','Fundamental cavity mode')},...paths];
   const first=options.find(b=>b.uid===left)?.uid || 'primary';
   const others=options.filter(b=>b.uid!==first);
   const second=others.find(b=>b.uid===right)?.uid || others.find(b=>b.uid===selectedPath)?.uid || others[0]?.uid;
@@ -55,14 +65,14 @@ export default function ModeOverlap({caseId, draft, revision, dirty, plane, path
     } catch(cause){setReceipt({sourceKey,error:cause.message});} finally{setPending(false);}
   }
   if(!second)return null;
-  return <details className="mode-overlap" onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}>
-    <summary>比较截面光场</summary>{open && <>
-      {options.length>2 && <div className="section-fields"><label>第一束光<select value={first} onChange={e=>setLeft(e.target.value)}>
+  return <details className="mode-overlap" open={open} onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}>
+    <summary>{ui('比较截面光场','Compare transverse fields')}</summary>{open && <>
+      {options.length>2 && <div className="section-fields"><label>{ui('第一束光','First beam')}<select value={first} onChange={e=>setLeft(e.target.value)}>
         {options.map(b=><option key={b.uid} value={b.uid}>{b.name}</option>)}</select></label>
-      <label>第二束光<select value={second} onChange={e=>setRight(e.target.value)}>
+      <label>{ui('第二束光','Second beam')}<select value={second} onChange={e=>setRight(e.target.value)}>
         {others.map(b=><option key={b.uid} value={b.uid}>{b.name}</option>)}</select></label></div>}
-      {error ? <p role="alert">{error} <button onClick={retry}>重新计算</button></p> :
-        data ? <ModeOverlapResult result={data}/> : <p role="status">正在计算选定截面的光场…</p>}
+      {error ? <p role="alert">{errorText(error)} <button onClick={retry}>{ui('重新计算','Recalculate')}</button></p> :
+        data ? <ModeOverlapResult result={data} canvasReadout={canvasReadout}/> : <p role="status">{ui('正在计算选定截面的光场…','Calculating fields at the selected plane…')}</p>}
       {data && (dirty || !revision ? <small>保存工程或独立方案后，可以把该截面比较存入分析记录。</small> :
         receipt?.id && receipt.sourceKey===sourceKey ? <button type="button" className="btn btn-secondary"
           onClick={()=>onOpenStudy(receipt.id)}>打开截面比较记录 #{receipt.id}</button> :

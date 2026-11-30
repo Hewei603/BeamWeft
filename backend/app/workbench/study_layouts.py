@@ -2,6 +2,7 @@
 from ..models import GeneratedContent
 from .network import declared_ports
 from .observation import OpticalLayout
+from .shared_media import archived_interactions
 from .project_outputs import LAYOUT, FrozenProjectOutputs
 from .study_inputs import SaveVariant, basis, save_variant, snapshot_request_key
 from .study_replay import binding_edges
@@ -29,7 +30,15 @@ def layout_objects(port, value):
         if not isinstance(model, dict):
             raise ValueError("所选光路的端口声明格式不完整。")
         components.append({**identity(row), "model": {"ports": declared_ports(model.get("kind"), model.get("ports"))}})
-    return {"incident_paths": [identity(row) for row in entries(value, "incident_paths")],
+    elements = []
+    position = 0.
+    for row in entries(value["system"], "elements"):
+        length = row.get("length_mm", 0.)
+        elements.append({**identity(row), "kind":row.get("kind"), "length_mm":length,
+                         "n":row.get("n", 1.), "entrance_mm":position})
+        if isinstance(length, (int, float)):
+            position += length
+    return {"elements":elements, "incident_paths": [identity(row) for row in entries(value, "incident_paths")],
             "observation_planes": [identity(row) for row in entries(value, "observation_planes")],
             "network": {"components": components}}
 
@@ -92,7 +101,7 @@ def begin_study_input(db, case_id, run_id, input_key, variant_name=None):
         identities = ("revision", "scope", "path_uid", "plane_uid", "element_uid")
         if any(evidence[key] != published.get(key) for key in identities if key in evidence):
             raise ValueError(f"来源工程 #{rid} 或其取值位置与原计算记录不一致。请核对输入来源。")
-        frozen = OpticalLayout.model_validate(row.content["inputs"][input_key])
+        frozen = OpticalLayout.model_validate(archived_interactions(row.content["inputs"][input_key]))
         if OpticalLayout.model_validate(published["value"]) != frozen:
             raise ValueError(f"来源工程 #{rid} 的光路与计算保存的输入不一致。请查看原计算的输入和来源。")
         model = source.row
@@ -102,7 +111,7 @@ def begin_study_input(db, case_id, run_id, input_key, variant_name=None):
         draft = SaveVariant(project=model["project"], source_revision_id=rid, base_revision_id=base, variant_name=label)
         note = f"从计算 #{run_id} 的输入 {input_key} 打开来源工程 #{rid} 的独立方案"
     else:
-        layout = OpticalLayout.model_validate(row.content["inputs"][input_key])
+        layout = OpticalLayout.model_validate(archived_interactions(row.content["inputs"][input_key]))
         note = f"从计算 #{run_id} 的输入 {input_key} 复制冻结光路"
         draft = SaveVariant(project={"title": label, **layout.model_dump(mode="json")}, variant_name=label)
     # Opening the same saved input selects its existing fork across installations. New solver

@@ -1,10 +1,13 @@
 import React, {useRef, useState} from 'react';
 import {casesApi} from '../api/cases';
-import {useLanguage} from '../LanguageContext';
+import {useErrorText, useLanguage, useUiText} from '../LanguageContext';
 import {downloadBlob} from './downloadFile';
+import {legacyState} from './legacyLabels';
 
 export function ModuleFile({file}) {
   const {t} = useLanguage();
+  const q = useUiText();
+  const errorText = useErrorText();
   const picker = useRef(null);
   const details = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -16,12 +19,12 @@ export function ModuleFile({file}) {
     try {
       if (backup) {
         await casesApi.restoreModuleFile(file.id, backup);
-        setFeedback({text:t('caseDetail.modulesTab.fileRestored') + ' #' + file.id});
+        setFeedback({restored:true});
       } else {
         downloadBlob(file.filename, await casesApi.downloadModuleFile(file.id));
       }
     } catch (cause) {
-      setFeedback({error:true, text:cause.message});
+      setFeedback({error:cause});
       if (details.current) details.current.open = true;
     } finally {
       setBusy(false);
@@ -45,10 +48,12 @@ export function ModuleFile({file}) {
             onClick={() => picker.current.click()}>{t('caseDetail.modulesTab.restoreFile')}</button>
         </> : <p>{t('caseDetail.modulesTab.noFileDigest')}</p>}
       </details>
-      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+      {feedback && <p role={feedback.error ? 'alert' : 'status'}>
+        {feedback.error ? errorText(feedback.error) : t('caseDetail.modulesTab.fileRestored') + ' #' + file.id}
+      </p>}
     </div>
     <div className="action-row">
-      <span className="meta-pill">{file.file_role}</span>
+      <span className="meta-pill">{legacyState(file.file_role, q)}</span>
       <button type="button" className="btn btn-secondary" disabled={busy}
         onClick={() => readOrRestore()}>{t('common.download')}</button>
     </div>

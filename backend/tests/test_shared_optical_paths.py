@@ -51,6 +51,108 @@ def solve(model):
     return analyze_layout(OpticalLayout.model_validate(model))["sections"]
 
 
+def test_shared_mirror_ports_on_internal_fold_are_local_to_each_beam_and_reusable():
+    from app.workbench.layout_prefix import LayoutPrefixes
+    model = apparatus()
+    model["system"]["elements"][1] = dict(kind="mirror", uid="fold", name="fold", radius_mm=160)
+    transmission = model["incident_paths"][0]
+    transmission["shared_interactions"] = {"fold": "transmit_thin"}
+    reflection = {**transmission, "uid":"return", "name":"return", "shared_interactions":{"fold":"reflect"}}
+    model["incident_paths"].append(reflection)
+    radii = measured(model)
+    d = 30 + 35 + 8/1.5
+    free = math.hypot(.24, .000780*d/(math.pi*.24))
+    focused, _ = transfer(80, .24, 780, 1.5)
+    assert radii["probe"]["radii_mm"]["tangential"] == pytest.approx(free)
+    assert radii["return"]["radii_mm"]["tangential"] == pytest.approx(focused)
+    slices = LayoutPrefixes.from_document(model)
+    for uid, kind in (("return","mirror"),("probe","space"),("return","mirror")):
+        value, where = slices.project("meter", uid)
+        assert value["system"]["elements"][1]["kind"] == kind
+        assert where["element_sources"][1]["shared_index"]["interaction"] == (
+            "reflect" if uid == "return" else "transmit_thin")
+    assert model["system"]["elements"][1]["kind"] == "mirror"
+
+
+def test_new_or_archived_ambiguous_port_and_wavelength_specific_power(client):
+    from app.workbench.shared_media import archived_interactions
+    model = apparatus()
+    host = model["system"]["elements"]
+    host[1] = dict(kind="mirror", uid="fold", name="fold", radius_mm=160)
+    model["observation_planes"].append(dict(uid="before",name="before",target_uid="entry",depth_mm=2))
+    path = model["incident_paths"][0]
+    url = f"/api/cases/{client.post('/api/cases', json={'title':'shared surface'}).json()['id']}/optical-project"
+    saved = client.post(url,json={"project":{"title":"data",**model},"change_note":"unknown port"}).json()
+    assert saved["project"]["incident_paths"][0]["shared_interactions"] == {}
+    assert saved["analysis"]["status"] == "partial"
+    after, before = saved["analysis"]["sections"]["planes"]
+    assert after["beams"][1]["registration_available"] is False
+    assert "fold" in after["beams"][1]["notes"]["tangential"] and before["beams"][1]["radii_mm"]
+    assert client.get(url).json()["current"]["project"]["incident_paths"][0]["shared_interactions"] == {}
+    assert client.post(url+"/preview",json=model).json()["sections"]["paths"][0]["status"] == "partial"
+    old = archived_interactions(model)
+    receipt = solve(old)
+    assert receipt["paths"][0]["shared_route"][1]["interaction_source"] == "legacy_reflection"
+    assert any("旧工程" in note for note in receipt["model_warnings"])
+    assert "shared_interactions" not in path
+    path["shared_interactions"] = {"fold":"transmit_thin"}
+    path["power_budget"] = {"wavelength_nm":780, "input_w":{"low":2}, "stages":[
+        {"scope":"host", "element_uid":el["uid"], "law":{"mode":"net","retained":{"low":.5 if el["uid"]=="fold" else 1}}}
+        for el in host]}
+    rule = path["power_budget"]["stages"][1]
+    rule["interaction"] = "reflect"
+    budget, = solve(model)["power_budgets"]
+    assert budget["status"] == "partial" and budget["rows"][1]["law"] is None
+    assert budget["rows"][-1]["outgoing"]["watts"] == [0.,2.]
+    rule["interaction"] = "transmit_thin"
+    budget, = solve(model)["power_budgets"]
+    assert budget["status"] == "completed" and budget["rows"][-1]["outgoing"]["watts"] == [1.,1.]
+
+
+def test_agent_save_and_actual_legacy_archive_readback_use_distinct_surface_provenance(client, db):
+    import asyncio
+    from copy import deepcopy
+    from app.models import AgentTask, ExperimentCase, GeneratedContent
+    from app.workbench.projects import SaveProject
+    from app.workbench.tools import execute
+
+    raw = apparatus()
+    host = raw["system"]["elements"]
+    host[1] = dict(kind="mirror",uid="fold",name="fold",radius_mm=160)
+    raw["title"] = "surface provenance"
+    case = db.get(ExperimentCase, client.post("/api/cases",json={"title":"port provenance"}).json()["id"])
+    task = AgentTask(case_id=case.id,mode="workbench",status="running",goal="无端口输入")
+    db.add(task)
+    db.commit()
+    result = asyncio.run(execute("save_optical_project",SaveProject(project=raw,change_note="first"),
+                                 db=db,case=case,task=task,provider=None,session_id=None,attachment_ids=[]))
+    assert result["analysis"]["status"] == "partial"
+    url = f"/api/cases/{case.id}/optical-project"
+    current = client.get(url).json()["current"]
+    assert current["project"]["incident_paths"][0]["shared_interactions"] == {}
+
+    # Simulate a pre-feature archive in the isolated database, complete with a historical reflectance budget.
+    row = db.get(GeneratedContent,current["revision_id"])
+    archive = deepcopy(row.content)
+    arm = archive["project"]["incident_paths"][0]
+    del arm["shared_interactions"]
+    arm["power_budget"] = {"input_w":{"low":2}, "wavelength_nm":780,"stages":[
+        {"scope":"host","element_uid":el["uid"],"law":{"mode":"net","retained":{"low":.85 if el["uid"]=="fold" else 1}}}
+        for el in host]}
+    row.content = archive
+    db.commit()
+    reopened = client.get(url).json()["current"]
+    old = reopened["project"]["incident_paths"][0]
+    assert old["shared_interactions"] == {"fold":"legacy_reflect"}
+    assert old["power_budget"]["stages"][1]["interaction"] == "reflect"
+    assert "shared_interactions" not in db.get(GeneratedContent,row.id).content["project"]["incident_paths"][0]
+    reconciled = client.post(url,json={"project":reopened["project"],"base_revision_id":row.id,
+                                       "change_note":"replay"}).json()
+    ledger, = reconciled["analysis"]["sections"]["power_budgets"]
+    assert ledger["status"] == "completed" and ledger["rows"][-1]["outgoing"]["watts"] == [1.7,1.7]
+    assert any("旧工程" in w for w in reconciled["analysis"]["scope_warnings"])
+
+
 def test_route_diagnostic_survives_save_and_clears_on_reconnect_without_inventory(client):
     case = client.post("/api/cases", json={"title":"Shared path"}).json()["id"]
     url = f"/api/cases/{case}/optical-project"

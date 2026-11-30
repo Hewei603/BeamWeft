@@ -1,17 +1,33 @@
 import React, {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {inputWidget, isBuiltInProvider, providerLabel, sameProvider} from '../brand';
+import {isBuiltInProvider, providerLabel, sameProvider} from '../brand';
 import {workbenchApi} from '../api/workbench';
 import {API_BASE_URL} from '../api/client';
 import {localId} from '../api/localId';
 import {storedStudyForm, StudyDraftShelf, studyDraftOrigin, studyFormSlot} from './studyDrafts';
 import ScientificPlot from './ScientificPlot';
+import StudyPlots from './StudyPlots';
+import StudyReport from './StudyReport';
+import {FrozenInputParameters} from './EngineeringParameters';
+import {resultRowSeverity,studyTableCSV} from './studyPresentation';
+import {assessedCurveTraces,resultValueAssessment} from './studyResultValidity';
+import StudyBindingSummary from './StudyBindingSummary';
+import StudyCascadeResults from './StudyCascadeResults';
+import StudyScanResults from './StudyScanResults';
+import StudyWaveformPlot from './StudyWaveformPlot';
+import {powerWaveform} from './studyScientificView';
+import {StudyInputContext} from './StudyInputContext';
+import StudyFieldGroups from './StudyFieldGroups';
+import {useStudyWaveform} from './useStudyWaveform';
+import {useErrorText,useUiText} from '../LanguageContext';
+import {englishInputTitle,englishStudyTitle} from './studyEnglishLabels';
+import {chineseStudyText,studyOutputText,studySpecText,studyStatus} from './studyTerms';
 import StudyReplay from './StudyReplay';
 import StudyUsage from './StudyUsage';
 import StudySearch from './StudySearch';
 import StudyStateValue from './StudyStateValue';
 import {DeferredDetails, JsonDetails, JsonText} from './DeferredDetails';
 import {editValues, InputField, originalField, shape, valueFor} from './ScientificInput';
-import {choiceValue, useLayoutStudyChoices} from './useLayoutStudyChoices';
+import {choiceValue, studyObjectKind, useLayoutStudyChoices} from './useLayoutStudyChoices';
 import {fileRef} from './OriginalFileInput';
 import CapabilityBrowser, {useStudyDefinition} from './CapabilityBrowser';
 import OpticalFieldView from './OpticalFieldView';
@@ -19,19 +35,36 @@ import RegisteredMapView from './RegisteredMapView';
 import TransverseCenterResult from './TransverseCenterResult';
 import {ModeOverlapResult} from './ModeOverlap';
 import { PowerResult } from './PathPower';
-import {compatiblePorts, exclusiveFields, fitsPort, sourceKey} from './studyConnections';
+import {compatiblePorts, describedStudyOutputs, exclusiveFields, fitsPort, sourceKey} from './studyConnections';
 import ExclusiveStudyInput from './ExclusiveStudyInput';
 import SourceConditions from './SourceConditions';
-import {curveTraces, propertyValue, sourceRowGroups, sourceRowLabel, tableRows} from './studyTable.js';
+import {propertyValue, sourceRowGroups, sourceRowLabel, tableRows} from './studyTable.js';
 import {downloadBlob,downloadJSON} from './downloadFile';
 import {compareReceipts, SolverReceipt} from './SolverReceipt';
+import {studyRecordPath} from './studyLink';
 import {useNativeRaster} from './useNativeRaster';
 import './ScientificStudies.css';
-const display = value => typeof value==='number' ? String(Number(value.toPrecision(8)))
-  : value==null ? '—' : typeof value==='boolean' ? (value?'是':'否') : typeof value==='object' ? JSON.stringify(value) : String(value);
+const display = (value,ui=chineseStudyText) => typeof value==='number' ? String(Number(value.toPrecision(8)))
+  : value==null ? '—' : typeof value==='boolean' ? (value?ui('是','Yes'):ui('否','No')) : typeof value==='object' ? JSON.stringify(value) : String(value);
+const noInputs={};
+const localInputIssues = {
+  '完整输入需要一个 JSON 对象。':'Enter the complete input as a JSON object.',
+  '此输入含空值或额外字段，请继续在 JSON 中编辑以保留原值。':'This input contains null values or extra fields. Keep editing the JSON to preserve them.',
+  '已引用的字段同时包含手填值，请选择一种来源。':'A field has both a linked source and a manual value. Choose one source.',
+  '这些输入互为替代，请保留其中一项。':'Keep one of these alternative inputs.',
+  '请选择本次使用的输入。':'Select the input to use for this calculation.',
+};
 
-const quantityText=(value,port)=>port?.shape==='state' ? '冻结状态' : port?.shape==='interval' && Array.isArray(value)
-  ? value[0]===value[1] ? display(value[0]) : display(value[0])+' 至 '+display(value[1]) : display(value);
+function solverSummary(ui,value) {
+  if(typeof value!=='string')return value;
+  const pulse=/^(.+?)：按关联材料参数逐时刻传播上游波形，输出能量 ([-+\de.]+) J；保留各通道相位、完整能量与本级沉积热。$/u.exec(value);
+  if(pulse)return ui(value,pulse[1]+': propagated the upstream waveform through the linked crystal model. Output energy '+pulse[2]+' J. Channel phase, full energy and heat deposited in this stage are available.');
+  const cascade=/^(\d+) 级晶体轴向积分通过步长核验。能量取自原网格的 (\d+) 个时间样本、(\d+) 个通道；时间采样精度依赖上游波形。$/u.exec(value);
+  return cascade ? ui(value,'Axial integration passed step-size verification for '+cascade[1]+' crystal stages. Energy uses '+cascade[2]+' original time samples across '+cascade[3]+' channels. Time accuracy depends on the upstream waveform.') : value;
+}
+
+const quantityText=(value,port,ui=chineseStudyText)=>port?.shape==='state' ? ui('冻结状态','Frozen state') : port?.shape==='interval' && Array.isArray(value)
+  ? value[0]===value[1] ? display(value[0],ui) : display(value[0],ui)+ui(' 至 ',' to ')+display(value[1],ui) : display(value,ui);
 
 function authoredInputs(record) {
   const keys=record.authored_fields || Object.keys(record.inputs);
@@ -60,29 +93,30 @@ function fileUses(record,file) {
 }
 
 function ProjectOutputPicker({items, value, methodChosen, onChange}) {
+  const ui=useUiText();
   const [query,setQuery]=useState('');
   const options=useMemo(()=>{
     const counts=new Map();
     const choices=items.map(([key,{port,location,value:reading}])=>{
       const summary=port.shape==='state' ? '' : quantityText(reading,port)+' '+port.unit;
-      const label=[location,port.label,summary].filter(Boolean).join(' · ');
+      const label=[studySpecText(ui,location),studySpecText(ui,port.label),summary].filter(Boolean).join(' · ');
       counts.set(label,(counts.get(label) || 0)+1);
       return {key,label};
     });
     return choices.map(({key,label})=>({key,label:counts.get(label)>1 ? label+' · '+key : label}));
-  },[items]);
+  },[items,ui]);
   const words=query.trim().toLocaleLowerCase().split(/\s+/);
   const matches=options.filter(item=>words.every(word=>item.label.toLocaleLowerCase().includes(word)));
   const current=options.find(item=>item.key===value);
   const visible=current && !matches.includes(current) ? [current,...matches] : matches;
   const controls=<div className="study-input">
-    <label>筛选工程数据<input type="search" value={query} placeholder="元件、位置、物理量或单位"
+    <label>{ui('筛选工程数据','Filter project data')}<input type="search" value={query} placeholder={ui('元件、位置、物理量或单位','Component, position, quantity or unit')}
       onChange={e=>setQuery(e.target.value)}/></label>
-    <label>选择工程取值<select aria-label="选择工程取值" value={value} onChange={e=>onChange(e.target.value)}>
-      <option value="">请选择来源</option>{visible.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
-    {query && <small role="status">匹配 {matches.length} 项{current && !matches.includes(current) && '，保留当前选择'}。</small>}
+    <label>{ui('选择工程取值','Select project reading')}<select aria-label={ui('选择工程取值','Select project reading')} value={value} onChange={e=>onChange(e.target.value)}>
+      <option value="">{ui('请选择来源','Select a source')}</option>{visible.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
+    {query && <small role="status">{ui(`匹配 ${matches.length} 项`,`${matches.length} matches`)}{current && !matches.includes(current) && ui('，保留当前选择',' · current selection retained')}.</small>}
   </div>;
-  return methodChosen && current ? <details><summary>方法按此数据筛选 · {current.label}</summary>{controls}</details> : controls;
+  return methodChosen && current ? <details><summary>{ui('方法按此数据筛选','Methods filtered by this reading')} · {current.label}</summary>{controls}</details> : controls;
 }
 
 // The first archived observation schema exposed the entire beam array as a single cell.
@@ -102,7 +136,10 @@ function pixelWindow(view, grid) {
   return [left,top,right-left+1,bottom-top+1];
 }
 
-export function ScientificStudyOutput({definition, output, fileEvidence, onWindow, pending, compact=false,recordId=definition.id,caseId}) {
+export function ScientificStudyOutput({definition, output, inputs=noInputs, fileEvidence, inputSummary=definition.input_summary, onWindow, pending, compact=false,recordId=definition.id,caseId}) {
+  const ui=useUiText();
+  const errorText=useErrorText();
+  const [point,setPoint]=useState(0),pointHost=useRef(null);
   const [limit,setLimit]=useState(25);
   const [viewport,setViewport]=useState(null);
   const [colorScale,setColorScale]=useState('linear');
@@ -122,11 +159,14 @@ export function ScientificStudyOutput({definition, output, fileEvidence, onWindo
     observer.observe(host.current);
     return ()=>observer.disconnect();
   },[definition.raster]);
-  const metrics=Object.entries(definition.metrics || {}).map(([path,label])=>[label,propertyValue(output,path),definition.output_ports?.[path]])
-    .filter(([,value])=>value!=null);
+  const metrics=Object.entries(definition.metrics || {}).map(([path,label])=>[studySpecText(ui,label),propertyValue(output,path),definition.output_ports?.[path],resultValueAssessment(propertyValue(output,path),path,output,inputs,ui)])
+    .filter(([,value,,assessment])=>value!=null || assessment.state!=='missing');
   const table=definition.name==='analyze_observation_planes' && isBuiltInProvider(definition.provider) && definition.version==='1'
     ? archivedSectionTable : definition.table;
   const rows=table && propertyValue(output,table[0]);
+  const scan=table?.[0]==='rows' && Array.isArray(rows) && rows.length>0 && rows.every(row=>Number.isFinite(row.pump_w));
+  const waveform=resultValueAssessment(0,'power_w',output,inputs).state==='available'?powerWaveform(output):null;
+  function selectPoint(index,scroll=false){setPoint(index);if(scroll)pointHost.current?.scrollIntoView({block:'start',behavior:'smooth'});}
   const visible=useMemo(()=>{
     if(!Array.isArray(rows))return null;
     const sources=sourceRowGroups(definition,fileEvidence);
@@ -135,7 +175,7 @@ export function ScientificStudyOutput({definition, output, fileEvidence, onWindo
     const fields=Object.keys(columns);
     const declaredInputs=Object.keys(definition.table_input_rows || {}).length;
     const qualifySources=sources.length>1 || sources.some(source=>source.labels.length<declaredInputs);
-    return {...tableRows(rows,columns,limit), columnCount:Object.keys(table[1]).length, qualifySources,
+    return {...tableRows(rows,columns,limit,true), columnCount:Object.keys(table[1]).length, qualifySources,
       sources:sources.map(source=>({...source,indexColumn:fields.indexOf(source.indexPath)}))};
   },[rows,table,limit,definition,fileEvidence]);
   const densityRange=useMemo(()=>{
@@ -158,14 +198,19 @@ export function ScientificStudyOutput({definition, output, fileEvidence, onWindo
   const chart=useMemo(()=>{
     const raster=definition.raster;
     if (!definition.chart && !raster) return null;
-    const [xTitle,yTitle,series]=definition.chart || [raster.x_label,raster.y_label,[]];
-    const data=curveTraces(series,output);
+    const [xLabel,yLabel,series]=definition.chart || [raster.x_label,raster.y_label,[]];
+    const xTitle=studySpecText(ui,xLabel), yTitle=studySpecText(ui,yLabel);
+    const data=assessedCurveTraces(series,output,inputs,ui).map(trace=>{
+      const result={...trace,name:studySpecText(ui,trace.name)};
+      delete result.assessments;
+      return result;
+    });
     if(raster) {
       const x=detail?.x_edges_mm ?? propertyValue(output,raster.x), y=detail?.y_edges_mm ?? propertyValue(output,raster.y),
         z=detail?.density ?? propertyValue(output,raster.z);
       if(Array.isArray(x) && Array.isArray(y) && Array.isArray(z) && z.length && z[0]?.length){
         const declared=raster.value_label_path && propertyValue(output,raster.value_label_path);
-        const label=typeof declared==='string' && declared.length?declared:raster.label;
+        const label=studySpecText(ui,typeof declared==='string' && declared.length?declared:raster.label);
         const coords=xTitle+' · %{x:.5g}<br>'+yTitle+' · %{y:.5g}<br>'+label+' · ';
         const trace={type:'heatmap',x,y,z,name:label,colorscale:'Cividis',zsmooth:false,
           hovertemplate:coords+'%{z:.6g}<extra></extra>',colorbar:{title:{text:label},thickness:12},hoverongaps:false};
@@ -174,7 +219,7 @@ export function ScientificStudyOutput({definition, output, fileEvidence, onWindo
           const peak=densityRange.max;
           trace.z=z.map(row=>row.map(v=>v==null || v<0?null:v===0?-50:Math.max(-50,10*Math.log10(v/peak))));
           Object.assign(trace,{zmin:-50,zmax:0,customdata:z,hovertemplate:coords+'%{customdata:.6g}<br>%{z:.3g} dB<extra></extra>',
-            colorbar:{title:{text:detail?'相对原生整图峰值 / dB':'相对本图峰值 / dB'},thickness:12}});
+            colorbar:{title:{text:detail?ui('相对原生整图峰值 / dB','Relative to native full-map peak / dB'):ui('相对本图峰值 / dB','Relative to this map peak / dB')},thickness:12}});
         }
         if(narrowRaster) {
           Object.assign(trace.colorbar,{orientation:'h',x:.5,xanchor:'center',yref:'container',y:.012,yanchor:'bottom',len:.88,
@@ -197,14 +242,14 @@ export function ScientificStudyOutput({definition, output, fileEvidence, onWindo
     return data.length ? {data,layout:{autosize:true,margin:raster && narrowRaster?{l:54,r:14,t:25,b:105,autoexpand:false}:{l:70,r:20,t:25,b:55},xaxis:{title:{text:xTitle},constrain:'domain',...(xRange && {range:xRange,autorange:false})},
       yaxis:{title:{text:yTitle},...(yRange?{range:yRange,autorange:false}:raster?.y_down && {autorange:'reversed'}),...(raster?.equal_scale && {scaleanchor:'x',scaleratio:1,constrain:'domain'})},
       legend:{orientation:'h'},paper_bgcolor:'#131d2a',plot_bgcolor:'#131d2a',font:{color:'#d2dfe5'}}} : null;
-  },[definition.chart,definition.raster,output,colorScale,narrowRaster,densityRange,canUseDb,adaptiveGrid,detail,adaptiveViewport]);
+  },[definition.chart,definition.raster,output,inputs,colorScale,narrowRaster,densityRange,canUseDb,adaptiveGrid,detail,adaptiveViewport,ui]);
   const canSelect=onWindow && definition.raster?.pixel_window_input && chart?.data[0]?.type==='heatmap';
   const heatmap=chart?.data[0]?.type==='heatmap' ? chart.data[0] : null;
   const plotName=recordId?definition.name+'-'+recordId:definition.name;
   async function exportGrid() {
     setExportingGrid(true);setExportError('');
     try {downloadBlob(plotName+'.npz',await workbenchApi.nativeStudyGrid(caseId,recordId));}
-    catch(cause){setExportError('原始分辨率网格未导出。'+cause.message);}
+    catch(cause){setExportError({cause,grid:true});}
     finally{setExportingGrid(false);}
   }
   const window=canSelect ? pixelWindow(viewport,chart.data[0]) : null;
@@ -218,60 +263,77 @@ export function ScientificStudyOutput({definition, output, fileEvidence, onWindo
   for (const [path, assessment] of Object.entries(output.output_assessments || {})) {
     if (!definition.output_requirements?.[path] || !assessment.message) continue;
     const labels = conditions.get(assessment.message) || [];
-    labels.push(definition.metrics?.[path] || definition.output_ports[path].label);
+    labels.push(studySpecText(ui,definition.metrics?.[path] || definition.output_ports[path].label));
     conditions.set(assessment.message,labels);
   }
   const centers=definition.view==='measurement.transverse-center-comparison.v1';
-  const metricList=!centers && metrics.length>0 && <dl>{metrics.map(([label,value,port])=><div key={label}><dt>{label}</dt><dd>{quantityText(value,port)}</dd></div>)}</dl>;
-  const colorControl=definition.raster?.power_db && chart && <label>强度色标<select aria-label="强度色标" value={canUseDb?colorScale:'linear'} onChange={e=>setColorScale(e.target.value)}>
-    <option value="linear">线性强度</option><option value="dB" disabled={!canUseDb}>{detail?'相对原生整图峰值':'相对本图峰值'} · 0 至 −50 dB</option></select>
-    {!canUseDb && <small>图中没有可用于 dB 归一化的正强度。</small>}</label>;
+  const metricList=!centers && metrics.length>0 && <dl>{metrics.map(([label,value,port,assessment],index)=><div key={index}><dt>{label}</dt><dd title={assessment.reason} className={'study-value-'+assessment.state}>{assessment.state==='available'?quantityText(value,port,ui):assessment.label}</dd>
+    {assessment.state!=='available' && <small>{assessment.reason}{value!=null && ui(' · 原始试算值 ',' · Unverified trial value ')+display(value,ui)}</small>}</div>)}</dl>;
+  const colorControl=definition.raster?.power_db && chart && <label>{ui('强度色标','Intensity scale')}<select aria-label={ui('强度色标','Intensity scale')} value={canUseDb?colorScale:'linear'} onChange={e=>setColorScale(e.target.value)}>
+    <option value="linear">{ui('线性强度','Linear intensity')}</option><option value="dB" disabled={!canUseDb}>{detail?ui('相对原生整图峰值','Relative to native full-map peak'):ui('相对本图峰值','Relative to this map peak')} · {ui('0 至 −50 dB','0 to −50 dB')}</option></select>
+    {!canUseDb && <small>{ui('图中没有可用于 dB 归一化的正强度。','No positive intensity is available for dB normalization.')}</small>}</label>;
   const plotFirst=Boolean(compact && definition.raster && chart);
   const maps=definition.view==='measurement.registered-map-comparison.v1' && output.grid;
   const foldAssumptions=compact || maps || Boolean(rows?.length);
-  return <section ref={host} className={'study-output'+(definition.raster?' has-raster':'')+(narrowRaster?' narrow-raster':'')} aria-label="计算结果">
+  return <section ref={host} className={'study-output'+(definition.raster?' has-raster':'')+(narrowRaster?' narrow-raster':'')} aria-label={ui('计算结果','Calculation results')}>
     {(foldAssumptions?prominent:notes).filter(note=>!conditions.has(note)).map((note,i)=><p key={i}
-      className={warnings.has(note)?'study-result-warning':undefined}>{note}</p>)}
+      role={warnings.has(note)?'alert':undefined} className={warnings.has(note)?'study-result-warning':undefined}>{note===output.summary?solverSummary(ui,errorText(note)):errorText(note)}</p>)}
     {maps && <RegisteredMapView output={output}/>}
     {centers && <TransverseCenterResult output={output} showWarnings={false}/>}
     {sectionMode && <ModeOverlapResult result={output}/>}
     {!plotFirst && metricList}
-    {!sectionMode && conditions.size>0 && <section className="study-conditions" aria-label="结果成立条件"><h5>结果成立条件</h5>
-      {Array.from(conditions,([message,labels])=><p key={message}><strong>{labels.join('、')}</strong> · {message}</p>)}</section>}
+    {scan && <div ref={pointHost}><StudyScanResults rows={rows} index={Math.min(point,rows.length-1)} onSelect={selectPoint} inputs={inputs} filename={plotName}/></div>}
+    {waveform && <StudyWaveformPlot waveform={waveform} filename={plotName}/>}
+    {!sectionMode && conditions.size>0 && <section className="study-conditions" aria-label={ui('结果成立条件','Conditions for valid results')}><h5>{ui('结果成立条件','Conditions for valid results')}</h5>
+      {Array.from(conditions,([message,labels])=><p key={message}><strong>{labels.join(ui('、',', '))}</strong> · {errorText(message)}</p>)}</section>}
     {Array.isArray(output.next_steps) && output.next_steps.filter(step=>typeof step==='string' && step && !notes.includes(step))
-      .map((step,i)=><p key={i}>{step}</p>)}
+      .map((step,i)=><p key={i}>{errorText(step)}</p>)}
     {!plotFirst && colorControl}
     {(definition.view==='optics.paraxial-profile.v1' || (!definition.view && isBuiltInProvider(definition.provider)
       && definition.name==='analyze_optical_system')) && output.planes?.tangential && output.planes?.sagittal
-      ? <OpticalFieldView analysis={output}/> : chart && <ScientificPlot ref={plot} key={narrowRaster?'horizontal':'vertical'} {...chart} onViewport={canSelect || adaptiveGrid?setViewport:undefined}
+      ? <OpticalFieldView analysis={output}/> : chart && !waveform && (!scan || !heatmap) && <ScientificPlot ref={plot} key={narrowRaster?'horizontal':'vertical'} {...chart} onViewport={canSelect || adaptiveGrid?setViewport:undefined}
         wheelZoom={Boolean(adaptiveGrid)} onResetViewport={adaptiveGrid?()=>setViewport(null):undefined}
-        ariaLabel={definition.title+(definition.raster?'分布图':'曲线')} filename={plotName}/>}
-    {(heatmap || canExportGrid) && <div className="study-raster-footer">{heatmap && <small role="status">{adaptiveGrid && (native.loading?'正在读取当前视野的原生网格。':
-      native.data?.status==='outside_grid'?'当前视野在计算范围外。':detail?
-      (detail.native_window[2]===heatmap.z[0].length && detail.native_window[3]===heatmap.z.length?'原生采样。':'每个显示单元为所含网格的面积加权平均密度。'):'已归档概览。')}
-      {native.data?.status!=='outside_grid' && <>图中网格为 {heatmap.z[0].length} 列 × {heatmap.z.length} 行。</>}
-      {adaptiveGrid && !viewport && ' 框选或滚轮放大可查看细节。'}</small>}
-      <div className="action-row">{adaptiveGrid && viewport && <button className="btn btn-secondary" type="button" onClick={()=>setViewport(null)}>返回全图</button>}
+        ariaLabel={studySpecText(ui,definition.title)+(definition.raster?ui('分布图',' distribution'):ui('曲线',' plot'))} filename={plotName}/>}
+    {scan && heatmap && <details className="study-archived-map"><summary>{ui('已归档温度截面','Archived temperature map')} · {output.thermal_map?.pump_w ?? '—'} W</summary>
+      <p>{ui('此图仅对应标注的泵浦工况。切换上方工况时，请在“温度”中查看该工况的径向分布。','This map belongs only to the labeled pump point. Use Temperature above for the selected point radial profile.')}</p>
+      <ScientificPlot ref={plot} {...chart} ariaLabel={output.thermal_map?.pump_w+' W · '+ui('温度截面','Temperature map')} filename={plotName+'-thermal-'+output.thermal_map?.pump_w+'W'}/></details>}
+    {(heatmap || canExportGrid) && <div className="study-raster-footer">{heatmap && <small role="status">{adaptiveGrid && (native.loading?ui('正在读取当前视野的原生网格。','Loading the native grid for this view. '):
+      native.data?.status==='outside_grid'?ui('当前视野在计算范围外。','The view is outside the calculated grid.'):detail?
+      (detail.native_window[2]===heatmap.z[0].length && detail.native_window[3]===heatmap.z.length?ui('原生采样。','Native sampling. '):ui('每个显示单元为所含网格的面积加权平均密度。','Each display cell contains an area-weighted mean density. ')):ui('已归档概览。','Archived overview. '))}
+      {native.data?.status!=='outside_grid' && ui(`图中网格为 ${heatmap.z[0].length} 列 × ${heatmap.z.length} 行。`,`Grid: ${heatmap.z[0].length} columns × ${heatmap.z.length} rows.`)}
+      {adaptiveGrid && !viewport && ui(' 框选或滚轮放大可查看细节。',' Draw a box or scroll to zoom in.')}</small>}
+      <div className="action-row">{adaptiveGrid && viewport && <button className="btn btn-secondary" type="button" onClick={()=>setViewport(null)}>{ui('返回全图','Reset to full map')}</button>}
       {heatmap && <button className="btn btn-secondary" type="button" disabled={Boolean(native.loading)} onClick={async()=>{
-        setExportError('');try{await plot.current?.exportImage('png');}catch(cause){setExportError(cause.message);}
-      }}>导出分布图 PNG</button>}{canExportGrid && <button className="btn btn-secondary" type="button" disabled={exportingGrid}
-        onClick={exportGrid}>{exportingGrid?'正在复算并校验网格…':'导出原始分辨率网格 (.npz)'}</button>}</div></div>}
-    {exportError && <p role="alert">{exportError}</p>}
-    {native.error && <p role="alert">视野细节未加载。{native.error} <button type="button" onClick={native.retry}>重试当前视野</button></p>}
+        setExportError('');try{await plot.current?.exportImage('png');}catch(cause){setExportError(cause);}
+      }}>{ui('导出分布图 PNG','Export map PNG')}</button>}{canExportGrid && <button className="btn btn-secondary" type="button" disabled={exportingGrid}
+        onClick={exportGrid}>{exportingGrid?ui('正在复算并校验网格…','Calculating and verifying the grid…'):ui('导出原始分辨率网格 (.npz)','Export native-resolution grid (.npz)')}</button>}</div></div>}
+    {exportError && <p role="alert">{exportError.grid && ui('原始分辨率网格未导出。','The native-resolution grid could not be exported. ')}{errorText(exportError.cause || exportError)}</p>}
+    {chart && !heatmap && !waveform && <button type="button" onClick={async()=>{try{await plot.current?.exportImage('png');setExportError('');}catch(e){setExportError(e);}}}>{ui('导出当前曲线 PNG','Export current plot PNG')}</button>}
+    <StudyPlots definition={definition} output={output} inputs={inputs} filename={plotName} onPoint={scan?(x)=>{const index=rows.findIndex(row=>row.pump_w===x);if(index>=0)selectPoint(index,true);}:undefined}/>
+    <StudyCascadeResults output={output} inputs={inputs} filename={plotName}/>
+    {native.error && <p role="alert">{ui('视野细节未加载。','View details failed to load. ')}{errorText(native.error)} <button type="button" onClick={native.retry}>{ui('重试当前视野','Retry current view')}</button></p>}
     {plotFirst && <>{colorControl}{metricList}</>}
-    {canSelect && (window ? <div className="action-row"><span>左列 {window[0]}，上行 {window[1]} · {window[2]} × {window[3]} 像素</span>
-      <button type="button" disabled={pending} onClick={()=>onWindow(definition.raster.pixel_window_input,window)}>用图中选区重算</button></div>
-      : <small>拖动框选图中区域，可以按像素中心取样并从原件重算。</small>)}
+    {canSelect && (window ? <div className="action-row"><span>{ui(`左列 ${window[0]}，上行 ${window[1]} · ${window[2]} × ${window[3]} 像素`,`Left column ${window[0]}, top row ${window[1]} · ${window[2]} × ${window[3]} pixels`)}</span>
+      <button type="button" disabled={pending} onClick={()=>onWindow(definition.raster.pixel_window_input,window)}>{ui('用图中选区重算','Recalculate the selected region')}</button></div>
+      : <small>{ui('拖动框选图中区域，可以按像素中心取样并从原件重算。','Drag a box to recalculate pixel-center samples from the original file.')}</small>)}
     {Array.isArray(rows) && rows.length>0 && <><div className="study-scroll"><table><thead><tr>
-      {Object.entries(table[1]).map(([field,label])=><th key={field} scope="col">{label}</th>)}
-      {!!visible.sources.length && <th scope="col">原件行号</th>}</tr></thead><tbody>
-      {visible.rows.map((row,i)=><tr key={i}>{row.slice(0,visible.columnCount).map((cell,j)=><td key={j} className={typeof cell==='string'?'study-verbatim':undefined}>{display(cell)}</td>)}
+      {Object.entries(table[1]).map(([field,label])=><th key={field} scope="col">{studySpecText(ui,label)}</th>)}
+      {!!visible.sources.length && <th scope="col">{ui('原件行号','Original row')}</th>}</tr></thead><tbody>
+      {visible.rows.map((row,i)=>{
+        const fields=Object.keys(table[1]);
+        const assessed=row.slice(0,visible.columnCount).map((cell,j)=>resultValueAssessment(cell,fields[j],visible.contexts[i],inputs,ui));
+        const severity=resultRowSeverity(row,table[1]) || (assessed.some(cell=>['unconverged','unavailable'].includes(cell.state))?'warning':'');
+        return <tr key={i} className={'study-row-'+severity+(scan && i===point?' study-row-selected':'')}>{assessed.map((cell,j)=><td key={j} className={'study-value-'+cell.state+(typeof cell.original==='string'?' study-verbatim':'')}>
+          {scan && j===0 && <button type="button" className="study-point-link" aria-label={row[0]+' W · '+ui('查看工况','View point')} onClick={()=>selectPoint(i,true)}>{ui('查看','View')}</button>}
+          {cell.state==='available'?display(/(^|\.)(status|state|operating_state)$/.test(fields[j])?studyStatus(ui,cell.value):cell.value,ui):<><strong title={cell.reason}>{cell.label}</strong><small>{cell.reason}</small>{cell.original!=null && <details><summary>{ui('原始试算值','Unverified trial value')}</summary>{display(cell.original,ui)}</details>}</>}</td>)}
         {!!visible.sources.length && <td>{visible.sources.map((source,j)=>
-          <div key={j}>{sourceRowLabel(source,row[source.indexColumn],visible.qualifySources)}</div>)}</td>}</tr>)}
-      </tbody></table></div>{visible.more && <button type="button" onClick={()=>setLimit(n=>n+25)}>继续查看数据行</button>}</>}
-    {foldAssumptions && assumptions.length>0 && <DeferredDetails className="study-model-assumptions" title={'模型假设与数值设置 · '+assumptions.length+' 项'}>
+          <div key={j}>{sourceRowLabel(source,row[source.indexColumn],visible.qualifySources,ui)}</div>)}</td>}</tr>;})}
+      </tbody></table></div><div className="action-row">{visible.more && <button type="button" onClick={()=>setLimit(n=>n+25)}>{ui('继续查看数据行','Show more rows')}</button>}
+      <button type="button" className="btn btn-secondary" onClick={()=>downloadBlob(plotName+'.csv',new Blob([studyTableCSV(rows,table[1],inputs,ui)],{type:'text/csv;charset=utf-8'}))}>{ui('导出本表全部行 CSV（含有效性）','Export all rows of this table CSV (with validity)')}</button></div></>}
+    {foldAssumptions && assumptions.length>0 && <DeferredDetails className="study-model-assumptions" title={ui('模型假设与数值设置 · ','Assumptions and numerical settings · ')+assumptions.length}>
       <ul>{assumptions.map((note,i)=><li key={i}>{note}</li>)}</ul></DeferredDetails>}
-    <JsonDetails title="完整计算输出" value={output} defaultOpen={!metrics.length && !chart && !rows?.length && !notes.length}/>
+    <FrozenInputParameters rows={inputSummary}/>
+    <JsonDetails title={ui('完整计算输出','Full calculation output')} value={output} defaultOpen={!metrics.length && !chart && !rows?.length && !notes.length}/>
   </section>;
 }
 
@@ -284,6 +346,7 @@ const tableLabel=item=>`${item.source.path} · ${item.table.sheet ? item.table.s
   (item.table.x_lower!=null || item.table.x_upper!=null ? ` · x [${item.table.x_lower ?? '−∞'}, ${item.table.x_upper ?? '∞'}]` : '');
 
 function FileColumnFields({title,target,textColumn,reference,source,needsRegistration,update}) {
+  const ui=useUiText();
   const listId=useId();
   const calibration=reference.calibration;
   const number=value=>value===''?'':Number(value);
@@ -293,30 +356,31 @@ function FileColumnFields({title,target,textColumn,reference,source,needsRegistr
     const label=unit.normalize('NFKC');
     if(!choices.has(label) || reference.unit===unit) choices.set(label,unit);
   }
-  return <div className="study-file-column"><label>{title}的原件列号<input required type="number" min="1" max="16384" step="1"
+  return <div className="study-file-column"><label>{ui(title+'的原件列号','Source column for '+title)}<input required type="number" min="1" max="16384" step="1"
     list={listId} value={reference.column} onChange={e=>update({column:number(e.target.value)})}/></label>
     <datalist id={listId}>{source?.columns?.map(col=><option key={col} value={col}>{source.labels?.[col]}</option>)}</datalist>
-    {source?.columns?.length>0 && <small>{source.columns.map(col=>col+' · '+(source.labels?.[col] || '未标注')).join('　')}</small>}
-    {textColumn?<small>逐行保留原件中的文本。</small>:<label>{title}的原件单位<select aria-label={title+'的原件单位'} required value={reference.unit} onChange={e=>update({unit:e.target.value})}><option value="">按原件选择</option>
+    {source?.columns?.length>0 && <small>{source.columns.map(col=>col+' · '+(source.labels?.[col] || ui('未标注','Unlabeled'))).join('　')}</small>}
+    {textColumn?<small>{ui('逐行保留原件中的文本。','Preserve the original text row by row.')}</small>:<label>{ui(title+'的原件单位','Source units for '+title)}<select aria-label={ui(title+'的原件单位','Source units for '+title)} required value={reference.unit} onChange={e=>update({unit:e.target.value})}><option value="">{ui('按原件选择','Select from the source')}</option>
       {[...choices].map(([label,u])=><option key={label} value={u}>{label}</option>)}</select></label>}
     <label className="study-check"><input type="checkbox" checked={!!reference.omit_incomplete_rows}
-      onChange={e=>update({omit_incomplete_rows:e.target.checked})}/>整行排除缺失读数，记录行号</label>
-    {needsRegistration && <label>跨来源测点如何配对<input required value={reference.registration || ''} maxLength={500}
+      onChange={e=>update({omit_incomplete_rows:e.target.checked})}/>{ui('整行排除缺失读数，记录行号','Exclude rows with missing readings and record their row numbers')}</label>
+    {needsRegistration && <label>{ui('跨来源测点如何配对','How to match readings across sources')}<input required value={reference.registration || ''} maxLength={500}
       onChange={e=>update({registration:e.target.value})}/></label>}
-    {Object.entries(target.conditions || {}).map(([key,rule])=><label key={key}>{title}的实测工况 · {rule.label}
+    {Object.entries(target.conditions || {}).map(([key,rule])=><label key={key}>{ui(title+'的实测工况','Measured conditions for '+title)} · {studySpecText(ui,rule.label)}
       <input required type={rule.value_type==='text'?'text':'number'} step="any" value={reference.condition_values?.[key] ?? ''}
         onChange={e=>update({condition_values:{...reference.condition_values,[key]:rule.value_type==='text'?e.target.value:number(e.target.value)}})}/></label>)}
-    {!!Object.keys(target.conditions || {}).length && <label>工况的原件位置或依据<input required maxLength={500}
+    {!!Object.keys(target.conditions || {}).length && <label>{ui('工况的原件位置或依据','Source location or evidence for operating conditions')}<input required maxLength={500}
       value={reference.condition_note || ''} onChange={e=>update({condition_note:e.target.value})}/></label>}
-    {!textColumn && <details><summary>校准{calibration?' · 已启用':''}</summary><label className="study-check"><input type="checkbox" checked={!!calibration}
-      onChange={e=>update({calibration:e.target.checked?{gain:1,offset:0,note:''}:null})}/>按 原始读数 × 系数 ＋ 偏移 校准</label>
-      {calibration && <><label>系数<input type="number" step="any" required value={calibration.gain} onChange={e=>update({calibration:{...calibration,gain:number(e.target.value)}})}/></label>
-        <label>偏移（原件单位）<input type="number" step="any" required value={calibration.offset ?? 0} onChange={e=>update({calibration:{...calibration,offset:number(e.target.value)}})}/></label>
-        <label>校准依据<input required maxLength={500} value={calibration.note} onChange={e=>update({calibration:{...calibration,note:e.target.value}})}/></label></>}</details>}
+    {!textColumn && <details><summary>{ui('校准','Calibration')}{calibration?ui(' · 已启用',' · Enabled'):''}</summary><label className="study-check"><input type="checkbox" checked={!!calibration}
+      onChange={e=>update({calibration:e.target.checked?{gain:1,offset:0,note:''}:null})}/>{ui('按 原始读数 × 系数 ＋ 偏移 校准','Calibrate as original reading × factor + offset')}</label>
+      {calibration && <><label>{ui('系数','Factor')}<input type="number" step="any" required value={calibration.gain} onChange={e=>update({calibration:{...calibration,gain:number(e.target.value)}})}/></label>
+        <label>{ui('偏移（原件单位）','Offset (source units)')}<input type="number" step="any" required value={calibration.offset ?? 0} onChange={e=>update({calibration:{...calibration,offset:number(e.target.value)}})}/></label>
+        <label>{ui('校准依据','Calibration evidence')}<input required maxLength={500} value={calibration.note} onChange={e=>update({calibration:{...calibration,note:e.target.value}})}/></label></>}</details>}
     </div>;
 }
 
 function ProjectOrigin({caseId,revision,item,value,target}) {
+  const ui=useUiText(), errorText=useErrorText();
   const [source,setSource]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
   const budget=item && Object.hasOwn(item,'stage_law') && source?.analysis?.sections?.power_budgets?.find(p=>p.path_uid===item.path_uid);
   const path=item?.path_uid==='primary' ? source?.project.system : source?.project.incident_paths?.find(p=>p.uid===item?.path_uid);
@@ -326,49 +390,51 @@ function ProjectOrigin({caseId,revision,item,value,target}) {
   async function open() {
     setLoading(true);
     try {const data=await workbenchApi.getProject(caseId,revision,true);setSource(data.current);setError('');}
-    catch(e){setError(e.message);}finally{setLoading(false);}
+    catch(e){setError(e);}finally{setLoading(false);}
   }
-  return <div><strong>{target?.label}</strong><span>工程 #{revision} · {item?.location}
+  return <div><strong>{studySpecText(ui,target?.label)}</strong><span>{ui('工程 #','Project #')}{revision} · {studySpecText(ui,item?.location)}
     {target?.shape!=='state' && <> · {quantityText(value,target)} {target?.unit}</>}</span>
-    {item?.scope==='layout_prefix' && <p>此记录采用工程坐标 {display(item.source_z_mm)} 至 {display(item.z_mm)} mm 之间的光路，
-      以光源为局部 z = 0。</p>}
-    {target?.shape==='state' && <StudyStateValue title="查看本次采用的状态" port={target} value={value}/>}
-    {item?.incomplete?.length>0 && <small>本段及前序段的待补参数：{item.incomplete.join('、')}</small>}
-    <DeferredDetails title="查看工程取值依据"><p>{item?.project_title}</p>
-      {source ? <><h5>来源版本 #{source.revision_id} · {source.project.title}</h5>
+    {item?.scope==='layout_prefix' && <p>{ui(`此记录采用工程坐标 ${display(item.source_z_mm)} 至 ${display(item.z_mm)} mm 之间的光路，以光源为局部 z = 0。`,`This record uses the path between project positions ${display(item.source_z_mm)} and ${display(item.z_mm)} mm. Local z = 0 at the source.`)}</p>}
+    {target?.shape==='state' && <StudyStateValue title={ui('查看本次采用的状态','View state used in this run')} port={target} value={value}/>}
+    {item?.incomplete?.length>0 && <small>{ui('本段及前序段的待补参数：','Parameters needed in this segment and upstream: ')}{item.incomplete.map(value=>errorText(value)).join(ui('、',', '))}</small>}
+    <DeferredDetails title={ui('查看工程取值依据','View evidence for the project reading')}><p>{item?.project_title}</p>
+      {source ? <><h5>{ui('来源版本 #','Source revision #')}{source.revision_id} · {source.project.title}</h5>
         {budget ? <PowerResult result={budget}/> : <JsonText value={(['layout','layout_prefix'].includes(item?.scope) && source.project) || element || (item?.scope==='network' && source.project.network) || path || source.project.system}/>}</>
-        : <button type="button" disabled={loading} onClick={open}>{loading?'正在读取…':'打开来源版本 #'+revision}</button>}
-      {error && <p role="alert">{error}</p>}
-      <JsonDetails title="冻结的输入依据" value={item}/></DeferredDetails></div>;
+        : <button type="button" disabled={loading} onClick={open}>{loading?ui('正在读取…','Loading…'):ui('打开来源版本 #','Open source revision #')+revision}</button>}
+      {error && <p role="alert">{errorText(error)}</p>}
+      <JsonDetails title={ui('冻结的输入依据','Frozen input evidence')} value={item}/></DeferredDetails></div>;
 }
 
 function ModelSources({caseId,revision,setRevision,onOutputs}) {
+  const ui=useUiText(), errorText=useErrorText();
   const [versions,setVersions]=useState(null),[error,setError]=useState(''),[attempt,retry]=useState(0),[more,setMore]=useState(false);
   useEffect(()=>{
     let live=true;
-    workbenchApi.modelVersions(caseId).then(v=>{if(live)setVersions(v);}).catch(e=>{if(live)setError(e.message);});
+    workbenchApi.modelVersions(caseId).then(v=>{if(live)setVersions(v);}).catch(e=>{if(live)setError(e);});
     return ()=>{live=false;};
   },[caseId,attempt]);
   useEffect(()=>{
     let live=true;
-    if(revision) workbenchApi.projectOutputs(caseId,revision).then(v=>{if(live){onOutputs(v);setError('');}}).catch(e=>{if(live)setError(e.message);});
+    if(revision) workbenchApi.projectOutputs(caseId,revision).then(v=>{if(live){onOutputs(v);setError('');}}).catch(e=>{if(live)setError(e);});
     return ()=>{live=false;};
   },[caseId,revision,onOutputs,attempt]);
   async function older() {
     setMore(true);
     try {const v=await workbenchApi.modelVersions(caseId,versions.next_before_id);
-      setVersions(prev=>({...v,items:[...prev.items,...v.items]}));}catch(e){setError(e.message);}finally{setMore(false);}
+      setVersions(prev=>({...v,items:[...prev.items,...v.items]}));}catch(e){setError(e);}finally{setMore(false);}
   }
   if(!versions?.items.length && !revision && !error)return null;
-  return <div className="study-input"><label>引用工程版本<select aria-label="引用工程版本" value={revision || ''}
-    onChange={e=>setRevision(Number(e.target.value)||null)}><option value="">选择已存工程或试算</option>
-    {revision && !versions?.items.some(v=>v.id===revision) && <option value={revision}>版本 #{revision}</option>}
-    {versions?.items.map(v=><option value={v.id} key={v.id}>{v.variant_name || (v.kind==='optical_snapshot'?'试算':'工程')} #{v.id} · {v.title} · {v.change_note}</option>)}</select></label>
-    {versions?.next_before_id && <button type="button" disabled={more} onClick={older}>更早的工程版本</button>}
-    {error && <p role="alert">{error} <button type="button" onClick={()=>retry(n=>n+1)}>重新读取来源</button></p>}</div>;
+  return <div className="study-input"><label>{ui('浏览工程参数来源','Browse project parameter sources')}<select aria-label={ui('浏览工程参数来源','Browse project parameter sources')} value={revision || ''}
+    onChange={e=>setRevision(Number(e.target.value)||null)}><option value="">{ui('选择已存工程或试算','Select a saved project or trial')}</option>
+    {revision && !versions?.items.some(v=>v.id===revision) && <option value={revision}>{ui('版本 #','Revision #')}{revision}</option>}
+    {versions?.items.map(v=><option value={v.id} key={v.id}>{v.variant_name || (v.kind==='optical_snapshot'?ui('试算','Trial'):ui('工程','Project'))} #{v.id} · {v.title} · {v.change_note}</option>)}</select></label>
+    <small>{ui('这里仅选择候选来源目录；请在各参数的“来源”中完成引用。选择版本不会自动替换表单中的光程、损耗或其他输入。','This only browses candidates. Bind each parameter using its source selector. Choosing a revision does not replace optical length, loss or other inputs.')}</small>
+    {versions?.next_before_id && <button type="button" disabled={more} onClick={older}>{ui('更早的工程版本','Earlier project revisions')}</button>}
+    {error && <p role="alert">{errorText(error)} <button type="button" onClick={()=>retry(n=>n+1)}>{ui('重新读取来源','Reload sources')}</button></p>}</div>;
 }
 
 function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definition, initial, initialFile, records, initialConnections, offeredState, onSubmit, pending, tableSources, openFiles,files,ready}) {
+  const ui=useUiText(), errorText=useErrorText();
   const schema=definition.inputs;
   const fileText=definition.text_column_inputs || {};
   const defaults=editValues(definition,Object.fromEntries(Object.entries(schema.properties).filter(([,f])=>f.default!=null).map(([k,f])=>[k,f.default])));
@@ -401,6 +467,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
   })();
   const provided=key=>!!connections[key] || (manualInputs[key]!=null && manualInputs[key]!=='' && manualInputs[key]!=='null');
   const layoutObjects=useLayoutStudyChoices(caseId,definition,activeConnections,manualInputs,offeredState,ready && raw===null);
+  const channels=useStudyWaveform(caseId,definition,activeConnections,manualInputs,offeredState);
   const parse=(key,value)=>valueFor({...shape(schema.properties[key]),interval:definition.input_ports?.[key]?.shape==='interval'},value);
   function formInputs() {
     const inputs={};
@@ -412,7 +479,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
         continue;
       }
       try {inputs[key]=parse(key,value);}
-      catch(cause){throw Error((field.title || key)+' · '+cause.message,{cause});}
+      catch(cause){throw Object.assign(new Error('invalid_field',{cause}),{field:key});}
     }
     return inputs;
   }
@@ -439,7 +506,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
         return next;
       });
       setError('');
-    } catch(cause){setError('请先核对完整输入。'+cause.message);}
+    } catch(cause){setError({checkInput:true,cause});}
   }
   function updateColumn(key,patch) {
     setConnections(old=>{
@@ -462,7 +529,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
         return next;
       });
       setError('');
-    } catch(cause){setError('请先核对完整输入。'+cause.message);}
+    } catch(cause){setError({checkInput:true,cause});}
   }
   function switchMode() {
     try {
@@ -482,7 +549,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
         setValues(prev=>({...Object.fromEntries(Object.entries(prev).filter(([key])=>connections[key] || !active(key))),...editValues(definition,inputs)}));setRaw(null);
       }
       setError('');
-    } catch(cause){setError(cause.message);}
+    } catch(cause){setError(cause);}
   }
   async function submit(event) {
     event.preventDefault();
@@ -490,10 +557,10 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
       const inputs=raw===null ? formInputs() : readObject();
       if(raw===null && alternatives.length && !choice)throw Error('请选择本次使用的输入。');
       if(raw===null)for(const [key,field] of Object.entries(schema.properties)) {
-        const kind=inputWidget(field), control=layoutObjects.choices[kind];
+        const kind=studyObjectKind(field,key,definition), control=layoutObjects.choices[kind];
         const value=choiceValue(kind,manualInputs[key]);
         if(control && active(key) && !connections[key] && value && !control.choices.some(item=>item.value===value))
-          throw Error('「'+(field.title || key)+'」的原标识在所选光路中缺失，请重新选择。');
+          throw Object.assign(new Error('missing_layout_identifier'),{field:key});
       }
       if(Object.keys(activeConnections).some(key=>Object.hasOwn(inputs,key))) throw Error('已引用的字段同时包含手填值，请选择一种来源。');
       setError('');
@@ -503,22 +570,32 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
         shelf.remove(draftSlot,submitted);
         if (token.current===submitted) setSaved(snapshot);
       }
-    } catch(cause) {setError((cause instanceof SyntaxError?'请检查 JSON 格式。':'')+cause.message);}
+    } catch(cause) {setError(cause);}
   }
-  return <form onSubmit={submit}><p>{definition.scope}</p>
-    {saved!==snapshot && <p role="status">{restored && snapshot===openingSnapshot?'已恢复此标签页的计算草稿。':'当前输入已保留在此标签页。'}</p>}
+  const fieldError=failure=>{
+    const field=failure?.field;
+    if(field) {
+      const caption=schema.properties[field]?.title || field;
+      const label=ui(caption,englishInputTitle(field,caption));
+      if(failure.message==='missing_layout_identifier')return ui('「'+label+'」的原标识在所选光路中缺失，请重新选择。',label+' has an identifier that is missing from the selected path. Select it again.');
+      return label+' · '+errorText(failure.cause);
+    }
+    return Object.hasOwn(localInputIssues,failure?.message) ? ui(failure.message,localInputIssues[failure.message]) : errorText(failure);
+  };
+  return <form onSubmit={submit}><p>{studySpecText(ui,definition.scope)}</p>
+    {saved!==snapshot && <p role="status">{restored && snapshot===openingSnapshot?ui('已恢复此标签页的计算草稿。','The calculation draft was restored in this tab.'):ui('当前输入已保留在此标签页。','Input is retained in this tab.')}</p>}
     <fieldset disabled={pending}>
     {raw===null && <ExclusiveStudyInput fields={alternatives} schema={schema} choice={choice} onChange={setChoice}/>}
     {!!Object.keys(definition.input_ports || {}).length && <ModelSources caseId={caseId} revision={revision} setRevision={setRevision} onOutputs={setModel}/>}
     {openFiles && (Object.keys(fileText).length>0 || Object.values(definition.input_ports || {}).some(port=>port.shape==='series') ||
       (!files.length && Object.values(schema.properties).some(field=>originalField(schema,field)))) &&
-      <button type="button" className="btn btn-secondary" onClick={()=>openFiles()}>从实验资料选取数据</button>}
+      <button type="button" className="btn btn-secondary" onClick={()=>openFiles()}>{ui('从实验资料选取数据','Select data from experimental files')}</button>}
     {Object.entries({...definition.input_ports,...fileText}).filter(([key])=>active(key)).map(([key,target])=>{
       const textColumn=Object.hasOwn(fileText,key);
-      const options=textColumn?[]:compatiblePorts(target,records);
+      const options=textColumn?[]:compatiblePorts(target,records,ui);
       if(!textColumn && revision && model?.revision_id===revision)for(const [port,item] of Object.entries(model.outputs)) {
         if(fitsPort(target,item.port))options.push({revision_id:revision,port,declaration:item.port,value:item.value,
-          label:[`工程 #${revision}`,item.location,item.port.label,item.port.shape==='state' ? '' : quantityText(item.value,item.port)+' '+item.port.unit].filter(Boolean).join(' · ')});
+          label:[ui('工程 #','Project #')+revision,studySpecText(ui,item.location),studySpecText(ui,item.port.label),item.port.shape==='state' ? '' : quantityText(item.value,item.port)+' '+item.port.unit].filter(Boolean).join(' · ')});
       }
       const selected=connections[key];
       if(textColumn || target.shape==='series')for(const item of tableSources) {
@@ -528,14 +605,14 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
       }
       if(!options.length && !selected)return null;
       if(selected && !options.some(v=>sourceKey(v)===sourceKey(selected))) {
-        options.push({...selected,label:selected.table?'原件 #'+selected.table.attachment_id:(selected.revision_id?'工程 #'+selected.revision_id:'#'+selected.run_id)+' · '+selected.port});
+        options.push({...selected,label:selected.table?ui('原件 #','Source file #')+selected.table.attachment_id:(selected.revision_id?ui('工程 #','Project #')+selected.revision_id:'#'+selected.run_id)+' · '+selected.port});
       }
-      const title=schema.properties[key].title || key;
-      const shared=definition.registration_inputs?.[key], sharedLabel=schema.properties[shared]?.title || shared;
+      const title=ui(schema.properties[key].title || key,englishInputTitle(key,schema.properties[key].title || key));
+      const shared=definition.registration_inputs?.[key], sharedLabel=ui(schema.properties[shared]?.title || shared,englishInputTitle(shared,schema.properties[shared]?.title || shared));
       const inherits=shared && (selected?.registration_from || !selected?.registration?.trim());
-      const registrationField=selected && target.shape==='state' && <label>{target.registration_label || '参考面与轴向对应关系'}
+      const registrationField=selected && target.shape==='state' && <label>{target.registration_label?studySpecText(ui,target.registration_label):ui('参考面与轴向对应关系','Reference-plane and axis registration')}
         <input required={!shared} maxLength={500} value={inherits?'':selected.registration || ''}
-          placeholder={shared?'留空沿用「'+sharedLabel+'」':undefined} onChange={e=>{
+          placeholder={shared?ui(`留空沿用「${sharedLabel}」`,`Leave blank to reuse ${sharedLabel}`):undefined} onChange={e=>{
             const next={...selected,registration:e.target.value};
             delete next.registration_from;
             setConnections(prev=>({...prev,[key]:next}));
@@ -544,71 +621,79 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
       const fromOffer=selected && offeredState?.reference && sourceKey(offeredState.reference)===sourceKey(selected);
       const frozenValue=picked?.value ?? (fromOffer ? offeredState.value : undefined);
       const item=picked?.item;
-      return <div key={key} className="study-input"><label>{title}的来源<select aria-label={title+'的来源'} value={selected?sourceKey(selected):''}
+      return <div key={key} className="study-input"><label>{title} · {ui('来源','Source')}<select aria-label={title+ui('的来源',' source')} value={selected?sourceKey(selected):''}
         onChange={e=>{const option=options.find(v=>sourceKey(v)===e.target.value);
           if(!option){changeSource(key,null);return;}
           changeSource(key,option.table?{table:option.table,sha256:option.sha256,column:'',...(!textColumn && {unit:''}),
             omit_incomplete_rows:!!option.omit_incomplete_rows}:option.revision_id?{revision_id:option.revision_id,port:option.port}:{run_id:option.run_id,port:option.port});}}>
-        <option value="">手动填写</option>{options.map(v=><option value={sourceKey(v)} key={sourceKey(v)}>{v.label}</option>)}</select></label>
+        <option value="">{ui('手动填写','Manual input')}</option>{options.map(v=><option value={sourceKey(v)} key={sourceKey(v)}>{v.label}</option>)}</select></label>
         <SourceConditions source={picked?.declaration} target={target}/>
         {selected?.table && <FileColumnFields title={title} target={target} textColumn={textColumn} reference={selected} source={item}
           needsRegistration={definition.paired_inputs?.some(group=>group.includes(key) && group.every(provided) &&
             group.some(k=>(!Object.hasOwn(fileText,k) || connections[k]) && (!connections[k]?.table || rowWindow(connections[k])!==rowWindow(selected))))}
           update={patch=>updateColumn(key,patch)}/>}
-        {selected && target.shape==='state' && <><StudyStateValue key={sourceKey(selected)} title="查看引用状态" port={target}
+        {selected && target.shape==='state' && <><StudyStateValue key={sourceKey(selected)} title={ui('查看引用状态','View referenced state')} port={target}
           source={selected} caseId={caseId} value={frozenValue} onCopy={state=>copyState(key,state)}/>
-          {shared ? <details open={inherits?undefined:true}><summary>{inherits?'沿用「'+sharedLabel+'」 · 可单独填写':'此来源单独登记了配准说明'}</summary>
+          {shared ? <details open={inherits?undefined:true}><summary>{inherits?ui(`沿用「${sharedLabel}」 · 可单独填写`,`Using ${sharedLabel} · can be overridden`):ui('此来源单独登记了配准说明','This source has its own registration note')}</summary>
             {registrationField}</details> : registrationField}</>}
         {selected && target.shape!=='state' && definition.condition_matches?.some(m=>m.other===key) &&
-          <details open={selected.registration ? true : undefined}><summary>跨工况引用</summary><label>将此值用于另一工况的依据<input maxLength={500}
+          <details open={selected.registration ? true : undefined}><summary>{ui('跨工况引用','Reference across conditions')}</summary><label>{ui('将此值用于另一工况的依据','Reason to use this reading under different conditions')}<input maxLength={500}
             value={selected.registration || ''} onChange={e=>setConnections(prev=>({...prev,[key]:{...selected,registration:e.target.value}}))}/></label></details>}</div>;
     })}
     <div className="study-fields">
-    {layoutObjects.error && <p role="status">暂时无法读取所选光路的对象目录，可继续填写原标识。 <button type="button" onClick={layoutObjects.retry}>重新读取对象目录</button></p>}
-    {raw===null ? Object.entries(schema.properties).filter(([key])=>active(key) && !connections[key]).map(([name,field])=>{
+    {layoutObjects.error && <p role="status">{ui('暂时无法读取所选光路的对象目录，可继续填写原标识。 ','The selected path’s objects are unavailable. You can enter the original identifiers. ')}<button type="button" onClick={layoutObjects.retry}>{ui('重新读取对象目录','Reload objects')}</button></p>}
+    {channels.error && <p role="status">{ui('波形通道目录暂未载入。','Waveform channels failed to load. ')}{errorText(channels.error)} <button type="button" onClick={channels.retry}>重新读取</button></p>}
+    <StudyInputContext.Provider value={{method:definition.name,waveform:channels.waveform}}>
+    {raw===null ? <StudyFieldGroups properties={Object.fromEntries(Object.entries(schema.properties).filter(([key])=>active(key) && !connections[key]))} values={manualInputs} method={definition.name} render={([name,field])=>{
       const fallback=field['x-default-from']?.field;
       const inherited=fallback && (connections[fallback] || (values[fallback]?.trim() && values[fallback].trim()!=='null'));
       const inheritedTitle=inherited && (schema.properties[fallback]?.title || fallback);
       return <InputField key={name} name={name} field={field} value={values[name] ?? (inherited ? '' : defaults[name])} schema={schema} files={files}
-        choices={layoutObjects.choices[inputWidget(field)]?.choices} port={definition.input_ports?.[name]} required={name===choice || (fallback && field.default==null ? !inherited : schema.required?.includes(name))} inheritedTitle={inheritedTitle}
+        choices={layoutObjects.choices[studyObjectKind(field,name,definition)]?.choices} port={definition.input_ports?.[name]} required={name===choice || (fallback && field.default==null ? !inherited : schema.required?.includes(name))} inheritedTitle={inheritedTitle}
         onChange={value=>setValues(prev=>({...prev,[name]:value}))}/>;
-    }) :
-      <div className="study-input"><label htmlFor="study-json-input">完整输入 JSON</label>
+    }}/> :
+      <div className="study-input"><label htmlFor="study-json-input">{ui('完整输入 JSON','Complete input JSON')}</label>
         <textarea id="study-json-input" rows={8} spellCheck={false} required value={raw} onChange={e=>setRaw(e.target.value)}/></div>}
-    </div><div className="action-row"><button className="btn btn-primary" type="submit">{pending?'正在计算…':'运行并保存结果'}</button>
-      <button type="button" className="btn btn-secondary" onClick={switchMode}>{raw===null?'编辑完整 JSON':'逐项编辑'}</button></div></fieldset>
-    {error && <p role="alert">{error}</p>}</form>;
+    </StudyInputContext.Provider></div><StudyBindingSummary definition={definition} connections={activeConnections} revision={revision}/>
+    <div className="action-row"><button className="btn btn-primary" type="submit">{pending?ui('正在计算…','Calculating…'):Object.keys(activeConnections).length?ui('运行已绑定输入并保存','Run bound inputs and save'):ui('运行独立试算并保存','Run independent trial and save')}</button>
+      <button type="button" className="btn btn-secondary" onClick={switchMode}>{raw===null?ui('编辑完整 JSON','Edit complete JSON'):ui('逐项编辑','Edit fields')}</button></div></fieldset>
+    {error && <p role="alert">{error instanceof SyntaxError && ui('请检查 JSON 格式。','Check the JSON syntax. ')}{error.checkInput && ui('请先核对完整输入。','Check the complete input. ')}{fieldError(error.checkInput?error.cause:error)}</p>}</form>;
 }
 
-function ContinueFromResult({record, onContinue, disabled}) {
-  const offers = Object.entries(record.available_outputs || {});
+function ContinueFromResult({record, caseId, onContinue, disabled}) {
+  const ui=useUiText(), errorText=useErrorText();
+  const offers = describedStudyOutputs(record,ui);
   const [choice, setChoice] = useState('');
-  if (!offers.length) return null;
-  const key = offers.length === 1 ? offers[0][0] : choice;
+  const [compatibility,setCompatibility]=useState(null),[attempt,retry]=useState(0);
+  const key = offers.length === 1 ? offers[0].path : choice;
   const port = record.available_outputs[key];
-  const labels = new Set(), repeatedLabels = new Set();
-  for (const [, offer] of offers) {
-    if (labels.has(offer.label)) repeatedLabels.add(offer.label);
-    labels.add(offer.label);
-  }
-  const describe = ([path, declaration]) => {
-    const value = propertyValue(record.output, path);
-    const reading = ['scalar', 'interval'].includes(declaration.shape) ? quantityText(value,declaration) : '';
-    const quantity = [reading, declaration.shape === 'state' ? '' : declaration.unit].filter(Boolean).join(' ');
-    return [declaration.label, repeatedLabels.has(declaration.label) && path, quantity].filter(Boolean).join(' · ');
-  };
+  const requestKey=JSON.stringify([caseId,record.id,key]);
+  useEffect(()=>{
+    if(!caseId || !key)return;
+    const controller=new AbortController();
+    workbenchApi.searchCapabilities(caseId,{kind:'study',query:'',source:{run_id:record.id,port:key},limit:1},controller.signal)
+      .then(result=>{if(!controller.signal.aborted)setCompatibility({key:requestKey,total:result.total});})
+      .catch(error=>{if(!controller.signal.aborted)setCompatibility({key:requestKey,error});});
+    return ()=>controller.abort();
+  },[caseId,record.id,key,requestKey,attempt]);
+  if (!offers.length) return null;
+  const current=compatibility?.key===requestKey?compatibility:null;
+  const selected=offers.find(offer=>offer.path===key);
   return <div className="study-continuation">
-    {offers.length > 1 && <label>用于后续计算的物理量<select aria-label="用于后续计算的物理量" value={key} onChange={e=>setChoice(e.target.value)}>
-      <option value="">请选择一个结果量</option>{offers.map(entry=><option key={entry[0]} value={entry[0]}>{describe(entry)}</option>)}</select></label>}
-    <button type="button" className="btn btn-secondary" disabled={disabled || !port} onClick={()=>onContinue({
-      reference:{run_id:record.id,port:key}, declaration:port, title:record.definition.title, label:describe([key,port]),
+    {offers.length > 1 && <label>{ui('用于后续计算的物理量','Quantity for downstream calculation')}<select aria-label={ui('用于后续计算的物理量','Quantity for downstream calculation')} value={key} onChange={e=>setChoice(e.target.value)}>
+      <option value="">{ui('请选择一个结果量','Select an output quantity')}</option>{offers.map(entry=><option key={entry.path} value={entry.path}>{entry.label}</option>)}</select></label>}
+    <button type="button" className="btn btn-secondary" disabled={disabled || !port || !current?.total} onClick={()=>onContinue({
+      reference:{run_id:record.id,port:key}, declaration:port, title:record.definition.title, label:selected.label,
       ...(port.shape==='state' && {value:propertyValue(record.output,key)})
-    })}>{offers.length === 1 ? '用'+port.label+'继续计算' : '用所选物理量继续计算'}</button>
-    {port?.shape==='state' && <StudyStateValue key={key} title="查看所选输出状态" port={port} value={propertyValue(record.output,key)}/>}
+    })}>{current?.total?ui('查看 '+current.total+' 个可接收方法','View '+current.total+' compatible methods'):ui('继续计算','Continue calculation')}</button>
+    {key && <small role="status">{!current?ui('正在检查后续兼容方法…','Checking compatible methods…'):current.error?ui('未能确认兼容方法。','Compatibility check failed. ')+errorText(current.error):current.total===0?ui('当前安装的方法没有接收此物理量的输入端口。该结果仍可查看和导出，暂不能直接接入后续计算。','No installed method accepts this quantity. You can still view and export it.'):ui('将保留此记录的来源与工况；下一步选择接收方法。','Provenance and conditions are retained. Select the receiving method next.')}</small>}
+    {current?.error && <button type="button" className="btn btn-secondary" onClick={()=>retry(n=>n+1)}>{ui('重查兼容方法','Check compatible methods again')}</button>}
+    {port?.shape==='state' && <StudyStateValue key={key} title={ui('查看所选输出状态','View selected output state')} port={port} value={propertyValue(record.output,key)}/>}
   </div>;
 }
 
 function StudyLayoutActions({record, canvas, onOpen, onUseCanvas}) {
+  const ui=useUiText(), errorText=useErrorText();
   const [pending, setPending] = useState(''), [error, setError] = useState('');
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -618,59 +703,60 @@ function StudyLayoutActions({record, canvas, onOpen, onUseCanvas}) {
   async function open(input) {
     setError(''); setPending(input.input_key);
     try { await onOpen(record.id, input.input_key, () => mounted.current); }
-    catch (cause) { if (mounted.current) setError(cause.message); }
+    catch (cause) { if (mounted.current) setError(cause); }
     finally { if (mounted.current) setPending(''); }
   }
-  return <section className="study-project-basis" aria-label="继续编辑计算使用的光路">
+  return <section className="study-project-basis" aria-label={ui('继续编辑计算使用的光路','Continue editing the optical path used in the calculation')}>
     {inputs.map(input => {
       const source = record.project_basis?.projects.find(project => project.id === input.revision_id);
       const partial = input.scope === 'layout_prefix';
       const text = input.kind === 'project'
-        ? (partial ? '本次只使用了'+(input.location || '来源工程的一段光路')+'。' : '') +
-          (source?.model_kind === 'draft' ? '画布将打开完整的试算方案 #'+input.revision_id+'。'
-            : '从完整来源工程 #'+input.revision_id+' 建立独立方案。')
-        : (input.history_unknown ? '历史记录缺少输入绑定。' : input.upstream_run_id ? '光路取自上游计算 #'+input.upstream_run_id+'。' : '') +
-          '独立方案使用计算时保存的光路参数，仅包含输入中记录的元件信息。';
+        ? (partial ? ui('本次只使用了','This calculation used only ')+studySpecText(ui,input.location || '来源工程的一段光路')+ui('。',' of the source project. ') : '') +
+          (source?.model_kind === 'draft' ? ui(`画布将打开完整的试算方案 #${input.revision_id}。`,`The canvas opens the full trial design #${input.revision_id}.`)
+            : ui(`从完整来源工程 #${input.revision_id} 建立独立方案。`,`Create an independent design from full source project #${input.revision_id}.`))
+        : (input.history_unknown ? ui('历史记录缺少输入绑定。','The archived record has no input binding. ') : input.upstream_run_id ? ui(`光路取自上游计算 #${input.upstream_run_id}。`,`The path comes from upstream calculation #${input.upstream_run_id}. `) : '') +
+          ui('独立方案使用计算时保存的光路参数，仅包含输入中记录的元件信息。','The independent design uses the optical path as saved for this run and includes the components recorded in its input.');
       return <div key={input.input_key}>
-        {inputs.length > 1 && <strong>{input.label} · {input.input_key}</strong>}
+        {inputs.length > 1 && <strong>{studySpecText(ui,input.label)} · {input.input_key}</strong>}
         <p>{text}</p>
         <button type="button" className="btn btn-secondary" disabled={dirty || Boolean(pending) || !canvas}
-          onClick={()=>open(input)}>{pending === input.input_key ? '正在打开方案…' : '在画布打开独立方案'}</button>
+          onClick={()=>open(input)}>{pending === input.input_key ? ui('正在打开方案…','Opening design…') : ui('在画布打开独立方案','Open independent design on canvas')}</button>
         {onUseCanvas && input.kind === 'frozen' && canvas?.sourceId && canvas.studyOrigin?.run_id === record.id &&
           canvas.studyOrigin.input_key === input.input_key && <button type="button" className="bench-text-btn"
             disabled={dirty || Boolean(pending)} onClick={()=>onUseCanvas(input.input_key)}>
-            用画布方案 #{canvas.sourceId} 准备复算</button>}
+            {ui(`用画布方案 #${canvas.sourceId} 准备复算`,`Prepare recalculation from canvas design #${canvas.sourceId}`)}</button>}
       </div>;
     })}
-    {dirty && <p>请先在画布保存或放弃当前编辑，再打开方案。</p>}
-    {error && <p role="alert">{error}</p>}
+    {dirty && <p>{ui('请先在画布保存或放弃当前编辑，再打开方案。','Save or discard the current canvas edits before opening the design.')}</p>}
+    {error && <p role="alert">{errorText(error)}</p>}
   </section>;
 }
 
 function StudyProjectBasis({record, canvas, onReplay}) {
+  const ui=useUiText(), errorText=useErrorText();
   const basis = record.project_basis;
   if (!basis) return null;
-  if (!basis.projects.length) return <p className="study-project-basis" aria-label="工程来源">
-    {basis.complete ? '本次计算及其上游没有绑定工程版本。' : basis.message}
+  if (!basis.projects.length) return <p className="study-project-basis" aria-label={ui('工程来源','Project provenance')}>
+    {basis.complete ? ui('本次计算及其上游没有绑定工程版本。','This calculation and its upstream inputs have no linked project revisions.') : errorText(basis.message)}
   </p>;
   const dirty = canvas?.dirty || canvas?.rawPending || canvas?.positionPending;
   const revision = canvas?.sourceId;
-  return <section className="study-project-basis" aria-label="工程来源"><h5>工程来源</h5>
+  return <section className="study-project-basis" aria-label={ui('工程来源','Project provenance')}><h5>{ui('工程来源','Project provenance')}</h5>
     <ul>{basis.projects.map(source => {
       const upstream = source.used_by.filter(id => id !== record.id);
       const direct = source.used_by.includes(record.id);
       const here = !dirty && source.id === revision;
       return <li key={source.id}>
-        <strong>{source.model_kind === 'draft' ? '试算快照' : '工程'} #{source.id}</strong>
-        {direct && ' · 本次直接引用'}{upstream.length > 0 && ' · 经上游计算 '+upstream.map(id=>'#'+id).join('、')}
-        {here && ' · 与画布版本一致'}
-        {basis.complete && revision && !dirty && !here && <button type="button" className="bench-text-btn" aria-label={'预览换用 #'+revision+' 替换来源 #'+source.id}
-          onClick={()=>onReplay(record.id,{sourceId:source.id,replacementId:revision})}>预览换用 #{revision}</button>}
+        <strong>{source.model_kind === 'draft' ? ui('试算快照','Trial snapshot') : ui('工程','Project')} #{source.id}</strong>
+        {direct && ui(' · 本次直接引用',' · used directly')}{upstream.length > 0 && ui(' · 经上游计算 ',' · via calculations ')+upstream.map(id=>'#'+id).join(ui('、',', '))}
+        {here && ui(' · 与画布版本一致',' · matches the canvas revision')}
+        {basis.complete && revision && !dirty && !here && <button type="button" className="bench-text-btn" aria-label={ui(`预览换用 #${revision} 替换来源 #${source.id}`,`Preview replacing source #${source.id} with #${revision}`)}
+          onClick={()=>onReplay(record.id,{sourceId:source.id,replacementId:revision})}>{ui('预览换用 #','Preview using #')}{revision}</button>}
       </li>;
     })}</ul>
-    {dirty && <p>画布有未保存或待应用的修改。这份记录仍使用上列版本。保存要比较的版本后可预览复算。</p>}
-    {!dirty && revision && basis.projects.some(source => source.id !== revision) && <p>画布显示版本 #{revision}。这份结果保留了计算时的输入。</p>}
-    {!basis.complete && <p>{basis.message}</p>}
+    {dirty && <p>{ui('画布有未保存或待应用的修改。这份记录仍使用上列版本。保存要比较的版本后可预览复算。','The canvas contains pending edits. This record still uses the revisions listed above. Save the revision you want to compare to preview recalculation.')}</p>}
+    {!dirty && revision && basis.projects.some(source => source.id !== revision) && <p>{ui(`画布显示版本 #${revision}。这份结果保留了计算时的输入。`,`The canvas displays revision #${revision}. This result retains the inputs used at calculation time.`)}</p>}
+    {!basis.complete && <p>{errorText(basis.message)}</p>}
   </section>;
 }
 
@@ -679,6 +765,8 @@ export default function ScientificStudies(props) {
 }
 
 function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourceRequest,clearSource,onContinue,onSaved,onAsk,latestRun,latestStatus,latestStudy,tableSources=[],files=[],openFiles,runId,setRunId,openStudy,focusRequest,openStudyInput}) {
+  const ui=useUiText();
+  const errorText=useErrorText();
   const [storageWarning,setStorageWarning]=useState(false);
   const shelf=useMemo(()=>new StudyDraftShelf(API_BASE_URL,caseId,draftScope,()=>setStorageWarning(true)),[caseId,draftScope]);
   const [entries,setEntries]=useState(()=>shelf.list());
@@ -727,19 +815,21 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
         (!sourceRequest.port || key===sourceRequest.port) && (!sourceRequest.quantity || item.port.quantity===sourceRequest.quantity) &&
         location.every(([key,value])=>item[key]===value));
       setOrigin({request:sourceRequest,items});setOriginError('');
-    }).catch(e=>{if(live)setOriginError(e.message);});
+    }).catch(e=>{if(live)setOriginError(e);});
     return ()=>{live=false;};
   },[caseId,sourceRequest,attempt]);
   useEffect(()=>{
     const generation=++historyGeneration.current;let live=true;
     workbenchApi.studyRuns(caseId).then(v=>{if(live && historyGeneration.current===generation){setHistory(v);setHistoryError('');}})
-      .catch(e=>{if(live)setHistoryError(e.message);});
+      .catch(e=>{if(live)setHistoryError(e);});
     return ()=>{live=false;};
   },[caseId,attempt,refresh,latestRun,latestStatus,latestStudy]);
   useEffect(()=>{
     if(!runId)return;
     let live=true;
-    workbenchApi.studyRun(caseId,runId).then(v=>{if(live){setActive(v);setError('');}}).catch(e=>{if(live)setError(e.message);});
+    workbenchApi.studyRun(caseId,runId).then(v=>{if(live){setActive(v);setError('');}}).catch(e=>{
+      if(live)setError({recordId:runId,cause:e});
+    });
     return ()=>{live=false;};
   },[caseId,runId,attempt]);
   const selectedMethod=useStudyDefinition(caseId,selected,attempt);
@@ -751,7 +841,7 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
   const field=matchingFields.length===1 ? matchingFields[0] : chosenField;
   const formOrigin=restoredOrigin || (reference ? ['binding',sourceKey(reference),field] : requestOrigin);
   const draftSlot=definition && studyFormSlot(definition,formOrigin);
-  const referenceName=reference?.run_id?'计算 #'+reference.run_id:reference?.revision_id?'工程 #'+reference.revision_id:'';
+  const referenceName=reference?.run_id?ui('计算 #','Calculation #')+reference.run_id:reference?.revision_id?ui('工程 #','Project #')+reference.revision_id:'';
   const draftSource=originLabel || sourceRequest?.file?.filename || (referenceName && referenceName+' · '+(sourceRequest.label || reference.port));
   const compatibleDraft=!expectedMethod || !definition || (sameProvider(expectedMethod.provider, definition.provider) && expectedMethod.version===definition.version);
   const navigation={selected,sourceKeyChoice,matchingFields,chosenField,originalInputs,formOrigin,originLabel:draftSource,expectedMethod};
@@ -825,83 +915,89 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
     const connections={...record.connections};
     delete connections[field];
     try {await run({...authoredInputs(record),[field]:value},connections,installed);}
-    catch(cause){setError(cause.message);}
+    catch(cause){setError(cause);}
   }
   async function older() {
     const generation=historyGeneration.current;
     setMore(true);
     try {const next=await workbenchApi.studyRuns(caseId,history.next_before_id);
       if(generation===historyGeneration.current){setHistory(prev=>({...next,items:[...prev.items,...next.items]}));setHistoryError('');}
-    } catch(cause){setHistoryError(cause.message);} finally{setMore(false);}
+    } catch(cause){setHistoryError(cause);} finally{setMore(false);}
   }
-  return <section className="scientific-studies" aria-label="案例计算">
-    {storageWarning && <p role="alert">此标签页无法写入浏览器草稿存储。请在离开前导出待用输入。</p>}
-    <details ref={form} onToggle={e=>{if(e.target===e.currentTarget)setFormOpen(e.currentTarget.open);}}><summary ref={entryRef} data-study-entry>运行独立计算</summary>
+  return <section className="scientific-studies" aria-label={ui('案例计算','Project calculations')}>
+    {storageWarning && <p role="alert">{ui('此标签页无法写入浏览器草稿存储。请在离开前导出待用输入。','This tab cannot save drafts to browser storage. Export inputs before leaving.')}</p>}
+    <details ref={form} onToggle={e=>{if(e.target===e.currentTarget)setFormOpen(e.currentTarget.open);}}><summary ref={entryRef} data-study-entry>{ui('运行独立计算','Run a scientific calculation')}</summary>
       {!!tableSources.length && !sourceRequest && <p>已选原件：{tableLabel(tableSources[0])}。可将选区中的列用作计算输入。</p>}
-      {Boolean(hasSource) && <div><p>{chosenFile ? '案例原件 · '+(chosenFile.relative_path || chosenFile.filename)
-        : sourceRequest.reference ? <>计算 #{reference.run_id} · {sourceRequest.title} · {sourceRequest.label}</>
-        : ['工程 #'+sourceRequest.revision_id,sourceRequest.label,sourceRequest.location].filter(Boolean).join(' · ')}</p>
-        {sourceRequest.revision_id && !picked && !originError && <p role="status">正在读取这个版本的工程数据…</p>}
-        {picked && !picked.length && <p>当前工程版本没有这个可用取值。</p>}
+      {Boolean(hasSource) && <div><p>{chosenFile ? ui('案例原件 · ','Case source file · ')+(chosenFile.relative_path || chosenFile.filename)
+        : sourceRequest.reference ? <>{ui('计算 #','Calculation #')}{reference.run_id} · {studySpecText(ui,sourceRequest.title)} · {studySpecText(ui,sourceRequest.label)}</>
+        : [ui('工程 #','Project #')+sourceRequest.revision_id,studySpecText(ui,sourceRequest.label),studySpecText(ui,sourceRequest.location)].filter(Boolean).join(' · ')}</p>
+        {sourceRequest.revision_id && !picked && !originError && <p role="status">{ui('正在读取这个版本的工程数据…','Loading project data for this revision…')}</p>}
+        {picked && !picked.length && <p>{ui('当前工程版本没有这个可用取值。','This reading is unavailable in the selected project revision.')}</p>}
         {picked?.length===1 && !sourceRequest.quantity && <p>{picked[0][1].location} · {picked[0][1].port.label}</p>}
         {picked?.length>1 && <ProjectOutputPicker items={picked} value={sourceKeyChoice} methodChosen={!!selected}
           onChange={key=>{setSourceKeyChoice(key);selectMethod('');}}/>}
-        {originError && <p role="alert">{originError} <button onClick={()=>retry(n=>n+1)}>重读工程取值</button></p>}
-        <button type="button" className="btn btn-secondary" onClick={()=>{selectMethod('');clearSource();}}>查看全部方法</button></div>}
+        {originError && <p role="alert">{errorText(originError)} <button onClick={()=>retry(n=>n+1)}>{ui('重读工程取值','Reload project readings')}</button></p>}
+        <button type="button" className="btn btn-secondary" onClick={()=>{selectMethod('');clearSource();}}>{ui('查看全部方法','Show all methods')}</button></div>}
       {(!hasSource || chosenFile || reference) && <CapabilityBrowser key={reference ? sourceKey(reference) : chosenFile?'file':'all'}
         caseId={caseId} ready={formOpen} originals={!!chosenFile} attachmentId={chosenFile?.id} source={reference} selected={selected}
         selectedTitle={definition?.title} disabled={busy} onSelect={selectMethod}/>}
-      {selected && !selectedMethod && <p role="status">正在读取计算方法…</p>}
-      {reference && definition && !chosenField && matchingFields.length>1 && <label>将所选物理量用于哪个输入<select aria-label="将所选物理量用于哪个输入" value={chosenField} onChange={e=>setChosenField(e.target.value)}>
-        <option value="">请选择输入</option>{matchingFields.map(k=><option key={k} value={k}>{definition.inputs.properties[k]?.title || k}</option>)}</select></label>}
-      {roles.length>1 && <p>这个方法可使用多份原件。请按采集时的用途选择相应文件。</p>}
-      {entries.length>0 && <details><summary>此标签页的计算草稿 · {entries.length}</summary><ul>{entries.map(entry=>{
+      {selected && !selectedMethod && <p role="status">{ui('正在读取计算方法…','Loading calculation method…')}</p>}
+      {reference && definition && !chosenField && matchingFields.length>1 && <label>{ui('将所选物理量用于哪个输入','Bind the selected quantity to an input')}<select aria-label={ui('将所选物理量用于哪个输入','Bind the selected quantity to an input')} value={chosenField} onChange={e=>setChosenField(e.target.value)}>
+        <option value="">{ui('请选择输入','Choose input')}</option>{matchingFields.map(k=><option key={k} value={k}>{ui(definition.inputs.properties[k]?.title || k,englishInputTitle(k,definition.inputs.properties[k]?.title || k))}</option>)}</select></label>}
+      {roles.length>1 && <p>{ui('这个方法可使用多份原件。请按采集时的用途选择相应文件。','This method accepts multiple originals. Select the files by their acquisition purpose.')}</p>}
+      {entries.length>0 && <details><summary>{ui('此标签页的计算草稿','Calculation drafts in this tab')} · {entries.length}</summary><ul>{entries.map(entry=>{
         const {method,origin}=entry.slot, {name,version}=method;
-        return <li key={JSON.stringify(entry.slot)}>{entry.title} · v{version}{entry.source && ' · '+entry.source}{' '}
+        return <li key={JSON.stringify(entry.slot)}>{studySpecText(ui,entry.title)} · v{version}{entry.source && ' · '+entry.source}{' '}
           <button type="button" disabled={busy} onClick={()=>{
             clearSource();selectMethod(name);setRestoredOrigin(origin);setOriginLabel(entry.source);
             setExpectedMethod(method);
-          }}>继续编辑</button>{' '}
+          }}>{ui('继续编辑','Continue editing')}</button>{' '}
           <button type="button" onClick={()=>downloadJSON(name+'-draft.json',{method,origin,case_id:caseId,source:entry.source,
-            draft:shelf.read(entry.slot)})}>导出输入</button>{' '}
+            draft:shelf.read(entry.slot)})}>{ui('导出输入','Export input')}</button>{' '}
           <button type="button" disabled={busy} onClick={()=>{
-            if (!window.confirm('放弃「'+entry.title+'」在此标签页保留的输入草稿？')) return;
+            if (!window.confirm(ui(`放弃「${entry.title}」在此标签页保留的输入草稿？`,`Discard the ${studySpecText(ui,entry.title)} draft stored in this tab?`))) return;
             shelf.remove(entry.slot,shelf.read(entry.slot)?.token);
             if (JSON.stringify(entry.slot)===JSON.stringify(draftSlot)) setFormKey(n=>n+1);
-          }}>放弃草稿</button>
+          }}>{ui('放弃草稿','Discard draft')}</button>
         </li>;
       })}</ul></details>}
-      {!compatibleDraft && <p role="alert">当前方法和这份草稿的版本或提供方不同。可导出原输入以供核对。{' '}
-        <button type="button" onClick={()=>selectMethod(selected,Object.fromEntries(matchingFields.map(name=>[name,true])),originalInputs)}>按当前方法重新填写</button></p>}
+      {!compatibleDraft && <p role="alert">{ui('当前方法和这份草稿的版本或提供方不同。可导出原输入以供核对。','The installed method and this draft have different versions or providers. Export the original input for comparison.')}{' '}
+        <button type="button" onClick={()=>selectMethod(selected,Object.fromEntries(matchingFields.map(name=>[name,true])),originalInputs)}>{ui('按当前方法重新填写','Fill in parameters for the current method')}</button></p>}
       {definition && compatibleDraft && (!reference || field) && <StudyForm key={formKey+':'+JSON.stringify(draftSlot)} shelf={shelf} draftSlot={draftSlot} draftSource={draftSource}
         ready={formOpen} caseId={caseId} defaultRevision={sourceRequest?.revision_id || defaultRevision} definition={definition}
         initialFile={initialFile}
         initial={seed?.inputs} initialConnections={seed?.connections || (reference && field ? {[field]:reference} : {})}
         offeredState={sourceRequest} records={offeredRecords} onSubmit={run} pending={busy} tableSources={tableSources} openFiles={openFiles} files={files}/>}
     </details>
-    {lookupError && <p role="alert">{lookupError.message} <button onClick={()=>retry(n=>n+1)}>重新读取计算方法</button></p>}
-    {historyError && <p role="alert">{historyError} <button onClick={()=>retry(n=>n+1)}>重新读取计算记录</button></p>}
-    {!!history?.items.length && <label>案例计算记录<select aria-label="案例计算记录" value={runId ?? ''} onChange={e=>{setRunId(Number(e.target.value) || null);setError('');}}>
-      <option value="">选择已存结果</option>{record && !history.items.some(s=>s.id===record.id) &&
-        <option value={record.id}>{record.definition.title} · #{record.id} · v{record.definition.version}</option>}
-      {history.items.map(s=><option key={s.id} value={s.id}>{s.title} · #{s.id} · v{s.version}</option>)}</select></label>}
-    {history?.next_before_id!=null && <button disabled={more} onClick={older}>读取更早的计算</button>}
-    {error && <p role="alert">{error} <button onClick={()=>retry(n=>n+1)}>重新读取</button></p>}
-    {record && <article><h4 ref={heading} tabIndex={-1}>{record.definition.title} · #{record.id}</h4>
+    {lookupError && <p role="alert">{errorText(lookupError)} <button onClick={()=>retry(n=>n+1)}>{ui('重新读取计算方法','Reload method')}</button></p>}
+    {historyError && <p role="alert">{errorText(historyError)} <button onClick={()=>retry(n=>n+1)}>{ui('重新读取计算记录','Reload calculations')}</button></p>}
+    {!!history?.items.length && <label>{ui('案例计算记录','Saved calculations')}<select aria-label={ui('案例计算记录','Saved calculations')} value={runId ?? ''} onChange={e=>{setRunId(Number(e.target.value) || null);setError('');}}>
+      <option value="">{ui('选择已存结果','Select a saved result')}</option>{record && !history.items.some(s=>s.id===record.id) &&
+        <option value={record.id}>{studySpecText(ui,record.definition.title)} · #{record.id} · v{record.definition.version}</option>}
+      {history.items.map(s=><option key={s.id} value={s.id}>{studySpecText(ui,s.title)} · #{s.id} · v{s.version}</option>)}</select></label>}
+    {history?.next_before_id!=null && <button disabled={more} onClick={older}>{ui('读取更早的计算','Load older calculations')}</button>}
+    {error && <p role="alert">{error.recordId ? <>{ui(`无法打开计算记录 #${error.recordId}。`,`Could not open calculation #${error.recordId}. `)}{errorText(error.cause)}{ui(' 请核对工程与记录编号，并确认当前账号具有该工程的访问权限。',' Check the project and calculation numbers and confirm that your account can access the project.')}</> : errorText(error)} <button onClick={()=>retry(n=>n+1)}>{ui('重新读取','Reload')}</button></p>}
+    {record && <article><h4 ref={heading} tabIndex={-1}>{ui(record.definition.title,englishStudyTitle(record.definition.title))} · #{record.id}</h4>
+      <p><a href={studyRecordPath(caseId,record.id)}>{ui('本次计算固定链接','Permanent link to this result')}</a><small> · {ui('需使用可访问本工程的账号和服务','Requires access to this project and service')}</small></p>
       {focusRequest?.id===record.id && focusRequest.returnTo && <button type="button" className="bench-text-btn"
-        onClick={()=>openStudy(focusRequest.returnTo.baselineId,null,focusRequest.returnTo.searchId,null,focusRequest.returnTo.searchView)}>返回候选比较 #{focusRequest.returnTo.searchId}</button>}
-      <small>{providerLabel(record.definition.provider)} · v{record.definition.version} · {({completed:'已计算',partial:'部分结果',needs_input:'需补充条件',failed:'计算失败',unsupported:'超出适用范围'})[record.output.status] || '已返回结果'}</small>
+        onClick={()=>openStudy(focusRequest.returnTo.baselineId,null,focusRequest.returnTo.searchId,null,focusRequest.returnTo.searchView)}>{ui('返回候选比较','Return to candidate comparison')} #{focusRequest.returnTo.searchId}</button>}
+      <small>{providerLabel(record.definition.provider)} · v{record.definition.version} · {studyStatus(ui,record.output.status) || ui('已返回结果','Result received')}</small>
       {lastExecution?.id===record.id && lastExecution.mode && <p role="status">{lastExecution.mode==='reused'
-        ? '本次请求沿用已存计算 #'+record.id+'。' : '本次已执行计算并保存为 #'+record.id+'。'}</p>}
+        ? ui('本次请求沿用已存计算 #'+record.id+'。','Reused saved calculation #'+record.id+'.') : ui('本次已执行计算并保存为 #'+record.id+'。','Saved completed calculation #'+record.id+'.')}</p>}
+      <ScientificStudyOutput key={record.id} caseId={caseId} recordId={record.id} definition={record.definition} output={record.output} inputs={record.inputs} fileEvidence={record.file_evidence} inputSummary={record.input_summary}
+        onWindow={installed && readableBindings ? rerunWindow : undefined} pending={busy}/>
+      <div className="study-archive-actions"><StudyReport record={record} caseId={caseId}/>
+        <button type="button" className="btn btn-secondary" onClick={()=>downloadJSON(record.definition.name+'-'+record.id+'.json',record)}>{ui('下载完整冻结记录 JSON（输入、波形与来源）','Download complete frozen JSON (inputs, waveforms, provenance)')}</button></div>
+      <details className="study-provenance"><summary>{ui('来源、求解器与复算依据','Provenance, solver and replay basis')}</summary>
       <SolverReceipt saved={record.solver_receipt} current={record.installed_solver_receipt ?? null}/>
       <StudyProjectBasis record={record} canvas={canvas} onReplay={openStudy}/>
       <StudyLayoutActions key={'layout-inputs-'+record.id} record={record} canvas={canvas} onOpen={openStudyInput}
         onUseCanvas={readableBindings && installed && !busy ? editRecordedInputs : null}/>
-      <p>{record.definition.scope}</p>
-      {!!record.originals?.length && <section className="study-origins" aria-label="计算使用的原件"><h5>计算使用的原件</h5>
+      <p>{studySpecText(ui,record.definition.scope)}</p>
+      {!!record.originals?.length && <section className="study-origins" aria-label={ui('计算使用的原件','Original files used')}><h5>{ui('计算使用的原件','Original files used')}</h5>
         {record.originals.map(file=><div key={file.attachment_id}><strong>{fileUses(record,file)}</strong><button type="button" onClick={()=>openFiles?.(file.attachment_id)}>
           {file.path} · #{file.attachment_id}</button><small>SHA-256 · {file.sha256}</small></div>)}</section>}
-      {readableBindings && !!Object.keys(record.connections || {}).length && <section className="study-origins" aria-label="输入来源"><h5>输入来源</h5>
+      {readableBindings && !!Object.keys(record.connections || {}).length && <section className="study-origins" aria-label={ui('输入来源','Input sources')}><h5>{ui('输入来源','Input sources')}</h5>
         {Object.entries(record.connections).map(([key,ref])=>{
           const target=record.definition.input_ports?.[key];
           if(ref.revision_id) {
@@ -911,48 +1007,46 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
           if(ref.table){
             const ev=record.file_evidence?.find(group=>group.fields.includes(key));
             const title=record.definition.inputs.properties[key]?.title || target?.label || key;
-            return <div key={key}><strong>{title}</strong><button type="button" onClick={()=>openFiles?.(ref.table.attachment_id,ref.table)}>
-              {ev?.source.path || ('原件 #'+ref.table.attachment_id)}</button>
-              <span>第 {ref.column} 列 · {record.definition.text_column_inputs?.[key]?'原件文本':ref.unit===target?.unit?ref.unit:ref.unit+' → '+target?.unit}</span>
-              {ref.calibration && <small>校准：读数 × {ref.calibration.gain} ＋ {ref.calibration.offset ?? 0} · {ref.calibration.note}</small>}
+            return <div key={key}><strong>{ui(title,englishInputTitle(key,title))}</strong><button type="button" onClick={()=>openFiles?.(ref.table.attachment_id,ref.table)}>
+              {ev?.source.path || (ui('原件 #','Original #')+ref.table.attachment_id)}</button>
+              <span>{ui('第 '+ref.column+' 列','Column '+ref.column)} · {record.definition.text_column_inputs?.[key]?ui('原件文本','Original text'):ref.unit===target?.unit?ref.unit:ref.unit+' → '+target?.unit}</span>
+              {ref.calibration && <small>{ui('校准：读数','Calibration: reading')} × {ref.calibration.gain} ＋ {ref.calibration.offset ?? 0} · {ref.calibration.note}</small>}
               {Object.entries(ref.condition_values || {}).map(([key,value])=><small key={key}>{target?.conditions?.[key]?.label || key} · {value}</small>)}
               {ref.condition_note && <small>{ref.condition_note}</small>}{ref.registration && <small>{ref.registration}</small>}</div>;
           }
           const parent=history?.items.find(item=>item.id===ref.run_id);
           const source=parent?.available_outputs?.[ref.port];
-          return <div key={key}><strong>{target?.label || key}</strong>
-            {target?.shape==='scalar' && <span>{display(record.inputs[key])} {target.unit}</span>}
-            <button type="button" title={ref.port} onClick={()=>setRunId(ref.run_id)}>计算 #{ref.run_id}</button>
-            <span>{[parent?.title, source?.label || ref.port].filter(Boolean).join(' · ')}</span>{source && target && source.unit!==target.unit && <span>{source.unit} → {target.unit}</span>}
-            {target?.shape==='state' && <StudyStateValue title="查看本次采用的状态" port={target} value={record.inputs[key]}/>}
+          return <div key={key}><strong>{studySpecText(ui,target?.label || key)}</strong>
+            {target?.shape==='scalar' && <span>{display(record.inputs[key],ui)} {target.unit}</span>}
+            <button type="button" title={ref.port} onClick={()=>setRunId(ref.run_id)}>{ui('计算','Calculation')} #{ref.run_id}</button>
+            <span>{[parent?.title, source?.label || ref.port].filter(Boolean).map(v=>studyOutputText(ui,v)).join(' · ')}</span>{source && target && source.unit!==target.unit && <span>{source.unit} → {target.unit}</span>}
+            {target?.shape==='state' && <StudyStateValue title={ui('查看本次采用的状态','Inspect the state used')} port={target} value={record.inputs[key]}/>}
             {ref.registration && <small>{ref.registration}</small>}</div>;
         })}{record.file_evidence?.map((group,i)=><DeferredDetails key={record.id+':file:'+i}
           title={group.source.path+' · 采用 '+group.row_numbers.length+' 条，排除 '+group.omitted_rows.length+' 条'}>
           {()=> <><small>SHA-256 · {group.source.sha256}</small><pre>采用记录：{group.row_numbers.join(', ')}{'\n'}排除记录：{group.omitted_rows.join(', ') || '无'}{'\n'}横轴范围外：{group.outside} 条</pre></>}
         </DeferredDetails>)}</section>}
-      <ScientificStudyOutput key={record.id} caseId={caseId} recordId={record.id} definition={record.definition} output={record.output} fileEvidence={record.file_evidence}
-        onWindow={installed && readableBindings ? rerunWindow : undefined} pending={busy}/>
-      {record.input_origin && <p>本次沿用 <button type="button" className="bench-text-btn"
-        onClick={()=>setRunId(record.input_origin.run_id)}>原记录 #{record.input_origin.run_id}（v{record.input_origin.version}）</button>
-        的输入与来源，使用 v{record.definition.version} 计算。</p>}
-      {onContinue && <ContinueFromResult key={'continue-'+record.id} record={record} onContinue={onContinue} disabled={busy}/>}
-      <JsonDetails key={'inputs-'+record.id} title="本次输入" value={record.inputs}/>
-      <button type="button" className="btn btn-secondary" onClick={()=>downloadJSON(record.definition.name+'-'+record.id+'.json',record)}>下载计算记录 JSON</button>
+      </details>
+      {record.input_origin && <p>{ui('本次沿用 ','Reuses ')}<button type="button" className="bench-text-btn"
+        onClick={()=>setRunId(record.input_origin.run_id)}>{ui('原记录 #','Original record #')}{record.input_origin.run_id} (v{record.input_origin.version})</button>
+        {ui(` 的输入与来源，使用 v${record.definition.version} 计算。`,` inputs and sources. Calculated with v${record.definition.version}.`)}</p>}
+      {onContinue && <ContinueFromResult key={'continue-'+record.id} record={record} caseId={caseId} onContinue={onContinue} disabled={busy}/>}
+      <JsonDetails key={'inputs-'+record.id} title={ui('本次输入','Inputs used')} value={record.inputs}/>
       <StudyUsage key={'uses-'+record.id} caseId={caseId} recordId={record.id} onOpen={openStudy}/>
       {readableBindings && <StudySearch key={'search-'+record.id} caseId={caseId} record={record} files={files} openFiles={openFiles} onOpen={openStudy} onAsk={onAsk} installed={installed} onSaved={()=>setRefresh(n=>n+1)}
         initialId={focusRequest?.id===record.id ? focusRequest.searchId : null}
         initialView={focusRequest?.id===record.id ? focusRequest.searchView : null}/>}
       {readableBindings && <StudyReplay key={'replay-'+record.id} caseId={caseId} record={record} initial={focusRequest?.id===record.id ? focusRequest.replay : null} onOpen={setRunId} onSaved={()=>setRefresh(n=>n+1)}/>}
-      {successor && <p>这条记录使用 v{record.definition.version}。当前 v{successor.version} 可以读取它的输入与引用，重算会另存结果。</p>}
+      {successor && <p>{ui(`这条记录使用 v${record.definition.version}。当前 v${successor.version} 可以读取它的输入与引用，重算会另存结果。`,`This record used v${record.definition.version}. Version ${successor.version} can read its input and references and saves the recalculation as a new record.`)}</p>}
       {(lookup?.error?.status===404 || (lookup?.data && !installed && !successor)) &&
-        <p>复算这条记录需要 {providerLabel(record.definition.provider)} 中的「{record.definition.title}」v{record.definition.version}。当前可查看当时的输入和结果。</p>}
+        <p>{ui(`复算这条记录需要 ${providerLabel(record.definition.provider)} 中的「${record.definition.title}」v${record.definition.version}。当前可查看当时的输入和结果。`,`Recalculation requires ${englishStudyTitle(record.definition.title)} v${record.definition.version} from ${providerLabel(record.definition.provider)}. The original input and results remain available.`)}</p>}
       <div className="action-row">{readableBindings && installed && compareReceipts(record.solver_receipt,record.installed_solver_receipt)!=='same' &&
-        <button type="button" disabled={busy} className="btn btn-secondary" onClick={()=>run({}, {}, installed, record.id).catch(cause=>setError(cause.message))}>用已存输入在当前环境计算</button>}
+        <button type="button" disabled={busy} className="btn btn-secondary" onClick={()=>run({}, {}, installed, record.id).catch(cause=>setError(cause))}>{ui('用已存输入在当前环境计算','Recalculate saved inputs in current environment')}</button>}
       {readableBindings && successor && <button type="button" disabled={busy} className="btn btn-secondary"
-        onClick={()=>run({}, {}, successor, record.id).catch(cause=>setError(cause.message))}>
-        用 v{successor.version} 重算原输入</button>}{readableBindings && installed &&
-        <button type="button" disabled={busy} className="btn btn-secondary" onClick={()=>editRecordedInputs()}>用这些输入再算</button>}
-      <button type="button" className="btn btn-secondary" onClick={()=>onAsk('关于「'+record.definition.title+'」计算记录 #'+record.id+'，',{artifact_ids:[record.id]})}>引用这次计算问 Agent</button></div>
+        onClick={()=>run({}, {}, successor, record.id).catch(cause=>setError(cause))}>
+        {ui('用 v'+successor.version+' 重算原输入','Recalculate original inputs with v'+successor.version)}</button>}{readableBindings && installed &&
+        <button type="button" disabled={busy} className="btn btn-secondary" onClick={()=>editRecordedInputs()}>{ui('用这些输入再算','Calculate again with these inputs')}</button>}
+      <button type="button" className="btn btn-secondary" onClick={()=>onAsk('关于「'+record.definition.title+'」计算记录 #'+record.id+'，',{artifact_ids:[record.id]})}>{ui('引用这次计算问 Agent','Ask Agent about this calculation')}</button></div>
     </article>}
   </section>;
 }

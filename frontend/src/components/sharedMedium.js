@@ -21,6 +21,8 @@ export function withIncidentWavelength(path, wavelength) {
     if (Number.isFinite(stage.n)) independent.add(stage.target_uid);
   }
   return {...path, wavelength_nm:wavelength, shared_index_wavelength_nm:wavelength,
+    ...(path.shared_interactions && {shared_interactions:Object.fromEntries(
+      Object.entries(path.shared_interactions).filter(([,action])=>action!=='legacy_reflect'))}),
     independent_index_uids:[...independent], target_n:null,
     downstream:path.through_uid ? [] : (path.downstream || []).map(row=>({...row,n:null}))};
 }

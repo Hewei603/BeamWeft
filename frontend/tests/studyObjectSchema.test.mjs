@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {URL} from 'node:url';
 import {newInputRecord,objectInputSchema,objectInputValue} from '../src/components/studyObjectSchema.js';
 
 const attrs={type:'object',additionalProperties:false,properties:{
@@ -24,7 +26,6 @@ test('one uniform object schema describes optional records and ordered arrays wi
 test('unsupported schemas and historical or invalid input stay in the original JSON editor',()=>{
   for(const field of [{type:'object',additionalProperties:{type:'number'}},
     {type:'object',properties:{variable:{oneOf:[{type:'string'},{type:'number'}]}}},
-    {type:'object',properties:{map:{type:'object',properties:{key:{type:'string'}}}}},
     {type:'array',items:{$ref:'#/$defs/Absent'}}, {...attrs,'x-beamweft-input':'original-file'}]) {
     assert.equal(objectInputSchema(field,schema),null);
   }
@@ -33,6 +34,37 @@ test('unsupported schemas and historical or invalid input stay in the original J
     assert.ok(objectInputValue(descriptor,raw).error);
   }
   assert.equal(objectInputValue(descriptor,'').value,undefined);
+});
+
+test('nested declared records and tagged nonlinear stages round-trip without losing coefficients or ports',()=>{
+  const root=JSON.parse(readFileSync(new URL('./nonlinearCascade.schema.json',import.meta.url),'utf8'));
+  const config=objectInputSchema(root.properties.stages,root);
+  assert.ok(config?.list);
+  const union=config.properties.model.union;
+  assert.equal(union.discriminator,'process');
+  assert.deepEqual(union.variants.map(v=>v.value),['shg','sfg','raman']);
+  assert.equal(config.properties.ports.arrayFields[0].type,'string');
+  const shg=union.variants[0].config;
+  assert.equal(shg.properties.valid_temperature_c.tuple,true);
+  assert.equal(shg.properties.valid_temperature_c.arrayFields.length,2);
+  assert.equal(shg.properties.d_eff_pm_per_v.title,'带符号有效非线性系数 d_eff / (pm/V)');
+  const stages=[{model:{process:'shg',material:'KTP',d_eff_pm_per_v:2.1,valid_temperature_c:[20,30],parameter_basis:'conditional'},ports:['fundamental','green']},
+    {model:{process:'sfg',first_nm:1064,second_nm:532},ports:['fundamental','green','uv']},
+    {model:{process:'raman',gain_m_per_w:1e-11,raman_shift_cm1:900},ports:['fundamental','stokes']}];
+  assert.deepEqual(objectInputValue(config,JSON.stringify(stages)).value,stages);
+  for(const model of [{process:'plugin_custom',unrecognized:1},{process:'shg',legacy_coefficient:2}])
+    assert.ok(objectInputValue(config,JSON.stringify([{model,ports:['a','b']}])).error);
+  const nested=objectInputSchema({type:'object',properties:{map:{type:'object',properties:{key:{type:'string'}}}}},{});
+  assert.deepEqual(objectInputValue(nested,'{"map":{"key":"retained"}}').value,{map:{key:'retained'}});
+});
+
+test('ambiguous unions, recursive schemas and long numerical waveforms keep JSON fallback',()=>{
+  const ambiguous={type:'object',properties:{model:{discriminator:{propertyName:'kind'},oneOf:[{type:'object',properties:{value:{type:'number'}}}]}}};
+  assert.equal(objectInputSchema(ambiguous,{}),null);
+  const recursive={$defs:{Node:{type:'object',properties:{child:{$ref:'#/$defs/Node'}}}}};
+  assert.equal(objectInputSchema({$ref:'#/$defs/Node'},recursive),null);
+  const config=objectInputSchema({type:'object',properties:{samples:{type:'array',items:{type:'number'}}}},{});
+  assert.ok(objectInputValue(config,JSON.stringify({samples:Array(65).fill(1)})).error);
 });
 
 test('an ordered list of calibrated originals can use the picker while preserving frozen references',()=>{

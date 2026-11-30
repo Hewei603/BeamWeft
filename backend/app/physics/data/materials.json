@@ -4,7 +4,7 @@
     "snapshot_date": "2026-07",
     "models": {
       "sellmeier_b": "n^2 = 1 + sum_i B_i*L2/(L2 - C_i), L2 = lambda_um^2",
-      "sellmeier_a": "n^2 = A + B/(L2 - C) - D*L2 + E*L2^2 (E optional), L2 = lambda_um^2",
+      "sellmeier_a": "n^2 = A + B/(L2 - C) - D*L2 + E*L2^2 + F*L2^3 (E,F optional), L2 = lambda_um^2",
       "sellmeier_yag": "n^2 = 1 + B1*L2/(L2 - C1) + B2*L2/(L2 - C2), L2 = lambda_um^2",
       "cauchy": "n = A + B/L2, L2 = lambda_um^2",
       "constant": "n = value"
@@ -281,6 +281,56 @@
     "confidence": "high",
     "source": "Fan et al., Appl. Opt. 26, 2390 (1987) KTiOPO4 n_z",
     "checks": {"n@1.064um": 1.8297}
+  },
+  "ktp_eksma2022_x": {
+    "name": "KTP · x · EKSMA 2022 室温条件数据", "index_basis": "x", "kind": "nonlinear",
+    "model": "sellmeier_a", "A": 3.0067, "B": 0.0395, "C": 0.04251, "D": 0.01247,
+    "k": 0.0, "valid_range_um": [0.532, 1.064], "confidence": "source-conditioned",
+    "validated_wavelengths_nm": [532, 1064], "reference_temperature_c": 20,
+    "source": "EKSMA Rev.20220510 KTP p2; room-temperature formula adopted at20C, no thermal extrapolation. k=0 is an ideal-loss assumption.",
+    "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf"
+  },
+  "ktp_eksma2022_y": {
+    "name": "KTP · y · EKSMA 2022 室温条件数据", "index_basis": "y", "kind": "nonlinear",
+    "model": "sellmeier_a", "A": 3.0319, "B": 0.04152, "C": 0.04586, "D": 0.01337,
+    "k": 0.0, "valid_range_um": [0.532, 1.064], "confidence": "source-conditioned",
+    "validated_wavelengths_nm": [532, 1064], "reference_temperature_c": 20,
+    "source": "EKSMA Rev.20220510 KTP p2; room-temperature formula adopted at20C, no thermal extrapolation. k=0 is an ideal-loss assumption.",
+    "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf"
+  },
+  "ktp_eksma2022_z": {
+    "name": "KTP · z · EKSMA 2022 室温条件数据", "index_basis": "z", "kind": "nonlinear",
+    "model": "sellmeier_a", "A": 3.3134, "B": 0.05694, "C": 0.05941, "D": 0.016713,
+    "k": 0.0, "valid_range_um": [0.532, 1.064], "confidence": "source-conditioned",
+    "validated_wavelengths_nm": [532, 1064], "reference_temperature_c": 20,
+    "source": "EKSMA Rev.20220510 KTP p2; room-temperature formula adopted at20C, no thermal extrapolation. k=0 is an ideal-loss assumption.",
+    "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf"
+  },
+  "lbo_eksma2022_x": {
+    "name": "LBO · x · EKSMA 2022 室温条件数据", "index_basis": "x", "kind": "nonlinear",
+    "model": "sellmeier_a", "A": 2.4542, "B": 0.01125, "C": 0.01135, "D": 0.01388,
+    "k": 0.0, "valid_range_um": [0.354666666666, 1.064], "confidence": "source-conditioned",
+    "validated_wavelengths_nm": [354.6666666666667, 532, 1064], "reference_temperature_c": 20,
+    "source": "EKSMA Rev.20220510 LBO p2 complete Sellmeier; room-temperature formula adopted at20C, no thermal extrapolation. k=0 is an ideal-loss assumption.",
+    "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyOSwicHVyIjoiYmxvYl9pZCJ9fQ==--d3e31902625303a88108eb6e652e19330ece24b2/EKSMA_Optics_LBO_Crystals.pdf"
+  },
+  "lbo_eksma2022_y": {
+    "name": "LBO · y · EKSMA 2022 室温条件数据", "index_basis": "y", "kind": "nonlinear",
+    "model": "sellmeier_a", "A": 2.5390, "B": 0.01277, "C": 0.01189, "D": 0.01849,
+    "E": 4.3025e-5, "F": -2.9131e-5,
+    "k": 0.0, "valid_range_um": [0.354666666666, 1.064], "confidence": "source-conditioned",
+    "validated_wavelengths_nm": [354.6666666666667, 532, 1064], "reference_temperature_c": 20,
+    "source": "EKSMA Rev.20220510 LBO p2 complete Sellmeier including lambda^6; room-temperature formula adopted at20C. k=0 is an ideal-loss assumption.",
+    "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyOSwicHVyIjoiYmxvYl9pZCJ9fQ==--d3e31902625303a88108eb6e652e19330ece24b2/EKSMA_Optics_LBO_Crystals.pdf"
+  },
+  "lbo_eksma2022_z": {
+    "name": "LBO · z · EKSMA 2022 室温条件数据", "index_basis": "z", "kind": "nonlinear",
+    "model": "sellmeier_a", "A": 2.5865, "B": 0.0131, "C": 0.01223, "D": 0.01862,
+    "E": 4.5778e-5, "F": -3.2526e-5,
+    "k": 0.0, "valid_range_um": [0.354666666666, 1.064], "confidence": "source-conditioned",
+    "validated_wavelengths_nm": [354.6666666666667, 532, 1064], "reference_temperature_c": 20,
+    "source": "EKSMA Rev.20220510 LBO p2 complete Sellmeier including lambda^6; room-temperature formula adopted at20C. k=0 is an ideal-loss assumption.",
+    "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyOSwicHVyIjoiYmxvYl9pZCJ9fQ==--d3e31902625303a88108eb6e652e19330ece24b2/EKSMA_Optics_LBO_Crystals.pdf"
   },
   "bibo_x": {
     "name": "BiBO · x",

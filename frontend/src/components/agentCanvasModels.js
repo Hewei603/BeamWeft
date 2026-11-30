@@ -17,3 +17,9 @@ export function singleCanvasCandidate(models, pending) {
   // first saved model is available to open, but cannot be the default choice.
   return !pending && models.length === 1 ? models[0].revision_id : null;
 }
+
+// A dirty canvas can share its source ID with the historical result it came from.
+export function canvasHandoffTarget(revisionId, view) {
+  if (view?.dirty || view?.rawPending || view?.positionPending) return 'separate';
+  return revisionId === view?.sourceId ? 'current' : 'open';
+}

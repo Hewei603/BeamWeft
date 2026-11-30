@@ -19,12 +19,15 @@ from ..run_ownership import RunLease, reconcile
 from ..models import AgentChatMessage, AgentChatSession, AgentTask, AgentToolCall, Attachment, GeneratedContent
 from ..study_api import ResultReference
 from ..workbench.component_models import CaptureModel, LibraryConflict, LibraryQuery, PlacementPreview, capture_model, library, place_model
+from ..workbench import chain_graph
+from ..workbench.chain_agent import system_basis
 from ..workbench.study_inputs import WorkingDraft, SaveVariant, ChooseStudyInput, basis, capture_snapshot, adopt_snapshot, save_variant
 from ..workbench import service
 from ..workbench.context import ContextRefs, InputRefs, validate_context_refs, workspace_view
 from ..workbench.tools import DIRECTORY, STUDIES, STUDY_ISSUES, capability_title
 from ..workbench.discovery import BrowserSearch
 from ..workbench.studies import StudyFailure, StudyInvocation, UnpublishedOutput, export_native_grid, frozen_quantity, installed_study_receipt, preview_connected_study, run_study, study_history, view_native_grid
+from ..workbench.parameter_summary import frozen_input_summary
 from ..workbench.grid_export import GridViewport
 from ..workbench.study_replay import StudyReplay, replay_study, study_project_basis
 from ..workbench.study_layouts import begin_study_input, layout_objects, study_layout_inputs
@@ -36,8 +39,10 @@ from ..workbench.tolerance_refinement import RefineStudyTolerance, refine_tolera
 from ..workbench.study_search import StudyReassessment, StudySearch, layout_search_parameters, reassess_search, run_search, search_measures
 from ..workbench.project_outputs import ProjectReference, project_outputs
 from ..workbench.editable_results import canvas_models, editable_results, last_model_run
+from ..workbench.study_links import cited_study_views
 from ..workbench.model_comparison import CanvasInputComparison, compare_project_inputs, read_recheck_source, recheck_project
 from ..workbench.projects import current_project_input, normalize_project, read_project_inputs, reconcile_legacy_indices
+from ..workbench.shared_media import reconcile_shared_interactions
 from ..workbench.projects import PreviewReplacement, ReplacementCandidates
 from ..workbench.component_selection import stock_candidates
 from ..workbench.measurement_view import InspectMeasurement, inspect_measurement
@@ -61,6 +66,77 @@ from .scientific_json import scientific_json
 
 router = APIRouter()
 _start_lock = Lock()
+
+
+@router.get("/{case_id}/chains")
+def case_chains(case_id: int, before_id: int | None = Query(None, gt=0), db: Session = Depends(get_db),
+                principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    return chain_graph.list_chains(db, case_id, before_id)
+
+
+@router.post("/{case_id}/chains")
+def save_case_chain(case_id: int, request: chain_graph.ChainSubmission, db: Session = Depends(get_db),
+                    principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    try:
+        return chain_graph.save_chain(db, case_id, request, STUDIES)
+    except chain_graph.ChainMissing as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/{case_id}/chains/layout-ports")
+def chain_layout_ports(case_id: int, project: OpticalProject, db: Session = Depends(get_db),
+                       principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    try:
+        return chain_graph.preview_layout_ports(db, project)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/{case_id}/chains/{chain_id}")
+def read_case_chain(case_id: int, chain_id: int, db: Session = Depends(get_db),
+                    principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    try:
+        return chain_graph.read_chain(db, case_id, chain_id)
+    except chain_graph.ChainMissing as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/{case_id}/chains/{chain_id}/run")
+def run_case_chain(case_id: int, chain_id: int, db: Session = Depends(get_db),
+                   principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    try:
+        return chain_graph.run_chain(db.get_bind(), case_id, chain_id, STUDIES)
+    except chain_graph.ChainMissing as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/{case_id}/chains/{chain_id}/runs/{run_id}")
+def read_case_chain_run(case_id: int, chain_id: int, run_id: int, db: Session = Depends(get_db),
+                        principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    try:
+        return chain_graph.read_run(db, case_id, chain_id, run_id)
+    except chain_graph.ChainMissing as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/{case_id}/chains/{chain_id}/runs/{run_id}/receivers/{receiver_id}/intensity")
+def read_chain_receiver_intensity(case_id: int, chain_id: int, run_id: int, receiver_id: str, request: Request,
+                                  db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    try:
+        return scientific_json(request, chain_graph.receiver_intensity(db, case_id, chain_id, run_id, receiver_id))
+    except chain_graph.ChainMissing as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.get("/{case_id}/studies/catalog")
@@ -159,7 +235,7 @@ def read_study_run(case_id: int, run_id: int, http: Request, db: Session = Depen
         raise HTTPException(404, "当前案例中找不到这次计算。")
     origins = study_project_basis(db, case_id, row.id, row.content.get("connections"))
     installed = installed_study_receipt(row.content.get("definition"), row.content.get("solver_receipt"), STUDIES)
-    return scientific_json(http, {"id": row.id, **row.content, "project_basis": origins, "installed_solver_receipt":installed,
+    return scientific_json(http, {"id": row.id, **row.content, "input_summary":frozen_input_summary(row.content), "project_basis": origins, "installed_solver_receipt":installed,
                                   "layout_inputs": study_layout_inputs(run_id, row.content)})
 
 
@@ -552,13 +628,18 @@ def preview_project(case_id: int, request: PreviewInput, http: Request,
     display_system = system.model_copy(update={"samples_per_segment": min(16, system.samples_per_segment)})
     try:
         if revision_id is not None and layout and (
-            any("shared_index_wavelength_nm" not in path.model_fields_set and path.shared_index_values()
+            any(path.through_uid and ("shared_interactions" not in path.model_fields_set or
+                                      "legacy_reflect" in (path.shared_interactions or {}).values())
+                for path in layout.incident_paths)
+            or any("shared_index_wavelength_nm" not in path.model_fields_set and path.shared_index_values()
                 for path in layout.incident_paths)
             or any(e.medium_role and not e.index_reference
                    for train in (layout.system, *layout.incident_paths) for e in train.elements)
         ):
             original = read_project_inputs(db, case_id, [revision_id])[revision_id]["project"]
-            layout = reconcile_legacy_indices(layout, original)
+            layout = reconcile_shared_interactions(reconcile_legacy_indices(layout, original), original)
+        elif layout:
+            layout = reconcile_shared_interactions(layout)
         result = analyze_editable(layout, samples_per_segment=16, include_sections=True) if layout else analyze_system(display_system)
     except (ValueError, ArithmeticError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -832,11 +913,15 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
         if include_tools and service.recorded_finish(task, matching=result) is not None:
             origin = "recorded_model_finish"
     unresolved = ownership == "unverified" and task.status in {"pending", "running"}
-    if not result and include_tools and (unresolved or task.status in {"failed", "cancelled"}):
+    stop_pending = task.status == "cancelled" and ownership == "live"
+    if stop_pending:
+        result = None
+    if not result and not stop_pending and include_tools and (unresolved or task.status in {"failed", "cancelled"}):
         result, origin = service.result_from_trace(task, unverified=unresolved)
     original = payload.get("model_basis") or receipt_basis
     profile = payload.get("agent_profile")
     request_refs = payload.get("request_references")
+    execution_receipt = payload.get("execution_receipt")
     if include_tools:
         receipt = next((c for c in task.tool_calls if c.tool_name == "workbench_request"), None)
         request = (receipt.input_json or {}) if receipt else {}
@@ -844,12 +929,18 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
         profile = profile or request.get("agent_profile")
         if receipt:
             request_refs = {"attachment_ids":request.get("attachment_ids") or [], "context_refs":request.get("context_refs") or {}}
+            execution_receipt = execution_receipt or (receipt.output_json or {}).get("continuation")
     return {"id": task.id, "goal": task.goal, "status": task.status, "created_at": task.created_at.isoformat() if task.created_at else None,
             "model_basis": original, "result_model": payload.get("result_model"),
             **(model_outputs or {}),
             **({"agent_profile": profile} if profile else {}),
             **({"request_references": request_refs} if request_refs is not None else {}),
+            **({"execution_receipt":execution_receipt} if execution_receipt is not None else {}),
             "final_content_id": artifact.id if artifact else None, "active": ownership == "live",
+            "stop_pending": stop_pending,
+            "progress": {"completed_steps":sum(s.status == "completed" for s in task.steps),
+                         "started_at":task.created_at.isoformat() if task.created_at else None,
+                         "current_step_started_at":next((s.created_at.isoformat() for s in reversed(task.steps) if s.status == "running" and s.created_at), None)},
             **({"execution_owner_state":ownership} if ownership and task.status in {"pending","running"} else {}),
             "tools_loaded": include_tools,
             "result": result, "result_origin":origin,
@@ -871,16 +962,18 @@ def _conversation_page(db, case, limit, before_id=None):
         rows = (query.limit(limit + 1) if limit is not None else query).all()
     has_earlier = limit is not None and len(rows) > limit
     page = list(reversed(rows[:limit]))
-    outputs = editable_results(db, case.id, [
-        m.metadata_json["workbench_run_id"] for m in page if m.role == "assistant"
-        and isinstance((m.metadata_json or {}).get("workbench_run_id"), int)
-    ])
+    replies = [(m.id, m.metadata_json["workbench_run_id"], m.metadata_json.get("result")) for m in page
+               if m.role == "assistant" and isinstance((m.metadata_json or {}).get("workbench_run_id"), int)]
+    outputs = editable_results(db, case.id, [task for _, task, _ in replies])
+    views = cited_study_views(db, case.id, replies)
     messages = []
     for m in page:
         metadata = m.metadata_json
         run_id = (metadata or {}).get("workbench_run_id")
         if m.role == "assistant" and isinstance(run_id, int) and run_id in outputs:
             metadata = {**metadata, **outputs[run_id]}
+        if m.id in views:
+            metadata = {**metadata, "study_views": views[m.id]}
         messages.append({"id": m.id, "role": m.role, "content": m.content, "metadata": metadata})
     return {"messages": messages, "message_page": {
         "session_id": sid if messages else None, "next_before_id": messages[0]["id"] if has_earlier else None}}
@@ -952,8 +1045,9 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
             validate_context_refs(db, case_id, ContextRefs.model_validate(refs))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-    if sum((request.working_draft is not None, request.context_refs.project_revision_id is not None, request.viewed_empty_project)) > 1:
-        raise HTTPException(422, "请选择一个本轮输入：屏幕草稿、指定工程版本或空工程。")
+    if sum((request.working_draft is not None, request.context_refs.project_revision_id is not None,
+            request.context_refs.system_chain_id is not None, request.viewed_empty_project)) > 1:
+        raise HTTPException(422, "请选择一个本轮输入：整机系统、屏幕草稿、单段工程版本或空工程。")
     request.attachment_ids = list(dict.fromkeys(request.attachment_ids + request.context_refs.attachment_ids))
     if len(request.attachment_ids) > 8:
         raise HTTPException(422, "每轮最多引用8个附件，请减少选择后重试。")
@@ -961,7 +1055,9 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
     if len(attachments) != len(set(request.attachment_ids)) or any(a.case_id != case_id for a in attachments):
         raise HTTPException(404, "附件不存在或不属于当前案例。")
     with _start_lock:
-        recover(db, case_id)
+        owners = recover(db, case_id)
+        if any(owner == "live" for owner in owners.values()):
+            raise HTTPException(409, "上一轮仍在执行或结束当前调用，请等待其释放；已保存结果和待发草稿不会丢失。")
         if db.query(AgentTask).filter(AgentTask.case_id == case_id, AgentTask.id.in_(list(service.ACTIVE_RUNS))).first():
             raise HTTPException(409, "上一轮仍在结束当前调用，请稍后继续，已有结果会保留。")
         if db.query(AgentTask).filter(AgentTask.case_id == case_id, AgentTask.mode.in_(["workbench", "design"]), AgentTask.status.in_(["pending", "running"])).first():
@@ -971,7 +1067,9 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
         db.add(task)
         db.flush()
         try:
-            if request.working_draft is not None:
+            if request.context_refs.system_chain_id is not None:
+                model = None
+            elif request.working_draft is not None:
                 model = capture_snapshot(db, case_id, request.working_draft)
                 if draft_selection:
                     refs["project_revision_id"] = model["revision_id"]
@@ -986,7 +1084,8 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
         except (ArithmeticError, ValueError) as exc:
             db.rollback()
             raise HTTPException(422, f"这份光路无法作为本轮输入。{exc}") from exc
-        model_basis = basis(model)
+        model_basis = (system_basis(chain_graph.read_chain(db, case_id, request.context_refs.system_chain_id))
+                       if request.context_refs.system_chain_id is not None else basis(model))
         db.add(AgentChatMessage(session_id=session.id, role="user", content=task.goal,
                                 metadata_json={"workbench_run_id": task.id, "model_basis":model_basis, "attachment_ids": request.attachment_ids,
                                                "context_refs": refs}))

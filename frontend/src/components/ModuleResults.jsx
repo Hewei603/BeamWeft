@@ -1,6 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { useLanguage } from '../LanguageContext';
+import {useLanguage, useUiText} from '../LanguageContext';
 import { productName } from '../brand';
+import { mirrorOrientation, surfacePath } from './opticSurface';
+import {legacyDiagnostic, legacyState} from './legacyLabels';
 
 /** Typed, human-readable renderers for physics/measurement module results.
  *  Falls back to nothing when the result shape is missing — the caller keeps
@@ -21,6 +23,7 @@ function StatChips({ items }) {
 
 /** Fitted power-curve line as a small SVG: threshold marker + linear region. */
 function PowerCurveChart({ fit, units, data }) {
+  const q = useUiText();
   if (!fit || fit.threshold_pump == null || !fit.fit_line) return null;
   const pumpMax = Math.max(fit.at_max_pump || 0, fit.threshold_pump * 1.2, 1e-9);
   const outMax = Math.max(fit.max_output || 0, 1e-9);
@@ -31,7 +34,7 @@ function PowerCurveChart({ fit, units, data }) {
   const endY = y(fit.fit_line.a * pumpMax + fit.fit_line.b);
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   return (
-    <svg className="power-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="power curve">
+    <svg className="power-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={q('功率传递曲线','Power transfer curve')}>
       <line x1={PAD} y1={H - PAD + 10} x2={W - 6} y2={H - PAD + 10} className="axis" />
       <line x1={PAD} y1={8} x2={PAD} y2={H - PAD + 10} className="axis" />
       {ticks.map((f) => (
@@ -61,14 +64,27 @@ function PowerCurveChart({ fit, units, data }) {
 
 // The kernel supplies both coordinates in mm. The two display axes have
 // independent scales, so an optical radius stays readable in a long cavity.
-export function CavityLayoutDiagram({ placement, envelope }) {
+// Older module runs keep radii in geometry, and older design searches use
+// labels such as "flat" and "R=200mm". No recorded radius means unknown.
+function reportMirrorRadius(value) {
+  if (value === null || value === 'flat') return null;
+  if (typeof value === 'string') {
+    const label = value.match(/^R=([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)mm$/i);
+    if (!label) return undefined;
+    value = Number(label[1]);
+  }
+  return Number.isFinite(value) && value !== 0 ? value : undefined;
+}
+
+export function CavityLayoutDiagram({ placement, envelope, legacyRadii }) {
   const { t, te } = useLanguage();
   const host = useRef(null);
   const [width, setWidth] = useState(560);
   const points = envelope?.points || [];
-  const zEnd = points.at(-1)?.z_mm;
+  const zEnd = Math.max(points.at(-1)?.z_mm || 0, ...(placement || []).map(p => p.position_mm));
   const maxRadius = points.reduce((max, point) => Math.max(max, point.w_mm), 0);
-  const drawable = Boolean(placement?.length && points.length >= 2 && zEnd > 0 && maxRadius > 0);
+  const hasMode = points.length >= 2 && maxRadius > 0;
+  const drawable = Boolean(placement?.length && zEnd > 0);
 
   useLayoutEffect(() => {
     if (!drawable) return;
@@ -84,36 +100,39 @@ export function CavityLayoutDiagram({ placement, envelope }) {
   }, [drawable]);
   if (!drawable) return null;
 
+  const mirrors = placement.filter((p) => /mirror/i.test(p.element));
+  const radii = mirrors.map((mirror, i) => reportMirrorRadius(
+    Object.hasOwn(mirror, 'radius_mm') ? mirror.radius_mm : legacyRadii?.[i]));
   const left = 57;
-  const right = width - 15;
+  const right = width - (radii[1] < 0 ? 57 : 15);
   const middle = 97;
   const half = 43;
-  const tickStep = 0.5 * 10 ** Math.floor(Math.log10(maxRadius));
-  const radiusLimit = Number((Math.ceil(maxRadius / tickStep) * tickStep).toPrecision(8));
+  const tickStep = hasMode ? 0.5 * 10 ** Math.floor(Math.log10(maxRadius)) : 1;
+  const radiusLimit = hasMode ? Number((Math.ceil(maxRadius / tickStep) * tickStep).toPrecision(8)) : 1;
   const x = (z) => left + z / zEnd * (right - left);
   const dy = (w) => w / radiusLimit * half;
   const upper = points.map((p) => `${x(p.z_mm).toFixed(2)},${(middle - dy(p.w_mm)).toFixed(2)}`);
   const lower = [...points].reverse().map((p) => `${x(p.z_mm).toFixed(2)},${(middle + dy(p.w_mm)).toFixed(2)}`);
   const outline = `M${upper.join(' L')} L${lower.join(' L')} Z`;
-  const mirrors = placement.filter((p) => /mirror/i.test(p.element));
   const faces = placement.filter((p) => /crystal/i.test(p.element));
-  const waist = envelope.waist;
+  const waist = hasMode && envelope?.waist;
+  const title = t(hasMode ? 'caseDetail.physics.envelopeTitle' : 'caseDetail.physics.layoutTitle');
   const tickLabel = (value) => Number(value.toPrecision(8)).toString();
   const zTicks = width >= 460 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
   return (
     <figure className="cavity-figure">
-      <h4>{t('caseDetail.physics.envelopeTitle')}</h4>
+      <h4>{title}</h4>
       <div className="cavity-plot">
         <div ref={host}>
           <svg className="cavity-diagram" viewBox={`0 0 ${width} 214`} role="img"
-            aria-label={t('caseDetail.physics.envelopeTitle')}>
-            <text className="chart-note" x="4" y="15">{t('caseDetail.physics.transverseAxis')}</text>
-            {[-1, 0, 1].map((sign) => (
+            aria-label={title}>
+            {hasMode && <text className="chart-note" x="4" y="15">{t('caseDetail.physics.transverseAxis')}</text>}
+            {(hasMode ? [-1, 0, 1] : [0]).map((sign) => (
               <g key={sign}>
                 <line className={sign ? 'guide' : 'axis'} x1={left} x2={right}
                   y1={middle - sign * half} y2={middle - sign * half} />
-                <text className="chart-note tick" x={left - 8} y={middle - sign * half + 4}
-                  textAnchor="end">{tickLabel(sign * radiusLimit)}</text>
+                {hasMode && <text className="chart-note tick" x={left - 8} y={middle - sign * half + 4}
+                  textAnchor="end">{tickLabel(sign * radiusLimit)}</text>}
               </g>
             ))}
             {faces.length === 2 && (
@@ -122,13 +141,18 @@ export function CavityLayoutDiagram({ placement, envelope }) {
                 <title>{t('caseDetail.physics.crystalLabel')}</title>
               </rect>
             )}
-            <path className="beam" d={outline} />
+            {hasMode && <path className="beam" d={outline} />}
             {mirrors.map((mirror, i) => (
               <g key={mirror.element}>
-                <line className="mirror" x1={x(mirror.position_mm)} x2={x(mirror.position_mm)}
-                  y1={middle - half - 8} y2={middle + half + 8} />
+                <title>{te(mirror.element) + ' · R = ' + (radii[i] === undefined ? '?' : radii[i] === null ? '∞' : radii[i] + ' mm')}</title>
+                {radii[i] === undefined
+                  ? <line className="mirror" x1={x(mirror.position_mm)} x2={x(mirror.position_mm)}
+                    y1={middle - half - 8} y2={middle + half + 8} strokeDasharray="2 6" />
+                  : <path className="mirror" data-radius-mm={radii[i] ?? 'flat'}
+                    d={surfacePath({x:x(mirror.position_mm), y:middle, halfHeight:half + 8, radiusMm:radii[i],
+                      orientation:mirrorOrientation('standing_wave', i)})} />}
                 <text className="chart-note element-label" x={x(mirror.position_mm)} y={middle - half - 17}
-                  textAnchor={i === 0 ? 'start' : 'end'}>{te(mirror.element)}</text>
+                  textAnchor={i === 0 ? 'start' : 'end'}>{te(mirror.element)}{radii[i] === undefined ? ' · R ?' : ''}</text>
               </g>
             ))}
             {waist && <g>
@@ -154,18 +178,18 @@ export function CavityLayoutDiagram({ placement, envelope }) {
         {faces.length === 2 && <p className="cavity-legend"><i className="crystal-key" aria-hidden="true" />
           {t('caseDetail.physics.crystalLabel')}<span>{faces[0].position_mm} – {faces[1].position_mm} mm</span></p>}
       </div>
-      <figcaption className="diagram-caption">{t('caseDetail.physics.layoutScale')}</figcaption>
-      {!waist && <p className="diagram-caption">{t(envelope.waist_location === 'outside'
+      <figcaption className="diagram-caption">{t(hasMode ? 'caseDetail.physics.layoutScale' : 'caseDetail.physics.layoutGeometryOnly')}</figcaption>
+      {hasMode && !waist && <p className="diagram-caption">{t(envelope.waist_location === 'outside'
         ? 'caseDetail.physics.outsideWaist' : 'caseDetail.physics.unlocatedWaist')}</p>}
     </figure>
   );
 }
 
 // All cavity result entry points use the same chart, quantities and positions.
-export function PlacementBlock({ placement, envelope, readings = [], thermal = [] }) {
+export function PlacementBlock({ placement, envelope, legacyRadii, readings = [], thermal = [] }) {
   const { t, te } = useLanguage();
   const rows = readings.filter(([, value]) => value != null);
-  const hasPlot = Boolean(placement?.length && envelope?.points?.length >= 2);
+  const hasPlot = Boolean(placement?.some(item => item.position_mm > 0));
   if (!placement?.length && !rows.length && thermal[1] == null) return null;
   const hasSlab = placement?.filter((p) => /crystal/i.test(p.element)).length === 2;
   const positions = hasPlot ? placement.filter((p) =>
@@ -174,7 +198,7 @@ export function PlacementBlock({ placement, envelope, readings = [], thermal = [
     <div className="cavity-report">
       <div className={hasPlot ? 'cavity-composition with-plot' : 'cavity-composition'}>
         {hasPlot && <div className="cavity-drawing">
-          <CavityLayoutDiagram placement={placement} envelope={envelope} />
+          <CavityLayoutDiagram placement={placement} envelope={envelope} legacyRadii={legacyRadii} />
         </div>}
         {(rows.length > 0 || thermal[1] != null) && <div className="cavity-quantities">
           <h4>{t('caseDetail.physics.readingsTitle')}</h4>
@@ -197,6 +221,7 @@ export function PlacementBlock({ placement, envelope, readings = [], thermal = [
 
 export function PowerCurveResult({ result, showComparison = true }) {
   const { t } = useLanguage();
+  const q = useUiText();
   const fit = result.fit;
   if (!fit) return null;
   return (
@@ -208,7 +233,8 @@ export function PowerCurveResult({ result, showComparison = true }) {
         ['T_oc', result.output_coupler_T_pct != null ? `${result.output_coupler_T_pct}%` : null],
       ]} />
       <PowerCurveChart fit={fit} units={result.units} data={result.data} />
-      {(fit.warnings || []).map((w) => <div key={w} className="disclaimer">{w}</div>)}
+      {[...(fit.warnings || []), ...(result.comparison_warnings || [])].map((w, i) =>
+        <div key={i} className="disclaimer">{legacyDiagnostic(w,q)}</div>)}
       {showComparison && result.comparison && result.comparison.length > 1 && (
         <div>
           <h3>{t('caseDetail.modulesTab.seriesCompare')}</h3>
@@ -235,13 +261,13 @@ export function PowerCurveResult({ result, showComparison = true }) {
               curve") exists precisely to stop this number going into a paper
               unqualified — swallowing it defeats the analysis. */}
           {result.findlay_clay?.applicable === false && result.findlay_clay?.note && (
-            <div className="disclaimer">{t('caseDetail.modulesTab.fcNotApplicable')}{result.findlay_clay.note}</div>
+            <div className="disclaimer">{t('caseDetail.modulesTab.fcNotApplicable')}{legacyDiagnostic(result.findlay_clay.note,q)}</div>
           )}
           {[result.findlay_clay?.warning, result.caird?.warning].filter(Boolean).map((w) => (
-            <div key={w} className="disclaimer">{w}</div>
+            <div key={w} className="disclaimer">{legacyDiagnostic(w,q)}</div>
           ))}
           {result.caird?.applicable === false && result.caird?.note && (
-            <div className="disclaimer">Caird: {result.caird.note}</div>
+            <div className="disclaimer">Caird: {legacyDiagnostic(result.caird.note,q)}</div>
           )}
         </div>
       )}
@@ -261,6 +287,7 @@ function thermalMarginChip(record, t) {
 
 export function CavityDesignResult({ result }) {
   const { t } = useLanguage();
+  const q = useUiText();
   const rec = result.recommended || result.analysis;
   // An unstable cold cavity cannot supply a confined Gaussian beam envelope.
   const unstable = rec && rec.stable === false;
@@ -275,10 +302,11 @@ export function CavityDesignResult({ result }) {
       {result.scan?.stable_windows_mm && (
         <StatChips items={[[t('caseDetail.modulesTab.stableWindows'),
           result.scan.stable_windows_mm.length
-            ? result.scan.stable_windows_mm.map(([a, b]) => `${a} – ${b} mm`).join('；')
+            ? result.scan.stable_windows_mm.map(([a, b]) => `${a} – ${b} mm`).join(q('；', ', '))
             : '—']]} />
       )}
-      {rec && <PlacementBlock placement={unstable ? null : result.placement} envelope={result.beam_envelope}
+      {rec && <PlacementBlock placement={result.placement} envelope={unstable ? null : result.beam_envelope}
+        legacyRadii={[result.geometry?.R1_mm, result.geometry?.R2_mm]}
         readings={[
           [k('cavityLength'), rec.length_mm, 'mm'],
           [k('wavelength'), result.wavelength_nm, 'nm'],
@@ -290,80 +318,83 @@ export function CavityDesignResult({ result }) {
         ]} thermal={thermalMarginChip(rec, t)} />}
       {rec?.criterion && <p className="cavity-model-note"><strong>{t('caseDetail.modulesTab.criterion')}</strong> {rec.criterion}</p>}
       {Boolean(result.assumptions?.length || result.disclaimer) && <div className="cavity-model-notes">
-        {result.assumptions?.length > 0 && <p><strong>{t('caseDetail.modulesTab.assumptions')}</strong> {result.assumptions.join('；')}</p>}
-        {result.disclaimer && <p>{result.disclaimer}</p>}
+        {result.assumptions?.length > 0 && <p><strong>{t('caseDetail.modulesTab.assumptions')}</strong> {result.assumptions.map(note => legacyDiagnostic(note, q)).join(q('；', '. '))}</p>}
+        {result.disclaimer && <p>{legacyDiagnostic(result.disclaimer, q)}</p>}
       </div>}
       {rec && result.summary ? <details className="cavity-original-summary"><summary>{k('calculationSummary')}</summary>
-        <p>{result.summary}</p>{result.beam_envelope?.note && <p>{result.beam_envelope.note}</p>}
-      </details> : result.summary && <p className="result-summary">{result.summary}</p>}
+        <p>{legacyDiagnostic(result.summary, q)}</p>{result.beam_envelope?.note && <p>{legacyDiagnostic(result.beam_envelope.note, q)}</p>}
+      </details> : result.summary && <p className="result-summary">{legacyDiagnostic(result.summary, q)}</p>}
     </div>
   );
 }
 
 export function PhaseMatchResult({ result }) {
-  const { t, te } = useLanguage();
+  const {t} = useLanguage();
+  const q = useUiText();
   if (!result.solutions) return null;
   const matched = result.solutions.filter((s) => s.theta_deg != null);
   return (
     <div className="generated-section">
-      {result.summary && <p className="result-summary">{result.summary}</p>}
+      {result.summary && <p className="result-summary">{legacyDiagnostic(result.summary,q)}</p>}
       <h3>{t('caseDetail.modulesTab.pmSolutions')}</h3>
       <table className="mini-table">
         <thead><tr><th>{t('caseDetail.modulesTab.colPlane')}</th><th className="num">θ (°)</th><th className="num">φ (°)</th><th className="num">λ₃ (nm)</th><th className="num">{t('caseDetail.modulesTab.colWalkoff')}</th><th>{t('caseDetail.modulesTab.colConfidence')}</th></tr></thead>
         <tbody>
           {matched.map((s, i) => (
             <tr key={i}>
-              <td>{s.plane || 'uniaxial'}</td>
+              <td>{s.plane || q('单轴','Uniaxial')}</td>
               <td className="num">{s.theta_deg}</td>
               <td className="num">{s.phi_deg ?? '-'}</td>
               <td className="num">{s.lambda3_nm}</td>
               <td className="num">{s.walkoff_mrad != null ? `${s.walkoff_mrad} mrad` : '-'}</td>
-              <td><span className={`meta-pill conf-${s.confidence}`}>{te(s.confidence)}</span></td>
+              <td><span className={`meta-pill conf-${s.confidence}`}>{legacyState(s.confidence,q)}</span></td>
             </tr>
           ))}
         </tbody>
       </table>
       {/* The principal-plane caveat and "verify the cut with the vendor" line
           are the guard against ordering a mis-cut crystal — always visible. */}
-      {result.disclaimer && <div className="disclaimer">{result.disclaimer}</div>}
+      {result.disclaimer && <div className="disclaimer">{legacyDiagnostic(result.disclaimer,q)}</div>}
     </div>
   );
 }
 
 export function CoatingTmmResult({ result }) {
-  const { t, lang, te } = useLanguage();
+  const {t} = useLanguage();
+  const q = useUiText();
   const sb = result.stopband;
-  const summary = lang === 'zh' && sb?.edges_nm
-    ? `原型阻带约 ${Math.round(sb.edges_nm[0])} – ${Math.round(sb.edges_nm[1])} nm（中心 ${sb.center_nm} nm）`
-    : result.summary;
+  const summary = sb?.edges_nm ? q(
+    `原型阻带约 ${Math.round(sb.edges_nm[0])} – ${Math.round(sb.edges_nm[1])} nm（中心 ${sb.center_nm} nm）`,
+    `Representative stopband ≈ ${Math.round(sb.edges_nm[0])}–${Math.round(sb.edges_nm[1])} nm (center ${sb.center_nm} nm)`,
+  ) : legacyDiagnostic(result.summary,q);
   const spectral = ['exact_stack','vendor_curve'].includes(result.mode_used);
   const quantities = ['R','T','A'].filter(key=>(result.query_results || []).some(row=>row[key]!=null));
   return (
     <div className="generated-section">
       {summary && <p className="result-summary">{summary}</p>}
-      {(result.warnings || []).map(note=><p className="disclaimer" key={note}>{note}</p>)}
+      {(result.warnings || []).map(note=><p className="disclaimer" key={note}>{legacyDiagnostic(note,q)}</p>)}
       {spectral ? <table className="data-table">
-        <thead><tr><th>{lang==='zh'?'波长 / nm':'Wavelength / nm'}</th>
-          {quantities.map(key=><th key={key}>{key} / %</th>)}<th>{lang==='zh'?'适用范围':'Validity'}</th></tr></thead>
+        <thead><tr><th>{q('波长 / nm','Wavelength / nm')}</th>
+          {quantities.map(key=><th key={key}>{key} / %</th>)}<th>{q('适用范围','Validity')}</th></tr></thead>
         <tbody>{(result.query_results || []).map((row,i)=><tr key={i}><td>{row.wavelength_nm}</td>
           {quantities.map(key=><td key={key} className="num">{row[key]==null?'—':Number((row[key]*100).toFixed(5))}</td>)}
-          <td>{row.reason || (row.in_measured_range===false ? (lang==='zh'?'超出测量范围':'Outside measured range') :
-            row.is_representative_only ? (lang==='zh'?'代表性模型':'Representative model') : '—')}</td></tr>)}</tbody>
+          <td>{legacyDiagnostic(row.reason,q) || (row.in_measured_range===false ? q('超出测量范围','Outside measured range') :
+            row.is_representative_only ? q('代表性模型','Representative model') : '—')}</td></tr>)}</tbody>
       </table> : <div className="stat-row">
-        {(result.query_results || []).map((q) => (
-          <div key={q.wavelength_nm} className={`stat-chip band-${q.band_position}`}>
-            <span className="stat-label">{q.wavelength_nm} nm</span>
-            <span className="stat-value">{te(q.band_position)}{q.margin_to_edge_nm != null ? ` (${q.margin_to_edge_nm}nm)` : ''}</span>
+        {(result.query_results || []).map((row) => (
+          <div key={row.wavelength_nm} className={`stat-chip band-${row.band_position}`}>
+            <span className="stat-label">{row.wavelength_nm} nm</span>
+            <span className="stat-value">{legacyState(row.band_position,q)}{row.margin_to_edge_nm != null ? ` (${row.margin_to_edge_nm} nm)` : ''}</span>
           </div>
         ))}
       </div>}
       {result.stopband && (
         <StatChips items={[
           [t('caseDetail.modulesTab.stopbandLabel'), `${result.stopband.edges_nm?.[0]} – ${result.stopband.edges_nm?.[1]}`],
-          [t('caseDetail.modulesTab.confidenceLabel'), result.confidence],
+          [t('caseDetail.modulesTab.confidenceLabel'), legacyState(result.confidence,q)],
         ]} />
       )}
-      {result.disclaimer && <div className="disclaimer">{lang === 'zh' ? t('caseDetail.modulesTab.coatingDisclaimer') : result.disclaimer}</div>}
+      {result.disclaimer && <div className="disclaimer">{sb?.edges_nm ? t('caseDetail.modulesTab.coatingDisclaimer') : legacyDiagnostic(result.disclaimer,q)}</div>}
     </div>
   );
 }
@@ -403,7 +434,7 @@ export function ComponentMatchResult({ result }) {
   );
 }
 
-export function LiteratureSearchResult({ result }) {
+export function LiteratureSearchResult({ result, renderPaperActions }) {
   const { t } = useLanguage();
   if (!result.papers) return null;
   const downloadBibtex = () => {
@@ -428,7 +459,7 @@ export function LiteratureSearchResult({ result }) {
           {t('caseDetail.modulesTab.litExportBibtex')}
         </button>
       )}
-      {result.papers.map((paper) => (
+      {result.papers.map((paper,index) => (
         <div key={paper.doi || paper.arxiv_id || paper.title} className="source-row">
           <div>
             <strong>
@@ -436,6 +467,7 @@ export function LiteratureSearchResult({ result }) {
                 ? <a href={paper.url} target="_blank" rel="noreferrer">{paper.title}</a>
                 : paper.title}
             </strong>
+            {renderPaperActions?.(paper,index)}
             <p className="muted">
               {(paper.authors || []).slice(0, 3).join(', ')}
               {(paper.authors || []).length > 3 ? t('caseDetail.modulesTab.litEtAl') : ''}
@@ -466,13 +498,14 @@ export function LiteratureSearchResult({ result }) {
 }
 
 export function ModuleResult({ moduleType, result, showComparison = true }) {
+  const q = useUiText();
   // needs_input AND failed both carry their explanation in `message` — a
   // failed run must show WHY, not just a status badge over an empty card.
   if (!result || result.status === 'needs_input' || result.status === 'failed') {
     if (!result?.message) return null;
     return (
       <div className={result.status === 'failed' ? 'error' : 'disclaimer'}>
-        {result.message}
+        {legacyDiagnostic(result.message,q)}
       </div>
     );
   }
@@ -493,6 +526,7 @@ export function ModuleResult({ moduleType, result, showComparison = true }) {
  */
 export function PhysicsFactsBlock({ physics }) {
   const { t } = useLanguage();
+  const q = useUiText();
   if (!physics) return null;
 
   if (!physics.available) {
@@ -501,7 +535,7 @@ export function PhysicsFactsBlock({ physics }) {
         <strong>⚠ {t('caseDetail.physics.notRun')}</strong>
         <p>{t('caseDetail.physics.notRunHint')}</p>
         {(physics.skipped || []).length > 0 && (
-          <p className="muted">{t('caseDetail.physics.skippedTitle')}: {physics.skipped.join('；')}</p>
+          <p className="muted">{t('caseDetail.physics.skippedTitle')}: {physics.skipped.map(note => legacyDiagnostic(note, q)).join(q('；', ' · '))}</p>
         )}
       </div>
     );
@@ -522,13 +556,14 @@ export function PhysicsFactsBlock({ physics }) {
       </div>
 
       {(physics.skipped || []).length > 0 && (
-        <div className="disclaimer">{t('caseDetail.physics.skippedTitle')}: {physics.skipped.join('；')}</div>
+        <div className="disclaimer">{t('caseDetail.physics.skippedTitle')}: {physics.skipped.map(note => legacyDiagnostic(note, q)).join(q('；', ' · '))}</div>
       )}
 
       {search && (
         <div>
-          {search.note && <p className="muted">{search.note}</p>}
+          {search.note && <p className="muted">{legacyDiagnostic(search.note, q)}</p>}
           {rec && <PlacementBlock placement={rec.element_placement} envelope={rec.beam_envelope}
+            legacyRadii={[rec.R1, rec.R2]}
             readings={[
               ['R1', rec.R1], ['R2', rec.R2],
               [t('caseDetail.physics.cavityLength'), rec.length_mm, 'mm'],
@@ -564,13 +599,13 @@ export function PhysicsFactsBlock({ physics }) {
                 ? t('caseDetail.physics.rocInventory') : t('caseDetail.physics.rocCatalog')}
             </p>
           )}
-          {(search.caveats || []).map((c) => <div key={c} className="disclaimer">{c}</div>)}
+          {(search.caveats || []).map((c) => <div key={c} className="disclaimer">{legacyDiagnostic(c, q)}</div>)}
         </div>
       )}
 
       {design && (
         <div>
-          {design.summary && <p className="result-summary">{design.summary}</p>}
+          {design.summary && <p className="result-summary">{legacyDiagnostic(design.summary, q)}</p>}
           <PlacementBlock placement={design.element_placement} envelope={design.beam_envelope}
             readings={[
               [t('caseDetail.physics.cavityLength'), design.recommended_length_mm, 'mm'],
@@ -591,7 +626,7 @@ export function PhysicsFactsBlock({ physics }) {
             <tbody>
               {(entry.solutions || []).map((s, i) => (
                 <tr key={i}>
-                  <td>{s.plane || 'uniaxial'}</td>
+                  <td>{s.plane || q('单轴', 'Uniaxial')}</td>
                   <td className="num">{s.theta_deg}</td>
                   <td className="num">{s.phi_deg ?? '-'}</td>
                   <td className="num">{s.lambda3_nm}</td>
@@ -599,14 +634,14 @@ export function PhysicsFactsBlock({ physics }) {
               ))}
             </tbody>
           </table>
-          {entry.note && <div className="disclaimer">{entry.note}</div>}
+          {entry.note && <div className="disclaimer">{legacyDiagnostic(entry.note, q)}</div>}
         </div>
       ))}
 
       {coating && (
         <div>
           <h3>{t('caseDetail.physics.coatingTitle')}</h3>
-          {coating.summary && <p className="result-summary">{coating.summary}</p>}
+          {coating.summary && <p className="result-summary">{legacyDiagnostic(coating.summary, q)}</p>}
         </div>
       )}
 

@@ -2,31 +2,22 @@ import React, { useMemo, useRef, useState } from 'react';
 import ScientificPlot from './ScientificPlot';
 import { emptyFieldMessage, profileSegments, profileSeries } from './opticalProfile';
 import {cavityAxisState} from './cavityStability';
-import { materialSpace } from './benchGeometry';
+import {opticalMedia} from './opticalMedia';
+import {mirrorOrientation} from './opticSurface';
+import {LensBody,MirrorGlyph} from './OpticGlyph';
+import ThinLensSymbol from './ThinLensSymbol';
+import MaterialGlyph from './MaterialGlyph';
 import './OpticalFieldView.css';
 
 const fmt = (value, digits = 3) => Number.isFinite(value) ? Number(value.toFixed(digits)).toLocaleString('zh-CN', { maximumFractionDigits: digits }) : '—';
+const radiusLabel = value => value == null ? '平面' : `R = ${fmt(value)} mm`;
 export function systemSegments(system, context, parts) {
-  const roles = new Map();
-  const bindings = new Map((parts || []).map(part=>[part.element_index,part]));
-  const groups = context?.crystal_groups || [];
-  for (const group of [...groups, {element_uids:context?.crystal_element_uids, spec:context?.crystal_spec}]) {
-    const segments = group.spec?.segments;
-    const ids = group.element_uids || [];
-    ids.forEach((id,index) => {
-      if (segments?.length === ids.length) roles.set(id, segments[index].role);
-      else if (!roles.has(id)) roles.set(id, null);
-    });
-  }
-  const regions = new Map([['gain','active'],['undoped','cap'],['saturable_absorber','absorber']]);
+  const media = opticalMedia(system?.elements,context,parts);
   let z = 0;
   return (system?.elements || []).map((element, index) => {
     const start = z;
     z += Number(element.length_mm) || 0;
-    const role = roles.get(element.uid) || element.medium_role;
-    const isMedium=roles.has(element.uid) || materialSpace(element,bindings.get(index)) || ['thick_lens','grin'].includes(element.kind) || role;
-    const region = element.length_mm > 0 && isMedium ? regions.get(role) || 'medium' : 'air';
-    return { ...element, index, start, end: z, region };
+    return { ...element, ...media[index], index, start, end: z };
   });
 }
 
@@ -164,22 +155,32 @@ function OpticalFieldView({ analysis, system = analysis?.system, revisionLabel =
         <div><small>介质 → 末元件</small><strong>{fmt(last - end)} <em>mm</em></strong></div></>}
       {!!active.length && <div><small>掺杂 / 增益段总长</small><strong>{fmt(active.reduce((sum, segment) => sum + segment.end - segment.start, 0))} <em>mm</em></strong></div>}
       {waist && <div><small>最小解析束腰 · {same ? 'T=S' : waist.plane === 'tangential' ? 'T' : 'S'} 半径</small><strong>{fmt(waist.radius_mm * 1000, 2)} <em>μm</em></strong></div>}
+      {(same ? [['T=S',t]] : [['T',t],['S',s]]).map(([label,axis]) => cavity
+        ? axis?.m != null && <div key={label}><small>{label} 往返半迹 m{axis.g_product != null && ' / g₁g₂'}</small>
+            <strong>{fmt(axis.m,4)}{axis.g_product != null && ' / '+fmt(axis.g_product,4)}</strong></div>
+        : axis?.downstream_waist_in_air && <div key={label}><small>{label} 出射后束腰距末面 / 发散半角</small>
+            <strong>{fmt(axis.downstream_waist_in_air.distance_from_output_mm)} <em>mm</em> / {fmt(axis.downstream_waist_in_air.divergence_half_angle_mrad)} <em>mrad</em></strong></div>)}
     </div>
     <div className="field-layout">
       <svg viewBox="0 0 900 106" role="img" aria-label="按物理位置缩放的光路示意；纵向尺寸不按比例">
         <line x1="40" x2="860" y1="40" y2="40" stroke="#8196ab" strokeWidth="1" strokeDasharray="5 5" />
-        {medium.map(segment => <g key={segment.index}><rect x={x(segment.start)} y="22" width={Math.max(1, x(segment.end) - x(segment.start))} height="36"
-          fill={segment.region === 'active' ? '#286b58' : segment.region === 'absorber' ? '#755329' : '#394b5f'} stroke={segment.region === 'active' ? '#7de3bd' : segment.region === 'absorber' ? '#efbc77' : '#a7b8ca'} rx="2"><title>{segment.name + '：' + fmt(segment.start) + '–' + fmt(segment.end) + ' mm'}</title></rect>
+        {medium.map(segment => <g key={segment.index}>
+          <g>
+            <title>{segment.name + '：' + fmt(segment.start) + '–' + fmt(segment.end) + ' mm'}</title>
+            {segment.kind === 'thick_lens'
+              ? <LensBody element={segment} className="bench-glass-body" x1={x(segment.start)} x2={x(segment.end)} y={40} halfHeight={18}/>
+              : <MaterialGlyph x1={x(segment.start)} x2={x(segment.end)} y={40} halfHeight={18} medium={segment}/>}
+          </g>
           <text x={x((segment.start + segment.end) / 2)} y="16" textAnchor="middle" fill="#cbd9e6" fontSize="11">{fmt(segment.end - segment.start)} mm</text></g>)}
         {segments.filter(segment => segment.kind !== 'space' && segment.kind !== 'grin').map((segment, index) => <g key={segment.index}>
-          {segment.kind === 'mirror' ? <path d={segment.radius_mm == null ? 'M ' + x(segment.start) + ' 13 V 66'
-            : 'M ' + x(segment.start) + ' 13 Q ' + (x(segment.start) + (index === 0 ? -12 : 12)) + ' 40 ' + x(segment.start) + ' 66'}
-            fill="none" stroke="#e1eaf4" strokeWidth="3" />
-            : <line x1={x(segment.start)} x2={x(segment.start)} y1="13" y2="66" stroke="#d8afef" strokeWidth="3" />}
+          {segment.kind === 'mirror' ? <MirrorGlyph x={x(segment.start)} y={40} halfHeight={26} element={segment}
+            orientation={mirrorOrientation(system.mode,segment.index)} backing className="bench-glyph bench-mirror"/>
+            : segment.kind === 'lens' ? <ThinLensSymbol className="bench-glyph" x={x(segment.start)} y={40} halfHeight={24} focal={segment.focal_mm}/>
+            : segment.kind !== 'thick_lens' && <line x1={x(segment.start)} x2={x(segment.start)} y1="13" y2="66" stroke="#d8afef" strokeWidth="3" />}
           <text x={x(segment.start)} y={index % 2 ? 94 : 78} textAnchor={segment.index === 0 ? 'start' : segment.index === segments.length - 1 ? 'end' : 'middle'} fill="#deebf6" fontSize="11">{segment.name.length > 15 ? segment.name.slice(0, 15) + '…' : segment.name}</text>
         </g>)}
       </svg>
-      <div className="field-region-key">{!!active.length && <span className="active-region">掺杂 / 增益段</span>}{!!absorbers.length && <span className="absorber-region">可饱和吸收体</span>}{medium.some(segment => segment.region !== 'active' && segment.region !== 'absorber') && <span>其他介质</span>}<small>轴向位置按比例；示意图不表示实际光斑粗细。</small></div>
+      <div className="field-region-key">{!!active.length && <span className="active-region">掺杂 / 增益段</span>}{!!absorbers.length && <span className="absorber-region">可饱和吸收体</span>}{medium.some(segment => segment.region !== 'active' && segment.region !== 'absorber') && <span>其他介质</span>}<small>轴向位置按比例。镜面高度与弯曲程度采用示意比例，实际曲率见元件参数。</small></div>
     </div>
     <div className="field-toolbar">
       <label>显示<select aria-label="模场曲线显示方式" value={envelope ? 'envelope' : 'radius'} onChange={event => setEnvelope(event.target.value === 'envelope')}>
@@ -214,7 +215,8 @@ function OpticalFieldView({ analysis, system = analysis?.system, revisionLabel =
     </details>}
     <details className="field-positions"><summary>逐段位置与参数 · {segments.length} 个元件</summary><div className="wb-table-wrap"><table><thead><tr><th>元件 / 传播段</th><th>起点 z / mm</th><th>终点 z / mm</th><th>参数</th></tr></thead><tbody>{segments.map(segment => <tr key={segment.index}>
       <td>{segment.name}</td><td>{fmt(segment.start, 4)}</td><td>{fmt(segment.end, 4)}</td><td>{segment.kind === 'mirror' ? segment.radius_mm == null ? '平面镜' : 'R = ' + fmt(segment.radius_mm) + ' mm'
-        : segment.kind === 'lens' ? '空气等效 f = ' + fmt(segment.focal_mm) + ' mm' : '长度 ' + fmt(segment.length_mm) + ' mm · n = ' + fmt(segment.n, 6)}</td>
+        : segment.kind === 'lens' ? '空气等效 f = ' + fmt(segment.focal_mm) + ' mm' : <>{'长度 ' + fmt(segment.length_mm) + ' mm · n = ' + fmt(segment.n, 6)}
+          {segment.kind === 'thick_lens' && ` · 前表面 ${radiusLabel(segment.front_radius_mm)} · 后表面 ${radiusLabel(segment.back_radius_mm)}`}</>}</td>
     </tr>)}</tbody></table></div></details>
   </section>;
 }

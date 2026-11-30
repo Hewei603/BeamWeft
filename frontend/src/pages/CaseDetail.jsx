@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { agentApi } from '../api/agent';
 import { API_BASE_URL, nativeFileId, nativeFileSource, openedCase } from '../api/client';
 import { casesApi } from '../api/cases';
@@ -7,33 +7,38 @@ import { knowledgeApi } from '../api/knowledge';
 import { workbenchApi } from '../api/workbench';
 import { deferredPanel } from '../components/deferredPanel';
 import ModuleConfigForm, { buildModuleConfig, configToFormValues, OWNED_KEYS } from '../components/ModuleConfigForm';
-import { useLanguage } from '../LanguageContext';
+import { useErrorText, useLanguage, useUiText } from '../LanguageContext';
 import { ModuleFile } from '../components/ModuleFile';
+import { legacyDiagnostic, legacyModuleTitle, legacyReadMode, legacyState } from '../components/legacyLabels';
 import ExperimentWorkbench from '../components/ExperimentWorkbench';
-import { ArchiveList, FilePreview, FileUpload, fileModeLabels } from '../components/CaseFiles';
+import { ArchiveList, FilePreview, FileUpload } from '../components/CaseFiles';
 import BeamStudy from '../components/BeamStudy';
 import StudyUsage from '../components/StudyUsage';
 import { useCaseRead } from './useCaseRead';
 import { ProjectFileActions } from '../components/ProjectFile';
 import { transfersFor } from '../components/archiveTransfers';
+import './CaseDetail.css';
 
 const readLatest = (caseId, type) => casesApi.getGeneratedContents(caseId, type, 1);
 const loadModuleResults = () => import('../components/ModuleResults');
-const ModuleResult = deferredPanel(loadModuleResults, '模块计算结果', 'ModuleResult');
-const PhysicsFactsBlock = deferredPanel(loadModuleResults, '物理计算依据', 'PhysicsFactsBlock');
+const ModuleResult = deferredPanel(loadModuleResults, ['模块计算结果','module calculation results'], 'ModuleResult');
+const PhysicsFactsBlock = deferredPanel(loadModuleResults, ['物理计算依据','calculation basis'], 'PhysicsFactsBlock');
 
 function ReadStatus({ record, label }) {
+  const q = useUiText();
+  const errorText = useErrorText();
   if (record.error) return <div className="error" role="alert">
-    <p>{label}读取失败。{record.error}</p>
-    {record.data != null && <p>当前显示上次成功读取的记录。</p>}
-    <button className="btn btn-secondary" onClick={record.refresh}>重新读取{label}</button>
+    <p>{q(`${label}读取失败。`,`Could not load ${label}. `)}{errorText(record.error)}</p>
+    {record.data != null && <p>{q('当前显示上次成功读取的记录。','Showing the last successfully loaded records.')}</p>}
+    <button className="btn btn-secondary" onClick={record.refresh}>{q(`重新读取${label}`,`Reload ${label}`)}</button>
   </div>;
-  if (record.pending && record.data == null) return <p className="muted" role="status">正在读取{label}…</p>;
+  if (record.pending && record.data == null) return <p className="muted" role="status">{q(`正在读取${label}…`,`Loading ${label}…`)}</p>;
   return null;
 }
 
 function RemoveOriginal({file, onDeleted}) {
   const { t } = useLanguage();
+  const errorText = useErrorText();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const remove = async () => {
@@ -45,33 +50,36 @@ function RemoveOriginal({file, onDeleted}) {
       await casesApi.deleteAttachment(file.id);
       onDeleted(file.id);
     } catch (cause) {
-      setError(cause.message);
+      setError(cause);
     } finally {
       setPending(false);
     }
   };
   return <>
     <button type="button" className="btn btn-danger" disabled={pending} onClick={remove}>{t('common.delete')}</button>
-    {error && <div className="error archive-delete-error" role="alert">{error}</div>}
+    {error && <div className="error archive-delete-error" role="alert">{errorText(error)}</div>}
   </>;
 }
 
 function CaseDetail() {
   const { id } = useParams();
+  const [search,setSearch] = useSearchParams();
   const navigate = useNavigate();
-  const { t, te } = useLanguage();
+  const { t, te, lang } = useLanguage();
+  const q = useUiText();
+  const errorText = useErrorText();
 
   const tabs = [
-    ['plan', '实验工作台'],
+    ['plan', t('caseDetail.workbenchView')],
     ['overview', t('caseDetail.tabs.overview')],
-    ['attachments', '实验资料'],
+    ['attachments', t('caseDetail.filesView')],
   ];
   const advancedTabs = [
     ['troubleshooting', t('caseDetail.tabs.troubleshooting')],
     ['report', t('caseDetail.tabs.report')],
     ['knowledge', t('caseDetail.tabs.knowledge')],
     ['modules', t('caseDetail.tabs.modules')],
-    ['agent', '旧版模块助手'],
+    ['agent', q("旧版模块助手", "Legacy module assistant")],
   ];
   const caseId = Number(id);
 
@@ -92,14 +100,23 @@ function CaseDetail() {
   const [previewRequest,setPreviewRequest] = useState(0);
   const [fileSelections] = useState(()=>new Map());
   const composerActions = useRef(null);
+  const [documentState, setDocumentState] = useState(null);
   const transfers = transfersFor(API_BASE_URL,caseId,caseData?.draft_scope);
-  const [activeTab, setActiveTab] = useState('plan');
+  const [localActiveTab,setLocalActiveTab] = useState('plan');
+  const moduleLink=search.get('module');
+  const requestedModule=/^[1-9]\d*$/.test(moduleLink || '') && Number.isSafeInteger(Number(moduleLink))?Number(moduleLink):null;
+  const activeTab=search.has('study') || search.has('chain')?'plan':moduleLink!==null?'modules':localActiveTab;
+  const setActiveTab=useCallback(next=>{
+    if(search.has('study') || search.has('chain') || search.has('module')){const query=new URLSearchParams(search);query.delete('study');query.delete('chain');query.delete('module');setSearch(query,{replace:true});}
+    setLocalActiveTab(next);
+  },[search,setSearch]);
   const [artifactVersion, setArtifactVersion] = useState(0);
   const ready = caseData != null;
   const type = ['report', 'troubleshooting'].includes(activeTab) ? activeTab : null;
   const projectRecord = useCaseRead(caseId, workbenchApi.getModelInput, ready && activeTab === 'overview');
   const projectInfo = projectRecord.data;
   const contentRecord = useCaseRead(caseId, readLatest, ready && !!type, type);
+  const generationRecord=useCaseRead(caseId, casesApi.generationBasis, ready && !!type);
   const readFiles = useCallback(async id => {
     const confirmedBeforeRequest = [...localReceipts.current.keys()];
     return {items:await casesApi.listAttachments(id), confirmedBeforeRequest};
@@ -110,6 +127,11 @@ function CaseDetail() {
   const moduleRecord = useCaseRead(caseId, casesApi.listModules, ready && activeTab === 'modules');
   const partsRecord = useCaseRead(caseId, casesApi.listComponents, ready && activeTab === 'modules');
   const modules = moduleRecord.data || [];
+  useEffect(()=>{
+    if(!requestedModule || !moduleRecord.data || activeTab!=='modules')return;
+    const target=document.getElementById('case-module-'+requestedModule);
+    target?.focus({preventScroll:true});target?.scrollIntoView({block:'start'});
+  },[requestedModule,moduleRecord.data,activeTab]);
   const components = partsRecord.data || [];
   const sources = sourceRecord.data || [];
   const tasks = taskRecord.data || [];
@@ -162,8 +184,9 @@ function CaseDetail() {
       if (type === 'troubleshooting') await casesApi.generateTroubleshooting(id);
       if (type === 'report') await casesApi.generateReport(id);
       await refreshArtifacts();
+      generationRecord.refresh();
     } catch (err) {
-      setActionError(t('caseDetail.attachmentsTab.generateFailed') + err.message);
+      setActionError({key:'caseDetail.attachmentsTab.generateFailed',cause:err});
     } finally {
       setGenerating((prev) => ({ ...prev, [type]: false }));
     }
@@ -178,7 +201,7 @@ function CaseDetail() {
       setSearchResults(response.results);
       setHasSearched(true);
     } catch (err) {
-      setActionError(t('caseDetail.actionFailed') + err.message);
+      setActionError({key:'caseDetail.actionFailed',cause:err});
     } finally {
       setSearching(false);
     }
@@ -195,7 +218,7 @@ function CaseDetail() {
       caseRecord.refresh();
       setActiveTab('agent');
     } catch (err) {
-      setActionError(t('caseDetail.agentTab.taskFailed') + err.message);
+      setActionError({key:'caseDetail.agentTab.taskFailed',cause:err});
     } finally {
       setAgentRunning(false);
     }
@@ -205,7 +228,7 @@ function CaseDetail() {
     setActiveTab('attachments');
     if (Number.isInteger(fileId)) {
       if (filesRecord.data && !attachments.some(item=>item.id===fileId)) {
-        setActionError('当前案例的资料清单中找不到原件 #'+fileId+'。可以回到相应任务或分析记录，查看当时保留的工具输入和结果。');
+        setActionError({fileId});
         return;
       }
       if (selection) {
@@ -230,7 +253,7 @@ function CaseDetail() {
       await refreshArtifacts();
       setActiveTab('attachments');
     } catch (err) {
-      setActionError(t('caseDetail.actionFailed') + err.message);
+      setActionError({key:'caseDetail.actionFailed',cause:err});
     } finally {
       setAnalyzingAttachment(null);
     }
@@ -242,7 +265,7 @@ function CaseDetail() {
       moduleRecord.refresh();
       setActiveTab('modules');
     } catch (err) {
-      setActionError(t('caseDetail.actionFailed') + err.message);
+      setActionError({key:'caseDetail.actionFailed',cause:err});
     }
   };
 
@@ -254,7 +277,7 @@ function CaseDetail() {
       event.target.value = '';
       moduleRecord.refresh();
     } catch (err) {
-      setActionError(t('caseDetail.modulesTab.uploadFailed') + err.message);
+      setActionError({key:'caseDetail.modulesTab.uploadFailed',cause:err});
     }
   };
 
@@ -263,8 +286,7 @@ function CaseDetail() {
     // filled) is merged over it so power users can still override anything.
     const built = buildModuleConfig(module.module_type, moduleForms[module.id] ?? savedForm(module));
     if (built.errors.length > 0) {
-      const labels = built.errors.map((k) => t(`caseDetail.modulesTab.form.${k}`)).join('、');
-      setActionError(t('caseDetail.modulesTab.badFieldValue') + labels);
+      setActionError({key:'caseDetail.modulesTab.badFieldValue', badFields:built.errors});
       return;
     }
     // The run payload replaces the stored config wholesale, so stored keys the
@@ -283,22 +305,23 @@ function CaseDetail() {
         // A valid-JSON string/number/array would silently spread into
         // nonsense keys — only a plain object is a config override.
         if (typeof advanced !== 'object' || advanced === null || Array.isArray(advanced)) {
-          setActionError(t('caseDetail.modulesTab.badConfig'));
+          setActionError({key:'caseDetail.modulesTab.badConfig'});
           return;
         }
         config = { ...config, ...advanced };
       } catch {
-        setActionError(t('caseDetail.modulesTab.badConfig'));
+        setActionError({key:'caseDetail.modulesTab.badConfig'});
         return;
       }
     }
+    setActionError(null);
     setModuleRunning(module.id);
     try {
       await casesApi.runModule(module.id, { config_json: config });
       moduleRecord.refresh();
       partsRecord.refresh();
     } catch (err) {
-      setActionError(t('caseDetail.modulesTab.runFailed') + err.message);
+      setActionError({key:'caseDetail.modulesTab.runFailed',cause:err});
     } finally {
       setModuleRunning(null);
     }
@@ -309,7 +332,7 @@ function CaseDetail() {
       await casesApi.updateComponent(item.id, { owned: !item.owned });
       partsRecord.refresh();
     } catch (err) {
-      setActionError(t('caseDetail.actionFailed') + err.message);
+      setActionError({key:'caseDetail.actionFailed',cause:err});
     }
   };
 
@@ -319,7 +342,7 @@ function CaseDetail() {
       await casesApi.delete(id);
       navigate('/cases');
     } catch (err) {
-      setActionError(t('caseDetail.actionFailed') + err.message);
+      setActionError({key:'caseDetail.actionFailed',cause:err});
     }
   };
 
@@ -363,16 +386,23 @@ function CaseDetail() {
     return labels[type] || type;
   };
 
+  const moduleTitle = (module) => legacyModuleTitle(module, moduleLabel(module.module_type));
+
   const latestPowerCurveId = Math.max(
     -1, ...modules.filter((m) => m.module_type === 'power_curve').map((m) => m.id),
   );
 
   const renderModules = () => (
     <div>
+      <section className="card"><h2 className="card-title">{q('独立模块与归档文献','Independent modules and saved papers')}</h2>
+        <p>{q('模块按下方自己的参数、文件及必要的案例资料运行，结果留在该模块。当前画布草稿和正在查看的研究不会自动成为这里的输入。','Each module uses its own parameters and files below, plus relevant project details, and keeps its results here. The current canvas draft and open study are not automatically used as inputs.')}</p>
+        <div className="action-row"><button className="btn btn-secondary" onClick={()=>setActiveTab('plan')}>{q('返回当前光路与计算','Return to current optical model and calculations')}</button>
+          <button className="btn btn-secondary" onClick={()=>setActiveTab('attachments')}>{q('查看工程实验资料','View project files')}</button></div></section>
+      {moduleLink!==null && moduleRecord.data && !modules.some(module=>module.id===requestedModule) && <p role="alert">{q('此工程没有链接指定的文献或模块。','The linked paper or module is not in this project.')}<button onClick={()=>setActiveTab('modules')}>{q('查看全部模块','View all modules')}</button></p>}
       <div className="card">
         <h2 className="card-title">{t('caseDetail.modulesTab.addTitle')}</h2>
         <div className="input-row">
-          <select value={newModuleType} onChange={(event) => setNewModuleType(event.target.value)}>
+          <select aria-label={q("模块类型", "Module type")} value={newModuleType} onChange={(event) => setNewModuleType(event.target.value)}>
             <optgroup label={t('caseDetail.modulesTab.groupMeasure')}>
               <option value="power_curve">{t('caseDetail.modulesTab.powerCurve')}</option>
               <option value="stability">{t('caseDetail.modulesTab.stability')}</option>
@@ -411,20 +441,22 @@ function CaseDetail() {
 
       {modules.length === 0 && <div className="card"><p>{t('caseDetail.modulesTab.empty')}</p></div>}
       {modules.map((module) => (
-        <article key={module.id} className="card">
+        <article key={module.id} id={'case-module-'+module.id} tabIndex={-1} className="card" aria-label={q('模块 #','Module #')+module.id+' '+moduleTitle(module)}>
           <div className="generated-card-title">
             <div>
-              <h2 className="card-title">{module.title}</h2>
+              <h2 className="card-title">{moduleTitle(module)}</h2>
               <span className="meta-pill">{moduleLabel(module.module_type)}</span>
-              <span className={`meta-pill status-${module.status}`}>{te(module.status)}</span>
+              <span className={`meta-pill status-${module.status}`}>{legacyState(module.status, q)}</span>
             </div>
-            <div className="action-row">
-              <input type="file" onChange={(event) => handleModuleUpload(module.id, event)} />
+            {module.result_json?.archive_origin!=='reviewed_search_snapshot' && <div className="action-row">
+              <input type="file" aria-label={q('上传模块输入文件','Upload module input file')} onChange={(event) => handleModuleUpload(module.id, event)} />
               <button className="btn btn-primary" disabled={moduleRunning === module.id} onClick={() => handleRunModule(module)}>
-                {moduleRunning === module.id ? t('caseDetail.modulesTab.running') : t('caseDetail.modulesTab.run')}
+                {moduleRunning === module.id ? t('caseDetail.modulesTab.running') : q('运行此独立模块','Run this independent module')}
               </button>
-            </div>
+            </div>}
           </div>
+          {module.result_json?.archive_origin==='reviewed_search_snapshot' ? <p>{q('已收藏的文献快照 · 检索','Saved paper snapshot · Search')} “{module.config_json.query}” · {new Date(module.result_json.searched_at).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN')}.
+            {q('保留当时选定的题录与摘要；没有把打开 PDF 当作已阅读原文。','Preserves the selected citation details and abstracts. Opening a PDF does not mark the paper as read.')}</p> : <>
           <ModuleConfigForm
             moduleType={module.module_type}
             values={moduleForms[module.id] ?? savedForm(module)}
@@ -436,12 +468,14 @@ function CaseDetail() {
             <summary className="muted">{t('caseDetail.modulesTab.advancedJson')}</summary>
             <textarea
               className="module-config"
+              aria-label={t('caseDetail.modulesTab.advancedJson')}
               value={moduleConfigs[module.id] || ''}
               onChange={(event) => setModuleConfigs((prev) => ({ ...prev, [module.id]: event.target.value }))}
               rows={2}
               placeholder={t('caseDetail.modulesTab.runConfig')}
             />
           </details>
+          </>}
 
           {module.files.length > 0 && (
             <div className="generated-section">
@@ -464,7 +498,7 @@ function CaseDetail() {
                     <p className="muted">{item.category} · {item.specification || '-'} · {item.quantity} {item.unit}</p>
                   </div>
                   <div className="action-row">
-                    <span className="meta-pill">{item.procurement_status}</span>
+                    <span className="meta-pill">{legacyState(item.procurement_status, q)}</span>
                     <button className="btn btn-secondary" onClick={() => handleToggleOwned(item)}>
                       {item.owned ? t('caseDetail.modulesTab.owned') : t('caseDetail.modulesTab.markOwned')}
                     </button>
@@ -492,6 +526,7 @@ function CaseDetail() {
   const HANDLED_KEYS = new Set([
     'title', 'summary', 'disclaimer', 'notice', 'citations', 'computed_physics',
     'retrieval', 'confidence', 'usage', 'model', 'model_provider', 'goal',
+    'generation_basis',
   ]);
 
   const sectionTitle = (key) => {
@@ -556,22 +591,36 @@ function CaseDetail() {
     );
   };
 
+  const renderGenerationBasis=(basis)=>basis && <><p>{q('光路依据：','Optical input: ')}{basis.project_revision_id?q('已保存工程 #','Saved revision #')+basis.project_revision_id:
+    basis.geometry_source==='engineering_design'?q('已存专用设计','Saved dedicated design'):q('案例参数','Project parameters')} · {q('最近 Agent 结果：','Latest Agent result: ')}{basis.workbench_content_id?q('记录 #','Record #')+basis.workbench_content_id:q('无','None')}.</p>
+    <p>{q('已完成独立模块：','Completed independent modules: ')}{basis.modules.length?basis.modules.map(module=>'#'+module.id+' '+moduleTitle(module)).join('; '):q('无','None')}.</p>
+    <details><summary>{q('核对案例资料与测量记录','Review project details and measurements')}</summary><p>{q('目标：','Goal: ')}{basis.case_record.goal || q('未填写','Not specified')}</p>
+      {renderJson({[q('参数','Parameters')]:basis.case_record.parameters,[q('症状','Symptoms')]:basis.case_record.symptoms,[q('测量','Measurements')]:basis.case_record.measurements,[q('结论','Conclusions')]:basis.case_record.conclusions})}</details></>;
+  const generationContext=type=><section className="card" aria-label={q('生成内容的数据来源','Sources for generated content')}><h2 className="card-title">{type==='report'?q('文字实验报告','Written experiment report'):q('案例故障排查建议','Project troubleshooting advice')}</h2>
+    <p>{q('采用执行时最新保存的光路、最近 Agent 答复、已完成模块和案例资料，并检索本工程与全局知识。未保存草稿不在其中；不会重新运行物理仿真或自动打包所有独立研究。','Uses the latest saved optical model, latest Agent response, completed modules and project details at execution time, with project and global knowledge retrieval. Unsaved drafts are excluded. This does not rerun physics or bundle every independent study.')}</p>
+    <ReadStatus record={generationRecord} label={q('生成依据','generation inputs')}/>{renderGenerationBasis(generationRecord.data)}
+    <p>{q('这里生成供核对的文字记录，保存在本页。含波形、热图和完整工况的计算报告，请从对应研究结果导出。','The written record is saved on this page for review. Export calculation reports with waveforms, thermal maps and complete conditions from the corresponding study result.')}</p>
+    <div className="action-row"><button className="btn btn-secondary" onClick={()=>setActiveTab('plan')}>{q('回工作台查看计算结果','View calculations in workbench')}</button>
+      <button className="btn btn-secondary" onClick={()=>setActiveTab('overview')}>{q('核对案例资料','Review project details')}</button></div></section>;
   const renderGenerated = (type) => {
     const item = contentRecord.data?.[0];
     if (!item) {
       return (
-        <div className="card">
+        <>{generationContext(type)}<div className="card">
           <p>{t('caseDetail.noContent')}</p>
           <button className="btn btn-primary" disabled={generating[type]} onClick={() => handleGenerate(type)}>
-            {generating[type] ? t('caseDetail.generating') : t('caseDetail.generate')}
+            {generating[type] ? t('caseDetail.generating') : type==='report'?q('生成文字报告','Generate written report'):q('生成排查建议','Generate troubleshooting advice')}
           </button>
           {generating[type] && <p className="muted">{t('caseDetail.generatingHint')}</p>}
-        </div>
+        </div></>
       );
     }
     const c = item.content || {};
     return (
-      <div className="card">
+      <>{generationContext(type)}<div className="card">
+        <p className="field-note">{q('已存记录','Saved record')} #{item.id} · {new Date(item.generated_at).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN')}.
+          {c.generation_basis?q('下方可核对本次实际采用的输入。','Review the actual inputs used below.'):q('这份历史记录没有输入快照，可核对文末引用；上方显示下一次生成的当前依据。','This historical record has no input snapshot. Check its citations; the current inputs above apply to the next generation.')}</p>
+        {c.generation_basis && <details><summary>{q('本记录实际输入依据','Actual inputs for this record')}</summary>{renderGenerationBasis(c.generation_basis)}</details>}
         <div className="generated-card-title">
           <h2 className="card-title">{c.title || c.summary || item.content_type}</h2>
           <div className="action-row">
@@ -585,7 +634,7 @@ function CaseDetail() {
               {t('caseDetail.print')}
             </button>
             <button className="btn btn-secondary" disabled={generating[type]} onClick={() => handleGenerate(type)}>
-              {generating[type] ? t('caseDetail.generating') : t('caseDetail.generate')}
+              {generating[type] ? t('caseDetail.generating') : type==='report'?q('生成新版文字报告','Generate a new written report'):q('生成新版排查建议','Generate new troubleshooting advice')}
             </button>
           </div>
         </div>
@@ -600,56 +649,76 @@ function CaseDetail() {
           <summary className="muted">{t('caseDetail.modulesTab.rawResult')}</summary>
           {renderJson(c)}
         </details>
-      </div>
+      </div></>
     );
   };
 
-  if (!caseData) return <ReadStatus record={caseRecord} label="案例" />;
+  if (!caseData) return <ReadStatus record={caseRecord} label={q('案例','project')} />;
+
+  const revision = documentState?.sourceId;
+  const hasDraft = documentState?.dirty || documentState?.positionPending || documentState?.rawPending;
+  const modelTitle = documentState?.wholeSystem ? q('整机工程','Whole system') : revision != null
+    ? [documentState.variantName || t(documentState.trial ? 'caseDetail.alternativeModel' : 'caseDetail.savedRevision'), '#' + revision].join(' ')
+    : t(documentState ? 'caseDetail.emptyLayout' : 'caseDetail.loadingLayout');
 
   return (
     <div className="case-workspace">
-      <header className="detail-header case-project-bar">
+      <header className="case-project-bar">
         <div className="case-project-name">
           <h1 ref={projectTitle} tabIndex={-1}>{caseData.title}</h1>
-          {activeTab==='plan' && <a className="canvas-skip" href="#current-optical-canvas"
+          {activeTab==='plan' && documentState?.hasVisibleCanvas!==false && <a className="canvas-skip" href={documentState?.wholeSystem?'#current-system-canvas':'#current-optical-canvas'}
             onClick={event=>{
-              const canvas=document.getElementById('current-optical-canvas') || document.querySelector('.wb-stage');
+              const canvas=document.querySelector('#current-system-canvas:not([hidden])') ||
+                document.querySelector('.wb-stage:not([hidden]) #current-optical-canvas') || document.querySelector('.wb-stage:not([hidden])');
               if (canvas) { event.preventDefault(); canvas.focus(); canvas.scrollIntoView({block:'nearest'}); }
             }}>{t('nav.skipCanvas')}</a>}
-          {nativeFileSource?.caseId === String(id)
-            ? <details className="project-file-location muted">
-                <summary>{t('caseDetail.nativeOpened')} · <bdi>{nativeFileSource.label}</bdi></summary>
-                <p><bdi dir="auto">{nativeFileSource.path}</bdi></p>
-              </details>
-            : openedCase && <p className="muted" role="note">{t(String(id) === nativeFileId ? 'caseDetail.nativeOpened' : openedCase === 'legacy' ? 'caseDetail.legacyCopy' : 'caseDetail.localCopy')}</p>}
+          <div className="case-document-context">
+            <span className="case-document-version" title={modelTitle}>{modelTitle}</span>
+            {hasDraft && !documentState?.wholeSystem && <span className="case-document-dirty">{t('caseDetail.unsavedLayout')}</span>}
+            {nativeFileSource?.caseId === String(id)
+              ? <details className="project-file-location">
+                  <summary title={nativeFileSource.label}>{t('caseDetail.nativeOpened')}</summary>
+                  <div><bdi dir="auto">{nativeFileSource.path}</bdi></div>
+                </details>
+              : openedCase && <details className="project-file-location">
+                  <summary>{t('caseDetail.workingCopy')}</summary>
+                  <div>{t(String(id) === nativeFileId ? 'caseDetail.nativeOpened' : openedCase === 'legacy' ? 'caseDetail.legacyCopy' : 'caseDetail.localCopy')}</div>
+                </details>}
+          </div>
         </div>
-        <nav className="tab-row" aria-label="工程视图">
+        <nav className="tab-row" aria-label={t('caseDetail.projectViews')}>
           {tabs.map(([key, label]) => (
             <button key={key} className={activeTab === key ? 'tab active' : 'tab'}
               aria-current={activeTab === key ? 'page' : undefined} onClick={() => setActiveTab(key)}>{label}</button>
           ))}
           <label className="case-record-navigation">
-            <select aria-label="案例记录与高级工具" value={advancedTabs.some(([key]) => key === activeTab) ? activeTab : ''} onChange={event => { if (event.target.value) setActiveTab(event.target.value); }}>
-              <option value="">更多记录与工具</option>
+            <select aria-label={t('caseDetail.moreViews')} value={advancedTabs.some(([key]) => key === activeTab) ? activeTab : ''} onChange={event => { if (event.target.value) setActiveTab(event.target.value); }}>
+              <option value="">{t('caseDetail.moreViews')}</option>
               {advancedTabs.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
         </nav>
-        <div className="action-row">
-          <ProjectFileActions id={id} title={caseData.title} createdAt={caseData.created_at}
-            editor={composerActions} transfers={transfers} onDelete={caseData.is_open_document ? undefined : handleDelete}
-            onRepairInput={()=>{setActiveTab('plan'); requestAnimationFrame(()=>composerActions.current?.focusEditor());}}/>
-        </div>
+        <ProjectFileActions id={id} createdAt={caseData.created_at}
+          agentActive={documentState?.agentActive}
+          editor={composerActions} transfers={transfers} onDelete={caseData.is_open_document ? undefined : handleDelete}
+          onRepairInput={()=>{setActiveTab('plan'); requestAnimationFrame(()=>composerActions.current?.focusEditor());}}/>
       </header>
 
       {caseData.recovered_from && <details className="no-print project-file-location"><summary>{t('caseDetail.restoredFile')}</summary>
         <p>{t('caseDetail.previousWorkspace')} <code>{caseData.recovered_from}</code></p></details>}
-      <ReadStatus record={caseRecord} label="案例" />
-      {activeTab === 'overview' && <ReadStatus record={projectRecord} label="当前工程记录" />}
-      {type && <ReadStatus record={contentRecord} label={type === 'report' ? '报告' : '排障记录'} />}
+      <ReadStatus record={caseRecord} label={q('案例','project')} />
+      {activeTab === 'overview' && <ReadStatus record={projectRecord} label={q('当前工程记录','current saved project')} />}
+      {type && <ReadStatus record={contentRecord} label={type === 'report' ? q('报告','report') : q('排障记录','troubleshooting records')} />}
       {actionError && (
-        <div className="error action-error">
-          <span>{actionError}</span>
+        <div className="error action-error" role="alert">
+          <span>{actionError.fileId != null
+            ? q(`当前案例的资料清单中找不到原件 #${actionError.fileId}。可以回到相应任务或分析记录，查看当时保留的工具输入和结果。`,
+                `Original file #${actionError.fileId} is absent from this project. Open the associated task or analysis to review its recorded inputs and results.`)
+            : (actionError.key === 'caseDetail.modulesTab.badConfig'
+              ? q('高级参数必须填写有效的 JSON 对象（例如 {"lambda1_nm":1064}）。',
+                  'Advanced parameters require a valid JSON object, such as {"lambda1_nm":1064}.')
+              : t(actionError.key)) + (actionError.badFields?.map(key => t(`caseDetail.modulesTab.form.${key}`)).join(q('、', ', ')) || '') +
+              (actionError.cause ? errorText(actionError.cause) : '')}</span>
           <button className="btn btn-secondary" onClick={() => setActionError(null)}>{t('caseDetail.dismiss')}</button>
         </div>
       )}
@@ -657,12 +726,12 @@ function CaseDetail() {
       {activeTab === 'overview' && (
         <div className="grid-2">
           {projectInfo?.project && <section className="card case-current-project">
-            <div className="wb-row"><h2 className="card-title">当前光学工程 · #{projectInfo.revision_id}</h2><button className="btn btn-secondary" onClick={() => setActiveTab('plan')}>前往实验工作台</button></div>
+            <div className="wb-row"><h2 className="card-title">{q("当前光学工程 · #", "Current optical model · #")}{projectInfo.revision_id}</h2><button className="btn btn-secondary" onClick={() => setActiveTab('plan')}>{q("前往实验工作台", "Open experiment workbench")}</button></div>
             <h3>{projectInfo.project.title}</h3>
             <p>{projectInfo.change_note}</p>
-            <p className="field-note">此处为最新保存的计算模型，按该版本的假设解释；尚不能作为实测光路或已出光的证明。下方保留原始案例记录，后续更正以最新工程及对话为依据。</p>
-            <div className="table-scroll"><table className="mini-table"><thead><tr><th>光学元件 / 传播段</th><th>物理长度 / mm</th><th>折射率 n</th><th>曲率或焦距 / mm</th></tr></thead><tbody>{projectInfo.project.system.elements.map((element, index) => <tr key={element.uid || index}>
-              <td>{element.name}</td><td>{element.length_mm || 0}</td><td>{element.n ?? '待补'}</td><td>{element.kind === 'mirror' ? element.radius_mm == null ? '平面' : 'R=' + element.radius_mm : element.kind === 'lens' ? '空气等效 f=' + element.focal_mm : '—'}</td>
+            <p className="field-note">{q("此处为最新保存的计算模型，按该版本的假设解释；尚不能作为实测光路或已出光的证明。下方保留原始案例记录，后续更正以最新工程及对话为依据。", "This is the latest saved model, interpreted under its recorded assumptions. The model alone cannot establish the measured layout or lasing. The original project records remain listed below.")}</p>
+            <div className="table-scroll"><table className="mini-table"><thead><tr><th>{q("光学元件 / 传播段", "Optical element / propagation segment")}</th><th>{q("物理长度 / mm", "Physical length / mm")}</th><th>{q("折射率 n", "Refractive index n")}</th><th>{q("曲率或焦距 / mm", "Radius of curvature or focal length / mm")}</th></tr></thead><tbody>{projectInfo.project.system.elements.map((element, index) => <tr key={element.uid || index}>
+              <td>{element.name}</td><td>{element.length_mm || 0}</td><td>{element.n ?? q("待补", "Input required")}</td><td>{element.kind === 'mirror' ? element.radius_mm == null ? q("平面", "Flat") : 'R=' + element.radius_mm : element.kind === 'lens' ? q("空气等效 f=", "Air-equivalent f =") + element.focal_mm : '—'}</td>
             </tr>)}</tbody></table></div>
           </section>}
           <div className="card">
@@ -679,7 +748,7 @@ function CaseDetail() {
           </div>
           <div className="card">
             <h2 className="card-title">{t('caseDetail.overview.paramsSymptoms')}</h2>
-            <details open={!projectInfo?.project || undefined}><summary>{projectInfo?.project ? '原始案例参数（保留记录）' : t('caseDetail.overview.parameters')}</summary>
+            <details open={!projectInfo?.project || undefined}><summary>{projectInfo?.project ? q("原始案例参数（保留记录）", "Original project parameters (recorded)") : t('caseDetail.overview.parameters')}</summary>
             {Object.keys(caseData.parameters || {}).length === 0 ? <p className="muted">-</p> : (
               <table className="mini-table">
                 <tbody>
@@ -701,7 +770,7 @@ function CaseDetail() {
         </div>
       )}
 
-      <div hidden={activeTab !== 'plan'}><ExperimentWorkbench key={id} caseData={caseData} caseFiles={attachments} fileListReady={filesRecord.data != null} selected={selectedFileIds} setSelected={setSelectedFileIds} refreshFiles={filesRecord.refresh} transfers={transfers} onArtifactsChanged={refreshArtifacts} composerActions={composerActions} openFiles={openFiles} /></div>
+      <div hidden={activeTab !== 'plan'}><ExperimentWorkbench key={id} caseData={caseData} caseFiles={attachments} fileListReady={filesRecord.data != null} selected={selectedFileIds} setSelected={setSelectedFileIds} refreshFiles={filesRecord.refresh} transfers={transfers} onArtifactsChanged={refreshArtifacts} composerActions={composerActions} openFiles={openFiles} onDocumentState={setDocumentState} /></div>
       {activeTab === 'troubleshooting' && contentRecord.data != null && renderGenerated('troubleshooting')}
       {activeTab === 'report' && contentRecord.data != null && renderGenerated('report')}
 
@@ -717,12 +786,12 @@ function CaseDetail() {
 
           <div className="card">
             <h2 className="card-title">{t('caseDetail.knowledge.sourcesTitle')}</h2>
-            <ReadStatus record={sourceRecord} label="知识来源" />
+            <ReadStatus record={sourceRecord} label={q('知识来源','knowledge sources')} />
             {sourceRecord.data == null ? null : sources.length === 0 ? <p>{t('caseDetail.knowledge.noSources')}</p> : sources.map((source) => (
               <div key={source.id} className="source-row">
                 <strong>{source.title}</strong>
                 <span className="meta-pill">{source.source_type}</span>
-                <span className="meta-pill">{source.governance_status}</span>
+                <span className="meta-pill">{legacyState(source.governance_status, q)}</span>
                 <span className="meta-pill">v{source.version}</span>
               </div>
             ))}
@@ -749,8 +818,8 @@ function CaseDetail() {
       )}
 
       {activeTab === 'modules' && <>
-        <ReadStatus record={moduleRecord} label="仿真模块" />
-        <ReadStatus record={partsRecord} label="元件记录" />
+        <ReadStatus record={moduleRecord} label={q('仿真模块','simulation modules')} />
+        <ReadStatus record={partsRecord} label={q('元件记录','component records')} />
         {moduleRecord.data != null && renderModules()}
       </>}
 
@@ -758,9 +827,9 @@ function CaseDetail() {
         <div>
           <form className="card" onSubmit={handleAgentSubmit}>
             <h2 className="card-title">{t('caseDetail.agentTab.newTask')}</h2>
-            <textarea value={agentGoal} onChange={(event) => setAgentGoal(event.target.value)} placeholder={t('caseDetail.agentTab.placeholder')} rows={4} />
+            <textarea aria-label={q('任务目标','Task goal')} value={agentGoal} onChange={(event) => setAgentGoal(event.target.value)} placeholder={t('caseDetail.agentTab.placeholder')} rows={4} />
             <div className="input-row">
-              <select value={agentMode} onChange={(event) => setAgentMode(event.target.value)}>
+              <select aria-label={q('任务模式','Task mode')} value={agentMode} onChange={(event) => setAgentMode(event.target.value)}>
                 <option value="troubleshooting">{t('caseDetail.agentTab.mTroubleshooting')}</option>
                 <option value="plan">{t('caseDetail.agentTab.mPlan')}</option>
                 <option value="report">{t('caseDetail.agentTab.mReport')}</option>
@@ -777,12 +846,12 @@ function CaseDetail() {
             </div>
           </form>
 
-          <ReadStatus record={taskRecord} label="历史任务" />
+          <ReadStatus record={taskRecord} label={q('历史任务','task history')} />
           {tasks.map((task) => (
             <article key={task.id} className="card">
               <div className="generated-card-title">
                 <h2 className="card-title">{t('caseDetail.agentTab.taskTitle')}{task.id}</h2>
-                <span className={`meta-pill status-${task.status}`}>{te(task.status)} · {task.risk_level}</span>
+                <span className={`meta-pill status-${task.status}`}>{legacyState(task.status, q)} · {legacyState(task.risk_level, q)}</span>
               </div>
               <p>{task.goal}</p>
               <div className="timeline">
@@ -791,7 +860,7 @@ function CaseDetail() {
                     <span className="step-index">{step.step_index}</span>
                     <div>
                       <strong>{step.title}</strong>
-                      <p>{step.result_summary || step.rationale}</p>
+                      <p>{legacyDiagnostic(step.result_summary || step.rationale, q)}</p>
                     </div>
                   </div>
                 ))}
@@ -801,7 +870,7 @@ function CaseDetail() {
                 <div key={call.id} className="source-row">
                   <strong>{call.tool_name}</strong>
                   <div className="action-row">
-                    <span className="meta-pill">{call.status}</span>
+                    <span className="meta-pill">{legacyState(call.status, q)}</span>
                     {call.latency_ms != null && <span className="meta-pill">{call.latency_ms} ms</span>}
                   </div>
                 </div>
@@ -812,25 +881,27 @@ function CaseDetail() {
       )}
 
       <div hidden={activeTab !== 'attachments'}>
-          <div className="card">
+          <div className="card" id="case-upload-files" tabIndex={-1}>
             <h2 className="card-title">{t('caseDetail.attachmentsTab.uploadTitle')}</h2>
             <FileUpload caseId={caseId} transfers={transfers} />
             <p className="muted">{t('caseDetail.attachmentsTab.formats')}</p>
+            <button type="button" className="btn btn-secondary" onClick={()=>setActiveTab('modules')}>{q('查看已归档文献与模块','View saved papers and modules')}</button>
           </div>
-          <ReadStatus record={filesRecord} label="实验资料" />
+          <ReadStatus record={filesRecord} label={q('实验资料','project files')} />
           <BeamStudy key={caseId} caseId={caseId} files={attachments} refreshToken={artifactVersion}
+            onAddFiles={()=>{const target=document.getElementById('case-upload-files');target?.scrollIntoView({block:'start'});target?.querySelector('button')?.focus({preventScroll:true});}}
             onUseFit={fit=>{setActiveTab('plan');composerActions.current?.useFit(fit);}}/>
           <ArchiveList key={'archive-'+archiveVisit.key} files={attachments} initialId={archiveVisit.fileId} label={t('caseDetail.archivedFiles')}>{attachment => (
             <div key={attachment.id} id={'case-file-'+attachment.id} className="card attachment-row">
               <div>
                 <strong>{attachment.relative_path || attachment.filename}</strong>
-                <p className="muted">#{attachment.id} · {fileModeLabels[attachment.read_mode] || attachment.file_type} · {new Date(attachment.uploaded_at).toLocaleString()}</p>
+                <p className="muted">#{attachment.id} · {legacyReadMode(attachment.read_mode, q) || attachment.file_type} · {new Date(attachment.uploaded_at).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN')}</p>
               </div>
               <div className="action-row">
-                <button className="btn btn-secondary" aria-expanded={previewId === attachment.id} onClick={() => setPreviewId(previewId === attachment.id ? null : attachment.id)}>{previewId === attachment.id ? '收起' : '查看原件信息'}</button>
+                <button className="btn btn-secondary" aria-expanded={previewId === attachment.id} onClick={() => setPreviewId(previewId === attachment.id ? null : attachment.id)}>{previewId === attachment.id ? q("收起", "Collapse") : q("查看原件信息", "View original file details")}</button>
                 <button type="button" className="btn btn-secondary" onClick={()=>{
                   setActiveTab('plan');composerActions.current?.useOriginal(attachment);
-                }}>用整份原件计算</button>
+                }}>{q("用整份原件计算", "Use entire original file for calculation")}</button>
                 {attachment.read_mode === 'image' && (
                   <button
                     className="btn btn-primary"

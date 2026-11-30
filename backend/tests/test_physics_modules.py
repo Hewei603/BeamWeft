@@ -40,6 +40,7 @@ def test_cavity_design_module_analyze(client):
     assert result["analysis"]["stable"] is True
     assert result["analysis"]["waist_w0_mm"] > 0
     assert any(p["element"] == "Crystal entrance" for p in result["placement"])
+    assert [p["radius_mm"] for p in result["placement"] if p["element"].startswith("Mirror")] == [None, 500]
 
 
 def test_cavity_design_module_scan_recommends_length(client):

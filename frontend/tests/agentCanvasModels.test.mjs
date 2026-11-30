@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canvasModels, editableModels, singleCanvasCandidate} from '../src/components/agentCanvasModels.js';
+import {canvasHandoffTarget, canvasModels, editableModels, singleCanvasCandidate} from '../src/components/agentCanvasModels.js';
 
 const lens = {revision_id:12, kind:'draft', variant_name:'Lens train'};
 const cavity = {revision_id:13, kind:'draft', variant_name:'Cavity'};
@@ -34,4 +34,13 @@ test('the project can contain hand-built alternatives or alternatives from disti
   assert.deepEqual(canvasModels({runs:[last],canvas_models:[]}), []);
   assert.equal(singleCanvasCandidate(canvasModels({runs:[],canvas_models:[cavity]}),false), 13);
   assert.equal(singleCanvasCandidate(canvasModels({runs:[last],canvas_models:[lens,cavity]}),false), null);
+});
+
+test('a historical result stays addressable while its own source revision has a working draft', () => {
+  assert.equal(canvasHandoffTarget(12,{sourceId:12}),'current');
+  assert.equal(canvasHandoffTarget(13,{sourceId:12}),'open');
+  for (const change of ['dirty','positionPending','rawPending']) {
+    assert.equal(canvasHandoffTarget(12,{sourceId:12,[change]:true}),'separate');
+    assert.equal(canvasHandoffTarget(13,{sourceId:12,[change]:true}),'separate');
+  }
 });

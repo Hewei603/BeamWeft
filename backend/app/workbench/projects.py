@@ -18,6 +18,7 @@ from .authoring import EditableLayout, analyze_editable
 from .station_outputs import with_station_links
 from .component_selection import assess_stock, coating_note, locate_mount, read_medium_projection, stock_at_wavelength, stock_medium_spec, stock_token, validate_mounted_medium
 from .stock_references import reconcile_stock_references, station_changes
+from .shared_media import archived_interactions, reconcile_shared_interactions
 from .stock_spacing import mount_spacing
 from .crystal_indices import restore_crystal_indices
 from .mounted_snapshots import forget_mount_warnings, installation_note, reconcile_legacy_assumptions, reconcile_removed_mounts
@@ -197,6 +198,7 @@ def model_version_index(db, case_id, before=None, variant_name=None):
 
 
 def _with_assemblies(project):
+    project = archived_interactions(project)
     return project if "assemblies" in project else {**project, "assemblies":legacy_assemblies(project)}
 
 
@@ -262,6 +264,7 @@ def read_project(db, case_id, revision_id=None):
 
 
 def normalize_project(project, source=None):
+    project = reconcile_shared_interactions(project, source["project"] if source else None)
     if "network" not in project.model_fields_set and source and source["project"].get("network") is not None:
         project = project.model_copy(update={"network": PortNetwork.model_validate(source["project"]["network"])})
     if "assemblies" not in project.model_fields_set:

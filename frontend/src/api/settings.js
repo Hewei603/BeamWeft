@@ -6,3 +6,4 @@ export const getCodexStatus = (path = '') => apiClient.get('/api/settings/agent/
   params: { executable_path: path },
 }).then((res) => res.data);
 export const testCodexConnection = (settings) => apiClient.post('/api/settings/agent/codex/test', settings).then((res) => res.data);
+export const testApiConnection = settings => apiClient.post('/api/settings/agent/test', settings).then(res=>res.data);

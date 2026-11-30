@@ -11,13 +11,15 @@
 }
 .bench-conversation-host .wb-conversation {
   position: static; max-height: min(42rem,calc(100dvh - 5rem)); overflow: auto;
-  border: 0; border-left: 1px solid #38505a; border-radius: 0;
-  background: #14232d; color: #dce7ec;
+  border: 0; border-left: 1px solid var(--ui-border); border-radius: 0;
+  background: #263b45; color: var(--ui-text);
 }
 .bench-conversation-host .wb-heading {
   display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .9rem;
 }
 .bench-conversation-host .wb-heading h2 { margin: 0; font-size: .97rem; }
+.bench-conversation-host .wb-message { background:var(--ui-inset); }
+.bench-conversation-host .wb-message.user { background:var(--ui-panel); }
 .bench-conversation-host .wb-heading button { flex: none; }
 .bench-conversation-host .wb-messages { min-height: 0; padding: .5rem .8rem; max-height: 32dvh; }
 .bench-conversation-host .wb-messages:empty { display: none; }

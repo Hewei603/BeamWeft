@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { workbenchApi } from '../api/workbench';
 import BenchToolPanel from './BenchToolPanel';
+import {useUiText} from '../LanguageContext';
 
 export default function ComponentLibrary({ caseId, current, draft, selectedUid, selectedPathUid='primary', networkView, networkSelection, dirty, disabled, isLatest, onPlace }) {
+  const ui=useUiText();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('place');
   const [records, setRecords] = useState([]);
@@ -95,11 +97,11 @@ export default function ComponentLibrary({ caseId, current, draft, selectedUid, 
   const options = elements => elements.map(el => <option key={el.uid} value={el.uid}>{elems.indexOf(el) + 1}. {el.name}</option>);
   const modelOptions = records.map(r => <option key={r.model_revision_id} value={r.model_revision_id}>
     {r.name} · v{r.version} · {r.wavelength_nm} nm</option>);
-  return <BenchToolPanel title="我的元件与组件模型" className="bench-library" caseId={caseId} open={open}
+  return <BenchToolPanel title={ui('我的元件与组件模型','Components and assemblies')} className="bench-library" caseId={caseId} open={open}
     onOpenChange={next=>{setOpen(next); if(next)setReload(n=>n+1);}}>
     {open && <div className="library-body">
-      <div className="library-tabs">{[['place', '从库中插入'], ['capture', '将光路存入库']].map(([value, label]) =>
-        <button type="button" key={value} aria-pressed={value === tab} onClick={() => { setTab(value); setDomains(null); setError(''); setMessage(''); }}>{label}</button>)}</div>
+      <div className="library-tabs">{[['place','从库中插入','Insert from library'],['capture','将光路存入库','Save path to library']].map(([value, zh, en]) =>
+        <button type="button" key={value} aria-pressed={value === tab} onClick={() => { setTab(value); setDomains(null); setError(''); setMessage(''); }}>{ui(zh,en)}</button>)}</div>
       {tab==='capture' && !!nodes.length && !!project.system.elements.length && <fieldset><legend>组件范围</legend>
         <label className="library-check"><input type="checkbox" checked={usePath} onChange={e=>setDomains({path:e.target.checked,network:useNetwork})}/>顺序光路区段</label>
         <label className="library-check"><input type="checkbox" checked={useNetwork} onChange={e=>setDomains({path:usePath,network:e.target.checked})}/>端口网络元件</label>

@@ -1,0 +1,354 @@
+import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useErrorText,useUiText} from '../LanguageContext';
+import {svgButton,useAxialGesture} from './usePointerGesture';
+import {chainOpticalDragControl,moveChainOptic} from './chainOpticalDrag';
+import {chainCamera,zoomChainCamera} from './systemChainModel';
+import {axisTicks,displayProfile,profileInView} from './plotViewport';
+import {MirrorGlyph,LensBody,ApertureGlyph} from './OpticGlyph';
+import ThinLensSymbol from './ThinLensSymbol';
+import MaterialGlyph from './MaterialGlyph';
+import BeamLight from './BeamLight';
+import {opticalMedia} from './opticalMedia';
+import {mirrorOrientation} from './opticSurface';
+import {chainAnchorPosition} from './chainOpticalGeometry';
+import './SystemChainOpticalPlot.css';
+
+const finite=Number.isFinite;
+const number=value=>finite(value)?Number(value.toPrecision(5)).toString():'—';
+const short=value=>String(value??'').length>29?String(value).slice(0,27)+'…':String(value??'');
+const laneHeight=280,beamHeight=64;
+const wavelengthColor=nm=>nm>0&&nm<=420?'#bca2ff':nm>=480&&nm<=580?'#85e6a5':nm>=700&&nm<900?'#f1b77e':'#76dcd2';
+function opticName(element,ui){
+  const name=element.name||element.kind;
+  if(element.kind==='mirror')return /输出|output/i.test(name)?ui('输出镜','Output mirror'):element.radius_mm==null?ui('平面镜','Plane mirror'):ui('曲面镜','Curved mirror');
+  if(['lens','thin_lens','thick_lens'].includes(element.kind))return /准直|collimat/i.test(name)?ui('准直镜','Collimator'):/聚焦|focus/i.test(name)?ui('聚焦镜','Focus lens'):ui('透镜','Lens');
+  if(element.kind==='matrix')return /调\s*Q|Q[ -]?switch/i.test(name)?ui('Q开关','Q switch'):/偏振|polari/i.test(name)?ui('偏振器','Polarizer'):/滤片|filter/i.test(name)?ui('滤片','Filter'):ui('等效元件','Equivalent optic');
+  const material=String(element.material||element.index_reference?.material||name).match(/^[A-Z][A-Za-z0-9]*(?::[A-Za-z0-9]+)?/);
+  return material?.[0]||String(name).slice(0,8);
+}
+
+function LaneLabels({trains,mid,x,onSelect,receivers=[]}){
+  const ui=useUiText();
+  const items=trains.flatMap(({section,route})=>{
+    const project=route?route.arm:section.project,rows=route?route.rows:section.positions,media=opticalMedia(project?.system?.elements||[],project?.component_context,project?.parts);
+    return rows.filter((row,i)=>row.element&&finite(row.start)&&(row.element.kind!=='space'||media[row.index??i]?.region!=='air'||row.element.clear_aperture)).map(row=>({key:section.uid+'/'+(route?.path.uid||'primary')+'/'+row.element.uid,at:x((row.start+row.end)/2),label:opticName(row.element,ui),title:row.element.name+' · '+number(row.start)+'–'+number(row.end)+' mm',select:{node:section.uid,path:route?.path.uid||'primary',kind:'element',uid:row.element.uid}}));
+  }).concat(receivers).sort((a,b)=>a.at-b.at);
+  const ends=[-Infinity,-Infinity,-Infinity];
+  const labels=items.map(item=>{
+    const width=Math.max(36,Math.min(110,item.label.length*7+8));let lane=ends.findIndex(end=>end+7<=item.at-width/2);
+    if(lane<0)lane=ends.indexOf(Math.min(...ends));const center=Math.max(item.at,ends[lane]+7+width/2);ends[lane]=center+width/2;
+    return {...item,width,lane,center};
+  });
+  return labels.map(item=>{
+    const y=mid-94+item.lane*17;
+    return <g key={item.key} className="chain-optical-label" {...svgButton(()=>onSelect?.(item.select))} aria-label={ui('选择 ','Select ')+item.title}>
+      <title>{item.title}</title><path d={`M${item.at} ${mid-55}L${item.center} ${y+4}`}/><text className="chain-optical-element-name" x={item.center} y={y} textAnchor="middle">{item.label}</text>
+    </g>;
+  });
+}
+
+function preparedLanes(sections) {
+  const groups=new Map();
+  for(const section of sections){const key=section.lane??section.component??section.uid;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(section);}
+  const lanes=[];
+  for(const [key,items] of groups){
+    const main={key:'main-'+key,sections:items,branch:false,index:lanes.length,inline:[]};lanes.push(main);
+    for(const section of items)for(const route of section.routes||[]){
+      if(route.display_lane_hint==='inline')main.inline.push({section,route});
+      else lanes.push({key:section.uid+'/'+route.path.uid,sections:[section],section,route,branch:true,local:!finite(route.sourceZ),index:lanes.length,parent:main.key});
+    }
+  }
+  return lanes;
+}
+
+function traceList(lane) {
+  if(lane.local)return [];
+  return lane.sections.flatMap(section=>visibleTraces(section).filter(trace=>
+    (trace.path_uid||'primary')===(lane.branch?lane.route.path.uid:'primary')||!lane.branch&&lane.inline.some(item=>item.section.uid===section.uid&&item.route.path.uid===trace.path_uid)).map(trace=>({...trace,node:section.uid})));
+}
+
+const visibleTraces=section=>(section.traces||[]).filter(trace=>trace.field_basis!=='conditional-input');
+
+const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid,radiusRange,projection}) {
+  const ui=useUiText();
+  const x=z=>(z-xOrigin)*xScale+90,y=r=>mid-r/radiusRange*beamHeight;
+  return traces.filter(trace=>projection==='both'||trace.axis===projection).map((trace,index)=>{
+    const segments=(trace.segments||[]).filter(part=>part.length);
+    const palette=trace.path_uid&&trace.path_uid!=='primary'?'incident':trace.axis==='sagittal'?'sagittal':'primary';
+    const tolerance=radiusRange/1500;
+    const line=segments.filter(part=>part.length>1).map(part=>displayProfile(part,tolerance));
+    const boundary=sign=>line.map(part=>'M'+part.map(([z,r])=>x(z)+','+y(sign*r)).join('L')).join('');
+    const color=wavelengthColor(trace.wavelength_nm);
+    return <g key={trace.node+'/'+trace.path_uid+'/'+trace.axis+'/'+index} className={'chain-optical-trace '+trace.axis} data-envelope-node={trace.node} data-envelope-path={trace.path_uid||'primary'} data-envelope-axis={trace.axis}
+      data-envelope-wavelength={trace.wavelength_nm} data-envelope-basis={trace.field_basis}
+      style={{'--chain-beam-color':color,'--bench-beam-primary':color,'--bench-beam-sagittal':color,'--bench-beam-incident':color}}>
+      <title>{trace.wavelength_nm} nm · {trace.axis} · {trace.field_basis==='solved-field'
+        ?ui('实算横向场 · D4σ/2','Solved transverse field · D4σ/2')+(` · t=${number(trace.time_ns)} ns`):trace.field_basis==='cavity-mode'
+        ?ui('计算所得谐振腔本征模','Calculated cavity eigenmode'):ui('指定光源的计算传播','Calculated propagation of a specified source')}</title>
+      <BeamLight widths={segments} x={x} y={y} tolerance={tolerance} palette={palette}/>
+      {[1,-1].map(sign=><path key={sign} d={boundary(sign)}/>)}
+      {segments.filter(part=>part.length===1).flatMap((part,i)=>[1,-1].map(sign=><circle key={i+'/'+sign} cx={x(part[0][0])} cy={y(sign*part[0][1])} r="2.5"/>))}
+    </g>;
+  });
+});
+
+function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragControl,onDrag,onPlace,registeredInput=false}) {
+  const ui=useUiText(),branch=Boolean(route),path=branch?route.path.uid:'primary';
+  const rows=branch?route.rows:section.positions;
+  const project=branch?route.arm:section.project;
+  const media=opticalMedia(project?.system?.elements||rows.map(row=>row.element),project?.component_context,project?.parts);
+  const choose=(kind,uid)=>onSelect?.({node:section.uid,path,kind,uid});
+  const active=(kind,uid)=>selection?.node===section.uid&&selection.kind===kind&&selection.uid===uid&&(selection.path||'primary')===path;
+  const source=branch?route.sourceZ:section.offset_mm;
+  const deferredField=section.deferredFields?.some(item=>item.pathUid===path);
+  const referenceInput=registeredInput||deferredField||(branch?!rows.length:project.system.mode==='standing_wave');
+  const inputLabel=deferredField?ui('空间场接口 · 尚无上游横向场','Field interface · upstream transverse field unavailable'):ui('输入参考面','Input reference plane');
+  return <>
+    {finite(source)&&<g className={'chain-optical-source'+(referenceInput?' reference':'')+(active('source',path)?' selected':'')}
+      transform={`translate(${x(source)} ${referenceInput?mid-70:mid})`}
+      {...svgButton(()=>choose('source',path))} aria-label={(deferredField?ui('查看空间场接口 ','Inspect field interface '):ui('查看光源与输入面 ','Inspect source and input plane '))+(branch?route.path.name:section.label)}>
+      {referenceInput?<><circle r="3"/><rect x="-6" y="-6" width="12" height="12" fill="transparent" stroke="none"/></>
+        :<><path d="M-20 -6H-11L-3 -2V2L-11 6H-20Z M0 -12V12"/><rect x="-24" y="-22" width="35" height="44" fill="transparent" stroke="none"/></>}
+      <title>{inputLabel} · {number(source)} mm</title>
+    </g>}
+    {onPlace&&!branch&&!rows.length&&<g className="chain-optical-drop-zone" {...svgButton(()=>onPlace({node:section.uid,path,kind:'source',uid:path}))}
+      aria-label={ui('放置第一个元件','Place the first optic')}>
+      <rect x={x(source)-12} y={mid-21} width="147" height="42" rx="5"/>
+      <text x={x(source)+10} y={mid+4}>{ui('点击放置第一个元件','Click to place the first optic')}</text>
+    </g>}
+    {rows.map((row,i)=>{
+      const {element,start,end}=row;if(!element||!finite(start)||!finite(end))return null;
+      const medium=media[row.index??i]||{region:'air'},air=element.kind==='space'&&medium.region==='air'&&!element.clear_aperture;
+      const chosen=active('element',element.uid),a=x(start),b=x(end),h=medium.region==='air'?45:55;
+      const activate=()=>choose('element',element.uid);
+      const movable=!air&&dragControl({node:section.uid,path,kind:'element',uid:element.uid});
+      const place=(event)=>{
+        const inverse=event?.detail&&event.currentTarget.ownerSVGElement?.getScreenCTM()?.inverse();
+        const point=inverse?new DOMPoint(event.clientX,event.clientY).matrixTransform(inverse).x:(a+b)/2;
+        onPlace({node:section.uid,path,kind:'element',uid:element.uid},start+(end-start)*(point-a)/(b-a));
+      };
+      return <g key={element.uid||i} className={'chain-optical-element'+(chosen?' selected':'')+(air?' air-gap':'')+(movable?' movable':'')}
+        data-chain-node={section.uid} data-path-uid={path} data-element-uid={element.uid} data-start-mm={start} data-end-mm={end}
+        {...svgButton(activate,Boolean(movable))} onPointerDown={movable?event=>onDrag(event,movable,activate):undefined}
+        aria-label={ui('编辑 ','Edit ')+section.label+' / '+element.name} aria-pressed={chosen}>
+        <title>{element.name} · {number(start)}–{number(end)} mm{movable?ui(' · 拖动调整位置',' · Drag to move'):radiusRange?ui(' · 器件外形为示意',' · Schematic outline'):''}</title>
+        {air?<>
+          <path className="chain-optical-distance" d={`M${a} ${mid+79}v7m0 -3H${b}m0 -4v7`}/>
+          {b-a>55&&<text className="chain-optical-gap-label" x={(a+b)/2} y={mid+74} textAnchor="middle">{number(end-start)} mm</text>}
+          <rect className="chain-optical-hit" x={a} y={mid+65} width={Math.max(14,b-a)} height="27"/>
+          {onPlace&&b>a&&<rect className="chain-optical-drop-zone" role="button" tabIndex="0"
+            onClick={event=>{event.stopPropagation();place(event);}} onKeyDown={event=>{
+              if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();event.stopPropagation();place();
+            }}
+            aria-label={ui('放置到 ','Place in ')+element.name} x={a} y={mid-25} width={b-a} height="50" rx="3"/>}
+        </>:<>
+          {element.kind==='thick_lens'?<LensBody x1={a} x2={b} y={mid} halfHeight={h} element={element} className="bench-glass-body" selected={chosen}/>:
+            medium.region!=='air'?<MaterialGlyph x1={a} x2={b} y={mid} halfHeight={h} medium={medium} selected={chosen}/>:
+              end>start&&element.kind!=='space'?<rect className="chain-optical-equivalent" x={a} y={mid-h} width={b-a} height={2*h}/>:null}
+          {element.kind==='mirror'?<MirrorGlyph x={a} y={mid} halfHeight={h} element={element} orientation={mirrorOrientation(project?.system?.mode,row.index??i)} className="bench-glyph bench-mirror" backing/>:
+            ['lens','thin_lens','astigmatic_lens'].includes(element.kind)?<ThinLensSymbol x={a} y={mid} halfHeight={h} focal={element.focal_mm??element.focal_t_mm} className="bench-glyph"/>:
+              element.clear_aperture&&medium.region==='air'?<ApertureGlyph x={a} y={mid} halfHeight={h} aperture={element.clear_aperture} axis="tangential" className="bench-glyph"/>:
+                end===start?<path className="bench-glyph" d={`M${a} ${mid-h}V${mid+h}`}/>:null}
+          <rect className="chain-optical-hit" x={a-8} y={mid-h-4} width={Math.max(16,b-a+16)} height={2*h+8}/>
+          {chosen&&<text className="chain-optical-selected-position" x={a} y={mid+h+18} textAnchor="middle">z {number(start)} mm</text>}
+        </>}
+      </g>;
+    })}
+  </>;
+}
+
+// Geometry and all beam samples arrive from exact-version calculated evidence. This
+// component performs presentation transforms only; it never solves a beam.
+export default function SystemChainOpticalPlot({scene,wavelengths,spatial,selection,onSelect,onDragSelect,graph,beginMove,editingDisabled,onPlace,onCancelPlacement,busy=false,onShowReceivers}) {
+  const ui=useUiText(),errorText=useErrorText(),svg=useRef(null),shell=useRef(null),clip=useId();
+  const pointer=useAxialGesture(false,graph,beginMove);
+  const [size,setSize]=useState({width:1000,height:570}),[cameraState,setCameraState]=useState(null),[projection,setProjection]=useState('both');
+  const [fullscreen,setFullscreen]=useState(false),[expanded,setExpanded]=useState(false),[viewError,setViewError]=useState('');
+  const [dragFrame,setDragFrame]=useState(null);
+  const sections=scene?.sections||[];
+  const lanes=useMemo(()=>preparedLanes(sections),[sections]);
+  const zMin=dragFrame?.min??(finite(scene?.bounds?.x_min_mm)?scene.bounds.x_min_mm:0);
+  const zMax=dragFrame?.max??(finite(scene?.bounds?.x_max_mm)?scene.bounds.x_max_mm:100);
+  const xScale=900/Math.max(100,zMax-zMin),x=z=>(z-zMin)*xScale+90,mid=lane=>125+lane.index*laneHeight;
+  const frameKey=lanes.map(lane=>lane.key).join('|'),camera=cameraState?.key===frameKey?cameraState.camera:null;
+  const setCamera=value=>setCameraState(previous=>({key:frameKey,camera:typeof value==='function'?value(previous?.key===frameKey?previous.camera:null):value}));
+  const bounds={x:0,y:0,width:Math.max(1050,x(zMax)+80),height:Math.max(300,lanes.length*laneHeight+35)};
+  const view=chainCamera(bounds,size,camera);
+  const visibleZ={start:(view.x-90)/xScale+zMin,end:(view.x+view.width-90)/xScale+zMin};
+  const radii=sections.flatMap(section=>visibleTraces(section).flatMap(trace=>(trace.segments||[]).flatMap(part=>profileInView(part,[],visibleZ).flatMap(segment=>segment.map(point=>point[1]).filter(value=>finite(value)&&value>=0)))));
+  const widest=radii.reduce((max,value)=>Math.max(max,value),0),radiusRange=widest>0?widest*1.2:1;
+  const laneFor=(node,path='primary')=>lanes.find(lane=>lane.branch?lane.section.uid===node&&lane.route.path.uid===path:
+    path==='primary'&&lane.sections.some(section=>section.uid===node)||lane.inline.some(item=>item.section.uid===node&&item.route.path.uid===path));
+  const rowsFor=(section,lane,path='primary')=>lane.branch?lane.route.rows:path==='primary'?section.positions:section.routes.find(route=>route.path.uid===path)?.rows||[];
+  const resolve=at=>{
+    const anchor=at&&scene?chainAnchorPosition(scene,at):null;if(!anchor?.valid)return null;
+    const section=sections.find(item=>item.uid===at.nodeUid),route=section?.routes.find(item=>item.path.uid===at.pathUid);
+    const shared=route?.entrance&&anchor.z_mm>=route.entrance.start;
+    const lane=laneFor(at.nodeUid,shared?'primary':at.pathUid||'primary');
+    return lane?{x:x(anchor.z_mm),y:mid(lane),z:anchor.z_mm}:null;
+  };
+  const chosenSection=sections.find(section=>section.uid===selection?.node),chosenLane=laneFor(selection?.node,selection?.path||'primary');
+  const dragControl=target=>editingDisabled||onPlace?null:chainOpticalDragControl(scene,target);
+  const dragOptic=(event,control,choose)=>{
+    let moving=false;
+    if(pointer.beginAxis(event,svg.current,control,1/xScale,moveChainOptic,{
+      onPress:choose,
+      onMove(){
+        if(moving)return;
+        moving=true;
+        setDragFrame({min:zMin,max:zMax});
+        onDragSelect?.({node:control.node,path:control.path,kind:'element',uid:control.uid});
+      },
+      onEnd(){setDragFrame(null);},
+    }))event.stopPropagation();
+  };
+  const focus=()=>{
+    if(!chosenSection||!chosenLane)return;
+    const rows=chosenLane.local?chosenLane.route.local_rows:rowsFor(chosenSection,chosenLane,selection?.path||'primary'),row=rows.find(item=>item.element.uid===selection?.uid);
+    const plane=chosenSection.planes?.find(item=>item.uid===selection?.uid);
+    const first=row?.start??plane?.z_mm??chosenSection.x0_mm,last=row?.end??plane?.z_mm??chosenSection.x1_mm;
+    const focusX=chosenLane.local?z=>90+z*900/Math.max(100,chosenLane.route.local_rows.at(-1)?.end||0):x;
+    const width=Math.max(200,focusX(last)-focusX(first)+120),height=laneHeight;
+    setCamera({x:(focusX(first)+focusX(last))/2,y:mid(chosenLane),scale:Math.min(size.width/width,size.height/height,3)});
+  };
+  useLayoutEffect(()=>{
+    const element=svg.current,resize=()=>{const rect=element.getBoundingClientRect();if(rect.width&&rect.height)setSize(previous=>previous.width===rect.width&&previous.height===rect.height?previous:{width:rect.width,height:rect.height});};
+    const observer=new ResizeObserver(resize);observer.observe(element);resize();return ()=>observer.disconnect();
+  },[]);
+  useLayoutEffect(()=>{
+    const element=svg.current,wheel=event=>{
+      if(pointer.active.current||(!fullscreen&&!expanded&&!event.ctrlKey&&!event.metaKey))return;
+      event.preventDefault();const rect=element.getBoundingClientRect();
+      const px=(event.clientX-rect.left)/rect.width,py=(event.clientY-rect.top)/rect.height,delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?rect.height:1);
+      setCamera(previous=>{const old=chainCamera(bounds,size,previous);return zoomChainCamera(old,Math.exp(-Math.max(-300,Math.min(300,delta))*.003),{x:old.x+px*old.width,y:old.y+py*old.height});});
+    };element.addEventListener('wheel',wheel,{passive:false});return ()=>element.removeEventListener('wheel',wheel);
+  },[bounds,size,frameKey,fullscreen,expanded]);
+  useLayoutEffect(()=>{const changed=()=>setFullscreen(document.fullscreenElement===shell.current);document.addEventListener('fullscreenchange',changed);return ()=>document.removeEventListener('fullscreenchange',changed);},[]);
+  useLayoutEffect(()=>{if(!expanded)return;const leave=event=>{if(event.key==='Escape')setExpanded(false);};document.addEventListener('keydown',leave);return ()=>document.removeEventListener('keydown',leave);},[expanded]);
+  const pan=event=>{
+    if(event.pointerType==='touch'&&!fullscreen&&!expanded)return;
+    if(event.target.closest?.('[role="button"]'))return;const start={x:event.clientX,y:event.clientY};
+    pointer.beginDrag(event,svg.current,{move:next=>setCamera({x:view.x+view.width/2+(start.x-next.clientX)/view.scale,y:view.y+view.height/2+(start.y-next.clientY)/view.scale,scale:view.scale}),finish(){},cancel(){setCamera(camera);}});
+  };
+  const navigate=event=>{
+    if(event.key==='Escape'&&onPlace){event.preventDefault();event.stopPropagation();onCancelPlacement();return;}
+    if(event.target!==svg.current)return;const direction={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,-.2],ArrowDown:[0,.2]}[event.key];
+    if(direction)setCamera({x:view.x+view.width*(.5+direction[0]),y:view.y+view.height*(.5+direction[1]),scale:view.scale});
+    else if(['+','='].includes(event.key))setCamera(zoomChainCamera(view,1.25));else if(event.key==='-')setCamera(zoomChainCamera(view,.8));else if(event.key==='Home')setCamera(null);else return;event.preventDefault();
+  };
+  const tickStart=Math.max(zMin,(view.x-90)/xScale+zMin),tickEnd=Math.min(zMax,(view.x+view.width-90)/xScale+zMin);
+  const ticks=tickEnd>=tickStart?axisTicks({start:tickStart,end:tickEnd},Math.max(3,Math.round(size.width/150))).ticks:[];
+  const notes=[...(scene?.issues||[]),...(scene?.gaps||[])];
+  const linkedInputs=new Set((scene?.links||[]).filter(link=>link.valid).map(link=>link.to.node+'/'+(link.to.path_uid||'primary')));
+  const markerGroups=new Map();
+  for(const marker of wavelengths?.markers||[]){const at=resolve(marker.at);if(!at)continue;const key=JSON.stringify([at.x,at.y,marker.wavelengthNm]);
+    if(!markerGroups.has(key))markerGroups.set(key,{at,wavelengthNm:marker.wavelengthNm,markers:[]});markerGroups.get(key).markers.push(marker);}
+  const wavelengthLabels=new Map();
+  for(const group of markerGroups.values()){
+    const rank=Math.max(...group.markers.map(marker=>marker.role==='output'?3:marker.role==='receiver'?2:1));
+    if(!wavelengthLabels.has(group.wavelengthNm)||wavelengthLabels.get(group.wavelengthNm).rank<rank)wavelengthLabels.set(group.wavelengthNm,{...group,rank});
+  }
+  for(const section of sections)for(const trace of visibleTraces(section)){if(!finite(trace.wavelength_nm)||wavelengthLabels.has(trace.wavelength_nm))continue;const first=trace.segments?.[0]?.[0],lane=laneFor(section.uid,trace.path_uid||'primary');if(first&&lane)wavelengthLabels.set(trace.wavelength_nm,{at:{x:x(first[0]),y:mid(lane)},wavelengthNm:trace.wavelength_nm,markers:[],rank:0});}
+  const displayWavelengths=[...wavelengthLabels.values()].sort((a,b)=>a.at.x-b.at.x);
+  let wavelengthEnd=40;
+  for(const label of displayWavelengths){label.labelX=Math.max(label.at.x,wavelengthEnd+46);wavelengthEnd=label.labelX+46;}
+  const wavelengthOverflow=Math.max(0,wavelengthEnd-(bounds.width-25));for(const label of displayWavelengths)label.labelX-=wavelengthOverflow;
+  const toggleFullscreen=async()=>{
+    if(expanded){setExpanded(false);return;}try{setViewError('');if(fullscreen)await document.exitFullscreen();else await shell.current.requestFullscreen();}catch{setExpanded(true);}
+  };
+  return <section ref={shell} className={'chain-optical-plot'+(expanded?' expanded':'')} aria-label={ui('整机光学剖面','Integrated optical profile')}>
+    <div className="chain-optical-toolbar" role="group" aria-label={ui('整机光学视野','Integrated optical view controls')}>
+      <button type="button" onClick={()=>setCamera(null)}>{ui('查看整机','Fit whole system')}</button>
+      <button type="button" disabled={!chosenSection} onClick={focus}>{ui('定位所选光学对象','Focus selected optic')}</button>
+      <button type="button" aria-label={ui('缩小光学剖面','Zoom out optical profile')} onClick={()=>setCamera(zoomChainCamera(view,.8))}>−</button><output>{Math.round(view.scale*100)}%</output>
+      <button type="button" aria-label={ui('放大光学剖面','Zoom in optical profile')} onClick={()=>setCamera(zoomChainCamera(view,1.25))}>+</button>
+      <button type="button" onClick={()=>setCamera({x:view.x+view.width/2,y:view.y+view.height/2,scale:1})}>1:1</button>
+      <label>{ui('包络','Envelope')}<select value={projection} onChange={event=>setProjection(event.target.value)}><option value="both">T + S</option><option value="tangential">T</option><option value="sagittal">S</option></select></label>
+      <button type="button" onClick={toggleFullscreen}>{fullscreen||expanded?ui('退出全屏','Exit fullscreen'):ui('全屏光路','Fullscreen optics')}</button>
+      <span>{onPlace?ui('点击高亮光路放置 · Esc 取消','Click the highlighted path to place · Esc cancels'):
+        fullscreen||expanded?ui('拖元件移动 · 滚轮缩放 · 拖空白平移','Drag optics to move · scroll to zoom · drag background to pan'):
+        ui('拖元件移动 · Ctrl/⌘ + 滚轮缩放 · 拖空白平移','Drag optics to move · Ctrl/⌘ + wheel to zoom · drag background to pan')}</span>
+    </div>
+    {viewError&&<p role="status">{viewError}</p>}
+    <svg ref={svg} className={dragFrame?'moving-optic':undefined} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="group" tabIndex={0} aria-label={ui('连续光轴、元件轮廓与已计算光束包络','Continuous optical axes, optic profiles and calculated beam envelopes')} onPointerDown={pan} onKeyDown={navigate}>
+      <defs><clipPath id={clip}><rect x="0" y="0" width={bounds.width} height={bounds.height}/></clipPath></defs>
+      <g clipPath={`url(#${clip})`}>
+        {lanes.map(lane=>{
+          const center=mid(lane),traces=traceList(lane),first=lane.branch?lane.route.sourceZ:Math.min(...lane.sections.map(section=>section.x0_mm));
+          const last=lane.branch?lane.route.endZ:Math.max(...lane.sections.map(section=>section.x1_mm));
+          const localLength=lane.local?lane.route.local_rows.at(-1)?.end||0:0;
+          const laneX=lane.local?z=>90+z*900/Math.max(100,localLength):x;
+          const laneTicks=lane.local?axisTicks({start:0,end:Math.max(100,localLength)},6).ticks:ticks;
+          const localRoute=lane.local?{...lane.route,rows:lane.route.local_rows,sourceZ:0,endZ:localLength}:lane.route;
+          const title=lane.branch?lane.route.path.name:lane.sections.map(section=>section.label).join(' → ');
+          const wholePath=!lane.branch&&lane.sections.length>1&&lane.sections.every(section=>section.registered);
+          return <g key={lane.key} data-optical-lane={lane.key} className={lane.branch?'chain-optical-lane branch':'chain-optical-lane'}>
+            <text className="chain-optical-lane-title" x="16" y={center-113}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{!lane.branch&&(scene?.components?.length||0)>1?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
+            <text className="chain-optical-scale-label" x="16" y={center-88}>{traces.length?ui('光束半径 / μm','Beam radius / μm'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
+            {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-70}V${center+62}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+112} textAnchor="middle">{tick.label}</text></g>)}
+            {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${x(zMin)} ${center-sign*beamHeight}H${x(zMax)}`}/>
+              <text className="chain-optical-tick" x="70" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*radiusRange*1000):sign?'—':'0'}</text></g>)}
+            <text className="chain-optical-axis-label" x={lane.local?1000:x(zMax)+12} y={center+112}>{lane.local?'z local / mm':'z / mm'}</text>
+            {finite(first)&&finite(last)&&<path className="chain-optical-axis-extent" d={`M${x(first)} ${center}H${x(last)}`}/>}
+            {lane.sections.map(section=><OpticalTrain key={section.uid} section={section} route={lane.branch?localRoute:null} mid={center} x={laneX} selection={selection} onSelect={onSelect}
+              radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+(localRoute?.path.uid||'primary'))}/>)}
+            {!lane.branch&&lane.inline.map(({section,route})=><OpticalTrain key={section.uid+'/'+route.path.uid} section={section} route={route} mid={center} x={x} selection={selection} onSelect={onSelect}
+              radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+route.path.uid)}/>)}
+            {traces.length>0&&<BeamEnvelopes traces={traces} xOrigin={zMin} xScale={xScale} mid={center} radiusRange={radiusRange} projection={projection}/>}
+            <LaneLabels mid={center} x={laneX} onSelect={onSelect} trains={lane.sections.map(section=>({section,route:lane.branch?localRoute:null})).concat(lane.branch?[]:lane.inline)}
+              receivers={(wavelengths?.markers||[]).filter(marker=>marker.role==='receiver'&&marker.at?.planeUid&&laneFor(marker.at.nodeUid,marker.at.pathUid||'primary')===lane).map(marker=>{const at=resolve(marker.at);return at&&{key:'receiver-'+marker.key,at:at.x,label:ui('接收面','Receiver'),title:marker.channelUid+' · '+marker.wavelengthNm+' nm',select:{node:marker.at.nodeUid,path:marker.at.pathUid||'primary',kind:'plane',uid:marker.at.planeUid}};}).filter(Boolean)}/>
+            {!lane.branch&&lane.sections.flatMap(section=>(section.planes||[]).map(plane=>finite(plane.z_mm)&&<g key={section.uid+'/'+plane.uid} className={'chain-optical-plane'+(selection?.node===section.uid&&selection?.uid===plane.uid?' selected':'')} {...svgButton(()=>onSelect?.({node:section.uid,path:'primary',kind:'plane',uid:plane.uid}))} aria-label={ui('查看观察面 ','Inspect observation plane ')+plane.name}>
+              <path pointerEvents="none" d={`M${x(plane.z_mm)} ${center-63}V${center+63}`}/><circle cx={x(plane.z_mm)} cy={center+68} r="4"/><rect x={x(plane.z_mm)-9} y={center+58} width="18" height="23" fill="transparent" stroke="none"/>
+              <title>{plane.name} · z {number(plane.z_mm)} mm</title>
+            </g>))}
+            {lane.branch&&finite(lane.route.entrance?.start)&&<path className="chain-optical-branch-join" d={`M${x(lane.route.entrance.start)} ${center}C${x(lane.route.entrance.start)+25} ${center-60},${x(lane.route.entrance.start)+25} ${mid(lanes.find(item=>item.key===lane.parent))+60},${x(lane.route.entrance.start)} ${mid(lanes.find(item=>item.key===lane.parent))}`}><title>{ui('接入共用元件；支路纵向分轨仅用于排版','Joins the shared optic; vertical branch separation is presentational')}</title></path>}
+          </g>;
+        })}
+        {(scene?.links||[]).filter(link=>link.valid).map(link=>{
+          const a=resolve({nodeUid:link.from.node,pathUid:link.from.path_uid,planeUid:link.from.plane_uid}),b=resolve({nodeUid:link.to.node,pathUid:link.to.path_uid,planeUid:link.to.plane_uid});if(!a||!b)return null;
+          return <g key={link.uid} className="chain-optical-registration"><path d={Math.abs(a.y-b.y)<1?`M${a.x-4} ${a.y-8}V${a.y+8}M${b.x+4} ${b.y-8}V${b.y+8}`:`M${a.x} ${a.y}C${a.x+30} ${a.y},${b.x+30} ${b.y},${b.x} ${b.y}`}/><title>{ui('已登记实体连接','Registered physical connection')} · {link.basis}</title></g>;
+        })}
+        {(wavelengths?.guides||[]).map((guide,index)=>{const a=resolve(guide.from),b=resolve(guide.to);if(!a||!b)return null;const dy=24+(index%3)*10;return <g key={guide.key} className="chain-optical-wave-transfer" style={{'--chain-wavelength-color':wavelengthColor(guide.wavelengthNm)}}><path d={`M${a.x} ${a.y+dy}C${a.x+25} ${a.y+dy+16},${b.x-25} ${b.y+dy+16},${b.x} ${b.y+dy}`}/><title>{guide.channelUid} · {guide.wavelengthNm} nm · {ui('已保存波形传递；不代表空间包络','Saved waveform transfer; this is not a spatial beam envelope')}</title></g>;})}
+        {[...markerGroups.values()].filter(group=>group.markers.some(marker=>marker.role==='output'||marker.role==='receiver')).map(group=>
+          <g key={group.markers[0].key} className="chain-optical-wavelength" data-waveform-wavelength={group.wavelengthNm}
+            data-waveform-role={group.markers.some(marker=>marker.role==='output')?'output':'receiver'}
+            style={{'--chain-wavelength-color':wavelengthColor(group.wavelengthNm)}}>
+            <circle cx={group.at.x} cy={group.at.y} r="4"/><title>{group.wavelengthNm} nm · {ui('已求解波形','Computed waveform')} · {group.markers.map(marker=>'#'+marker.studyRunId).join(', ')}</title>
+          </g>)}
+        {displayWavelengths.map(({at,labelX,wavelengthNm,markers})=><g key={wavelengthNm} className="chain-optical-wavelength" style={{'--chain-wavelength-color':wavelengthColor(wavelengthNm)}}><circle cx={at.x} cy={at.y} r="3"/><path d={`M${at.x} ${at.y+82}L${labelX} ${at.y+132}`}/><text x={labelX} y={at.y+150} textAnchor="middle">{number(wavelengthNm)} nm</text><title>{wavelengthNm} nm · {markers.length?ui('归档波形','Archived waveform')+' · '+markers.map(marker=>marker.channelUid+' #'+marker.studyRunId).join(', '):ui('近轴传播或腔模','Paraxial propagation or cavity mode')}</title></g>)}
+        {!sections.length&&<text x="70" y="130" className="chain-optical-empty">{ui('添加实体光路，或打开包含光路的系统版本。','Add an optical layout or open a system revision containing one.')}</text>}
+      </g>
+    </svg>
+    <div className="chain-optical-legend"><span>━ T {ui('切向包络','tangential envelope')}</span><span>┄ S {ui('弧矢包络','sagittal envelope')}</span><span>┄ {ui('波形传递','waveform transfer')}</span>
+      {busy&&<span className="chain-optical-loading" role="status">{ui('正在刷新光束包络…','Updating beam envelopes…')}</span>}
+    </div>
+    <p className="chain-optical-note">{ui('包络来自指定光源传播、腔模或已求解的横向场。彩点和虚线标记已计算的波长通道。','Envelopes show propagated sources, cavity modes, or solved transverse fields. Colored markers and dashed links identify computed wavelength channels.')}
+      {sections.some(section=>section.deferredFields?.length>0)&&<> {ui('部分接口尚无上游横向场，因此没有绘制对应的光束包络。','Some interfaces have no upstream transverse field, so their beam envelopes are unavailable.')}</>}</p>
+    {spatial&&<details className="chain-optical-issues">
+      <summary>{ui('横向场复算','Transverse-field calculation')} · {spatial.status==='completed'?ui('已完成','Completed'):
+        spatial.status==='partial'?ui('部分完成','Partial'):ui('受阻','Blocked')}</summary>
+      <p>{ui('在上游激光脉冲峰值时刻求解。横向场半径使用 D4σ/2。','Evaluated at the upstream laser pulse peak. Transverse radii are D4σ/2.')}</p>
+      {(spatial.receivers||[]).map(row=>{
+        const section=sections.find(item=>item.uid===row.node_uid);
+        const plane=section?.planes.find(item=>item.uid===row.field?.plane?.plane_uid);
+        return <div key={row.uid} data-spatial-receiver={row.uid}>
+          <p><strong>{plane?.name||section?.label||row.node_uid}</strong> · {number(row.wavelength_nm)} nm ·
+            {' '}T {number(row.field?.radii_mm?.tangential)} / S {number(row.field?.radii_mm?.sagittal)} mm ·
+            {' '}{number(row.field?.power_w)} W · t = {number(row.time_ns)} ns</p>
+        </div>;
+      })}
+      {!fullscreen&&!expanded&&spatial.field_record_id&&spatial.receivers?.length>0&&<button type="button" className="chain-return" onClick={onShowReceivers}>
+        {ui('查看接收面光斑','Go to receiver spot')}</button>}
+      {spatial.grid_convergence?.passed&&<p>{ui('网格加密核验通过，光斑与功率的最大相对变化','Grid refinement passed, maximum relative change in radius and power')}
+        {' '}{number(100*spatial.grid_convergence.max_relative_change)}%</p>}
+      {(spatial.issues||[]).map(item=>{
+        const stage=graph?.nodes.find(node=>node.uid===item.uid);
+        const reason=item.message===`阶段 ${item.uid} 尚无可用计算结果。`
+          ? ui('本阶段未产生可传播的光场。可在仿真结果中查看缺失的输入。','This stage produced no field to propagate. Check the run summary for missing inputs.')
+          : errorText(item.message);
+        return <p key={item.uid}>{stage&&<><strong>{stage.label}</strong> · </>}{reason}</p>;
+      })}
+    </details>}
+    {notes.length>0&&<details className="chain-optical-issues"><summary>{ui('空间登记与证据提示','Spatial registration and evidence notes')} · {notes.length}</summary>{notes.map((issue,index)=><p key={index}>{typeof issue==='string'?issue:ui(issue.message||JSON.stringify(issue),issue.message_en||issue.message||JSON.stringify(issue))}</p>)}</details>}
+  </section>;
+}

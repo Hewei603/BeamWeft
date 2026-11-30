@@ -29,20 +29,24 @@ export function objectLabel(project, object) {
 }
 
 export function appendDraft(message, text, current, incoming) {
-  const followsCanvas = refs => !refs.project_revision_id && (refs.followCanvas || refs.element_uids?.length || refs.project_objects?.length);
-  if ((current.startEmpty && (incoming.project_revision_id || followsCanvas(incoming))) ||
-      (incoming.startEmpty && (current.project_revision_id || followsCanvas(current)))) {
+  const pinned = refs => refs.system_chain_id ? ['system',refs.system_chain_id] :
+    refs.project_revision_id ? ['layout',refs.project_revision_id] : null;
+  const currentBasis=pinned(current),incomingBasis=pinned(incoming);
+  const followsCanvas = refs => !pinned(refs) && (refs.followCanvas || refs.element_uids?.length || refs.project_objects?.length);
+  if ((current.startEmpty && (incomingBasis || followsCanvas(incoming))) ||
+      (incoming.startEmpty && (currentBasis || followsCanvas(current)))) {
     throw new Error('草稿已选择另一个工程起点。请先移除原工程引用或发送现有草稿，再选择新的起点。');
   }
-  if ((followsCanvas(current) && incoming.project_revision_id) || (followsCanvas(incoming) && current.project_revision_id)) {
+  if ((followsCanvas(current) && incomingBasis) || (followsCanvas(incoming) && currentBasis)) {
     throw new Error('当前引用跟随画布草稿，另一项引用指定了已存版本。请先发送当前问题，或移除其中一项工程引用。');
   }
-  if (current.project_revision_id && incoming.project_revision_id && current.project_revision_id !== incoming.project_revision_id) {
+  if (currentBasis && incomingBasis && (currentBasis[0]!==incomingBasis[0] || currentBasis[1]!==incomingBasis[1])) {
     throw new Error('草稿已引用另一工程版本。请先发送草稿或移除原工程引用，再选择新版本；草稿已保留。');
   }
   const combined = message.trim() ? `${message}\n\n${text}` : text;
   if (combined.length > 24000) throw new Error('追加后超过24000字限制，请先整理草稿；原输入已保留。');
   const refs = { ...current, project_revision_id: incoming.project_revision_id || current.project_revision_id };
+  if (current.system_chain_id || incoming.system_chain_id) refs.system_chain_id = incoming.system_chain_id || current.system_chain_id;
   if (incoming.followCanvas) refs.followCanvas = true;
   if (incoming.startEmpty) refs.startEmpty = true;
   refs.project_objects = distinctObjects([...(current.project_objects || []), ...(incoming.project_objects || [])]);

@@ -87,6 +87,52 @@ def test_preexisting_cancelled_and_still_active_tasks_keep_their_disposition(cli
     lease.close()
 
 
+def test_stop_keeps_live_owner_visible_and_prevents_overlapping_restart(client,db,monkeypatch):
+    cid=client.post("/api/cases",json={"title":"停止收尾"}).json()["id"]
+    other=client.post("/api/cases",json={"title":"另一工程"}).json()["id"]
+    lease=RunLease(db.get_bind())
+    task=add_run(db,cid,stamp=lease.stamp)
+    db.add(AgentStep(task_id=task.id,step_index=1,title="正在计算",status="running"))
+    db.add(AgentStep(task_id=task.id,step_index=0,title="完成读取",status="completed"))
+    db.commit()
+    monkeypatch.setattr(service,"ACTIVE_RUNS",set()) # Separate process must also honor the lease.
+    url=f"/api/cases/{cid}/workbench/runs"
+    try:
+        assert client.post(f"/api/cases/{other}/workbench/runs/{task.id}/stop").status_code==404
+        assert client.post(url+f"/{task.id}/stop").status_code==200
+        waiting=client.get(url+f"/{task.id}").json()
+        assert waiting["stop_pending"] and waiting["active"] and waiting["result"] is None
+        assert waiting["progress"]["completed_steps"]==1 and waiting["progress"]["current_step_started_at"]
+        response=client.post(url,json={"message":"继续"})
+        assert response.status_code==409,response.text
+        assert "结束当前调用" in response.text
+        # A different server process must not export a snapshot while its last tool still writes.
+        exported=client.get(f"/api/cases/{cid}/project-file")
+        assert exported.status_code==409,exported.text
+    finally:
+        lease.close()
+    stopped=client.get(url+f"/{task.id}").json()
+    assert not stopped["stop_pending"] and not stopped["active"]
+    assert stopped["result"]["status"]=="cancelled"
+
+
+def test_viewer_cannot_stop_or_restart_another_case(client,db):
+    from app.auth.security import Principal,get_current_principal
+    cid=client.post("/api/cases",json={"title":"只读工程"}).json()["id"]
+    case=db.get(ExperimentCase,cid)
+    case.owner_id=10
+    case.visibility="organization"
+    task=add_run(db,cid)
+    db.commit()
+    client.app.dependency_overrides[get_current_principal]=lambda:Principal("viewer","viewer",20)
+    try:
+        url=f"/api/cases/{cid}/workbench/runs"
+        assert client.post(url+f"/{task.id}/stop").status_code==403
+        assert client.post(url,json={"message":"继续"}).status_code==403
+    finally:
+        client.app.dependency_overrides.pop(get_current_principal)
+
+
 def test_legacy_unknown_remote_and_different_databases_never_certify_a_dead_worker(client, db, tmp_path):
     cid = client.post("/api/cases", json={"title":"同秒启动窗口"}).json()["id"]
     remote = {"version":1, "storage":"unknown", "token":"1"*32}

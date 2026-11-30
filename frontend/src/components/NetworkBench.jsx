@@ -9,6 +9,7 @@ import {benchLayout} from './benchGeometry';
 import {svgButton,usePointerGesture} from './usePointerGesture';
 import NetworkViewport from './NetworkViewport';
 import Numeric,{NetworkFieldContext} from './NetworkNumeric';
+import {useUiText} from '../LanguageContext';
 import {portHitHeight} from './networkCamera';
 import './NetworkBench.css';
 
@@ -264,6 +265,7 @@ function DriveProfile({profile, layout, change}) {
 }
 
 export default function NetworkBench({inspector,project,result,onEdit,beginGesture,disabled,error,onRetry,onAsk,revision,previewRevision,onUseQuantity,devices,caseId,liveStudies,layout,opticalLayout,selection,setSelection,openReference,notifyInput}) {
+  const ui=useUiText();
   const models={...builtinModels};
   for(const [name,device] of Object.entries(devices || {})) {
     if(device.representation==='scattering') models['study:'+name]={label:device.title,
@@ -334,9 +336,9 @@ export default function NetworkBench({inspector,project,result,onEdit,beginGestu
     network:{identity:'network',owner:''},component:{identity:uid,owner:labels.get(uid)},
     terminal:{identity:at && terminalKey(at),owner:at && (labels.get(uid)+' / '+port)},notify:notifyInput,
   }}>
-    <section className="network-bench" aria-label="端口光路">
-    <div className="network-canvas" id="current-optical-canvas" role="group" aria-label="端口连接画布" tabIndex={-1} ref={canvas}><header><strong>端口连接图</strong><span>{wavelength==null?'波长待补':fmt(wavelength)+' nm'} · 图上功率为单模匹配参考</span>
-      <InspectorToggle inspector={inspector} label="端口属性"/></header>
+    <section className="network-bench" aria-label={ui('端口光路','Port network')}>
+    <div className="network-canvas" id="current-optical-canvas" role="group" aria-label={ui('端口连接画布','Port network canvas')} tabIndex={-1} ref={canvas}><header><strong>{ui('端口连接图','Port network diagram')}</strong><span>{wavelength==null?ui('波长待补','Wavelength missing'):fmt(wavelength)+' nm'} · {ui('图上功率为单模匹配参考','Power shown assumes single-mode matching')}</span>
+      <InspectorToggle inspector={inspector} label={ui('端口属性','Port properties')}/></header>
       {issues.map(issue=><p key={issue.path.join('/')} role="status">{issue.message} {issue.path[1]==='wavelength_nm' &&
         <button type="button" className="bench-text-btn" onClick={event=>{
           const panel=event.currentTarget.closest('.network-bench');inspector.open(event.currentTarget);
@@ -344,8 +346,12 @@ export default function NetworkBench({inspector,project,result,onEdit,beginGestu
       {network.components.length ? <Diagram network={network} labels={labels} chosen={at} locateRequest={locateRequest} select={setSelection} disabled={disabled} result={solved}
         inspect={(at,trigger)=>{setSelection(at);inspector.open(trigger);}}
         references={networkInputReferences(layout,benchLayout(layout),result?.sections)} openReference={openReference}
-        beginMove={beginMove}/> : <p>先放置元件，再选择端口建立连接。</p>}
-      <p className="bench-hint">点端口可查看功率，拖动空白处可平移局部视野。拖动元件调整图面排布，连接的物理长度在属性中设置。</p>
+        beginMove={beginMove}/> : <div className="network-empty">
+        <strong>{ui('此工程还没有端口网络','This project has no port network yet')}</strong>
+        <p>{ui('顺序光路仍保存在原模型。可切回继续编辑，或在这里添加元件与端口连接。','The sequential path remains in its own model. Switch back to edit it, or add components and port connections here.')}</p>
+        {!inspector.expanded && <button type="button" className="btn btn-secondary" onClick={event=>inspector.open(event.currentTarget)}>{ui('打开端口属性','Open port properties')}</button>}
+      </div>}
+      {network.components.length>0 && <p className="bench-hint">{ui('点端口查看功率，拖动空白平移视野。拖动元件调整图面排布，连接的物理长度在属性中设置。','Select a port to see power. Drag empty space to pan. Drag a component to rearrange the diagram. Edit physical link lengths in Properties.')}</p>}
       {selectedIsland?.status==='completed' && balance(selectedIsland)}
       {selectedIsland?.message && warnings.length>1 && <p role="status">{labels.get(uid)} · {selectedIsland.message}</p>}
       {otherIslands.length>0 && <details className="network-balances"><summary>其他 {otherIslands.length} 个子网络的功率收支</summary>
@@ -360,10 +366,10 @@ export default function NetworkBench({inspector,project,result,onEdit,beginGestu
       {network.components.length>0 && result && !solved && !issues.length && <p role="status">本次计算没有可用的端口功率结果。</p>}
       {component && <LiveLayoutStudy caseId={caseId} methods={liveStudies} layout={layout} opticalLayout={opticalLayout} selections={selections} revision={revision} previewRevision={previewRevision} disabled={disabled}/>}
     </div>
-    <aside className="network-inspector-pane" aria-label="端口属性编辑" {...inspector.props}>
-      <InspectorHeading inspector={inspector} title={labels.get(uid) || '端口属性'}/>
-    <fieldset className="network-inspector" disabled={disabled}><div className="network-row"><label>元件类型<select aria-label="元件类型" value={kind} onChange={e=>setKind(e.target.value)}>
-      {Object.entries(models).map(([key,v])=><option key={key} value={key}>{v.label}</option>)}</select></label><button type="button" onClick={add}>添加元件</button></div>
+    <aside className="network-inspector-pane" aria-label={ui('端口属性编辑','Port properties editor')} {...inspector.props}>
+      <InspectorHeading inspector={inspector} title={labels.get(uid) || ui('端口属性','Port properties')}/>
+    <fieldset className="network-inspector" disabled={disabled}><div className="network-row"><label>{ui('元件类型','Component type')}<select aria-label={ui('元件类型','Component type')} value={kind} onChange={e=>setKind(e.target.value)}>
+      {Object.entries(models).map(([key,v])=><option key={key} value={key}>{v.label}</option>)}</select></label><button type="button" onClick={add}>{ui('添加元件','Add component')}</button></div>
       <Numeric scope="network" label="网络波长 / nm" value={network.wavelength_nm ?? null} optional min={1e-12} max={1e6}
         placeholder={project.system.wavelength_nm!=null?'沿用主路 '+fmt(project.system.wavelength_nm)+' nm':'待补'}
         change={wavelength_nm=>update({wavelength_nm})}/>

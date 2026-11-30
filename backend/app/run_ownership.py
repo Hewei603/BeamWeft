@@ -22,6 +22,7 @@ from .models import AgentStep, AgentTask, AgentToolCall
 
 
 def _scope(bind):
+    bind = getattr(bind, "engine", bind)  # Export snapshots bind a Session to an existing Connection.
     url = bind.url
     if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
         file = Path(url.database).resolve()
@@ -117,20 +118,22 @@ def owner_state(bind, stamp):
 
 def reconcile(db, case_id, mode, task_id=None):
     active = db.query(AgentTask).filter(AgentTask.case_id == case_id, AgentTask.mode == mode,
-                                       AgentTask.status.in_(["pending", "running"]))
+                                       AgentTask.status.in_(["pending", "running", "cancelled"]))
     if task_id is not None:
         active = active.filter(AgentTask.id == task_id)
     owners = {}
     rows = active.outerjoin(AgentToolCall, (AgentToolCall.task_id == AgentTask.id) &
                            (AgentToolCall.tool_name == mode + "_request")).with_entities(
-                               AgentTask.id, AgentToolCall.input_json["execution_owner"]).all()
+                               AgentTask.id, AgentTask.status, AgentToolCall.input_json["execution_owner"]).all()
     released = []
-    for rid, stamp in rows:
+    for rid, status, stamp in rows:
         owners[rid] = owner_state(db.get_bind(), stamp)
+        if status == "cancelled":
+            continue  # Cancellation requests do not release an in-flight call's lease.
         if owners[rid] != "released":
             continue
         # A simultaneous read, cancellation or finalization may have resolved it.
-        if not active.filter(AgentTask.id == rid).update({AgentTask.status:"failed"}, synchronize_session=False):
+        if not active.filter(AgentTask.id == rid, AgentTask.status.in_(["pending", "running"])).update({AgentTask.status:"failed"}, synchronize_session=False):
             continue
         if mode == "workbench":
             receipt = db.query(AgentToolCall).filter_by(task_id=rid, tool_name="workbench_request").first()

@@ -21,16 +21,31 @@ def available(request):
             and not get_settings().require_auth)
 
 
+def browser_upload_available(request):
+    return bool(request.client and request.client.host in {"::1", "127.0.0.1"}
+                and request.url.hostname in {"127.0.0.1", "localhost", "::1"}
+                and not get_settings().require_auth)
+
+
+def local_browser_origin(request):
+    origin = request.headers.get("origin", "")
+    try:
+        hostname = urlsplit(origin).hostname
+    except ValueError:
+        return False
+    return hostname in {"127.0.0.1", "localhost", "::1"} and origin in [
+        str(request.base_url).rstrip("/"), *get_settings().cors_origins
+    ]
+
+
 @router.get("/document-picker")
 def picker_status(request: Request):
-    return {"available": bool(available(request))}
+    return {"available": bool(available(request)), "browser_upload_available": browser_upload_available(request)}
 
 
 @router.post("/document-picker")
 def open_document(request: Request):
-    origin = request.headers.get("origin", "")
-    if (not available(request) or urlsplit(origin).hostname not in {"127.0.0.1", "localhost", "::1"}
-            or origin not in [str(request.base_url).rstrip("/"), *get_settings().cors_origins]):
+    if not available(request) or not local_browser_origin(request):
         raise HTTPException(403, "请从本机工作台打开工程文件。")
     return {"url": launch_document()}
 

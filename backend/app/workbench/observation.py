@@ -1,6 +1,6 @@
 """Registered transverse sections in a shared, unfolded paraxial geometry (mm, vacuum nm)."""
 import math
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from pydantic import Field, ValidationError, model_validator
@@ -29,7 +29,10 @@ class IncidentPath(BeamSource):
     name: str = Field(min_length=1, max_length=120)
     target_uid: str = Field(min_length=1, max_length=100, description="Join the host at the entrance of this element on the unfolded axis. The private train moves with this entrance.")
     through_uid: str | None = Field(default=None,min_length=1,max_length=100,exclude_if=lambda v:v is None,
-        description="Follow every shared physical element from target_uid through the exit of this host element, inclusive, in forward order. Omit to preserve a legacy explicit path. A shared mirror follows its declared reflection.")
+        description="Follow every shared physical element, including both endpoints, in unfolded propagation order. At each shared mirror specify this beam's outgoing port in shared_interactions.")
+    shared_interactions: dict[Annotated[str, Field(min_length=1, max_length=100)], Literal["reflect", "transmit_thin", "legacy_reflect"]] | None = Field(
+        default=None, max_length=160, exclude_if=lambda value: value is None,
+        description="Element UID to selected outgoing interaction for this beam. Use {} when no mirror choice is known. reflect uses the host reflecting surface in unfolded coordinates; transmit_thin is a zero-thickness, zero-optical-power approximation. It supplies no coating throughput or substrate prescription. legacy_reflect identifies a pre-existing archived calculation only.")
     wavelength_nm: float | None = Field(default=None, gt=0, le=1e6)
     target_n: float | None = Field(default=None, ge=1, le=5, description="Segment index at this incident wavelength.")
     shared_index_wavelength_nm: float | None = Field(default=None, gt=0, le=1e6, exclude_if=lambda v: v is None,
@@ -49,6 +52,10 @@ class IncidentPath(BeamSource):
     @model_validator(mode="after")
     def unique_segments(self):
         validate_parts(self.elements, self.parts)
+        if self.through_uid and self.shared_interactions is None:
+            # Save an explicit empty map, so a new unresolved project can never reopen as a legacy reflection.
+            self.shared_interactions = {}
+            self.model_fields_set.discard("shared_interactions")
         targets = [self.target_uid, *(s.target_uid for s in self.downstream)]
         element_ids = [el.uid for el in self.elements if el.uid]
         if len(set(targets)) != len(targets) or len(set(element_ids)) != len(element_ids):
@@ -140,6 +147,8 @@ def analyze_layout(layout, *, display_system=None, include_sections=False, secti
         survey = section_layout or layout
         if survey.incident_paths or survey.observation_planes or survey.single_pass_power or include_sections:
             result["sections"] = analyze_sections(survey, result)
+            if result.get("status") == "completed" and any(t.get("message") for t in result["sections"]["paths"]):
+                result["status"] = "partial"
     elif layout.network is not None:
         result = {"mode": "port_network", "engine": "BeamWeft complex scattering", "planes": {},
                   "scope": [], "wavelength_nm": layout.network.wavelength_nm or system.wavelength_nm}
@@ -294,8 +303,10 @@ def locate_planes(layout, anchors):
 
 
 def _incident_power(path,route,issue,planes):
+    ports = {uid: "reflect" if value == "legacy_reflect" else value
+             for uid,value in (path.shared_interactions or {}).items()}
     return analyze_path_power(path.power_budget,path_uid=path.uid,name=path.name,wavelength_nm=path.wavelength_nm,
-                              arm=path.elements,route=route,route_issue=issue,planes=planes)
+                              arm=path.elements,route=route,route_issue=issue,planes=planes,interactions=ports)
 
 
 def _primary_power(layout, planes):
@@ -361,15 +372,15 @@ def _ray_at_depth(x, p, depth, n):
     return _sum_ray_terms(1,x,depth/n,p) if n else None
 
 
-def _trace_path(path, route, issue):
+def _trace_path(path, route, issue, entrance_z=None):
     trace = {"uid": path.uid, "status":"needs_input"}
     if path.through_uid:
         trace["transfer_scope"] = "沿共享元件的展开方向传播。固定理想参数沿用工程值，带波长模型的器件按入射波长计算。"
     if issue:
         trace["message"] = issue
-    if not route:
+    if not route and (entrance_z is None or not path.elements):
         return trace, {}
-    entry = route[0][1]
+    entry = route[0][1] if route else entrance_z
     start = entry - sum(element.length_mm for element in path.elements)
     geometry = [(el, el.n) for el in path.elements] + [(el, n) for el, _, n in route]
     host_elements = {el.uid:el for el, _, _ in route}
@@ -446,6 +457,8 @@ def _trace_path(path, route, issue):
                 data.pop("q",None)
     reached_end = not trace.get("message") and all("q" in data and not data.get("message") for data in axes.values())
     has_field = any(axis.get("q") is not None for location in locations.values() for axis in location.values())
+    if not route and path.elements:
+        has_field = any(axis.get("q") is not None for axis in axes.values())
     trace.update(status="completed" if reached_end else "partial" if has_field or known_center else "needs_input",
                  source_z_mm=start, entrance_z_mm=entry, axes={
         axis: {**centers[axis], **{k: data[k] for k in ("profile", "profile_breaks", "message") if k in data},
@@ -593,10 +606,16 @@ def analyze_sections(layout: OpticalLayout, primary, *, include_q=False):
     for path in layout.incident_paths:
         resolved, issue = resolved_host_route(path, anchors, layout.system.wavelength_nm)
         route = [(el, z, index["n"]) for el, z, index in resolved]
-        trace, locations = _trace_path(path, route, issue)
+        entrance = anchors.get(path.target_uid)
+        trace, locations = _trace_path(path, route, issue, entrance[2] if entrance else None)
         trace["shared_route"] = [{"element_uid": el.uid, "z_mm": z, "wavelength_nm": path.wavelength_nm,
                                   **index, **axial_material_path(el, index["n"])}
                                  for el, z, index in resolved]
+        for el, _, evidence in resolved:
+            if evidence.get("interaction_source") == "legacy_reflection":
+                model_warnings.append(f"入射支路“{path.name}”沿用旧工程对“{el.name}”的反射计算。请核对实际传播方向，可在共用元件处确认反射或选择薄面透射。")
+            elif evidence.get("interaction") == "transmit_thin":
+                model_warnings.append(f"入射支路“{path.name}”在“{el.name}”采用零厚、无光焦度透射。请确认透射出口实际通向所选下一元件；若基底厚度、曲面折射或镀膜损耗影响结果，请登记相应的透射光路及功率数据。")
         if issue:
             model_warnings.append(f"入射支路“{path.name}” · {issue}")
         clipped = any(el.clear_aperture for el in path.elements)
@@ -616,6 +635,10 @@ def analyze_sections(layout: OpticalLayout, primary, *, include_q=False):
         connected = {el.uid:n for el,_,n in route}
         declared = (connected if path.through_uid else
                     {path.target_uid:path.target_n, **{s.target_uid:s.n for s in path.downstream}})
+        end = anchors.get(path.through_uid)
+        if issue and entrance and end:
+            declared = {uid: connected.get(uid) for uid, (order, _, _) in anchors.items()
+                        if entrance[0] <= order <= end[0]}
         incident[path.uid] = (declared, connected, locations, trace.get("message"))
         if path.power_budget is not None:
             budgets.append(_incident_power(path,route,issue,planes))

@@ -54,6 +54,8 @@ class BulkLoss(StrictInput):
 class PowerStage(StrictInput):
     scope: Literal["arm", "host"]
     element_uid: str = Field(min_length=1, max_length=100)
+    interaction: Literal["reflect", "transmit_thin"] | None = Field(default=None, exclude_if=lambda v: v is None,
+        description="At a shared mirror, identify the selected reflected or transmitted port whose retention was characterized.")
     law: NetLoss | BulkLoss = Field(discriminator="mode")
 
 
@@ -147,12 +149,12 @@ def _unassigned(entry, survival, removed, exit_fraction, is_absorption, downstre
     return (1 - entry[1] + entry[1] * internal[0], 1 - entry[0] + entry[0] * internal[1])
 
 
-def analyze_path_power(config, *, path_uid, name, wavelength_nm, arm, route, route_issue, planes):
+def analyze_path_power(config, *, path_uid, name, wavelength_nm, arm, route, route_issue, planes, interactions=None):
     base = {"path_uid":path_uid, "name":name, "wavelength_nm":wavelength_nm, "rows":[], "planes":[]}
     if wavelength_nm is None or config.wavelength_nm is None or not math.isclose(config.wavelength_nm,wavelength_nm,rel_tol=1e-12):
         return {**base, "status":"needs_input", "message":"请核对能量参数适用的波长与入射支路波长。"}
     power = config.input_w.bounds() if config.input_w is not None else None
-    laws = {(s.scope,s.element_uid):s.law for s in config.stages}
+    laws = {(s.scope,s.element_uid):s for s in config.stages}
     z = route[0][1] - sum(el.length_mm for el in arm) if route else None
     coords = []
     for el in arm:
@@ -169,8 +171,13 @@ def analyze_path_power(config, *, path_uid, name, wavelength_nm, arm, route, rou
     factors = []
     missing = []
     for scope, el, z in coords:
-        law = laws.pop((scope,el.uid),None)
+        rule = laws.pop((scope,el.uid),None)
+        law = rule.law if rule else None
         notes = []
+        port = (interactions or {}).get(el.uid) if scope == "host" else None
+        if rule and rule.interaction != port:
+            law = None
+            notes.append("功率数据未对应当前出口。请在此波长重新登记所选反射或透射出口的保留率。")
         incoming = passing
         length = el.length_mm
         # Each physical interface is counted once in the chosen single-pass path.
@@ -191,6 +198,8 @@ def analyze_path_power(config, *, path_uid, name, wavelength_nm, arm, route, rou
                "bulk_absorption":_metrics(_mul(incoming,_mul(entry,absorbed)),power) if is_absorption else None,
                "unassigned":_metrics(_mul(incoming,local_other),power), "missing":notes,
                "law":law.model_dump(exclude_none=True) if law else None}
+        if port:
+            row["interaction"] = port
         base["rows"].append(row)
         factors.append((entry,bulk,absorbed,exit_fraction,is_absorption))
         missing.extend(f"{el.name} · {note}" for note in notes)

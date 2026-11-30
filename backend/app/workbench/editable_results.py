@@ -2,6 +2,7 @@
 from collections import defaultdict
 
 from ..models import AgentTask, AgentToolCall, GeneratedContent
+from .branch_summaries import summarize_candidates
 
 
 MODEL_WRITE_TOOLS = frozenset({
@@ -47,10 +48,10 @@ def editable_results(db, case_id, task_ids, *, follow_edits=False):
             if predecessor and predecessor["kind"] == kind and predecessor.get("variant_name") == label:
                 del outputs[previous]
             outputs[revision] = {"kind": kind, "revision_id": revision, **({"variant_name": label} if label else {})}
-    receipts = {}
-    for task, outputs in results.items():
-        models = list(outputs.values())
-        receipts[task] = {"editable_model": models[-1], "editable_models": models}
+    candidates = {task: list(outputs.values()) for task, outputs in results.items()}
+    summarize_candidates(db, case_id, candidates.values())
+    receipts = {task: {"editable_model": models[-1], "editable_models": models}
+                for task, models in candidates.items()}
     if follow_edits:
         canvas_models(db, case_id, receipts)
     return receipts
@@ -103,4 +104,9 @@ def canvas_models(db, case_id, receipts, *, whole_project=False):
                     options[current] = choices[current]
                 pending.extend(children[current])
         receipt["canvas_models"] = [options[key] for key in sorted(options)]
-    return list(choices.values())
+    all_choices = list(choices.values())
+    groups = [r["canvas_models"] for r in receipts.values()]
+    if whole_project:
+        groups.append(all_choices)
+    summarize_candidates(db, case_id, groups)
+    return all_choices

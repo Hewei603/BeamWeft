@@ -1,4 +1,5 @@
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {useLanguage} from '../LanguageContext';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api/workbench';
@@ -10,12 +11,14 @@ import {ProjectRecheck} from './SolverReceipt';
 import ComponentPicker from './ComponentPicker';
 import OpticalBench from './OpticalBench';
 import ElementRemoval from './ElementRemoval';
+import ElementOrder from './ElementOrder';
 import OpticalElementFields from './OpticalElementFields';
 import SystemBeamFields from './SystemBeamFields';
 import {launchSettings, systemForMode} from './mainBeamSource';
 import { initialScanAxes, scanAxis, scanFields, validScanPair } from './scanAxes';
 import DraftReview from './DraftReview';
 import { equalValues, planDraftMerge } from './projectDraft';
+import {reconcileSharedInteractions} from './sharedInteractions.js';
 import { ProjectHistory } from './projectHistory';
 import {setPositionEntry} from './positionIntent';
 import { useTabDraftCache } from './useTabDraftCache';
@@ -89,6 +92,7 @@ function ObjectPorts({object, network, inspect}) {
 }
 
 export default function OpticalProject({ caseId, fileActions, onUseQuantity, onOpenStudy, savedStudyId, benchHost, files, showProject, openFiles, benchChat, onAsk, onProjectChanged, onModelView, pending = false, activeTask, refreshToken, reportedHead, defaultRevision, availableAlternatives }) {
+  const {t}=useLanguage();
   const [search, setSearch] = useSearchParams();
   const openingRevision = search.get('model_revision');
   const clearOpeningRevision = () => {
@@ -367,6 +371,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     };
   };
   const edit = (next, label) => {
+    next=reconcileSharedInteractions(history.project,next);
     const field = changingField.current;
     if (field) {
       let session = activeField.current;
@@ -775,7 +780,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       {activeTask ? <>Agent 任务 #{activeTask.id}{activeTask.model_basis?.revision_id
         ? ' 从'+(activeTask.model_basis.kind==='draft'?'快照':'工程')+' #'+activeTask.model_basis.revision_id+' 开始'
         : activeTask.model_basis?.kind==='empty' ? ' 从空白光路开始' : ''}。{activeTask.execution_owner_state==='unverified' && '任务状态待核对。'}</> : '正在提交 Agent 任务。'}
-      可以继续编辑、预览和保存。若主工程出现新版本，画布会保留草稿供核对。</p>}
+      {t('caseDetail.versionSaveWhileAgent')}</p>}
     {draftNotice && <p role="status" className="bench-hint">{draftNotice}</p>}
     {cache.warning && <p role="alert">{cache.warning} <button onClick={downloadDraft}>导出草稿</button></p>}
     {raw != null && <p role="status">完整模型有尚未应用的文本。请先应用模型编辑，或<button onClick={() => editRaw(null)}>舍弃文本修改</button>。</p>}
@@ -837,7 +842,8 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
         locked={locked} stockBound={part?.inventory_id!=null} frozenModel={part?.inventory_id!=null && frozenIndexModel(draft,'primary',e.uid)}
         materialReading={materialReadings?.find(row=>row.path_uid==='primary' && row.element_uid===e.uid)}
         change={(key, value) => changeElement(i, key, value)} />
-      {part && <details><summary>元件依据与未知项</summary><p>{part.source}</p>{part.unknowns.map((u, j) => <p key={j}>{u}</p>)}</details>}<ElementRemoval project={draft} index={i} unlocked={unlock} onEdit={edit}/></article>; })}</div>
+      {part && <details><summary>元件依据与未知项</summary><p>{part.source}</p>{part.unknowns.map((u, j) => <p key={j}>{u}</p>)}</details>}
+      <ElementOrder project={draft} index={i} disabled={busy} onEdit={edit}/><ElementRemoval project={draft} index={i} unlocked={unlock} onEdit={edit}/></article>; })}</div>
     <div ref={addControls} className="wb-row op-actions"><select aria-label="新增元件类型" value={newKind} onChange={e => setNewKind(e.target.value)}>
       {Object.entries(catalog.presets).map(([key, preset]) => <option value={key} key={key}>{preset.name}</option>)}</select>
       <button className="btn btn-secondary" disabled={draft.system.elements.length >= 80}

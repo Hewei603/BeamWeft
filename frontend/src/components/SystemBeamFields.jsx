@@ -1,8 +1,10 @@
 import React, {useLayoutEffect, useRef} from 'react';
 import {BeamSourceFields} from './BeamSourceFields';
 import {setMainSource, sourceFromScalars} from './mainBeamSource';
+import {useUiText} from '../LanguageContext';
 
 export default function SystemBeamFields({system, change, prefix = ''}) {
+  const ui=useUiText();
   const sourcePanel = useRef(null), refocusM2 = useRef(false);
   const explicit = system.mode === 'single_pass' && system.source;
   const axisPrefix = prefix || '主光路 ';
@@ -12,11 +14,11 @@ export default function SystemBeamFields({system, change, prefix = ''}) {
     sourcePanel.current?.querySelector('[aria-label="'+axisPrefix+'T M²"]')?.focus();
   }, [explicit,axisPrefix]);
   const fields = [
-    ['wavelength_nm', '波长 / nm'],
+    ['wavelength_nm', ui('波长 / nm','Wavelength / nm')],
     ...(system.mode === 'single_pass' && !explicit ? [
-      ['input_radius_mm', '输入半径 / mm'],
-      ['input_curvature_mm', '输入波前 R / mm', '空白 = 束腰'],
-      ['beam_quality_m2', '等效 M²'],
+      ['input_radius_mm', ui('输入半径 / mm','Input radius / mm')],
+      ['input_curvature_mm', ui('输入波前 R / mm','Input wavefront R / mm'), ui('空白 = 束腰','Blank = waist')],
+      ['beam_quality_m2', ui('等效 M²','Effective M²')],
     ] : []),
   ];
   function setField(key, value) {
@@ -36,6 +38,6 @@ export default function SystemBeamFields({system, change, prefix = ''}) {
     {explicit ? <div ref={sourcePanel} className="op-main-source">
       <BeamSourceFields source={system.source} accessiblePrefix={axisPrefix} change={source=>change(setMainSource(system,source))}/>
     </div> : system.mode==='single_pass' && <button type="button" className="btn btn-secondary"
-      onClick={()=>change(setMainSource(system,sourceFromScalars(system)))}>按 T/S 轴编辑光源</button>}
+      onClick={()=>change(setMainSource(system,sourceFromScalars(system)))}>{ui('按 T/S 轴编辑光源','Edit source for T/S axes')}</button>}
   </>;
 }

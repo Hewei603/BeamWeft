@@ -9,6 +9,13 @@ export function caseWorkspaceUrl(item) {
 }
 
 export const casesApi = {
+  generationBasis: async caseId => (await apiClient.get(`/api/cases/${caseId}/generation-basis`)).data,
+  importProjectFile: async (file,onUploadProgress) => {
+    const form=new FormData();form.append('file',file);
+    return (await apiClient.post('/api/cases/import-project-file',form,{
+      headers:{'Content-Type':'multipart/form-data'},onUploadProgress,
+    })).data;
+  },
   library: async (params = {}, signal) => {
     const response = await apiClient.get('/api/cases/library', { params, signal });
     return response.data;
@@ -175,7 +182,7 @@ export const casesApi = {
   chooseSaveLocation: async () => (await apiClient.post('/api/document/save-location')).data.selection,
   saveOpenedFile: async (revision, selection) =>
     (await apiClient.post('/api/document/save', null, {params:{revision_id:revision, selection}})).data,
-  documentPicker: async () => (await apiClient.get('/api/desktop/document-picker')).data.available,
+  documentPicker: async () => (await apiClient.get('/api/desktop/document-picker')).data,
   openDocument: async () => (await apiClient.post('/api/desktop/document-picker')).data.url,
   downloadModuleFile: async id => (await apiClient.get(`/api/cases/module-files/${id}`, {responseType:'blob'})).data,
   restoreModuleFile: async (id, file) => {

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from app.models import AgentTask, AgentToolCall, Attachment, ExperimentCase, GeneratedContent
 from app.workbench import service
+from app.workbench.chain_graph import ChainSubmission, save_chain
 from app.workbench.context import ContextRefs, attachment_page, selected_context, validate_context_refs, workspace_view
 from app.workbench.projects import SaveProject, read_project, save_project
 
@@ -120,7 +121,7 @@ def test_scoped_selections_validate_and_survive_snapshot_capture(client, db, mon
         service.ACTIVE_RUNS.clear()
 
 
-@pytest.mark.parametrize("kind", ["attachment", "artifact", "tool", "project"])
+@pytest.mark.parametrize("kind", ["attachment", "artifact", "tool", "project", "system"])
 def test_references_cannot_silently_use_another_case(db, kind):
     case, first = project_case(db)
     other = ExperimentCase(title="另一个实验", cavity_type="other", goal="另一个任务")
@@ -134,8 +135,14 @@ def test_references_cannot_silently_use_another_case(db, kind):
     call = AgentToolCall(task_id=task.id, tool_name="fit_power_curve")
     db.add(call)
     db.flush()
+    chain = save_chain(db, other.id, ChainSubmission(graph={
+        "title": "另一个实验的整机",
+        "nodes": [{"kind":"layout", "uid":"propagation", "label":"传播", "project":first["project"]}],
+        "edges": [],
+    }))
     inputs = {"attachment": {"attachment_ids": [attachment.id]}, "artifact": {"artifact_ids": [artifact.id]},
-              "tool": {"tool_call_ids": [call.id]}, "project": {"project_revision_id": first["revision_id"]}}
+              "tool": {"tool_call_ids": [call.id]}, "project": {"project_revision_id": first["revision_id"]},
+              "system": {"system_chain_id": chain["id"]}}
     with pytest.raises(ValueError):
         validate_context_refs(db, other.id if kind == "project" else case.id, ContextRefs(**inputs[kind]))
 

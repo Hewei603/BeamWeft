@@ -1,4 +1,5 @@
 """Homepage model configuration; credentials are write-only through this API."""
+import json
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -14,6 +15,26 @@ from ..config import get_settings
 from ..providers import provider_status
 
 router = APIRouter()
+
+
+def _probe_api_provider(payload):
+    """Use unsaved form values, preserving the running application configuration."""
+    current = get_settings()
+    name = payload.provider
+    key = payload.api_key.get_secret_value().strip() if payload.api_key else ""
+    key = key or getattr(current, f"{name}_api_key", "")
+    if not payload.model or not key:
+        raise HTTPException(422, "请填写模型 ID 和所选服务商的 API Key；已保存密钥可以留空沿用。")
+    if len(key) > 8192 or any(char.isspace() for char in key):
+        raise HTTPException(422, "API Key 不能包含空白字符，且长度不能超过 8192。")
+    if name == "anthropic":
+        from ..providers.anthropic import AnthropicProvider
+        return AnthropicProvider(api_key=key, model=payload.model)
+    from ..providers.openai import OpenAIProvider
+    settings = current.model_copy(update={"ai_provider":name,
+        **({f"{name}_reasoning_effort":payload.reasoning_effort} if payload.reasoning_effort else {})})
+    return OpenAIProvider(api_key=key, model=payload.model,
+        base_url=payload.base_url or getattr(current, f"{name}_base_url", None), settings=settings)
 
 
 class AgentSettingsUpdate(BaseModel):
@@ -170,3 +191,32 @@ async def test_codex_connection(payload: AgentSettingsUpdate, principal: Princip
         raise HTTPException(502, str(exc)) from None
     return {"ok": True, "message": "Codex exec 连接成功，已完成真实模型调用。", "model": provider.model,
             "auth_method": "chatgpt", "usage": result["_usage"]}
+
+
+@router.post("/agent/test")
+async def test_api_connection(payload: AgentSettingsUpdate, principal: Principal = Depends(get_current_principal)):
+    _check_access(principal)
+    if payload.provider in {"mock", "codex_exec"}:
+        raise HTTPException(422, "请选择 API 服务商；Codex 使用其专用连接测试。")
+    from ..workbench.handoff import exception_cause
+    try:
+        provider = _probe_api_provider(payload)
+        result = await provider.agent_turn("Connection test only. Call connection_ok with ok=true. Do not access files or perform work.",
+            [{"role":"user", "content":"Test the configured model and tool-call protocol."}],
+            [{"name":"connection_ok", "description":"Confirm the test connection. No side effects.",
+              "parameters":{"type":"object", "properties":{"ok":{"type":"boolean"}}, "required":["ok"], "additionalProperties":False}}])
+        calls = result.get("calls") or []
+        if not any(c.get("name") == "connection_ok" and json.loads(c.get("arguments", "{}")) == {"ok":True} for c in calls):
+            raise ValueError("tool protocol")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        cause = exception_cause(exc)
+        if isinstance(exc, (ValueError, ImportError)) or type(exc).__name__ == "ModelTurnError":
+            detail = "连接测试未取得预期工具调用。请核对模型是否支持 Agent 工具协议及服务端依赖。"
+        else:
+            detail = cause.reason + " " + cause.action
+        # Provider exception bodies may contain credentials or request data. Never echo them.
+        raise HTTPException(502, detail) from None
+    return {"ok":True,"provider":payload.provider,"model":provider.model,
+            "message":"已完成真实模型及工具协议调用；测试未保存配置。"}

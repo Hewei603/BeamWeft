@@ -26,6 +26,12 @@ from ..physics.radial_heat import HEAT_REQUIREMENTS, radial_heating
 from ..physics.toolkit import run_coating_tmm, run_phase_match
 from .contracts import RadialHeating, CausticData, Coating, PhaseMatch, PowerCurve
 from .gain_studies import GAIN_STUDIES
+from .nonlinear_power import NONLINEAR_POWER_STUDIES
+from .crystal_drive import CRYSTAL_DRIVE
+from .pulse_surface_load import SURFACE_LOAD
+from .laser_dynamics_studies import LASER_DYNAMICS_STUDIES
+from .pulse_amplifier import AMPLIFIER_STUDY
+from .crystal_orientation import DIRECTIONAL_CRYSTAL_STUDY,RESOLVED_CRYSTAL_PULSE_STUDY
 from .image_study import IMAGE_MOMENTS
 from .centroid_comparison import CENTER_COMPARISON
 from .map_comparison import MAP_COMPARISON
@@ -34,6 +40,7 @@ from .transverse_registration import REGISTRATION_FIT
 from .focal_study import LENS_FOCAL_STUDY
 from .beam_predictions import CausticPrediction, MeasuredCaustic, project_caustic
 from .standard_devices import STANDARD_DEVICES
+from .resonator_devices import RESONATOR_DEVICES
 from .wave_study import FIELD_MAP_STUDY, WAVE_STUDY
 from .ray_source import GENERATE_RAY_SOURCE
 from .ray_study import RAY_STUDY
@@ -44,11 +51,16 @@ from .network import NetworkStudy, evaluate_network
 from .optics import ParaxialField, PropagationStudySystem, analyze_system
 from .beam_source import PARAXIAL_BEAM, medium_beam_output, transport_beam
 from .medium_beam import MEDIUM_STUDY, register_fitted_plane
+from .thermo_laser_study import COUPLED_LASER, CRYSTAL_HEATING
+from .saved_thermal_cavity import SAVED_THERMAL_CAVITY
+from .chain_adapters import CHAIN_ADAPTER_STUDIES
+from .laser_target_search import TARGET_SEARCH
 from .layout_prefix import select_prefix_endpoint
 from .table_inputs import FileColumnReference, resolve_table_inputs, table_group
 from .grid_export import grid_digest, grid_summary, grid_view, native_grid_access, write_grid_file
 from .measurement_sources import case_original_snapshot
 from .project_outputs import ABSORBED, LENGTH, OUTGOING_POWER, WAVELENGTH, FrozenProjectOutputs, ProjectReference, at_wavelength
+from .parameter_summary import frozen_input_summary, numerical_input_summary
 
 InputSource = ResultReference | FileColumnReference | ProjectReference
 SOURCE = TypeAdapter(InputSource)
@@ -254,7 +266,13 @@ def _phase_match(args):
 
 BUILTINS = (
     *STANDARD_DEVICES,
+    *RESONATOR_DEVICES,
     MEDIUM_STUDY,
+    COUPLED_LASER,
+    CRYSTAL_HEATING,
+    TARGET_SEARCH,
+    SAVED_THERMAL_CAVITY,
+    *CHAIN_ADAPTER_STUDIES,
     WAVE_STUDY,
     GENERATE_RAY_SOURCE, RAY_TABLE_STUDY, RAY_STUDY,
     FIELD_MAP_STUDY,
@@ -266,6 +284,13 @@ BUILTINS = (
     SECTION_MODE_STUDY,
     REGISTRATION_FIT,
     *GAIN_STUDIES,
+    *NONLINEAR_POWER_STUDIES,
+    CRYSTAL_DRIVE,
+    SURFACE_LOAD,
+    *LASER_DYNAMICS_STUDIES,
+    AMPLIFIER_STUDY,
+    DIRECTIONAL_CRYSTAL_STUDY,
+    RESOLVED_CRYSTAL_PULSE_STUDY,
     Study("solve_port_network", "光学端口网络", "3", "在同一波长以被动散射矩阵计算端口间的相干传播。每个端口对应一个模式，连接两端须核对空间与偏振基底。独立光源按功率相加。工程内可以引用顺序光路的出射功率。",
           NetworkStudy, lambda args: evaluate_network(args, args.wavelength_nm),
           input_ports={"wavelength_nm": WAVELENGTH},
@@ -719,7 +744,8 @@ def run_study(bind, case_id, study, provider, args, task_id=None, *, connections
         definition = {k: v for k, v in row.content["definition"].items() if k != "inputs"}
         receipt = {**row.content["output"], "study_record": {"id": row.id, **definition,
                 "connections": row.content.get("connections", {}), "available_outputs": row.content.get("available_outputs", {}),
-                "solver_receipt":row.content.get("solver_receipt"), "execution":execution}}
+                "solver_receipt":row.content.get("solver_receipt"), "execution":execution,
+                "input_summary":frozen_input_summary(row.content)}}
         if definition.get("native_grid") and receipt.get("native_grid_sha256"):
             receipt["study_record"]["native_grid_access"] = native_grid_access(case_id, row.id)
         if "input_origin" in row.content:
@@ -792,6 +818,7 @@ def run_study(bind, case_id, study, provider, args, task_id=None, *, connections
         record = GeneratedContent(case_id=case_id, content_type="scientific_study", operation_key=key,
                                   content={"summary": study.title, "definition": study.describe(provider), "solver_receipt":captured,
                                            "inputs": inputs, "output": output, **authored,
+                                           "input_summary": numerical_input_summary(inputs, study.describe(provider)["inputs"], authored=raw, connections=recipe),
                                            "connections": recipe, "available_outputs": available,
                                            **({"originals": list(originals.values())} if originals else {}),
                                            **({"project_evidence": origins} if origins else {}),
@@ -894,4 +921,24 @@ def study_history(db, case_id, before_id=None, *, name=None, input_key=None, rev
                 key: offer.model_dump(mode="json") for key, p in item["available_outputs"].items()
                 if (offer := PublishedPort.describe(PublishedPort.model_validate(p), _output_value(outputs[item["id"]], key)))
                 is not None}
+    # Return only published scalar readings and short stage labels, never full
+    # waveforms. This is presentation of frozen records, not a recalculation.
+    for item in items:
+        paths = [key for key, offer in (item["available_outputs"] or {}).items()
+                 if offer.get("shape") in ("scalar", "interval")]
+        contexts = {key: ".".join(key.split(".")[:2]) + ".material" for key in paths
+                    if len(key.split(".")) == 3 and key.startswith("stages.")}
+        projections = list(dict.fromkeys([*paths, *contexts.values()]))
+        if not projections:
+            continue
+        expressions = []
+        for path in projections:
+            expression = GeneratedContent.content["output"]
+            for part in path.split("."):
+                expression = expression[int(part) if part.isdecimal() else part]
+            expressions.append(expression)
+        values = query.with_entities(*expressions).filter(GeneratedContent.id == item["id"]).one()
+        readings = dict(zip(projections, values))
+        item["output_readings"] = {key: readings[key] for key in paths}
+        item["output_context"] = {key: readings[path] for key, path in contexts.items() if readings[path]}
     return {"items": items, "next_before_id": rows[24].id if len(rows) > 25 else None}

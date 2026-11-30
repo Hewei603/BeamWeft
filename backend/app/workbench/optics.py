@@ -768,6 +768,9 @@ def axis_geometry(system, plane, forward=None):
             info["collimated_focus_note"] = "平行入射光在该轴没有可表示的有限几何焦点。"
     else:
         info.update(B.stability(matrix))
+        if (system.mode == "standing_wave" and paths[0].kind == paths[-1].kind == "mirror"
+                and all(e.kind == "space" and e.n == 1 for e in paths[1:-1])):
+            info["g_product"] = (1 + info["m"])/2
     return matrix, info
 
 
@@ -891,6 +894,7 @@ def analyze_system(config: OpticalSystem | dict, *, profile=True, stamp=True) ->
         if system.mode == "single_pass":
             w0, distance = B.waist_from_q(q, effective_wl)
             info["downstream_waist_in_air"] = {"radius_mm": w0, "distance_from_output_mm": distance,
+                                               "divergence_half_angle_mrad": effective_wl*1e-3/(math.pi*w0),
                                                "note": "Free propagation beyond last element; negative distance is a virtual upstream waist."}
         result["planes"][plane] = info
     devices = evaluated_devices(paths, system.wavelength_nm)

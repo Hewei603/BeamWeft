@@ -26,6 +26,38 @@ from app.workbench.measurement_view import InspectMeasurement, inspect_measureme
 from app.workbench.projects import OpticalProject, evaluate_project
 
 
+def test_browser_project_open_keeps_case_ids_in_a_separate_workspace(client, tmp_path, monkeypatch):
+    from app.api import cases
+
+    browser = "http://127.0.0.1:5173"
+    api = "http://127.0.0.1:8000"
+    monkeypatch.setattr(cases, "library_data_root", lambda: tmp_path)
+    monkeypatch.setattr(cases, "browser_upload_available", lambda request: True)
+    opened = []
+
+    def launch(path, root):
+        directory, marker = open_package(path, root)
+        opened.append((directory, marker))
+        return f"http://127.0.0.1:8812/cases/{marker['case_id']}"
+
+    monkeypatch.setattr(cases, "launch_document", launch)
+    case_id = client.post("/api/cases", json={"title": "Browser package"}).json()["id"]
+    path = f"/api/cases/{case_id}"
+    package = client.get(path + "/project-file").content
+    client.put(path, json={"title": "Current project is independent"})
+    endpoint = api + "/api/cases/import-project-file"
+    files = {"file": ("project.beamweft", package, "application/octet-stream")}
+    assert client.post(endpoint, files=files, headers={"Origin": "https://other.invalid"}).status_code == 403
+    assert not opened
+    response = client.post(endpoint, files=files, headers={"Origin": browser})
+    assert response.status_code == 201 and response.json() == {"url": f"http://127.0.0.1:8812/cases/{case_id}"}
+    folder, marker = opened[0]
+    assert marker["case_id"] == case_id
+    with closing(sqlite3.connect(folder / DATABASE_NAME)) as restored:
+        assert restored.execute("SELECT title FROM experiment_cases WHERE id=?", (case_id,)).fetchone() == ("Browser package",)
+    assert client.get(path).json()["title"] == "Current project is independent"
+
+
 def test_previous_native_archive_resumes_local_edits_and_saves_as_a_new_project(client, tmp_path):
     from app.api.cases import write_case_snapshot
     from app.open_case import open_stream

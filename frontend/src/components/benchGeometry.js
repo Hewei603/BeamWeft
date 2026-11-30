@@ -1,6 +1,9 @@
 import { localId } from '../api/localId.js';
 import { unspecifiedSource } from './mainBeamSource.js';
 import { profileSegments } from './opticalProfile.js';
+import { inMountedCrystal, materialSpace } from './opticalMedia.js';
+import {trimSharedActions} from './sharedInteractions.js';
+export { materialSpace };
 // Longitudinal positions are derived from physical segment lengths, in mm.
 export function benchPositions(project) {
   let z = 0;
@@ -9,14 +12,6 @@ export function benchPositions(project) {
     z += Number(element.length_mm) || 0;
     return { element, index, start, end: z };
   });
-}
-
-// Missing n in older propagation spaces defaults to air. An explicit null is an unknown index.
-export function materialSpace(element, part) {
-  if (element?.kind !== 'space') return false;
-  if (element.medium_role || part?.role === 'medium') return true;
-  if (element.index_reference?.model === 'air') return element.n != null && element.n !== 1;
-  return Boolean(element.index_reference) || (element.n !== undefined && element.n !== 1);
 }
 
 export function withElementParameter(element, key, value, wavelengthNm) {
@@ -40,7 +35,7 @@ export function withElementParameter(element, key, value, wavelengthNm) {
 export function adjustableGap(project, index) {
   const element = project.system.elements[index];
   const part = project.parts?.find(p => p.element_index === index);
-  return element?.kind === 'space' && !element.clear_aperture && !element.component_origin && !materialSpace(element,part) && !assemblyAt(project,index) &&
+  return element?.kind === 'space' && !element.clear_aperture && !element.component_origin && !materialSpace(element,part,project.component_context) && !assemblyAt(project,index) &&
     part?.inventory_id == null && part?.ownership !== 'owned' && !['crystal','pump_input','laser_output'].includes(part?.role) &&
     !part?.locked_parameters?.includes('length_mm');
 }
@@ -75,6 +70,21 @@ export function reorderedElements(project, index, step) {
     ...elements.slice(left.first, left.last + 1), ...elements.slice(right.last + 1)];
 }
 
+// Reordering changes geometry, while physical identities and their evidence stay attached.
+export function reorderOptic(project, index, step, pathUid = 'primary') {
+  const primary = pathUid === 'primary';
+  const path = primary ? project.system : project.incident_paths?.find(item=>item.uid===pathUid);
+  if (!path) return project;
+  const train = primary ? project : {pathUid,system:path,parts:path.parts,assemblies:project.assemblies};
+  const elements = reorderedElements(train,index,step);
+  if (elements === path.elements) return project;
+  if (primary) {
+    const moved = withPathElements({elements:path.elements,parts:project.parts},elements);
+    return {...project,system:{...path,elements},parts:moved.parts || []};
+  }
+  return {...project,incident_paths:project.incident_paths.map(item=>item===path?withPathElements(item,elements):item)};
+}
+
 // Membership and locks follow the physical element when a path is reordered or shortened.
 export function withPathElements(path, elements) {
   if (!path.parts?.length) return {...path, elements};
@@ -97,9 +107,10 @@ function canOpenAir(project, boundary) {
   const rigidSpacer = index => {
     const el = elements[index];
     const part = project.parts?.find(p => p.element_index === index);
-    return el?.kind === 'space' && !el.clear_aperture && !materialSpace(el, part) && !adjustableGap(project,index);
+    return el?.kind === 'space' && !el.clear_aperture && !materialSpace(el, part, project.component_context) && !adjustableGap(project,index);
   };
   if (rigidSpacer(boundary - 1) || rigidSpacer(boundary)) return false;
+  if (inMountedCrystal(project.component_context,left?.uid,right?.uid)) return false;
   const instance = left?.component_origin?.instance_uid;
   if (instance && instance === right?.component_origin?.instance_uid) return false;
   // Older shared paths declare consecutive media by identity. Inserting an
@@ -161,12 +172,14 @@ export function moveAlongAxis(project, control, position, newGapUid) {
 
 export function benchLayout(project) {
   const positions = benchPositions(project);
-  const routes = (project.incident_paths || []).map(path => incidentGeometry(path, positions, project.assemblies || []));
+  const routes = (project.incident_paths || []).map(path => incidentGeometry(path, positions, project.assemblies || [],
+    project.component_context?.path_contexts?.[path.uid] ?? path.component_context));
   return { positions, routes };
 }
 
-function incidentGeometry(path, host, assemblies) {
-  const arm = { parts: path.parts || [], pathUid: path.uid, assemblies, system: { mode:'single_pass', elements: path.elements || [] } };
+function incidentGeometry(path, host, assemblies, context) {
+  const arm = { parts: path.parts || [], pathUid: path.uid, assemblies, component_context:context,
+    system: { mode:'single_pass', elements: path.elements || [] } };
   const rows = benchPositions(arm);
   const entrance = host.find(row => row.element.uid === path.target_uid && (path.through_uid || row.element.kind === 'space'));
   if (!entrance) return { path, arm, rows, shared:[], entrance: null, sourceZ: null, endZ: null, broken: true };
@@ -190,7 +203,7 @@ function incidentGeometry(path, host, assemblies) {
 export function newIncidentPath(project, targetUid) {
   const paths=project.incident_paths || [];
   if(paths.length>=12 || !targetUid || !project.system.elements.some(el=>el.uid===targetUid)) return null;
-  return {uid:localId(), name:'入射光束 '+(paths.length+1), target_uid:targetUid, through_uid:targetUid, wavelength_nm:null, target_n:null,
+  return {uid:localId(), name:'入射光束 '+(paths.length+1), target_uid:targetUid, through_uid:targetUid, shared_interactions:{}, wavelength_nm:null, target_n:null,
     tangential:{radius_mm:null, wavefront:'unknown', curvature_mm:null, m2:null}, elements:[], downstream:[]};
 }
 
@@ -203,7 +216,8 @@ export function bindSharedRange(path, elements, entryUid, preferredExitUid) {
   const downstream=elements.slice(first+1,last+1)
     .filter(el=>indexAtWavelength.get(el.uid)!=null)
     .map(el=>({target_uid:el.uid,n:indexAtWavelength.get(el.uid)}));
-  return {...path,target_uid:entryUid,through_uid:elements[last].uid,target_n:indexAtWavelength.get(entryUid)??null,downstream};
+  const next={...path,target_uid:entryUid,through_uid:elements[last].uid,target_n:indexAtWavelength.get(entryUid)??null,downstream};
+  return trimSharedActions(next,elements);
 }
 
 export function incidentControl(route, index) {
@@ -266,15 +280,17 @@ export function appendOptic(project, preset) {
   return {...project, system: {...project.system, elements}, parts};
 }
 
-export function insertOptic(project, index, model) {
+export function insertOptic(project, index, model, entranceDepthMm) {
   if (!model || !adjustableGap(project, index) || project.system.elements.length > 78) return project;
   const gap = project.system.elements[index];
   const footprint = model.length_mm || 0;
   if (gap.length_mm <= 0 || gap.length_mm < footprint) return project;
-  const half = (gap.length_mm - footprint) / 2;
+  const available = gap.length_mm - footprint;
+  const before = entranceDepthMm ?? available / 2;
+  if (!Number.isFinite(before) || before < 0 || before > available) return project;
   const elements = [...project.system.elements];
-  const rightGap = { ...gap, uid: localId(), length_mm: gap.length_mm - footprint - half };
-  elements.splice(index, 1, { ...gap, length_mm: half },
+  const rightGap = { ...gap, uid: localId(), length_mm: available - before };
+  elements.splice(index, 1, { ...gap, length_mm: before },
     instantiateOptic(model),rightGap);
   const parts = project.parts.flatMap(part => {
     if (part.element_index === index) {
@@ -283,7 +299,7 @@ export function insertOptic(project, index, model) {
     }
     return [part.element_index > index ? { ...part, element_index: part.element_index + 2 } : part];
   });
-  // The old gap's entrance stays on its first half and its exit moves to the second half.
+  // The old gap's entrance stays on its first segment and its exit moves to the final segment.
   const paths=project.incident_paths?.map(path=>{
     if(!path.through_uid)return path;
     const entry=project.system.elements.findIndex(el=>el.uid===path.target_uid);
@@ -296,9 +312,13 @@ export function insertOptic(project, index, model) {
   });
   const planes=project.observation_planes?.map(plane=>{
     if(plane.position_reference==='fixed_z' || !Number.isFinite(plane.depth_mm) ||
-       plane.target_uid!==gap.uid || plane.depth_mm<=half || plane.depth_mm<half+footprint ||
+       plane.target_uid!==gap.uid || plane.depth_mm<=before ||
        plane.depth_mm>gap.length_mm)return plane;
-    return {...plane,target_uid:rightGap.uid,depth_mm:plane.depth_mm-half-footprint};
+    const tolerance=64*Number.EPSILON*Math.max(1,gap.length_mm);
+    if(plane.depth_mm-before<=tolerance)return {...plane,depth_mm:before};
+    const depth=plane.depth_mm-before-footprint;
+    if(depth < -tolerance)return plane;
+    return {...plane,target_uid:rightGap.uid,depth_mm:Math.max(0,Math.min(depth,rightGap.length_mm))};
   });
   return { ...project, parts, system: { ...project.system, elements },
     ...(paths && {incident_paths:paths}), ...(planes && {observation_planes:planes}) };

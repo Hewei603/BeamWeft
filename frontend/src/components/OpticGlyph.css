@@ -1,0 +1,44 @@
+.optic-mirror-glyph .optic-mirror-backing {
+  fill: none;
+  stroke: #6e8991;
+  stroke-width: 5;
+  stroke-dasharray: 2 3;
+  stroke-linecap: butt;
+}
+.optic-mirror-spine { fill: none; stroke: #4f747f; }
+.optic-coating { stroke-linecap: round; }
+.optic-glass-glyph .optic-glass-surface { fill: var(--optic-glass); }
+.optic-glass-surface.bench-glass-body { stroke: #92c4d0; }
+.optic-glass-glyph.optic-selected .optic-glass-surface,
+.rail-optic:is(.selected,:focus-visible) .optic-glass-glyph .optic-glass-surface {
+  fill: var(--optic-glass);
+  stroke: #d6fff2;
+}
+.optic-glass-glyph.optic-selected .bench-glass-body { stroke-width: 2.4; }
+.optic-arrow-highlight {
+  fill: none;
+  stroke: #b0d7e3;
+  stroke-width: .85;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+:is(.bench-handle,.rail-optic):is(.selected,:focus-visible) .optic-arrow-highlight { stroke: #f1fff9; }
+.optic-physical-pupil path { fill:none; stroke-linecap:butt; }
+.optic-stop-body { stroke:#3b342e; stroke-width:3.6; }
+.optic-stop-hatch { stroke:#d8b38b; stroke-width:2; stroke-dasharray:1.4 3; }
+.optic-stop-rims { stroke:#f4d0a1; stroke-width:1.5; }
+@media print {
+  .optic-stop-body { stroke:#6b665d; }
+  .optic-stop-hatch, .optic-stop-rims { stroke:#28241f; }
+  .optic-coating, .optic-arrow-highlight { display: none; }
+  .optic-mirror-glyph .optic-mirror-backing, .optic-mirror-glyph .optic-mirror-spine { stroke: #66737a; }
+  .optic-mirror-glyph .optic-reflecting-face, .optic-thin-lens .thin-lens-symbol,
+  .optic-glass-glyph .optic-glass-surface { stroke: #253b48 !important; }
+  .optic-glass-glyph .optic-glass-surface { fill: none !important; }
+}
+@media (forced-colors: active) {
+  .optic-physical-pupil path { stroke:CanvasText; }
+  .optic-coating, .optic-arrow-highlight { display: none; }
+  .optic-mirror-glyph path, .optic-glass-glyph path, .optic-thin-lens path { stroke: CanvasText !important; }
+  .optic-glass-glyph .optic-glass-surface { fill: Canvas !important; }
+}

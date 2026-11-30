@@ -1,9 +1,20 @@
 import React from 'react';
 import {elementRemoval, removeOptic} from './elementRemovalPlan.js';
+import {useUiText} from '../LanguageContext';
 
-export default function ElementRemoval({project, index, pathUid = 'primary', unlocked, disabled, onEdit}) {
+export default function ElementRemoval({project, index, pathUid = 'primary', unlocked, disabled, onEdit, allowFixedObservations=false}) {
+  const ui=useUiText();
   const plan = elementRemoval(project,index,pathUid,unlocked);
   if (!plan) return null;
+  const preserve = allowFixedObservations && plan.blockers.length ? elementRemoval(project,index,pathUid,unlocked,true) : null;
+  if (preserve?.canKeep && !preserve.blockers.length && preserve.fixedPlanes.size) {
+    return <div className="bench-insert">
+      <small>{ui('关联观察面将固定在原位置。其余器件的位置保持不变。','Attached observation planes will stay at their current coordinates. Other optics keep their positions.')}</small>
+      <button type="button" className="bench-text-btn" disabled={disabled} onClick={()=>onEdit(removeOptic(project,index,{
+        pathUid,unlocked,keepObservationPositions:true,assemblyUid:preserve.group?.uid,
+      }))}>{ui('移除并保留观察面位置','Remove and keep observation positions')}</button>
+    </div>;
+  }
   if (plan.blockers.length) return <details className="bench-insert">
     <summary>移除前需处理 {plan.blockers.length} 项关联</summary>
     <ul>{plan.blockers.map((message,i)=><li key={i}>{message}</li>)}</ul>

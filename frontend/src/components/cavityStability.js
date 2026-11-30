@@ -13,13 +13,15 @@ export function cavityStatus(planes) {
   return '主光路待补全';
 }
 
-export function halfTraceReading(plane) {
+export function halfTraceReading(plane, ui = (zh) => zh) {
+  const state=cavityAxisState(plane);
+  const suffix=ui('（'+state+'）',' ('+({'临界附近':'near limit','失稳':'unstable','稳定':'stable','待定':'unknown'})[state]+')');
   const value = plane?.m;
-  if (!Number.isFinite(value)) return '—（' + cavityAxisState(plane) + '）';
+  if (!Number.isFinite(value)) return '—'+suffix;
   const rounded = Number(value.toPrecision(5));
   let text = String(rounded);
   if (Math.abs(rounded) === 1 && Math.abs(value) !== 1) {
     text = plane.marginal ? '≈' + rounded : String(value);
   }
-  return text + '（' + cavityAxisState(plane) + '）';
+  return text+suffix;
 }

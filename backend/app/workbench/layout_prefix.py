@@ -94,7 +94,7 @@ class LayoutPrefixes:
         return system, entries, start, arm.name, issue
 
     def _checked_element(self, entry):
-        key = (tuple(entry.source_path), entry.n)
+        key = (tuple(entry.source_path), entry.n, (entry.shared_index or {}).get("interaction"))
         if key not in self.checked:
             if entry.n is None and entry.optic.kind not in ZERO_THICKNESS_MODELS:
                 self.checked[key] = f"「{entry.optic.name}」缺少该束光波长处的折射率。"
@@ -148,6 +148,8 @@ class LayoutPrefixes:
                     projected["index_reference"] = {"model":None, "wavelength_nm":system["wavelength_nm"]}
             optics.append(projected)
             length_path = (None if fixed else ["observation_planes",plane_index,"depth_mm"]) if terminal else [*entry.source_path,"length_mm"]
+            if (entry.shared_index or {}).get("interaction") == "transmit_thin":
+                length_path = None  # The identity approximation has no substrate thickness to fit.
             sources.append({"scope":entry.scope,"source_index":entry.index,"element_uid":entry.optic.uid,"local_uid":uid,
                             "source_path":entry.source_path,"n_path":entry.n_path if "n" in SCAN_PARAMETERS.get(entry.optic.kind,()) else None,
                             "length_path":length_path, **({"shared_index":entry.shared_index} if entry.shared_index else {})})

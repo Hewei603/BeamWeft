@@ -33,7 +33,7 @@ export default function SectionPlot({ draft, result, host, route, section, readi
   const y = r => axisY-(largest ? r/largest*65 : 0);
   const start = (event, comp) => {
     const control = incidentControl(route, comp.index);
-    if (gesture.beginAxis(event, svg.current, control, (hi-lo)/(X1-X0), moveIncidentElement, () => setFixed(null))) {
+    if (gesture.beginAxis(event, svg.current, control, (hi-lo)/(X1-X0), moveIncidentElement, {onEnd: () => setFixed(null)})) {
       setFixed([lo,hi]);
     }
   };

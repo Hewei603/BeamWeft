@@ -3,14 +3,16 @@ import { workbenchApi } from '../api/workbench';
 import StudyModelReceipt from './StudyModelReceipt';
 import ModelInputComparison from './ModelInputComparison';
 import BenchToolPanel from './BenchToolPanel';
+import {useUiText} from '../LanguageContext';
 
-function versionLabel(row, headId) {
-  const label = row.kind === 'optical_snapshot' ? row.variant_name || row.change_note || '独立试算'
-    : row.id === headId ? '当前主工程' : '历史主工程';
+function versionLabel(row, headId, ui) {
+  const label = row.kind === 'optical_snapshot' ? row.variant_name || row.change_note || ui('独立试算','Independent trial')
+    : row.id === headId ? ui('当前主工程','Current project') : ui('历史主工程','Past project revision');
   return label + ' · #' + row.id;
 }
 
 export default function ProjectVariants({caseId, current, headId, dirty, disabled, forkDisabled, refreshToken, onFork, onOpen, onAsk, onAdopting, draft, readWorkingDraft, pending}) {
+  const ui=useUiText();
   const [open, setOpen] = useState(false), [name, setName] = useState(''), [query, setQuery] = useState('');
   const [page, setPage] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -42,30 +44,30 @@ export default function ProjectVariants({caseId, current, headId, dirty, disable
   const alternatives = (page?.query===query.trim()?page.items:[]).filter(row=>readWorkingDraft || row.id!==currentId);
   const preferred=reference ?? (readWorkingDraft?currentId:current?.source_revision_id || current?.parent_revision_id);
   const referenceId=alternatives.find(row=>row.id===preferred)?.id ?? alternatives[0]?.id;
-  return <BenchToolPanel title="方案与版本" className="op-variants" caseId={caseId} open={open} onOpenChange={setOpen}>
-    {open && <section aria-label="方案与版本">
+  return <BenchToolPanel title={ui('方案与版本','Variants and revisions')} className="op-variants" caseId={caseId} open={open} onOpenChange={setOpen}>
+    {open && <section aria-label={ui('方案与版本','Variants and revisions')}>
       <form onSubmit={async e => { e.preventDefault(); if (await onFork(name.trim())) setName(''); }}>
-        <label>新方案名称<input maxLength={160} value={name} onChange={e => setName(e.target.value)} placeholder="可选"/></label>
-        <button className="btn btn-secondary" disabled={forkDisabled}>从当前光路另存方案</button>
+        <label>{ui('新方案名称','New variant name')}<input maxLength={160} value={name} onChange={e => setName(e.target.value)} placeholder={ui('可选','Optional')}/></label>
+        <button className="btn btn-secondary" disabled={forkDisabled}>{ui('从当前光路另存方案','Save current path as a variant')}</button>
       </form>
-      <label>按方案名查找<input type="search" value={query} onChange={e => setQuery(e.target.value)} maxLength={160}/></label>
-      <label>打开光路版本<select value="" disabled={!page?.items.length || page.query !== query.trim() || disabled || dirty}
+      <label>{ui('按方案名查找','Search variants')}<input type="search" value={query} onChange={e => setQuery(e.target.value)} maxLength={160}/></label>
+      <label>{ui('打开光路版本','Open optical revision')}<select value="" disabled={!page?.items.length || page.query !== query.trim() || disabled || dirty}
         onChange={e => onOpen(Number(e.target.value))}>
-        <option value="" disabled>选择要打开的版本</option>
-        {page?.items.map(row => <option key={row.id} value={row.id}>{versionLabel(row, headId)}</option>)}
+        <option value="" disabled>{ui('选择要打开的版本','Choose a revision')}</option>
+        {page?.items.map(row => <option key={row.id} value={row.id}>{versionLabel(row,headId,ui)}</option>)}
       </select></label>
-      {dirty && <small>先保存当前改动，即可切换版本。</small>}
-      {loading && <small role="status">读取版本…</small>}
-      {page && !loading && !page.items.length && <small>{query ? '没有匹配这个名称的方案。' : '还没有已存版本。'}</small>}
-      {error && <small role="alert">{error} <button onClick={() => setAttempt(n => n + 1)}>重新读取</button></small>}
-      {page?.next_before_id && <button disabled={loading} onClick={more}>更早版本</button>}
+      {dirty && <small>{ui('先保存当前改动，即可切换版本。','Save your edits to switch revisions.')}</small>}
+      {loading && <small role="status">{ui('读取版本…','Loading revisions…')}</small>}
+      {page && !loading && !page.items.length && <small>{query ? ui('没有匹配这个名称的方案。','No variants match that name.') : ui('还没有已存版本。','No saved revisions yet.')}</small>}
+      {error && <small role="alert">{error} <button onClick={() => setAttempt(n => n + 1)}>{ui('重新读取','Retry')}</button></small>}
+      {page?.next_before_id && <button disabled={loading} onClick={more}>{ui('更早版本','Older revisions')}</button>}
       {!!alternatives.length && (currentId || readWorkingDraft) && <ModelInputComparison key={caseId+'/'+currentId}
         caseId={caseId} revision={currentId} referenceId={referenceId} draft={draft} readWorkingDraft={readWorkingDraft} pending={pending} onAsk={onAsk}>
-        <label>基准版本<select value={referenceId} onChange={e=>setReference(Number(e.target.value))}>
-          {alternatives.map(row=><option key={row.id} value={row.id}>{versionLabel(row,headId)}</option>)}</select></label>
+        <label>{ui('基准版本','Baseline revision')}<select value={referenceId} onChange={e=>setReference(Number(e.target.value))}>
+          {alternatives.map(row=><option key={row.id} value={row.id}>{versionLabel(row,headId,ui)}</option>)}</select></label>
       </ModelInputComparison>}
       {currentId && currentId !== headId && <button className="btn btn-secondary" disabled={disabled || dirty}
-        onClick={() => onOpen(headId)}>返回{headId ? '当前主工程 #' + headId : '空白主工程'}</button>}
+        onClick={() => onOpen(headId)}>{headId ? ui('返回当前主工程 #','Return to current project #')+headId : ui('返回空白主工程','Return to empty project')}</button>}
       {trial && <StudyModelReceipt key={currentId} fromCanvas caseId={caseId} input={{kind:'draft', ...current}}
         disabled={disabled || dirty} onAsk={onAsk} onAdopting={onAdopting}/>}
     </section>}

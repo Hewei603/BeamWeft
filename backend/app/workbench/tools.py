@@ -64,8 +64,15 @@ from .device_laws import device_definition
 from .contracts import (ArtifactQuery, AttachmentQuery, ComponentMatch, Finish, HistoryQuery,
                         InventoryQuery, KnowledgeQuery, LinearDesign, LiteratureQuery,
                         SavedAnalysis, ToolHelp, ToolResultQuery, CreateInventoryItem, UpdateInventoryItem)
+from .chain_graph import ChainSubmission, read_chain, run_chain, save_chain
+from .chain_agent import (SPATIAL_SEARCH_ALIASES, ReadSystemChain, RunSystemChain, UpdateSystemChainLayout,
+                          inspect_chain, spatial_chain_contract, update_chain_layout)
 
 REGISTRY = {
+    "read_system_chain": (ReadSystemChain,"Read this question's exact attached whole system. Returns each section's latest recorded layout or study revision, registered observation planes, typed edges and physical links. Use read_optical_project(revision_id) to inspect a section's optics."),
+    "update_system_chain_layout": (UpdateSystemChainLayout,"Save a child revision of the bound whole system by changing named physical parameters in one layout section. Keeps other sections, nodes, typed edges, physical links and component identities. For a fixed receiver, give both compensating gap lengths and include its plane UID in keep_planes. Then call run_system_chain on the returned id."),
+    "save_system_chain": (ChainSubmission,"Save a complete, editable graph of optical layouts and registered studies. 全链路、多段光路、分支、泵浦到输出、模块连接。 Typed edges pass actual solver outputs. Physical links join real reference planes of the same wavelength; use a conversion study for changed frequency. Inspect this tool for the linked transverse field contracts. Execute the saved ID with run_system_chain. Corrections use parent_id."),
+    "run_system_chain": (RunSystemChain,"Execute every ready node of one saved system chain through real installed solvers, in dependency order. Returns per-node saved layout revision or study_run_id, exact outputs, and blocked/partial causes. When supported, spatial.receivers gives actual linked optical receiver fields and D4σ/2 radii. Stop requests are checked between nodes. Do not repeat a blocked graph; inspect the recorded cause, correct the graph and save a new revision. Cite real run and node records."),
     "check_prediction_reading": (PredictionCheck, "Test the two immutable forecasts from an existing beam_prediction_comparison against a registered beam_observation, including observations registered on a third project version. 核对补测结果、检验事先预测、各模型的数据用途。 Read original provenance, per-model residuals and compatibility with the saved reading intervals. Evaluate data reuse for each model separately. Use read_artifact by content_type to locate forecasts and read_beam_readings(all_revisions=true) to find observations. A saved match to one sampled point does not establish a unique cause."),
     "inspect_adjustment_policy": (AdjustmentPolicy, "Compare fixed and measurement-dependent controls across saved candidates. 方案稳健性、装调、补偿、不可观测误差、联合工况频次、加权达标比例。 Assign roles in recipe axis order. Observed means distinguishable before adjustment. Optional joint weights require a stated basis and cover the sampled conditions. Missing results give a confirmed lower bound and a possible upper bound. Without weights only qualify sampled settings against hard limits. When discussing a particular design, supply its physical coordinates in focus_design. Read-only."),
     "save_adjustment_evaluation": (AdjustmentPolicy, "Save a reproducible qualification in the project's comparison history. 归档工况依据、调节策略及达标结果。 Use the same roles and optional joint distribution as inspect_adjustment_policy. If the conclusion addresses one specific design, include its sampled physical coordinates in focus_design so reopening selects it in the full table. Preserves the input table, evidence and results for manual reopening and project-file exchange."),
@@ -129,9 +136,10 @@ REGISTRY = {
 STUDIES, STUDY_ISSUES = discover_studies(reserved=REGISTRY)
 REGISTRY.update({name: (study.inputs, study.scope) for name, (study, _) in STUDIES.items()})
 _LABELS = json.loads(Path(__file__).with_name("action_labels.json").read_text(encoding="utf8"))
-DIRECTORY = CapabilityDirectory(REGISTRY, STUDIES, _LABELS)
+DIRECTORY = CapabilityDirectory(REGISTRY, STUDIES, _LABELS, search_aliases=SPATIAL_SEARCH_ALIASES)
 STARTING_TOOLS = ("search_capabilities", "inspect_tool", "read_optical_project", "read_artifact",
-                  "read_attachment", "read_tool_result", "finish")
+                  "read_attachment", "read_tool_result", "read_system_chain", "update_system_chain_layout",
+                  "save_system_chain", "run_system_chain", "finish")
 
 
 def capability_title(name):
@@ -336,7 +344,32 @@ def _inventory_write_input(args, *, case, task, db, creating):
     return (ManualItemCreate.model_validate(values) if creating else ManualItemPatch.model_validate(values)), provenance
 
 
-async def execute(name, args, *, db, case, task, provider, session_id, attachment_ids, working=None):
+async def execute(name, args, *, db, case, task, provider, session_id, attachment_ids, working=None, system_binding=None):
+    system_view = working.get("chain_id") if working and working.get("kind") == "system_chain" else None
+    bound_chain = system_binding or system_view
+    if name == "read_system_chain":
+        chain_id = args.chain_id or bound_chain
+        if not chain_id:
+            raise ValueError("本轮未附整机。请使用已知的整机版本编号。")
+        return {"status":"completed", **inspect_chain(db,case.id,chain_id,args.node_uid)}
+    if name in {"save_system_chain","update_system_chain_layout","run_system_chain"}:
+        assert_case_edit(db, case, _workbench_principal(db,task))
+        db.refresh(task)
+        if task.status == "cancelled":
+            raise ValueError("任务已停止。")
+        selected_chain = args.parent_id if name == "save_system_chain" else args.chain_id
+        if bound_chain and selected_chain != bound_chain:
+            raise ValueError(f"请从本轮正在使用的整机 #{bound_chain} 修改或复算。")
+        if name == "save_system_chain":
+            return save_chain(db,case.id,args,registry=STUDIES)
+        if name == "update_system_chain_layout":
+            updated = update_chain_layout(db,case.id,args,registry=STUDIES)
+            return {"status":"completed", "id":updated["id"], "parent_id":updated["parent_id"],
+                    "title":updated["graph"]["title"], "last_run":updated["last_run"],
+                    "summary":f"已修改指定光路区段并保存为整机版本 #{updated['id']}。"}
+        title = read_chain(db, case.id, args.chain_id)["graph"]["title"]
+        receipt = await asyncio.to_thread(run_chain,db.get_bind(),case.id,args.chain_id,STUDIES,task.id)
+        return {**receipt, "title":title}
     if name == "edit_project_details":
         principal = _workbench_principal(db, task)
         if args.changes:
@@ -367,7 +400,10 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
     if name == "replay_study":
         return await asyncio.to_thread(replay_study, db.get_bind(), case.id, args, STUDIES, task.id)
     if name == "search_capabilities":
-        return DIRECTORY.search_case(db, case.id, args)
+        page = DIRECTORY.search_case(db, case.id, args)
+        if args.query and any(item["name"] in SPATIAL_SEARCH_ALIASES or item["name"] == "run_system_chain" for item in page["items"]):
+            page["system_field_contract"] = spatial_chain_contract(STUDIES)
+        return page
     if name == "read_project_outputs":
         if args.revision_id is None and working and not working.get("revision_id"):
             return {"revision_id":None,"outputs":{}}
@@ -457,12 +493,17 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         if args.list_versions:
             return {"status": "completed", **model_version_index(db, case.id, args.before_id, args.variant_name)}
         selected_id = args.revision_id
+        if system_view and selected_id is None and not args.case_head:
+            return {"status":"completed", "system_chain":inspect_chain(db,case.id,bound_chain),
+                    "message":"本轮附带整机。读取单段光路时请使用整机阶段回执中的 revision_id。"}
         if selected_id is None and not args.case_head and working is not None:
             selected_id = working["revision_id"]
             if selected_id is None:
                 return {"status":"completed", "project_revision":None, "message":"提问时尚未建立光路。"}
         return {"status": "completed", "project_revision": read_project(db, case.id, selected_id)}
     if name == "save_optical_project":
+        if system_view:
+            raise ValueError("本轮修改的是整机。请用 update_system_chain_layout 或者以整机为父版本的 save_system_chain；独立试算用 begin_optical_study。")
         db.refresh(task)
         if task.status == "cancelled":
             raise ValueError("Task stopped before project save")
@@ -694,6 +735,8 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         if args.name == "match_components":
             help_text += "\nrequirement: category, quantity, roc_mm ('flat' or signed mm), roc_tol_pct, min_diameter_mm, max_results; surfaces: [{surface:'S1', wavelength_nm:1064, function:'HR', min_R_pct:99.8}]; phase_match: {crystal:'lbo',lambda1_nm:1064,pm_type:'I'}."
         result = {"name": args.name, "description": help_text, "parameters": REGISTRY[args.name][0].model_json_schema()}
+        if args.name in {"save_system_chain", "run_system_chain", "resolved_crystal_pulse", "nonlinear_waveform_cascade"}:
+            result["system_field_contract"] = spatial_chain_contract(STUDIES)
         if args.name in STUDIES:
             study, provider_name = STUDIES[args.name]
             result["study"] = study.presentation(provider_name)

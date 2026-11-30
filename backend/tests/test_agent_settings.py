@@ -208,3 +208,52 @@ def test_chat_errors_remain_readable_in_browser(client, monkeypatch, failure, ex
     assert response.json()["detail"] == detail
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert "x-request-id" in response.headers or expected_status == 500
+
+
+@pytest.mark.parametrize("provider", ["openai", "deepseek", "anthropic"])
+def test_unsaved_api_probe_checks_tool_contract_without_changing_settings(client, monkeypatch, provider):
+    client.put(URL, json={"provider":"mock"}).raise_for_status()
+    path=Path(get_settings().agent_settings_file)
+    before=path.read_bytes()
+    seen=[]
+    async def turn(self, instructions, messages, tools):
+        seen.append((self.api_key,self.model,instructions,messages,tools))
+        return {"calls":[{"name":"connection_ok","arguments":'{"ok":true}'}]}
+    target="app.providers.anthropic.AnthropicProvider" if provider=="anthropic" else "app.providers.openai.OpenAIProvider"
+    monkeypatch.setattr(target+".agent_turn",turn)
+    response=client.post(URL+"/test",json={"provider":provider,"model":"unsaved-model","api_key":"synthetic-secret"})
+    assert response.status_code==200,response.text
+    assert seen[0][:2]==("synthetic-secret","unsaved-model")
+    assert [x["name"] for x in seen[0][4]]==["connection_ok"]
+    assert "synthetic-secret" not in response.text
+    assert path.read_bytes()==before and get_settings().ai_provider=="mock"
+
+
+def test_api_probe_auth_failure_is_sanitized_and_does_not_save(client,monkeypatch):
+    import httpx
+    import openai
+    async def turn(*args):
+        raise openai.AuthenticationError("rejected synthetic-secret", response=httpx.Response(401,request=httpx.Request("POST","https://example.invalid")),body={"error":{"message":"synthetic-secret"}})
+    monkeypatch.setattr("app.providers.openai.OpenAIProvider.agent_turn",turn)
+    response=client.post(URL+"/test",json={"provider":"openai","model":"m","api_key":"synthetic-secret"})
+    assert response.status_code==502 and "401" in response.text
+    assert "synthetic-secret" not in response.text
+    assert not Path(get_settings().agent_settings_file).exists()
+
+
+@pytest.mark.parametrize("calls",[[],[{"name":"connection_ok","arguments":'{"ok":false}'}],[{"name":"other","arguments":'{}'}],[{"name":"connection_ok","arguments":'invalid synthetic-secret'}]])
+def test_api_probe_rejects_wrong_tool_protocol(client,monkeypatch,calls):
+    async def turn(*args):return {"calls":calls}
+    monkeypatch.setattr("app.providers.openai.OpenAIProvider.agent_turn",turn)
+    response=client.post(URL+"/test",json={"provider":"openai","model":"m","api_key":"synthetic-secret"})
+    assert response.status_code==502 and "工具" in response.text
+    assert "synthetic-secret" not in response.text
+
+
+def test_api_probe_requires_same_configuration_access(client,monkeypatch):
+    monkeypatch.setenv("REQUIRE_AUTH","true")
+    monkeypatch.setenv("API_KEY","app-key")
+    get_settings.cache_clear()
+    payload={"provider":"openai","model":"m","api_key":"synthetic-secret"}
+    assert client.post(URL+"/test",json=payload).status_code==401
+    assert client.post(URL+"/test",json=payload,headers={"X-BeamWeft-API-Key":"app-key"}).status_code==403

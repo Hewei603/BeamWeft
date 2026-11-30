@@ -16,6 +16,19 @@ def task(*calls, status="failed"):
     return SimpleNamespace(tool_calls=list(calls), status=status)
 
 
+def test_missing_method_remains_primary_when_a_secondary_input_is_also_requested():
+    original = {"status":"unsupported", "summary":"缺少适用的时域模型。", "questions":[{
+        "question":"功率参考面在哪里？", "why":"明确输入口径。", "how_to_obtain":"确认功率计所在参考面。",
+        "expected_format":"入射或吸收功率。"}], "next_steps":["安装并核验适用的时域模型。"]}
+    result = service.model_handoff(task(call(1,"search_capabilities",{"items":[]})), original)
+    handoff = result["failure_handoff"]
+    assert result["status"] == handoff["category"] == "unsupported"
+    assert "适用的计算方法" in handoff["remaining"] and "功率参考面" in handoff["remaining"]
+    assert handoff["next_steps"][0]["action"] == "安装并核验适用的时域模型。"
+    assert handoff["next_steps"][1]["kind"] == "supply_information"
+    assert original["summary"] == result["summary"] and "failure_handoff" not in original
+
+
 def test_handoff_short_summary_prioritizes_actual_science_and_retains_chronology():
     records = [
         call(1, "search_capabilities", {"items":[{"name":"a"}]}),

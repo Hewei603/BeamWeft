@@ -1,0 +1,355 @@
+"""Compute a registered transverse snapshot at the upstream laser pulse peak."""
+from dataclasses import dataclass
+import math
+import re
+
+import numpy as np
+
+from ..physics.apertures import aperture_mask
+from ..physics.nonlinear_field import propagate_field
+from ..study_api import MissingStudyInput
+from .chain_spatial_raman import RAMAN_METHOD, run_raman_snapshot
+from .observation import host_positions
+from .sampled_field import SampledField, SampledPlane, cavity_mode_profile, cavity_output_field, propagate_sampled_field, registered_field
+
+
+LENGTH_PORT = re.compile(r"v1/primary/element/([^/]+)/length\Z")
+PULSE_PORT = re.compile(r"rows\.(\d+)\.power_waveform\Z")
+THERMAL_METHODS = {"scan_bound_thermal_cavity", "scan_saved_thermal_cavity"}
+CRYSTAL_METHOD = "resolved_crystal_pulse"
+RECEIVER_METHOD = "waveform_receiver_readout"
+
+
+def supports_spatial_snapshot(node):
+    method = getattr(node, "method", None)
+    if method == CRYSTAL_METHOD:
+        return True
+    if method != RAMAN_METHOD:
+        return False
+    stages = node.inputs.get("stages")
+    return getattr(node, "field_binding", None) is not None or (
+        isinstance(stages, list) and any(
+            isinstance(stage, dict) and isinstance(stage.get("model"), dict) and stage["model"].get("process") == "raman"
+            for stage in stages))
+
+
+def _need(condition, message):
+    if not condition:
+        raise MissingStudyInput(message)
+
+
+def _same(a, b):
+    return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-8)
+
+
+def _station(node, endpoint):
+    layout = node.project
+    plane = next((item for item in layout.observation_planes if item.uid == endpoint.plane_uid), None)
+    _need(plane is not None, "找不到物理连接的观察面。")
+    if plane.position_reference == "fixed_z":
+        z = plane.z_mm
+    else:
+        row = host_positions(layout.system).get(plane.target_uid)
+        _need(row is not None and plane.depth_mm <= row[1].length_mm, "物理连接的观察面超出元件范围。")
+        z = row[2] + plane.depth_mm
+    return SampledPlane(layout_uid=node.uid, path_uid=endpoint.path_uid, z_mm=z, plane_uid=plane.uid)
+
+
+def _lambda(node, path_uid):
+    return (node.project.system.wavelength_nm if path_uid == "primary" else
+            next((path.wavelength_nm for path in node.project.incident_paths if path.uid == path_uid), None))
+
+
+def _channels(waveform):
+    return {channel["uid"]: channel for channel in waveform["channels"]}
+
+
+@dataclass
+class Slice:
+    time_grid_ns: list
+    index: int
+    fields: dict
+
+    @property
+    def time_ns(self):
+        return self.time_grid_ns[self.index]
+
+
+class RegisteredSnapshot:
+    def __init__(self, graph, records, cells, spacing):
+        self.nodes = {node.uid: node for node in graph.nodes}
+        self.records = records
+        self.inputs = {(edge.to_node, edge.to_input): edge for edge in graph.edges}
+        self.links = graph.physical_links
+        self.cells, self.spacing = cells, spacing
+        self.fields = {}
+        self.segments = []
+        self.conversions = []
+        self.receivers = []
+        self.saved_fields = {}
+        self.issues = []
+
+    def edge(self, uid, name):
+        edge = self.inputs.get((uid, name))
+        _need(edge is not None, f"阶段 {uid} 缺少已登记的 {name} 来源。")
+        return edge
+
+    def record(self, uid):
+        record = self.records.get(uid)
+        _need(record and record["output"].get("status") in ("completed", "partial"), f"阶段 {uid} 尚无可用计算结果。")
+        return record
+
+    def link(self, source_uid, target_uid, wavelength_nm, target_path="primary"):
+        choices = [link for link in self.links
+                   if link.from_.node == source_uid and link.to.node == target_uid
+                   and (target_path is None or link.to.path_uid == target_path)
+                   and _lambda(self.nodes[source_uid], link.from_.path_uid) is not None
+                   and _same(_lambda(self.nodes[source_uid], link.from_.path_uid), wavelength_nm)
+                   and _lambda(self.nodes[target_uid], link.to.path_uid) is not None
+                   and _same(_lambda(self.nodes[target_uid], link.to.path_uid), wavelength_nm)]
+        _need(len(choices) == 1, "跨段光场需要唯一、同波长的已登记参考面连接。")
+        return choices[0]
+
+    def transfer(self, light, target, channel_uid, time_ns, path_uid=None):
+        link = self.link(light.plane.layout_uid, target.uid, light.wavelength_nm, path_uid)
+        source = self.nodes[link.from_.node]
+        plane = _station(source, link.from_)
+        if plane.path_uid != light.plane.path_uid:
+            reference = next((item for item in source.project.incident_paths if item.uid == plane.path_uid), None)
+            _need(reference is not None and not reference.elements, "需要真实空间分光/折转，当前配准只支持同轴的通道参考面。")
+            plane = plane.model_copy(update={"path_uid": light.plane.path_uid})
+        field_at_join = self.walk(light, plane, channel_uid, time_ns)
+        if link.from_.path_uid != plane.path_uid:
+            self.segments.append({"node_uid": source.uid, "path_uid": link.from_.path_uid, "channel_uid": channel_uid,
+                                  "wavelength_nm": light.wavelength_nm, "time_ns": time_ns,
+                                  "samples": [{"z_mm": plane.z_mm, **field_at_join.measurement()}]})
+        return registered_field(field_at_join, _station(target, link.to), basis=link.basis)
+
+    def walk(self, light, end, channel_uid, time_ns):
+        start = light.plane
+        node = self.nodes[start.layout_uid]
+        _need(start.layout_uid == end.layout_uid and start.path_uid == end.path_uid, "段内传播不能跨越未登记的路径。")
+        field, samples, warnings = propagate_sampled_field(
+            light, node.project, layout_uid=node.uid, path_uid=start.path_uid,
+            start_plane_uid=start.plane_uid, start_element_uid=None if start.plane_uid else start.element_uid,
+            start_face=start.face or "entrance",
+            end_plane_uid=end.plane_uid, end_element_uid=None if end.plane_uid else end.element_uid,
+            end_face=end.face or "exit", samples_per_segment=4,
+        )
+        _need(not any("边缘" in warning or "未充分" in warning for warning in warnings), "空间传播未通过横向采样和视场检查。")
+        self.segments.append({"node_uid": node.uid, "path_uid": start.path_uid, "channel_uid": channel_uid,
+                              "wavelength_nm": light.wavelength_nm, "time_ns": time_ns, "samples": samples,
+                              "warnings": warnings})
+        return field
+
+    def launch(self, drive_uid, target_uid):
+        drive = self.record(drive_uid)
+        _need(self.nodes[drive_uid].method == "prepare_crystal_drive", "晶体输入缺少可核验的空间场或偏振投影。")
+        source = self.edge(drive_uid, "waveform")
+        port = PULSE_PORT.fullmatch(source.from_port)
+        thermal = self.nodes[source.from_node]
+        _need(port and thermal.method in THERMAL_METHODS, "当前波形没有可核验的原热腔输出场。")
+        if drive_uid not in self.fields:
+            raw = self.record(thermal.uid)
+            row = raw["output"]["rows"][int(port[1])]
+            _need(row.get("publishable") and row.get("converged"), "选定热光工作点尚未收敛。")
+            waveform = row["power_waveform"]
+            projection = drive["inputs"].get("projection")
+            _need(projection and not drive["inputs"].get("seeds"), "空间发射需要已求得的腔脉冲与有依据的偏振投影。独立种子需要实际输入场。")
+            channel = _channels(waveform)[projection["source"]]
+            index = max(range(len(waveform["time_ns"])), key=channel["power_w"].__getitem__)
+            layout_edge = self.edge(thermal.uid, "layout")
+            _need(layout_edge.from_port == "v1/layout", "热腔输出缺少冻结的实体光路。")
+            cavity = self.nodes[layout_edge.from_node]
+            _need(cavity.kind == "layout", "热腔输入没有绑定实体光路。")
+            incident = cavity_output_field(cavity.project, raw["inputs"]["gain_uid"], row["thermal_power_dioptres"],
+                                           channel["power_w"][index], cells=self.cells, spacing_mm=self.spacing, layout_uid=cavity.uid)
+            self.segments.append({"node_uid": cavity.uid, "path_uid": "primary", "channel_uid": projection["source"],
+                                  "wavelength_nm": incident.wavelength_nm, "time_ns": waveform["time_ns"][index],
+                                  "basis": "hot-cavity-mode", "samples": cavity_mode_profile(
+                                      cavity.project, raw["inputs"]["gain_uid"], row["thermal_power_dioptres"])})
+            phase = channel.get("phase_rad") or []
+            axes = (projection["x_channel"], projection["y_channel"])
+            angle = math.radians(projection["angle_deg"])
+            amplitudes = incident.array() * np.exp(1j * (phase[index] if phase else 0.))
+            fields = {}
+            for name, coefficient in zip(axes, (math.cos(angle), math.sin(angle)), strict=True):
+                fields[name] = SampledField.from_array(amplitudes * coefficient, wavelength_nm=incident.wavelength_nm,
+                                                       spacing_mm=self.spacing, medium_n=incident.medium_n, plane=incident.plane,
+                                                       model_notes=incident.model_notes)
+            self.fields[drive_uid] = Slice(waveform["time_ns"], index, fields)
+        frame = self.fields[drive_uid]
+        incident = next(iter(frame.fields.values()))
+        link = self.link(incident.plane.layout_uid, target_uid, incident.wavelength_nm)
+        _need(link.from_.path_uid == "primary" and _same(_station(self.nodes[link.from_.node], link.from_).z_mm, incident.plane.z_mm),
+              "跨段连接没有从热腔输出耦合镜的外侧参考面引出。")
+        return Slice(frame.time_grid_ns, frame.index, {uid: registered_field(light, _station(self.nodes[target_uid], link.to),
+                                                                          basis=link.basis)
+                                                        for uid, light in frame.fields.items()})
+
+    def crystal(self, uid):
+        record = self.record(uid)
+        resolved = self.edge(uid, "resolved_model")
+        binding = self.edge(resolved.from_node, "length_mm")
+        port = LENGTH_PORT.fullmatch(binding.from_port)
+        _need(port is not None, "晶体求解没有绑定主光路上的实际长度元件。")
+        node = self.nodes[binding.from_node]
+        _need(node.kind == "layout", "晶体厚度没有绑定实体光路。")
+        element = host_positions(node.project.system).get(port[1])
+        args = record["inputs"]
+        model = args["resolved_model"]
+        _need(element is not None and element[1].kind == "space" and element[1].n > 1
+              and _same(element[1].length_mm, model["length_mm"]), "非线性材料、实体晶体位置或长度不一致。")
+        declared_material = element[1].index_reference
+        crystal = self.record(resolved.from_node)["output"].get("crystal")
+        if declared_material and declared_material.model and crystal:
+            _need(declared_material.model.casefold() == crystal.casefold(), "实体介质的登记材料与非线性计算的晶体不符。")
+        _need(element[1].aoi_deg == 0, "此横向非线性模型需要正入射晶体。")
+        role = self.edge(uid, "waveform")
+        _need(role.from_port == "waveform", "晶体输入须使用上游原始波形的通道身份。")
+        frame = self.fields.get(role.from_node) if self.nodes[role.from_node].method == CRYSTAL_METHOD else self.launch(role.from_node, node.uid)
+        _need(frame is not None and frame.time_grid_ns == args["waveform"]["time_ns"], "上游空间场及此处波形的时间基准不一致。")
+        entrance = SampledPlane(layout_uid=node.uid, z_mm=element[2], element_uid=port[1], face="entrance")
+        exit_plane = entrance.model_copy(update={"z_mm": element[2] + model["length_mm"], "face": "exit"})
+        names = args["ports"]
+        fields = []
+        clipped_w = {}
+        aperture = element[1].clear_aperture
+        if aperture:
+            axis = (np.arange(self.cells) - (self.cells - 1) / 2) * self.spacing
+            mask = aperture_mask(aperture, axis[None, :], axis[:, None])
+        channels = _channels(args["waveform"])
+        for index, name in enumerate(names):
+            light = frame.fields.get(name)
+            if light is None and index == len(names) - 1:
+                _need(name not in channels or channels[name]["power_w"][frame.index] == 0, "非零种子只有标量波形，缺少其空间场。")
+                fields.append(None)
+                continue
+            _need(light is not None and name in channels and _same(channels[name]["wavelength_nm"], light.wavelength_nm),
+                  "波形通道缺少匹配波长、偏振或时间的输入场。")
+            if light.plane.layout_uid != node.uid:
+                light = self.transfer(light, node, name, frame.time_ns)
+            input_plane = entrance.model_copy(update={"path_uid": light.plane.path_uid})
+            values = self.walk(light, input_plane, name, frame.time_ns).array()
+            if aperture:
+                clipped_w[name] = float(np.sum(np.abs(values[~mask]) ** 2) * self.spacing ** 2)
+                values *= mask
+            fields.append(values)
+        solution = propagate_field(model, fields, self.spacing, profile_samples=9)
+        updated = dict(frame.fields)
+        for channel_index, (name, values, wavelength, index) in enumerate(zip(
+                names, solution["fields"], solution["wavelengths_nm"], solution["refractive_indices"], strict=True)):
+            updated[name] = SampledField.from_array(values, wavelength_nm=wavelength, spacing_mm=self.spacing, medium_n=index,
+                                                  plane=exit_plane, model_notes=("准连续横向三波传播，理想平面无反射晶体界面。",))
+            self.segments.append({"node_uid": node.uid, "path_uid": "primary", "channel_uid": name,
+                                  "wavelength_nm": wavelength, "time_ns": frame.time_ns,
+                                  "samples": [{"z_mm": element[2] + row["z_mm"], **row["channels"][channel_index]}
+                                              for row in solution["profile"]]})
+        self.fields[uid] = Slice(frame.time_grid_ns, frame.index, updated)
+        self.conversions.append({
+            "uid": uid, "node_uid": node.uid, "element_uid": port[1], "time_ns": frame.time_ns,
+            "generated_channel": names[-1], "wavelength_nm": solution["wavelengths_nm"][-1],
+            "net_generated_w": solution["powers_w"][-1] - solution["input_powers_w"][-1],
+            "energy_residual_w": solution["energy_residual_w"], "convergence": solution["convergence"],
+            "field": updated[names[-1]].measurement(), "material_basis": model["parameter_basis"],
+            **({"entrance_stop_removed_w": clipped_w} if clipped_w else {}),
+        })
+
+    def receive(self, uid):
+        record = self.record(uid)
+        role = self.edge(uid, "waveform")
+        frame = self.fields.get(role.from_node)
+        _need(frame is not None, "接收面尚未收到上游计算生成的横向场。")
+        output = record["output"]
+        name, wavelength = output["channel_uid"], output["wavelength_nm"]
+        light = frame.fields.get(name)
+        _need(light is not None and _same(wavelength, light.wavelength_nm), "接收面缺少指定波长通道的横向场。")
+        placement = self.edge(uid, "layout")
+        _need(placement.from_port == "v1/layout", "接收面缺少冻结的实体光路。")
+        node = self.nodes[placement.from_node]
+        _need(node.kind == "layout", "接收输入没有绑定实体光路。")
+        location = output["location"]
+        path = location["path_uid"]
+        incident = self.transfer(light, node, name, frame.time_ns, path)
+        detector = SampledPlane(layout_uid=node.uid, path_uid=path, z_mm=location["z_mm"], plane_uid=location["plane_uid"])
+        result = self.walk(incident, detector, name, frame.time_ns)
+        fraction = output["retained_fraction"]
+        _need(0 <= fraction <= 1, "接收路径的标量保留率无效。")
+        if fraction != 1:
+            result = SampledField.from_array(result.array() * math.sqrt(fraction), wavelength_nm=result.wavelength_nm,
+                                             spacing_mm=result.spacing_mm, medium_n=result.medium_n, plane=result.plane,
+                                             model_notes=(*result.model_notes, "接收面额外应用已核对的名义无源功率保留率。"))
+        self.receivers.append({"uid": uid, "node_uid": node.uid, "channel_uid": name, "wavelength_nm": wavelength,
+                               "time_ns": frame.time_ns, "field": result.measurement()})
+        self.saved_fields[uid] = result.model_dump(mode="json")
+
+
+def _snapshot(graph, order, records, cells, spacing, running):
+    state = RegisteredSnapshot(graph, records, cells, spacing)
+    conversion_uids = {node.uid for node in graph.nodes if supports_spatial_snapshot(node)}
+    for uid in order:
+        method = getattr(state.nodes[uid], "method", None)
+        incoming = state.inputs.get((uid, "waveform"))
+        receiver = method == RECEIVER_METHOD and incoming and incoming.from_node in conversion_uids
+        if uid not in conversion_uids and not receiver:
+            continue
+        if not running():
+            state.issues.append({"uid": uid, "message": "任务已停止，未计算此阶段的横向场。"})
+            break
+        try:
+            if method == CRYSTAL_METHOD:
+                state.crystal(uid)
+            elif method == RAMAN_METHOD:
+                run_raman_snapshot(state, uid)
+            else:
+                state.receive(uid)
+        except (ValueError, MissingStudyInput, KeyError, IndexError) as exc:
+            state.issues.append({"uid": uid, "message": str(exc)})
+    return state
+
+
+def run_spatial_snapshot(graph, order, records, running=lambda: True):
+    """Return proof-bearing measurements, plus separate packed receiver grids."""
+    if not any(supports_spatial_snapshot(node) for node in graph.nodes):
+        return None, {}
+    mode = "upstream-pulse-peak"
+    window = 3.2
+    state = _snapshot(graph, order, records, 256, window / 256, running)
+    convergence = None
+    if state.receivers and not state.issues and running():
+        coarse = _snapshot(graph, order, records, 192, window / 192, running)
+        convergence = _compare_grids(state, coarse)
+        if not convergence["passed"]:
+            state.issues.append({"uid": "sampling", "message": "横向网格复算未通过，暂不能发布接收面光斑。"})
+            state.segments, state.conversions, state.receivers, state.saved_fields = [], [], [], {}
+    assumptions = ["热腔等效热透镜的 TEM00 出射场，零厚度输出镜的正向出射侧。",
+                   "晶体以准连续瞬时包络、准轴衍射和理想平面界面计算。当前路径未登记走离或群延迟。"]
+    if any(row.get("process") == "raman" for row in state.conversions):
+        assumptions.append("受激拉曼计算使用登记的独立连续 Stokes 场，并计入抽运耗尽、吸收和声子热。")
+    return {"status": "completed" if not state.issues and state.receivers else "partial" if state.conversions else "blocked",
+            "mode": mode, "segments": state.segments, "conversions": state.conversions,
+            "receivers": state.receivers, "issues": state.issues, "spacing_mm": state.spacing, "cells": state.cells,
+            "grid_convergence": convergence, "assumptions": assumptions}, state.saved_fields
+
+
+def _compare_grids(fine, coarse):
+    def named_results(state):
+        return {(row["uid"], row["wavelength_nm"]):row["field"] for row in (*state.conversions, *state.receivers)}
+
+    latest, other = named_results(fine), named_results(coarse)
+    deltas = []
+    complete = not coarse.issues and latest.keys() == other.keys()
+    if complete:
+        for key, field in latest.items():
+            previous = other[key]
+            readings = [("power_w", field["power_w"], previous["power_w"])]
+            for axis, radius in (field["radii_mm"] or {}).items():
+                readings.append((axis, radius, (previous["radii_mm"] or {}).get(axis)))
+            for _, value, before in readings:
+                if before is None or value is None:
+                    complete = False
+                    continue
+                deltas.append(abs(value - before) / max(abs(value), abs(before), 1e-12))
+    worst = max(deltas, default=None)
+    return {"passed": complete and worst is not None and worst <= .02, "max_relative_change": worst,
+            "relative_tolerance": .02, "fine_cells": fine.cells, "coarse_cells": coarse.cells}

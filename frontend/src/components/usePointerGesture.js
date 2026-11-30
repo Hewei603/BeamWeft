@@ -108,11 +108,12 @@ export function usePointerGesture(disabled) {
 
 export function useAxialGesture(disabled, project, beginGesture) {
   const pointer = usePointerGesture(disabled);
-  function beginAxis(event, svg, control, scale, apply, onEnd, onPress) {
+  function beginAxis(event, svg, control, scale, apply, {onEnd, onMove, onPress} = {}) {
     const inverse = control && scale > 0 && svg.getScreenCTM()?.inverse();
     const x = e => new DOMPoint(e.clientX,e.clientY).matrixTransform(inverse).x;
     const start = inverse ? x(event) : null;
     let last = control?.value;
+    let committedPosition;
     let transaction;
     let gapUid;
     const accepted = pointer.beginDrag(event, svg, {
@@ -126,10 +127,14 @@ export function useAxialGesture(disabled, project, beginGesture) {
         if (value === last) return;
         last = value;
         transaction.update(value === control.value ? project : apply(project, control, value, gapUid));
+        onMove?.(value);
       },
-      finish() { transaction.finish(); },
+      finish() {
+        transaction.finish();
+        if (last !== control.value) committedPosition = last;
+      },
       cancel() { transaction.cancel(); },
-      end: onEnd,
+      end: () => onEnd?.(committedPosition),
     }, Boolean(inverse));
     if (accepted) {
       event.preventDefault();

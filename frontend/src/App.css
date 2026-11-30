@@ -1,11 +1,32 @@
-/**
- * 应用样式
- */
+:root {
+  color-scheme: dark;
+  --ui-bg: #0e181f;
+  --ui-panel: #192730;
+  --ui-inset: #111e26;
+  --ui-control: #22343e;
+  --ui-border: #3b505b;
+  --ui-text: #e7eef1;
+  --ui-muted: #b0c1c9;
+  --ui-link: #a4e2d6;
+  --ui-primary: #176f66;
+  --ui-primary-hover: #147b70;
+  --ui-focus: #a2eadb;
+  --ui-success: #b2e9ce;
+  --ui-warning: #ffd090;
+  --ui-danger: #ffb1a8;
+}
+
 .app {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #0e1722;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+.app :focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
 }
 
 .product-wordmark {
@@ -21,8 +42,8 @@
 
 /* 导航栏 */
 .navbar {
-  background-color: #0d171e;
-  border-bottom: 1px solid #2a383e;
+  background-color: var(--ui-inset);
+  border-bottom: 1px solid var(--ui-border);
   padding: .5rem 0;
 }
 .brand-optics { position:relative; width:1.3em; height:1.1em; margin-right:.4em; flex:none;
@@ -47,53 +68,68 @@
 
 /* 页脚 */
 .footer {
-  background-color: #1a1825;
-  border-top: 1px solid #2a2838;
-  padding: 1.5rem 0;
+  background-color: var(--ui-inset);
+  border-top: 1px solid var(--ui-border);
+  padding: .9rem 0;
   text-align: center;
-  color: #888;
+  color: var(--ui-muted);
+  font-size: .78rem;
 }
 
 /* 通用按钮样式 */
 .btn {
   padding: 0.5rem 1rem;
-  border: none;
-  border-radius: 4px;
-  font-size: 1rem;
-  transition: all 0.2s;
+  border: 1px solid transparent;
+  border-radius: .45rem;
+  font-size: .9rem;
+  line-height: 1.4;
+  transition: background-color .15s, border-color .15s;
 }
 
 .btn-primary {
-  background-color: #365dc8;
-  color: white;
+  background-color: var(--ui-primary);
+  border-color: #4da797;
+  color: #fff;
+  font-weight: 650;
 }
 
-.btn-primary:hover {
-  background-color: #2d4eaa;
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--ui-primary-hover);
 }
 
 .btn-secondary {
-  background-color: #2a2838;
-  color: #e0e0e0;
+  background-color: var(--ui-control);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
-.btn-secondary:hover {
-  background-color: #3a3848;
+.btn-secondary:hover:not(:disabled) {
+  background-color: #2d424c;
+  border-color: #69838d;
 }
 
 .btn-danger {
-  background-color: #ef6c6c;
-  color: white;
+  background-color: #522b2c;
+  border-color: #9b5f5f;
+  color: var(--ui-danger);
 }
 
-.btn-danger:hover {
-  background-color: #d95a5a;
+.btn-danger:hover:not(:disabled) {
+  background-color: #653535;
+}
+
+.btn:disabled {
+  background-color: var(--ui-inset);
+  border-color: var(--ui-border);
+  color: #9daeb6;
+  cursor: default;
+  opacity: 1;
 }
 
 /* 卡片样式 */
 .card {
-  background-color: #1a1825;
-  border: 1px solid #2a2838;
+  background-color: var(--ui-panel);
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
   padding: 1.5rem;
   margin-bottom: 1rem;
@@ -126,18 +162,17 @@
 .form-select {
   width: 100%;
   padding: 0.75rem;
-  background-color: #1a1825;
-  border: 1px solid #2a2838;
+  background-color: var(--ui-inset);
+  border: 1px solid var(--ui-border);
   border-radius: 4px;
-  color: #e0e0e0;
+  color: var(--ui-text);
   font-size: 1rem;
 }
 
 .form-input:focus,
 .form-textarea:focus,
 .form-select:focus {
-  outline: none;
-  border-color: #6c8eef;
+  border-color: var(--ui-focus);
 }
 
 .form-textarea {
@@ -599,7 +634,7 @@ select {
   margin-bottom: 1.5rem;
 }
 
-.agent-settings-dialog { box-sizing: border-box; width: min(43rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 1px solid #515a73; border-radius: 14px; background: #1a1825; color: #e8eaf6; }
+.agent-settings-dialog { box-sizing: border-box; width: min(43rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-panel); color: var(--ui-text); }
 .agent-settings-dialog::backdrop { background: #060a10bc; }
 .agent-settings-dialog .agent-settings { border: 0; }
 .agent-settings-dialog .agent-settings-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .4rem 1rem; }
@@ -615,7 +650,7 @@ select {
 .wb-agent-profile { margin: .65rem 0; font-size: .82rem; color: #aec1cd; overflow-wrap: anywhere; }
 
 .agent-settings-heading h2 { font-size: 1.3rem; color: #e8eaf6; }
-.agent-settings-hint { color: #959bb7; font-size: 0.84rem; line-height: 1.6; margin-top: 0.4rem; }
+.agent-settings-hint { color: var(--ui-muted); font-size: 0.84rem; line-height: 1.6; margin-top: 0.4rem; }
 .agent-settings-status { color: #9de0c0; background: #17332c; border-radius: 20px; padding: 0.3rem 0.7rem; font-size: 0.78rem; white-space: nowrap; }
 .agent-settings-status.is-demo { color: #ebc584; background: #3a2f20; }
 .agent-settings-fields { border: 0; min-width: 0; display: flex; flex-direction: column; gap: 1.25rem; }
@@ -630,7 +665,7 @@ select {
 .agent-settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem 1.2rem; }
 .agent-settings-actions span { overflow-wrap: anywhere; }
 .agent-settings-success { color: #9de0c0; margin-top: 1rem; font-size: 0.88rem; }
-.agent-settings-footnote { margin-top: 1rem; color: #85869f; font-size: 0.78rem; line-height: 1.65; }
+.agent-settings-footnote { margin-top: 1rem; color: var(--ui-muted); font-size: 0.78rem; line-height: 1.65; }
 .agent-settings-cli { display: flex; flex-direction: column; gap: 0.7rem; }
 .agent-settings-cli .agent-settings-hint { overflow-wrap: anywhere; }
 .agent-settings-cli code { color: #cbd5f5; user-select: all; }
@@ -666,7 +701,7 @@ select {
 }
 
 .lab-docs-dropzone {
-  border: 2px dashed #3a3850;
+  border: 1px dashed #65818b;
   border-radius: 10px;
   padding: 2.5rem;
   text-align: center;
@@ -677,13 +712,13 @@ select {
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 1.5rem;
-  background: #1a1825;
+  background: var(--ui-panel);
 }
 
 .lab-docs-dropzone:hover,
 .lab-docs-dropzone.dragover {
-  border-color: #6c8eef;
-  background: #1e1c2e;
+  border-color: var(--ui-focus);
+  background: var(--ui-control);
 }
 
 .lab-docs-dropzone-icon {
@@ -698,7 +733,7 @@ select {
 
 .lab-docs-dropzone-hint {
   font-size: 0.82rem;
-  color: #7070a0;
+  color: var(--ui-muted);
 }
 
 .lab-docs-uploading {
@@ -750,7 +785,7 @@ select {
 }
 
 .lab-docs-empty {
-  color: #7070a0;
+  color: var(--ui-muted);
   font-size: 0.92rem;
   padding: 2rem;
   text-align: center;
@@ -767,7 +802,7 @@ select {
 .lab-docs-table th {
   text-align: left;
   padding: 0.6rem 0.75rem;
-  color: #7070a0;
+  color: var(--ui-muted);
   font-weight: 500;
   border-bottom: 1px solid #2a2838;
   font-size: 0.82rem;

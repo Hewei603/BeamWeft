@@ -1,4 +1,5 @@
 export const basisLabels = {observed:'实测频次或占比', assumed:'假设的工况权重'};
+export const scenarioBasisText = (key,ui) => ui(basisLabels[key],({observed:'Measured frequency or proportion',assumed:'Assumed condition weights'})[key]) ?? key;
 const key = values => JSON.stringify(values);
 const refs = originals => originals?.length
   ? {originals:originals.map(({attachment_id,sha256})=>({attachment_id,...(sha256 && {sha256})}))} : {};

@@ -4,7 +4,8 @@ import {workbenchApi} from '../api/workbench';
 import {orderedSelections, networkSelections} from './layoutSelections';
 import {sourceKey} from './studyConnections';
 
-const objectKinds=new Set(['path-uid','plane-uid','network-port']);
+const objectKinds=new Set(['path-uid','plane-uid','network-port','gain-uid']);
+export const studyObjectKind=(field,name,definition)=>definition.name==='scan_saved_thermal_cavity' && name==='gain_uid'?'gain-uid':inputWidget(field);
 
 function inlineObjects(raw) {
   try {
@@ -26,7 +27,7 @@ export function choiceValue(kind, raw) {
 export function useLayoutStudyChoices(caseId, definition, connections, manual, offeredState, ready) {
   const layouts=Object.entries(definition.input_ports || {}).filter(([,port])=>port.quantity==='optics.ordered-layout.v1' && port.shape==='state');
   const layoutKey=layouts.some(([name])=>name===definition.live_layout)?definition.live_layout:layouts.length===1?layouts[0][0]:null;
-  const enabled=ready && layoutKey && Object.values(definition.inputs.properties).some(field=>objectKinds.has(inputWidget(field)));
+  const enabled=ready && layoutKey && Object.entries(definition.inputs.properties).some(([name,field])=>objectKinds.has(studyObjectKind(field,name,definition)));
   const reference=enabled && connections[layoutKey];
   const supplied=reference
     ? (offeredState?.reference && sourceKey(reference)===sourceKey(offeredState.reference)?offeredState.value:null)

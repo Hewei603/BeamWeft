@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import {useUiText} from '../LanguageContext';
 import './PathPower.css';
 
 const fmt=v=>Number.isFinite(v)?String(Number(v.toPrecision(5))):'—';
@@ -51,16 +52,17 @@ function PowerSources({result}) {
       {row.law.internal_loss_is_absorption?'按可忽略体散射的假设计为吸收。':'归入未分解损耗。'}</p>)}</details>;
 }
 
-function Quantity({label,value,change,factor=1,max}) {
+export function Quantity({label,value,change,factor=1,max}) {
+  const ui=useUiText();
   const read=s=>s===''?null:Number(s)/factor;
-  return <div className="power-quantity"><label>{label}<input aria-label={label} type="number" step="any" min="0" max={max} placeholder="未知"
+  return <div className="power-quantity"><label>{label}<input aria-label={label} type="number" step="any" min="0" max={max} placeholder={ui('未知','Unknown')}
     value={value?.low==null?'':Number((value.low*factor).toPrecision(14))}
     onChange={e=>{const low=read(e.target.value);change(low==null?null:{...value,low});}}/></label>
-    <details><summary>范围与来源</summary><label>可选上限<input aria-label={label+'上限'} disabled={value?.low==null} type="number" step="any" min="0" max={max}
+    <details><summary>{ui('范围与来源','Range and source')}</summary><label>{ui('可选上限','Optional upper bound')}<input aria-label={label+ui('上限',' upper bound')} disabled={value?.low==null} type="number" step="any" min="0" max={max}
       value={value?.high==null?'':Number((value.high*factor).toPrecision(14))} onChange={e=>change({...value,high:read(e.target.value)})}/></label>
-    <label>来源类别<select aria-label="来源类别" disabled={!value} value={value?.basis||'assumed'} onChange={e=>change({...value,basis:e.target.value})}>
-      <option value="assumed">建模假设</option><option value="datasheet">器件资料</option><option value="measured">实验读数</option><option value="calculated">独立计算</option></select></label>
-    <label>来源位置或说明<input disabled={!value} value={value?.source||''} onChange={e=>change({...value,source:e.target.value})}/></label></details>
+    <label>{ui('来源类别','Source category')}<select aria-label={ui('来源类别','Source category')} disabled={!value} value={value?.basis||'assumed'} onChange={e=>change({...value,basis:e.target.value})}>
+      <option value="assumed">{ui('建模假设','Model assumption')}</option><option value="datasheet">{ui('器件资料','Device datasheet')}</option><option value="measured">{ui('实验读数','Measurement')}</option><option value="calculated">{ui('独立计算','Independent calculation')}</option></select></label>
+    <label>{ui('来源位置或说明','Source location or note')}<input disabled={!value} value={value?.source||''} onChange={e=>change({...value,source:e.target.value})}/></label></details>
   </div>;
 }
 
@@ -112,9 +114,13 @@ export default function PathPower({title,budget,wavelength,stages,result,plane,c
   const [selection,setSelection]=useState('');
   const stage=stages.find(s=>stageKey(s)===selection)||stages[0];
   const rules=budget?.stages||[];
-  const rule=stage && rules.find(s=>stageKey(s)===stageKey(stage));
+  const stored=stage && rules.find(s=>stageKey(s)===stageKey(stage));
+  const portPending=stage?.interaction===null;
+  const wrongPort=stored && (stored.interaction??null)!==(stage.interaction??null);
+  const rule=portPending || wrongPort ? null : stored;
   const update=(key,value)=>change({...budget,[key]:value});
-  const editLaw=law=>update('stages',[...rules.filter(s=>stageKey(s)!==stageKey(stage)),{scope:stage.scope,element_uid:stage.element_uid,law}]);
+  const editLaw=law=>update('stages',[...rules.filter(s=>stageKey(s)!==stageKey(stage)),{scope:stage.scope,
+    element_uid:stage.element_uid,...(stage.interaction && {interaction:stage.interaction}),law}]);
   const create=()=>change({wavelength_nm:wavelength??null,input_w:null,stages:[]});
   return <details className="path-power"><summary>{title}</summary>
     <fieldset disabled={disabled}>{!budget?<><p>沿光路核算单色单程功率。折射率决定光束传播，功率收支另取对应波长下的器件数据。</p>
@@ -124,12 +130,15 @@ export default function PathPower({title,budget,wavelength,stages,result,plane,c
           onChange={e=>update('wavelength_nm',e.target.value===''?null:Number(e.target.value))}/></label></div>
       {stage && <details className="power-editor"><summary>设置元件的功率参数</summary><div className="power-fields">
         <label>功率元件<select aria-label="功率元件" value={stageKey(stage)} onChange={e=>setSelection(e.target.value)}>
-          {stages.map((s,i)=><option key={stageKey(s)} value={stageKey(s)}>{i+1} · {s.name}</option>)}</select></label>
-        <label>损耗描述<select aria-label="损耗描述" value={rule?.law.mode||''} onChange={e=>{
+          {stages.map((s,i)=><option key={stageKey(s)} value={stageKey(s)}>{i+1} · {s.name}
+            {Object.hasOwn(s,'interaction') && (s.interaction==='reflect'?' · 反射出口':s.interaction==='transmit_thin'?' · 透射出口':' · 出口待选')}</option>)}</select></label>
+        <label>损耗描述<select aria-label="损耗描述" disabled={portPending} value={rule?.law.mode||''} onChange={e=>{
           if(!e.target.value)update('stages',rules.filter(s=>stageKey(s)!==stageKey(stage)));else editLaw({mode:e.target.value});
         }}><option value="">暂未指定</option><option value="net">整件功率保留率</option><option value="bulk">入面、体吸收与出面</option></select></label></div>
+        {portPending ? <p>请先在支路设置中选择此镜面的反射或透射出口。</p> : wrongPort &&
+          <p>原记录的功率参数未对应当前出口。请核对该波长的器件数据，再填写当前出口的保留率。</p>}
         {rule && <LawFields key={stageKey(stage)+rule.law.mode} law={rule.law} set={editLaw}/>}
-        <button type="button" className="btn btn-secondary" onClick={()=>editLaw({mode:'net',retained:{low:1,basis:'assumed',source:'手工选定该元件在此支路理想无损'}})}>将该元件设为理想无损</button>
+        <button type="button" className="btn btn-secondary" disabled={portPending} onClick={()=>editLaw({mode:'net',retained:{low:1,basis:'assumed',source:'手工选定该元件在此支路理想无损'}})}>将该元件设为理想无损</button>
       </details>}
       {!!result?.unused_stages?.length && <button type="button" onClick={()=>update('stages',rules.filter(s=>!result.unused_stages.some(o=>stageKey(o)===stageKey(s))))}>移除未接入的旧参数</button>}
       <details><summary>撤下功率预算</summary><p>这会从当前光路草稿移除源功率和这份预算的 {rules.length} 项元件损耗设置。</p>

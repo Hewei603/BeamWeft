@@ -22,7 +22,8 @@ def test_cavity_parameters_produce_computed_geometry():
     cav = facts["results"]["cavity_design"]
     assert cav["recommended_length_mm"] > 0
     assert cav["waist_w0_mm"] > 0
-    assert cav["element_placement"], "plan needs element positions"
+    mirrors = [p for p in cav["element_placement"] if p["element"].startswith("Mirror")]
+    assert [p["radius_mm"] for p in mirrors] == [None, 400]
     assert "deterministic physics kernel" in facts["note"]
 
 

@@ -58,7 +58,7 @@ export const workbenchApi = {
   previewComponent: async (id, body) => (await apiClient.post(`/api/cases/${id}/component-models/preview-placement`, body)).data,
   adoptSnapshot: async (id, snapshot, base, review = {}) => (await apiClient.post(`/api/cases/${id}/optical-project/adopt-snapshot`, {snapshot_id:snapshot, base_revision_id:base, ...review})).data,
   getModelInput: async (id, revision) => (await apiClient.get(`/api/cases/${id}/optical-project/model-input`, {params:{revision_id:revision}})).data,
-  getProject: async (id, revisionId, latestScanOnly = false) => (await apiClient.get(`/api/cases/${id}/optical-project`, { params: { revision_id: revisionId, latest_scan_only: latestScanOnly || undefined } })).data,
+  getProject: async (id, revisionId, latestScanOnly = false, signal) => (await apiClient.get(`/api/cases/${id}/optical-project`, { signal, params: { revision_id: revisionId, latest_scan_only: latestScanOnly || undefined } })).data,
   saveProject: async (id, payload) => (await apiClient.post(`/api/cases/${id}/optical-project`, payload)).data,
   saveVariant: async (id, payload) => (await apiClient.post(`/api/cases/${id}/optical-project/variants`, payload)).data,
   measuredLaunch: async (id, payload) => (await apiClient.post(`/api/cases/${id}/optical-project/measured-launch`, payload)).data,

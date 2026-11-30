@@ -63,7 +63,7 @@ def test_branch_source_and_registered_sides_preserve_physical_order_and_aperture
         {"uid":"mirror","name":"零厚度反射","kind":"mirror","radius_mm":90,"n":None},
         {"uid":"air","name":"屏前","kind":"space","length_mm":10}]},
         "incident_paths":[{"uid":"arm/%","name":"独立探针","target_uid":"g","through_uid":"air","target_n":1.41,
-            "downstream":[{"target_uid":"air","n":1}],"wavelength_nm":800,
+            "downstream":[{"target_uid":"air","n":1}],"wavelength_nm":800,"shared_interactions":{"mirror":"reflect"},
             "tangential":{"m2":1,"wavefront":"waist","radius_mm":.2},
             "elements":[{"uid":"g","name":"私有空气","kind":"space","length_mm":3}]}],
         "observation_planes":[{"position_reference":"fixed_z","uid":face,"name":face,"z_mm":35,"boundary_side":face}

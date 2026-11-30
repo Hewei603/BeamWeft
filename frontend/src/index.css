@@ -8,13 +8,11 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: 'Inter', 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #13111c;
-  color: #e0e0e0;
+  background-color: #0e181f;
+  color: #e7eef1;
 }
 
 code {
@@ -23,7 +21,7 @@ code {
 }
 
 a {
-  color: #6c8eef;
+  color: var(--ui-link, #a4e2d6);
   text-decoration: none;
 }
 

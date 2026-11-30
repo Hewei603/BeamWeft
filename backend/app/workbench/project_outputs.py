@@ -10,6 +10,7 @@ from .projects import read_project
 from .station_outputs import station_beams
 from .centroid_state import STATION_CENTROID, station_centers
 from .layout_prefix import saved_prefixes
+from .chain_ports import PUMP_BUDGET, frozen_pump_sample
 
 
 ABSORBED = Port(quantity="optics.absorbed-power", label="体吸收功率", unit="W", scale=1, shape="interval")
@@ -126,7 +127,12 @@ def published_project_outputs(row, quantity=None, *, compact=False, only_port=No
             where = f"{budget['name']} · {stage['name']} · {budget['wavelength_nm']:g} nm"
             prefix = (budget["path_uid"],stage["scope"],stage["uid"])
             upstream.extend(f"{stage['name']} · {m}" for m in stage.get("missing",[]))
-            for key, port in (("outgoing",FORWARD),("bulk_absorption",ABSORBED)):
+            if quantity in (None,PUMP_BUDGET.quantity):
+                sample=frozen_pump_sample(budget,stage,row["revision_id"],upstream)
+                publish((*prefix,"pump_budget"),PUMP_BUDGET,sample,where,path_uid=budget["path_uid"],
+                        element_uid=stage["uid"],scope=stage["scope"],wavelength_nm=budget["wavelength_nm"],
+                        stage_law=stage.get("law"),source_power=budget.get("input_spec"),incomplete=list(upstream))
+            for key, port in (("outgoing",FORWARD),("incoming",FORWARD),("bulk_absorption",ABSORBED)):
                 watts = (stage.get(key) or {}).get("watts")
                 if watts is None:
                     continue

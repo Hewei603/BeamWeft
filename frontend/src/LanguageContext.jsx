@@ -1,13 +1,17 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { translations } from './i18n';
+import {currentLanguage, errorText} from './uiErrors';
 
 const LanguageContext = createContext(null);
+const languageKey = 'beamweft-language';
 
 export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState('zh');
+  const [lang, setLang] = useState(currentLanguage);
 
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+    try { globalThis.localStorage?.setItem(languageKey, lang); }
+    catch { /* The preference still applies for this page. */ }
   }, [lang]);
 
   const t = (key) => {
@@ -42,4 +46,16 @@ export function LanguageProvider({ children }) {
 
 export function useLanguage() {
   return useContext(LanguageContext);
+}
+
+const chinese = (zh) => zh;
+const english = (_zh, en) => en;
+
+export function useUiText() {
+  return useLanguage()?.lang === 'en' ? english : chinese;
+}
+
+export function useErrorText() {
+  const lang=useLanguage()?.lang ?? 'zh';
+  return error=>errorText(error,lang);
 }

@@ -9,7 +9,7 @@ APIs take **nanometres** and convert internally.
 Supported models (see ``data/materials.json`` ``_meta.models``):
 
 - ``sellmeier_b``   : n^2 = 1 + sum_i B_i L2 / (L2 - C_i)
-- ``sellmeier_a``   : n^2 = A + B/(L2 - C) - D L2 (+ E L2^2 if E given)
+- ``sellmeier_a``   : n^2 = A + B/(L2 - C) - D L2 (+ E L2^2 + F L2^3 if given)
 - ``sellmeier_a_plus``: n^2 = A + sum_j Bj L2 / (L2 - Cj)
 - ``sellmeier_yag`` : n^2 = 1 + B1 L2/(L2 - C1) + B2 L2/(L2 - C2)
 - ``cauchy``        : n = A + B / L2
@@ -92,6 +92,8 @@ def _n_real_from_model(entry: dict, lambda_um: float) -> float:
         n2 = entry["A"] + entry["B"] / (l2 - entry["C"]) - entry["D"] * l2
         if "E" in entry:
             n2 += entry["E"] * l2 * l2
+        if "F" in entry:
+            n2 += entry["F"] * l2 * l2 * l2
         return math.sqrt(n2)
 
     if model == "sellmeier_a_plus":

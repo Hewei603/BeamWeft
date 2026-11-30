@@ -4,15 +4,17 @@ from __future__ import annotations
 import os
 import re
 from hashlib import sha256
-from tempfile import NamedTemporaryFile
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
 from ..case_package import PackageError, write_package
+from ..config import get_settings
 from ..project_details import DetailsConflict, ProjectDetails, project_details
 
 from ..auth.acl import case_visibility, assert_case_delete, assert_case_edit, assert_case_view, has_project_role, is_admin
@@ -22,6 +24,8 @@ from ..knowledge.ingestion import upsert_case_source
 from ..models import Attachment, ExperimentCase, GeneratedContent, Project
 from ..observability.audit import record_audit
 from ..schemas import ExperimentCaseCreate, ExperimentCaseResponse, ExperimentCaseUpdate
+from ..storage_paths import PROJECT_SUFFIX, library_data_root
+from .desktop_documents import browser_upload_available, launch_document, local_browser_origin
 
 router = APIRouter()
 
@@ -215,6 +219,37 @@ def write_case_snapshot(bind, case_id, principal, destination, opening_revision_
             assert_case_view(snapshot, case, principal)
             write_package(snapshot, case, destination, principal, opening_revision_id)
             return case.title
+
+
+@router.post("/import-project-file", status_code=status.HTTP_201_CREATED)
+def import_project_file(request: Request, file: UploadFile = File(...),
+                        principal: Principal = Depends(get_current_principal)):
+    """Open a browser-selected package as a separate local editable workspace."""
+    if not browser_upload_available(request) or not local_browser_origin(request):
+        raise HTTPException(403, "请从本机 BeamWeft 工作台打开工程文件。")
+    if Path(file.filename or "").suffix.lower() != PROJECT_SUFFIX:
+        raise HTTPException(422, "请选择 .beamweft 工程文件。")
+    upload_limit = get_settings().max_upload_size
+    if file.size is not None and file.size > upload_limit:
+        raise HTTPException(413, "文件超过浏览器打开上限，可在桌面版直接打开。")
+    try:
+        with TemporaryDirectory(prefix="beamweft-browser-open-") as tmp:
+            # The launcher's snapshot path preserves the package's original IDs
+            # without attaching the temporary file as a writable native document.
+            source = Path(tmp) / "project.zip"
+            remaining = upload_limit
+            with source.open("xb") as target:
+                while chunk := file.file.read(1024 * 1024):
+                    remaining -= len(chunk)
+                    if remaining < 0:
+                        raise HTTPException(413, "文件超过浏览器打开上限，可在桌面版直接打开。")
+                    target.write(chunk)
+            url = launch_document(source, root=library_data_root() / "browser-opened-cases")
+    except OSError as exc:
+        raise HTTPException(503, "无法创建本机工程工作副本。请检查本机存储后重试。") from exc
+    if not url:
+        raise HTTPException(503, "工作副本尚未启动，请重新打开工程文件。")
+    return {"url": url}
 
 
 @router.get("/{case_id}/project-file")

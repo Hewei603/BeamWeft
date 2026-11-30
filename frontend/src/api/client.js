@@ -1,4 +1,5 @@
 import axios from 'axios';
+import {requestError} from '../uiErrors';
 
 export const openedCase = globalThis.document?.querySelector('meta[name="beamweft-case-copy"]')?.content;
 const nativeTag = globalThis.document?.querySelector('meta[name="beamweft-native-file"]');
@@ -41,37 +42,22 @@ apiClient.interceptors.response.use(
   async (error) => {
     if (axios.isCancel(error)) return Promise.reject(error);
     if (error.response) {
-      const statusHints = {
-        400: '请求内容有误，请检查填写内容',
-        401: '未授权，请检查登录状态或 API Key',
-        403: '当前账号权限不足',
-        404: '请求的内容不存在',
-        409: '操作和当前状态冲突',
-        413: '文件超过本服务的上传上限',
-        422: '请核对输入是否满足本次操作的要求',
-        500: '服务器内部错误，请稍后再试',
-        501: '服务端缺少该功能所需的依赖，请联系维护者',
-        502: 'AI 服务返回错误',
-        503: '服务暂时不可用，请稍后再试',
-      };
-      const hint = statusHints[error.response.status];
       let responseData=error.response.data;
       if(responseData instanceof Blob && /json/i.test(responseData.type)){
         try {responseData=JSON.parse(await responseData.text());}catch{/* Fall back to the status for a malformed error body. */}
       }
       const explanation = responseData?.detail;
       const detail = formatErrorDetail(explanation || error.response.statusText);
-      console.error('API error', error.response.status, detail);
-      const validationMessage = error.response.status === 422 && typeof explanation === 'string' && explanation.trim();
-      const message = validationMessage || (hint ? `${hint}（${detail}）` : `${error.response.status}: ${detail}`);
-      const failure = new Error(message);
-      failure.status = error.response.status;
-      return Promise.reject(failure);
+      const status = error.response.status;
+      const requestId = responseData?.request_id;
+      const validationIssues = status === 422 && Array.isArray(explanation) ? explanation : undefined;
+      console.error('API error',status,requestId || '');
+      return Promise.reject(requestError({kind:'http', status, detail, requestId, validationIssues}));
     }
 
     if (error.request) {
       console.error('API unreachable', API_BASE_URL);
-      return Promise.reject(new Error(`未收到服务端回执。请检查与 ${API_BASE_URL} 的连接。`));
+      return Promise.reject(requestError({kind:'network',origin:API_BASE_URL}));
     }
 
     return Promise.reject(new Error(error.message || 'Unexpected API error'));

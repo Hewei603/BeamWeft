@@ -205,6 +205,7 @@ WAVE_STUDY = Study(
         "window_power": "图内功率 / 原始入射功率",
         "shape_change": "两种网格的相对强度差 L¹",
         "cell_mm": "精网格间距 / mm",
+        "first_dark_ring_mm": "轴上第一暗环半径 / mm（双网格核对）",
     },
     table=(
         "rows",

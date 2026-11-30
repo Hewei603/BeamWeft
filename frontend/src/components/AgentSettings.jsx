@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getAgentSettings, saveAgentSettings, getCodexStatus, testCodexConnection } from '../api/settings';
-import { useLanguage } from '../LanguageContext';
+import { getAgentSettings, saveAgentSettings, getCodexStatus, testCodexConnection, testApiConnection } from '../api/settings';
+import { useErrorText, useLanguage } from '../LanguageContext';
 
 const legacyCodexEfforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
@@ -25,6 +25,7 @@ export function AgentSettingsLauncher({children, className}) {
 }
 
 export default function AgentSettings({onDismiss}) {
+  const errorLabel=useErrorText();
   const { t } = useLanguage();
   const [config, setConfig] = useState(null);
   const [provider, setProvider] = useState('mock');
@@ -73,7 +74,7 @@ export default function AgentSettings({onDismiss}) {
       setConfig(data);
       selectProvider(data, data.provider);
     }).catch((err) => {
-      if (active) setError(err.message);
+      if (active) setError(err);
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -117,17 +118,17 @@ export default function AgentSettings({onDismiss}) {
           error: runtime.ready ? undefined : runtime.message,
         } : previous.status,
       }));
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err); }
     finally { setChecking(false); }
   };
 
   const testCodex = async () => {
-    if (!model.trim()) { setError(t('agentSettings.modelRequired')); return; }
+    if (!model.trim()) { setError({key:'agentSettings.modelRequired'}); return; }
     setTesting(true); setError(''); setTestResult('');
     try {
-      const result = await testCodexConnection(payload());
-      setTestResult(t('agentSettings.testSucceeded') + ' · ' + result.model);
-    } catch (err) { setError(err.message); }
+      const result = await (codex ? testCodexConnection : testApiConnection)(payload());
+      setTestResult(t('agentSettings.testSucceeded') + ' · ' + result.model + ' · 测试未保存配置');
+    } catch (err) { setError(err); }
     finally { setTesting(false); }
   };
 
@@ -144,7 +145,7 @@ export default function AgentSettings({onDismiss}) {
       setSaved(true);
       window.dispatchEvent(new CustomEvent('agent-settings-updated', { detail: data.status }));
     } catch (err) {
-      setError(err.message);
+      setError(err);
       setShowKey(false);
     } finally {
       setSaving(false);
@@ -168,7 +169,7 @@ export default function AgentSettings({onDismiss}) {
       </div>
 
       {loading && <p role="status">{t('common.loading')}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error.key ? t(error.key) : errorLabel(error)}</p>}
       {!loading && !config && (
         <button className="btn btn-secondary" type="button" onClick={() => {
           setLoading(true); setError(''); setReload((value) => value + 1);
@@ -284,6 +285,10 @@ export default function AgentSettings({onDismiss}) {
                     <p className="agent-settings-hint" id="agent-base-hint">{t('agentSettings.baseHint')}</p>
                   </details>
                 )}
+                <div className="agent-settings-actions"><button className="btn btn-secondary" type="button" onClick={testCodex}>
+                  {testing ? t('agentSettings.testing') : t('agentSettings.testConnection')}</button>
+                  <small>使用当前表单发起一次真实模型与工具协议测试，可能计入服务商用量；不会保存配置或提交工程资料。</small></div>
+                {testResult && <p className="agent-settings-success" role="status">{testResult}</p>}
               </>
             )}
 
