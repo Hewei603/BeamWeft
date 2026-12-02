@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { inventoryApi, inventoryCategoryLabels } from '../api/inventory';
-import { useLanguage } from '../LanguageContext';
+import { useLanguage, useUiText } from '../LanguageContext';
 import ComponentEditor, { crystalDescription } from '../components/ComponentEditor';
 import ReturnLoanDialog from '../components/ReturnLoanDialog';
+import InventoryImportReview from '../components/InventoryImportReview';
+import {createLatestRead} from '../components/latestRead';
 
 function coatingChip(coating) {
   const range = coating.wl_min_nm === coating.wl_max_nm
@@ -17,12 +19,15 @@ function coatingChip(coating) {
 
 function InventoryPage() {
   const { t, te } = useLanguage();
+  const ui=useUiText();
   const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(true);
   const [error, setError] = useState(null);
   const [importReport, setImportReport] = useState(null);
-  const [importing, setImporting] = useState(false);
+  const [itemReads] = useState(createLatestRead);
+  const [appliedFilters,setAppliedFilters]=useState(null);
+  const [itemsError,setItemsError]=useState('');
   const [filters, setFilters] = useState({ category: '', wavelengthNm: '', functionName: '' });
   const [nameQuery, setNameQuery] = useState(searchParams.get('search') || '');
   const [showReview, setShowReview] = useState(false);
@@ -32,29 +37,33 @@ function InventoryPage() {
     lambda1: '1064', lambda2: '', pmType: '', crystalMat: '',
   });
   const [matchResult, setMatchResult] = useState(null);
+  const [curvatureKind,setCurvatureKind]=useState('any');
   const [matching, setMatching] = useState(false);
   const [sources, setSources] = useState([]);
+  const [sourcesError,setSourcesError]=useState('');
   const [loans, setLoans] = useState([]);
   const [loansError, setLoansError] = useState(''), [loadingLoans, setLoadingLoans] = useState(true);
   const [returningLoan, setReturningLoan] = useState(null);
   const [editorItem, setEditorItem] = useState(undefined);
   const [savedNotice, setSavedNotice] = useState('');
+  const [workflow,setWorkflow]=useState('browse');
 
   const savedComponent = async item => {
     setEditorItem(undefined);
     setSavedNotice(`已保存到元件库 · #${item.id} ${item.name}`);
     const emptyFilters = { category: '', wavelengthNm: '', functionName: '' };
     setFilters(emptyFilters); setShowReview(false); setNameQuery(item.name);
-    await Promise.all([loadItems(emptyFilters, false), loadSources()]);
+    await Promise.all([loadItems({...emptyFilters,nameQuery:item.name}, false), loadSources()]);
   };
 
-  useEffect(() => { loadItems(); loadSources(); loadLoans(); }, []);
+  useEffect(() => { loadItems(); loadSources(); loadLoans(); return ()=>itemReads.cancel(); }, []);
 
   const loadSources = async () => {
     try {
       setSources(await inventoryApi.listSources());
-    } catch {
-      setSources([]);
+      setSourcesError('');
+    } catch(cause) {
+      setSourcesError(cause.message);
     }
   };
 
@@ -128,39 +137,22 @@ function InventoryPage() {
 
   const loadItems = async (override = {}, reviewFlag = showReview) => {
     setLoadingItems(true);
-    setError(null);
-    try {
-      const merged = { ...filters, ...override };
-      const data = await inventoryApi.listItems({
+    setItemsError('');
+    const merged = { ...filters, nameQuery:nameQuery.trim(), ...override };
+    await itemReads.run(()=>inventoryApi.listItems({
         category: merged.category || undefined,
+        nameQuery: merged.nameQuery,
         wavelengthNm: merged.wavelengthNm ? Number(merged.wavelengthNm) : undefined,
         functionName: merged.functionName || undefined,
         needsReview: reviewFlag,
         limit: 500,
-      });
-      setItems(data);
-    } catch (err) {
-      setError(t('inventoryPage.loadFailed') + err.message);
-    } finally {
-      setLoadingItems(false);
-    }
+      }), {success:data=>{setItems(data);setAppliedFilters({...merged, review:reviewFlag});},
+        failure:err=>setItemsError(t('inventoryPage.loadFailed')+err.message), settled:()=>setLoadingItems(false)});
   };
 
-  const handleImport = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-    setImporting(true);
-    setError(null);
-    try {
-      const report = await inventoryApi.importWorkbook(file);
-      setImportReport(report);
-      event.target.value = '';
-      await Promise.all([loadItems(), loadSources(), loadLoans()]);
-    } catch (err) {
-      setError(t('inventoryPage.importFailed') + err.message);
-    } finally {
-      setImporting(false);
-    }
+  const imported = async report => {
+    setImportReport(report);
+    await Promise.all([loadItems(), loadSources(), loadLoans()]);
   };
 
   const handleMatch = async (event) => {
@@ -234,6 +226,9 @@ function InventoryPage() {
     if (item.dimensions) parts.push(item.dimensions);
     return parts.join(' · ') || '-';
   };
+  const visibleItems=items;
+  const filtered=Boolean(appliedFilters && Object.values(appliedFilters).some(Boolean));
+  const clearFilters=()=>{const next={category:'',wavelengthNm:'',functionName:''};setFilters(next);setShowReview(false);setNameQuery('');loadItems({...next,nameQuery:''},false);};
 
   return (
     <div>
@@ -250,12 +245,16 @@ function InventoryPage() {
       {returningLoan && <ReturnLoanDialog loan={returningLoan} onReturn={handleReturn} onClose={() => setReturningLoan(null)} />}
       {savedNotice && <p className="component-success" role="status">{savedNotice}</p>}
       {editorItem !== undefined && <ComponentEditor key={editorItem?.id || 'new'} item={editorItem} onSaved={savedComponent} onCancel={() => setEditorItem(undefined)} />}
+      <nav className="tab-row" aria-label={ui('元件库工作方式','Inventory workflow')}>
+        {[['browse','查看库存','Browse stock'],['import','导入清单','Import workbook'],['match','按需求匹配','Match requirements']].map(([key,zh,en])=><button key={key} type="button"
+          className={workflow===key?'tab active':'tab'} aria-pressed={workflow===key} onClick={()=>setWorkflow(key)}>{ui(zh,en)}</button>)}
+      </nav>
 
-      <div className="grid-2">
-        <div className="card">
+      <div hidden={workflow==='browse'}>
+        <div className="card" hidden={workflow!=='import'}>
           <h2 className="card-title">{t('inventoryPage.importTitle')}</h2>
-          <input type="file" accept=".xlsx" onChange={handleImport} disabled={importing} />
-          <p className="muted">{importing ? t('inventoryPage.importing') : t('inventoryPage.importHint')}</p>
+          {sourcesError && <p className="error" role="alert">批次目录读取失败：{sourcesError} <button type="button" onClick={loadSources}>重新读取批次</button></p>}
+          <InventoryImportReview sources={sources} onImported={imported}/>
           {importReport && (
             <div className="stat-row">
               <div className="stat-chip"><span className="stat-label">{t('inventoryPage.importedItems')}</span><span className="stat-value">{importReport.imported}</span></div>
@@ -278,7 +277,7 @@ function InventoryPage() {
           )}
         </div>
 
-        <form className="card" onSubmit={handleMatch}>
+        <form className="card" onSubmit={handleMatch} hidden={workflow!=='match'}>
           <h2 className="card-title">{t('inventoryPage.matchTitle')}</h2>
           <p className="muted">{t('inventoryPage.matchHint')}</p>
           <div className="input-row">
@@ -310,7 +309,10 @@ function InventoryPage() {
               <div className="input-row">
                 <label>
                   {t('inventoryPage.reqRoc')}
-                  <input value={matchForm.roc} onChange={(e) => setMatchForm({ ...matchForm, roc: e.target.value })} placeholder="400 / flat" />
+                  <select aria-label="曲率条件" value={curvatureKind} onChange={event=>{setCurvatureKind(event.target.value);setMatchForm({...matchForm,roc:event.target.value==='flat'?'flat':''});}}>
+                    <option value="any">不限曲率</option><option value="flat">平面镜</option><option value="curved">指定曲率半径</option></select>
+                  {curvatureKind==='curved' && <input aria-label="指定曲率半径 / mm" type="number" step="any" required value={matchForm.roc}
+                    onChange={event=>setMatchForm({...matchForm,roc:event.target.value})} placeholder="曲率半径 / mm"/>}
                 </label>
                 <label>
                   {t('inventoryPage.reqMinD')}
@@ -364,7 +366,7 @@ function InventoryPage() {
         </form>
       </div>
 
-      {matchResult && (
+      {workflow==='match' && matchResult && (
         <div className="card">
           <h2 className="card-title">{t('inventoryPage.verdictTitle')}</h2>
           <p className="result-summary">{matchResult.summary}</p>
@@ -404,9 +406,9 @@ function InventoryPage() {
         </div>
       )}
 
-      <div className="card">
+      <div hidden={workflow!=='browse'}><div className="card">
         <h2 className="card-title">{t('inventoryPage.filterTitle')}</h2>
-        <div className="input-row">
+        <form className="input-row" onSubmit={event=>{event.preventDefault();loadItems();}}>
           <label>
             {t('inventoryPage.category')}
             <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })}>
@@ -429,10 +431,10 @@ function InventoryPage() {
           </label>
           <label>
             {t('inventoryPage.nameFilter')}
-            <input value={nameQuery} onChange={(e) => setNameQuery(e.target.value)} placeholder="拉曼 / SESAM ..." />
+            <input value={nameQuery} maxLength={180} onChange={(e) => setNameQuery(e.target.value)} placeholder={ui('拉曼 / SESAM …','Raman / SESAM …')} />
           </label>
-          <button className="btn btn-primary" onClick={() => loadItems()} type="button">{t('inventoryPage.searchBtn')}</button>
-        </div>
+          <button className="btn btn-primary" type="submit">{t('inventoryPage.searchBtn')}</button>
+        </form>
         <label className="checkbox-row">
           <input type="checkbox" checked={showReview}
             onChange={(e) => { setShowReview(e.target.checked); loadItems({}, e.target.checked); }} />
@@ -441,10 +443,17 @@ function InventoryPage() {
       </div>
 
       <div className="card">
-        <p className="muted">{t('inventoryPage.totalItems')} {items.filter((i) => i.name.toLowerCase().includes(nameQuery.trim().toLowerCase())).length} {t('inventoryPage.itemsUnit')}</p>
+        {appliedFilters && <p className="muted">{ui('下方结果条件：','Showing results for: ')}{appliedFilters.category?t('inventoryPage.'+inventoryCategoryLabels[appliedFilters.category]):ui('全部类别','All categories')} ·{' '}
+          {appliedFilters.wavelengthNm?appliedFilters.wavelengthNm+' nm':ui('不限波长','Any wavelength')} · {appliedFilters.functionName || ui('不限功能','Any function')} · {appliedFilters.review?ui('仅待复核','Review needed'):ui('全部解析状态','Any parse status')}
+          {appliedFilters.nameQuery && (ui(' · 名称含「',' · Name contains “')+appliedFilters.nameQuery+ui('」','”'))}
+          {JSON.stringify({...filters,nameQuery:nameQuery.trim(),review:showReview})!==JSON.stringify(appliedFilters) && ui('。填写中的条件尚未应用，请点击筛选。','. Apply the current filters to update these results.')}</p>}
+        {itemsError && <p className="error" role="alert">{itemsError}{appliedFilters && ' 下方保留上次成功读取的结果。'} <button type="button" onClick={()=>loadItems()}>重试当前筛选</button></p>}
+        <p className="muted">{t('inventoryPage.totalItems')} {visibleItems.length} {t('inventoryPage.itemsUnit')}</p>
         {items.length >= 500 && <div className="disclaimer">{t('inventoryPage.truncated')}</div>}
-        {loadingItems ? <p>{t('common.loading')}</p> : items.length === 0 ? (
-          <p>{t('inventoryPage.noItems')}</p>
+        {loadingItems ? <p role="status">{t('common.loading')}</p> : !appliedFilters ? null : visibleItems.length === 0 ? (
+          filtered ? <p>当前条件下没有匹配元件。<button type="button" className="btn btn-secondary" onClick={clearFilters}>清除筛选并查看库存</button></p>
+            : <p>库存中还没有元件。<button type="button" className="btn btn-secondary" onClick={()=>setWorkflow('import')}>导入清单</button>
+              <button type="button" className="btn btn-secondary" onClick={()=>setEditorItem(null)}>新增元件</button></p>
         ) : (
           <div className="table-scroll">
           <table className="mini-table wide">
@@ -459,7 +468,7 @@ function InventoryPage() {
               </tr>
             </thead>
             <tbody>
-              {items.filter((i) => i.name.toLowerCase().includes(nameQuery.trim().toLowerCase())).map((item) => (
+              {visibleItems.map((item) => (
                 <tr key={item.id} className={item.parse_confidence !== 'parsed' ? 'row-review' : ''}>
                   <td className="name-cell"><strong>{item.name}</strong>
                     {item.crystal_spec && <p className="component-inventory-summary">{crystalDescription(item)}<br />端面：{item.crystal_spec.coating_note || '待核实'}</p>}
@@ -515,6 +524,7 @@ function InventoryPage() {
           </table>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

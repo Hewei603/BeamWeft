@@ -6,10 +6,12 @@ import re
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, PlainTextResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, and_, case as sql_case
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
@@ -21,7 +23,8 @@ from ..auth.acl import case_visibility, assert_case_delete, assert_case_edit, as
 from ..auth.security import Principal, get_current_principal
 from ..database import get_db
 from ..knowledge.ingestion import upsert_case_source
-from ..models import Attachment, ExperimentCase, GeneratedContent, Project
+from ..models import Attachment, ExperimentCase, GeneratedContent, Project, AgentTask
+from ..case_activity import attach_task_activity
 from ..observability.audit import record_audit
 from ..schemas import ExperimentCaseCreate, ExperimentCaseResponse, ExperimentCaseUpdate
 from ..storage_paths import PROJECT_SUFFIX, library_data_root
@@ -102,28 +105,40 @@ async def list_cases(
 
 @router.get("/library")
 def case_library(request: Request, q: str = Query("", max_length=255), before: int | None = Query(None, gt=0),
+                 order: Literal["created","activity"] = "created", before_activity: datetime | None = None,
                  limit: int = Query(24, ge=1, le=100), db: Session = Depends(get_db),
                  principal: Principal = Depends(get_current_principal)):
-    """Browse in descending creation order without loading optical models or execution history."""
+    """Browse authorized cases with compact task receipts, without optical payloads."""
     case = ExperimentCase
     files = select(func.count(Attachment.id)).where(Attachment.case_id == case.id).scalar_subquery()
     contents = select(GeneratedContent.id).where(GeneratedContent.case_id == case.id)
     revision = contents.where(GeneratedContent.content_type == "optical_project").order_by(GeneratedContent.id.desc()).limit(1)
     studies = contents.with_only_columns(func.count(GeneratedContent.id)).where(GeneratedContent.content_type == "scientific_study")
+    content_time = select(func.max(GeneratedContent.generated_at)).where(GeneratedContent.case_id == case.id).correlate(case).scalar_subquery()
+    task_time = select(func.max(func.coalesce(AgentTask.updated_at,AgentTask.created_at))).where(AgentTask.case_id == case.id).correlate(case).scalar_subquery()
+    base_time = func.coalesce(case.updated_at,case.created_at)
+    content_activity = sql_case((content_time > base_time,content_time),else_=base_time)
+    activity = sql_case((task_time > content_activity,task_time),else_=content_activity)
     query = select(case.id, case.title, func.substr(case.description, 1, 240).label("description"),
                    case.created_at, case.status, case.project_id, case.cavity_type, case.tags,
                    files.label("file_count"), revision.scalar_subquery().label("revision_id"),
-                   studies.scalar_subquery().label("study_count"))
+                   studies.scalar_subquery().label("study_count"),activity.label("activity_at"))
     restriction = case_visibility(principal)
     if restriction is not None:
         query = query.where(restriction)
     if before is not None:
-        query = query.where(case.id < before)
+        if order == "activity":
+            if before_activity is None:
+                raise HTTPException(422,"继续按最近活动翻页需要同页返回的活动时间。")
+            query = query.where(or_(activity < before_activity,and_(activity == before_activity,case.id < before)))
+        else:
+            query = query.where(case.id < before)
     if term := q.strip():
         query = query.where(or_(case.title.icontains(term, autoescape=True),
                                 case.description.icontains(term, autoescape=True)))
-    rows = db.execute(query.order_by(case.id.desc()).limit(limit + 1)).mappings().all()
+    rows = db.execute(query.order_by(*([activity.desc()] if order == "activity" else []),case.id.desc()).limit(limit + 1)).mappings().all()
     items = [dict(row) for row in rows[:limit]]
+    attach_task_activity(db,items)
     opened = getattr(request.app.state, "opened_case", None)
     if opened:
         for item in items:
@@ -132,7 +147,8 @@ def case_library(request: Request, q: str = Query("", max_length=255), before: i
                 if opened.get("opening_revision_id") is not None:
                     item["opening_revision_id"] = opened["opening_revision_id"]
                 break
-    return {"items": items, "next_before": rows[limit - 1]["id"] if len(rows) > limit else None}
+    return {"items": items, "next_before": rows[limit - 1]["id"] if len(rows) > limit else None,
+            "next_activity":rows[limit - 1]["activity_at"] if len(rows)>limit and order=="activity" else None}
 
 
 @router.get("/{case_id}", response_model=CaseDetail)

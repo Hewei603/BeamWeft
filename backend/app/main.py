@@ -15,6 +15,7 @@ from .database import Base, engine, sync_additive_schema
 from .version import APP_NAME, APP_VERSION
 from .api import workbench
 from .api import inventory_label
+from . import license_api
 from .api import desktop_documents
 from . import models  # noqa: F401 - register SQLAlchemy models
 from .attachment_evidence import OriginalRemoved
@@ -62,6 +63,8 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 
+app.middleware("http")(license_api.license_middleware)
+
 # Keep CORS outside the error middleware so even an unexpected failure is
 # readable by the frontend, rather than being reported as an offline backend.
 app.add_middleware(
@@ -79,6 +82,7 @@ app.add_middleware(
 # file — case attachments, lab documents, the inventory workbook — to anyone
 # who can reach the port, even with REQUIRE_AUTH=true.
 
+app.include_router(license_api.router, prefix="/api/license", tags=["license"])
 app.include_router(cases.router, prefix="/api/cases", tags=["cases"])
 app.include_router(desktop_documents.router, prefix="/api/desktop", tags=["desktop"])
 app.include_router(case_modules.router, prefix="/api/cases", tags=["case-modules"])

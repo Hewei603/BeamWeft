@@ -5,8 +5,9 @@ import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
@@ -20,6 +21,8 @@ from ..inventory.crystals import ManualItemCreate, ManualItemPatch
 from ..inventory.service import create_item, update_item, InventoryItemMissing, InventoryPermissionError
 from ..models import CoatingSpec, InventoryItem, InventoryLoan
 from ..observability.audit import record_audit
+from ..review_receipts import lock_review
+from .inventory_review import router as review_router
 from ..schemas import (
     ComponentMatchRequest,
     InventoryBorrowRequest,
@@ -30,6 +33,7 @@ from ..schemas import (
 )
 
 router = APIRouter()
+router.include_router(review_router)
 settings = get_settings()
 
 
@@ -106,6 +110,7 @@ async def import_inventory(
     stored.write_bytes(content)
 
     source_name = os.path.basename(file.filename or "inventory.xlsx")
+    lock_review(db, "inventory:" + source_name)
 
     # Require returns before reconciling a batch: its revised quantity/specs
     # must not invalidate items currently signed out.
@@ -125,6 +130,10 @@ async def import_inventory(
             detail=(f"该清单还有 {outstanding} 件元件借出未归还,重新导入会让借用记录对不上元件。"
                     f"请先在元件表里逐件点「归还」,再重新导入。"),
         )
+
+    if db.query(InventoryItem.id).filter(InventoryItem.source_file == source_name).first():
+        stored.unlink(missing_ok=True)
+        raise HTTPException(409, "同名批次已存在。请先通过导入预览审阅差异，再确认更新库存。")
 
     try:
         report = refresh_workbook(db, stored, source_file=source_name)
@@ -405,6 +414,7 @@ async def set_item_condition(
 @router.get("/items", response_model=list[InventoryItemResponse])
 async def list_items(
     category: str | None = None,
+    q: Annotated[str, Query(max_length=180)] = "",
     wavelength_nm: float | None = None,
     function: str | None = None,
     needs_review: bool = False,
@@ -425,6 +435,8 @@ async def list_items(
     query = db.query(InventoryItem).options(selectinload(InventoryItem.coatings))
     if category:
         query = query.filter(InventoryItem.category == category)
+    if term := q.strip():
+        query = query.filter(InventoryItem.name.icontains(term, autoescape=True))
     if needs_review:
         query = query.filter(InventoryItem.parse_confidence != "parsed")
     if wavelength_nm is not None or function:

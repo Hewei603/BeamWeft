@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chainAnchorPosition,chainOpticalGeometry,chainReferencePlane} from '../src/components/chainOpticalGeometry.js';
+import {chainAnchorPosition,chainOpticalGeometry,chainOutcouplingStates,chainReferencePlane} from '../src/components/chainOpticalGeometry.js';
 
 const space=(uid,length_mm) => ({uid,name:uid,kind:'space',length_mm,n:1});
 const lens=(uid,focal_mm=100) => ({uid,name:uid,kind:'lens',focal_mm});
@@ -122,6 +122,49 @@ test('saved profiles retain breaks, isolated points, face jumps and all original
 test('raw analyses with only solved reference points remain points, never inferred continuous envelopes',()=>{
   const scene=chainOpticalGeometry(graph([layout('a')]),{a:{planes:{tangential:{input:{z_mm:0,radius_mm:.1},elements:[{z_mm:100,radius_mm:.2}]}}}});
   assert.deepEqual(scene.sections[0].profiles.tangential,[[[0,.1]],[[100,.2]]]);
+});
+
+test('a cavity mode preview and mirror registration do not establish a propagating output',()=>{
+  const cavity=layout('cavity',[mirror('rear'),space('gap',80),mirror('oc')],1030,[plane('exit','oc',0)]);
+  cavity.project.system.mode='standing_wave';
+  const next=layout('next',[space('free',20)],1030,[plane('input','free',0)]);
+  const optics=graph([cavity,next,
+    {uid:'thermal',kind:'study',method:'scan_bound_thermal_cavity'},
+    {uid:'drive',kind:'study',method:'prepare_crystal_drive',section:'next'}],
+    [link(endpoint('cavity','exit'),endpoint('next','input'))],[
+      {from_node:'cavity',from_port:'v1/layout',to_node:'thermal',to_input:'layout'},
+      {from_node:'thermal',from_port:'rows.1.power_waveform',to_node:'drive',to_input:'waveform'},
+    ]);
+  const analyses={cavity:{planes:{tangential:{profile:[[0,.35],[80,.2]]}}}};
+  const draft=chainOpticalGeometry(optics,analyses);
+  assert.equal(draft.sections[0].cavityModes[0].field_basis,'cavity-mode');
+  assert.deepEqual(draft.sections[1].traces,[]);
+  const [outlet]=chainOutcouplingStates(draft,optics,null);
+  assert.deepEqual([outlet.wavelength_nm,outlet.z_mm,outlet.state],[1030,80,'pending']);
+  assert.equal(chainOutcouplingStates(draft,optics,null,true)[0].state,'running');
+  assert.equal(chainOutcouplingStates(draft,optics,{nodes:[]})[0].state,'unavailable');
+
+  const run={nodes:[{uid:'thermal',status:'partial',outputs:{'rows.1.cycle_average_w':{
+    value:0,port:{condition_values:{'optics.vacuum-wavelength.nm':1030}},
+  }}}]};
+  assert.equal(chainOutcouplingStates(draft,optics,run)[0].state,'dark');
+  run.nodes[0].outputs['rows.1.cycle_average_w'].value=2;
+  assert.equal(chainOutcouplingStates(draft,optics,run)[0].fieldAvailable,false);
+  assert.equal(chainOutcouplingStates(draft,optics,run)[0].state,'emitting');
+  run.spatial={segments:[
+    {node_uid:'cavity',path_uid:'primary',wavelength_nm:1030,basis:'hot-cavity-mode',
+      samples:[{z_mm:80,radii_mm:{tangential:.2}}]},
+    {node_uid:'next',path_uid:'primary',wavelength_nm:1030,samples:[
+      {z_mm:0,power_w:100,radii_mm:{tangential:.2}},
+      {z_mm:20,power_w:100,radii_mm:{tangential:.25}},
+    ]},
+  ]};
+  const solved=chainOpticalGeometry(optics,analyses,run.spatial);
+  assert.equal(solved.sections[0].cavityModes.length,1);
+  assert.equal(solved.sections[0].traces[0].width_basis,'gaussian');
+  assert.deepEqual(solved.sections[1].traces[0].segments,[[[80,.2],[100,.25]]]);
+  const [output]=chainOutcouplingStates(solved,optics,run);
+  assert.deepEqual([output.state,output.fieldAvailable,output.averagePowerW],['emitting',true,2]);
 });
 
 test('physical links require matching known wavelength and an incident path that really reaches its plane',()=>{

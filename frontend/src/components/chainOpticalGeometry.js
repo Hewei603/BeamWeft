@@ -97,7 +97,8 @@ function solvedTracesFor(spatial, sectionUid, offset) {
       }
       return groups.length ? [{path_uid:segment.path_uid, name:segment.channel_uid, axis,
         wavelength_nm:segment.wavelength_nm, segments:groups, field_basis:'solved-field',
-        width_basis:'second_moment', time_ns:segment.time_ns}] : [];
+        solution_basis:segment.basis, width_basis:segment.basis==='hot-cavity-mode'?'gaussian':'second_moment',
+        time_ns:segment.time_ns}] : [];
     }));
 }
 
@@ -219,12 +220,14 @@ export function chainOpticalGeometry(graph, analysesByNode={}, spatial=null) {
       .map(([pathUid,roles])=>({pathUid,roles:[...roles]}));
     const solved=solvedTracesFor(spatial,node.uid,offset);
     const hasHotMode=project.system.mode!=='single_pass'&&solved.some(trace=>trace.path_uid==='primary');
-    const traces=[...tracesFor(project,analysis,offset,deferredFields).filter(trace=>!hasHotMode||trace.field_basis!=='cavity-mode'),...solved];
+    const preview=tracesFor(project,analysis,offset,deferredFields);
+    const cavityModes=preview.filter(trace=>trace.field_basis==='cavity-mode');
+    const traces=[...preview.filter(trace=>!hasHotMode||trace.field_basis!=='cavity-mode'),...solved];
     const unsolved=deferredFields.filter(field=>!solved.some(trace=>trace.path_uid===field.pathUid));
     const section={uid:node.uid,label:node.label,node,project,offset_mm:offset,component:component.uid,
       registered:component.registered,placement_valid:component.consistent,
       coordinate_status:!component.consistent ? 'conflicting_registration' : component.registered ? 'registered' : 'local',
-      positions,routes,planes,traces,deferredFields:unsolved,profiles:Object.fromEntries(axes.map(axis => [axis,traces.find(trace => trace.path_uid === 'primary' && trace.axis === axis)?.segments || []])),
+      positions,routes,planes,traces,cavityModes,deferredFields:unsolved,profiles:Object.fromEntries(axes.map(axis => [axis,traces.find(trace => trace.path_uid === 'primary' && trace.axis === axis)?.segments || []])),
       has_analysis:Boolean(analysis)};
     if (project.network?.components?.length) issues.push(issue('network_without_axial_registration',
       '网络器件没有登记到此轴向光路；网络连接保留在区段工程中。',{node_uid:node.uid},'Network components have no registration to this axial train and remain in the section model.'));
@@ -269,6 +272,51 @@ export function chainOpticalGeometry(graph, analysesByNode={}, spatial=null) {
   const bounds={x_min_mm:0,x_max_mm:0,lane_min:0,lane_max:Math.max(0,nextLane-1)};
   for (const section of sections) {bounds.x_min_mm=Math.min(bounds.x_min_mm,section.x0_mm);bounds.x_max_mm=Math.max(bounds.x_max_mm,section.x1_mm);}
   return {sections,links,gaps,components,issues,bounds};
+}
+
+const thermalOutputMethods = new Set(['scan_bound_thermal_cavity','scan_saved_thermal_cavity']);
+
+function registeredOutputPower(graph, run, link) {
+  const nodes = new Map(graph.nodes.map(node=>[node.uid,node]));
+  const thermalStages = new Set(graph.edges.filter(edge=>edge.from_node===link.from.node && edge.from_port==='v1/layout' &&
+    edge.to_input==='layout' && thermalOutputMethods.has(nodes.get(edge.to_node)?.method)).map(edge=>edge.to_node));
+  const drives = graph.edges.filter(edge=>edge.to_input==='waveform' && thermalStages.has(edge.from_node) &&
+    nodes.get(edge.to_node)?.method==='prepare_crystal_drive' && nodes.get(edge.to_node)?.section===link.to.node);
+  if(drives.length!==1)return null;
+  const drive=drives[0], row=/^rows\.(\d+)\.power_waveform$/u.exec(drive.from_port)?.[1];
+  const step=run.nodes?.find(node=>node.uid===drive.from_node);
+  if(row==null || !['completed','partial'].includes(step?.status))return null;
+  const port=step.outputs?.[`rows.${row}.cycle_average_w`];
+  const wavelength=port?.port?.condition_values?.['optics.vacuum-wavelength.nm'];
+  return finite(wavelength) && sameWavelength(wavelength,link.from.wavelength_nm) &&
+    finite(port.value) && port.value>=0 ? port.value : null;
+}
+
+/** A registered mirror exit is a location. Power and a propagated envelope need run evidence. */
+export function chainOutcouplingStates(scene, graph, run, running=false) {
+  const bySection=new Map(scene.sections.map(section=>[section.uid,section]));
+  const outlets=new Map();
+  for(const link of scene.links) {
+    if(!link.valid || link.from.path_uid!=='primary')continue;
+    const cavity=bySection.get(link.from.node), downstream=bySection.get(link.to.node);
+    const mirror=cavity?.positions.at(-1);
+    if(cavity?.project.system.mode!=='standing_wave' || !cavity.placement_valid || !downstream?.placement_valid ||
+      mirror?.element.kind!=='mirror' || !samePosition(link.from.z_mm,mirror.end))continue;
+    const fieldAvailable=run?.spatial?.segments?.some(segment=>segment.node_uid===link.to.node &&
+      segment.path_uid===link.to.path_uid && sameWavelength(segment.wavelength_nm,link.from.wavelength_nm) &&
+      segment.samples?.some(sample=>samePosition(sample.z_mm,link.to.local_z_mm) && finite(sample.power_w) &&
+        sample.power_w>0 && axes.some(axis=>finite(sample.radii_mm?.[axis]) && sample.radii_mm[axis]>0)))??false;
+    const averagePowerW=run?registeredOutputPower(graph,run,link):null;
+    const state=running?'running':!run?'pending':fieldAvailable||averagePowerW>0?'emitting':
+      averagePowerW===0?'dark':'unavailable';
+    const key=cavity.uid;
+    const previous=outlets.get(key);
+    if(!previous || state==='emitting'&&!previous.fieldAvailable || previous.state==='unavailable'&&state==='dark'){
+      outlets.set(key,{key,sectionUid:key,wavelength_nm:link.from.wavelength_nm,z_mm:link.from.z_mm,
+        state,fieldAvailable,averagePowerW});
+    }
+  }
+  return [...outlets.values()];
 }
 
 // Shared by archived wavelength markers and receivers; never use array index

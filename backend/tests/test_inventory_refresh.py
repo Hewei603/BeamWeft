@@ -12,8 +12,12 @@ def _upload(client, rows, filename="refresh.xlsx"):
     data = BytesIO()
     workbook.save(data)
     workbook.close()
-    return client.post("/api/inventory/import", files={"file": (filename, data.getvalue(),
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    existing = any(item["source_file"] == filename for item in _items(client))
+    preview = client.post("/api/inventory/import/preview", data={"source_file":filename, "mode":"replace" if existing else "new"},
+        files={"file": (filename, data.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    if preview.status_code != 200:
+        return preview
+    return client.post("/api/inventory/import/confirm", json={"preview_id":preview.json()["preview_id"], "confirm":True})
 
 
 def _items(client):
@@ -119,8 +123,9 @@ def test_invalid_workbook_does_not_change_existing_inventory(client):
     item = _items(client)[0]
     _damage_with_history(client, item)
     before = _items(client)
-    response = client.post("/api/inventory/import", files={"file": ("refresh.xlsx", b"invalid workbook", "application/octet-stream")})
-    assert response.status_code == 400
+    response = client.post("/api/inventory/import/preview", data={"source_file":"refresh.xlsx", "mode":"replace"},
+        files={"file": ("refresh.xlsx", b"invalid workbook", "application/octet-stream")})
+    assert response.status_code == 422
     assert _items(client) == before
     assert len(client.get("/api/inventory/loans?open_only=false").json()) == 1
 

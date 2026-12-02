@@ -722,6 +722,8 @@ async def run_case_module(
     """Run the module-specific analysis or generation workflow."""
     module = _get_module_or_404(db, module_id)
     _assert_module_edit(db, module, principal)
+    if (module.result_json or {}).get("archive_origin") == "reviewed_search_snapshot":
+        raise HTTPException(409, "这是已收藏的检索快照。请新建文献检索，不覆盖已审阅的文献记录。")
     # A non-empty payload REPLACES the stored config: the frontend form is
     # pre-filled from the stored config and sends the complete effective set,
     # so merging would make a cleared field impossible to ever clear (the old

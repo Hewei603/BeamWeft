@@ -53,7 +53,8 @@ def open_document(request: Request):
 def launch_document(path=None, root=None):
     script = Path(__file__).resolve().parents[2] / "scripts" / "open_case_bundle.py"
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
-    args = [sys.executable, str(script), "--no-browser", "--build-frontend"]
+    runtime_options = ["-I", "-X", "utf8"] if env.get("BEAMWEFT_SHELL_DIRECTORY") else []
+    args = [sys.executable, *runtime_options, str(script), "--no-browser", "--build-frontend"]
     if path is not None:
         args.append(str(path))
     if root is not None:

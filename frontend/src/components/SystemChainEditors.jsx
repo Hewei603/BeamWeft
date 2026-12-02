@@ -92,6 +92,19 @@ export function ChainPlacementEditor({node,selection,catalog,disabled,preset,onP
   </fieldset>;
 }
 
+function elementKindLabel(element,ui) {
+  if(!element)return '';
+  if(element.kind==='mirror')return element.radius_mm==null?ui('平面反射镜','Plane mirror'):ui('曲面反射镜','Curved mirror');
+  if(element.kind==='thin_lens'||element.kind==='lens')return ui('薄透镜','Thin lens');
+  if(element.kind==='thick_lens')return ui('厚透镜','Thick lens');
+  if(element.kind==='matrix')return ui('等效光学元件','Equivalent optical element');
+  if(element.kind==='space'){
+    const hasCrystal=element.index_reference?.model&&element.index_reference.model!=='air'||Number.isFinite(element.n)&&element.n>1.001;
+    return hasCrystal?ui('介质 / 晶体段','Medium / crystal segment'):ui('自由传播间距','Free-space interval');
+  }
+  return element.kind;
+}
+
 function ChainPositionField({position,onMove,disabled}) {
   const ui=useUiText(),errorText=useErrorText(),hintId=useId();
   const [draft,setDraft]=useState(null),[error,setError]=useState('');
@@ -104,6 +117,12 @@ function ChainPositionField({position,onMove,disabled}) {
       ui('当前位置由布局约束固定，或需通过传播段长度调整。','This position is fixed by the layout or is set by the propagation length.'):
       ui('当前布局无法确定此元件的轴向位置。','The current layout does not establish an axial position for this optic.')}</p>
   </div>;
+  const hasSpan=Number.isFinite(control.min)&&Number.isFinite(control.max)&&control.max>control.min;
+  const stepBy=delta=>{
+    if(disabled)return;
+    const target=Math.max(control.min,Math.min(control.max,Number((control.value+delta).toFixed(6))));
+    if(onMove(control,target)){setDraft(null);setError('');}
+  };
   return <form className="chain-position-field" onSubmit={event=>{
     event.preventDefault();
     if(disabled||draft===null)return;
@@ -120,12 +139,24 @@ function ChainPositionField({position,onMove,disabled}) {
           onChange={event=>{setDraft(event.target.value);setError('');}}
           onKeyDown={event=>{
             if(event.key==='Escape'&&draft!==null){event.preventDefault();event.stopPropagation();setDraft(null);setError('');}
+            else if(event.key==='ArrowUp'||event.key==='ArrowDown'){
+              event.preventDefault();stepBy((event.key==='ArrowUp'?1:-1)*(event.shiftKey?1:.1));
+            }
           }}/>
         <button type="submit" className="chain-return" disabled={disabled||draft===null}>{ui('应用','Apply')}</button>
       </span>
     </label>
-    <p id={hintId} className="field-note" role={error?'alert':undefined}>{error||
-      `${scope} · ${ui('范围','Range')} ${positionText(control.min)} – ${positionText(control.max)} mm`}</p>
+    {hasSpan&&<div className="chain-position-nudge" role="group" aria-label={ui('位置微调','Nudge optic position')}>
+      <button type="button" disabled={disabled||control.value<=control.min} onClick={()=>stepBy(-1)}>−1</button>
+      <button type="button" disabled={disabled||control.value<=control.min} onClick={()=>stepBy(-.1)}>−0.1</button>
+      <input type="range" aria-label={ui('拖动微调元件位置','Slide optic position')} min={control.min} max={control.max}
+        step={Math.max(.01,Number(((control.max-control.min)/500).toPrecision(2)))} value={control.value} disabled={disabled}
+        onChange={event=>{const next=Number(event.target.value);if(Number.isFinite(next)&&onMove(control,next,true)){setDraft(null);setError('');}}}/>
+      <button type="button" disabled={disabled||control.value>=control.max} onClick={()=>stepBy(.1)}>+0.1</button>
+      <button type="button" disabled={disabled||control.value>=control.max} onClick={()=>stepBy(1)}>+1</button>
+    </div>}
+    <p id={hintId} className={error?'field-note alert':'field-note'} role={error?'alert':undefined}>{error||
+      `${scope} · ${ui('可调范围','Range')} ${positionText(control.min)} – ${positionText(control.max)} mm`}</p>
   </form>;
 }
 
@@ -172,9 +203,9 @@ export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onCh
         <label>{ui('位置 / mm','Position / mm')}<input type="number" min="0" step="any" value={plane.z_mm??plane.depth_mm??''} onChange={event=>onChange({...project,observation_planes:project.observation_planes.map(p=>p.uid===plane.uid?{...p,[p.position_reference==='fixed_z'?'z_mm':'depth_mm']:event.target.value===''?null:Number(event.target.value)}:p)})}/></label>
         <p>{plane.position_reference==='fixed_z'?ui('相对主光路起点的固定轴向坐标。','Fixed axial coordinate relative to the main-path origin.'):ui('从绑定元件入口测量的深度。','Depth measured from the bound element entrance.')}</p>
       </> : element && catalog ? <>
-        <p className="field-note">{element.uid} · {element.kind}</p>
+        <span className="chain-element-kind">{elementKindLabel(element,ui)}</span>
         <OpticalElementFields catalog={catalog} element={element} wavelengthNm={path.wavelength_nm} prefix={(element.name||element.uid)+' '}
-          className="chain-fields" change={(key,value)=>editPath({...path,elements:path.elements.map((e,i)=>i===index?withElementParameter(e,key,value,path.wavelength_nm):e)})}
+          className="chain-fields" commitNumbers change={(key,value)=>editPath({...path,elements:path.elements.map((e,i)=>i===index?withElementParameter(e,key,value,path.wavelength_nm):e)})}
           locked={key=>Boolean((primary?project.parts:path.parts)?.find(part=>part.element_index===index)?.locked_parameters?.includes(key))}/>
         <ElementOrder project={project} index={index} pathUid={pathUid} disabled={disabled} onEdit={onChange}/>
         <ElementRemoval project={project} index={index} pathUid={pathUid} disabled={disabled} onEdit={onChange} allowFixedObservations/>

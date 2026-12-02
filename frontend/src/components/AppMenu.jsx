@@ -6,6 +6,7 @@ import {nativeFileId, nativeRequiresSaveAs} from '../api/client';
 import AgentSettings from './AgentSettings';
 import {OpenProjectFile} from './ProjectFile';
 import {useCurrentAction} from './menuCommands';
+import ProductLicense, {LicenseNotice, useProductLicense} from './ProductLicense';
 import './AppMenu.css';
 
 const copy = {
@@ -16,7 +17,7 @@ const copy = {
     guide:['在「文件」中新建工程，只需输入名称。也可以打开已保存的 .beamweft 工程文件。',
       '在光路图选中元件，可以拖动或输入位置。选择「保存新版本并复算」，即可查看该版本的计算结果。',
       '把测量原件放进工程的「实验资料」。在工程对话里描述目标，Agent 可以读取原件并调用物理工具。'],
-    keysText:['Ctrl / ⌘ + S　保存工程文件','Ctrl / ⌘ + Z　撤销当前光路修改','Ctrl / ⌘ + Shift + Z　重做光路修改','Esc　关闭当前菜单或帮助']
+    keysText:['Ctrl / ⌘ + S　保存工程或系统版本','Ctrl / ⌘ + Z　撤销当前光路修改','Ctrl / ⌘ + Shift + Z　重做光路修改','← / →（Shift ×10）　微调所选元件位置','Delete　移除所选光学元件','Esc　关闭面板、取消放置或收起菜单']
   },
   en: {
     file:'File', edit:'Edit', resources:'Resources', settings:'Settings', help:'Help',
@@ -25,17 +26,18 @@ const copy = {
     guide:['Choose File and create a project with a name, or open an existing .beamweft project.',
       'Select an element on the optical diagram. Drag it or enter a position, then save and recalculate to see the result for that revision.',
       'Add measurement files to the project and describe your goal in the project conversation. The Agent can read the files and run optical tools.'],
-    keysText:['Ctrl / ⌘ + S　Save project file','Ctrl / ⌘ + Z　Undo optical edit','Ctrl / ⌘ + Shift + Z　Redo optical edit','Esc　Close menu or help']
+    keysText:['Ctrl / ⌘ + S　Save project or system revision','Ctrl / ⌘ + Z　Undo optical edit','Ctrl / ⌘ + Shift + Z　Redo optical edit','← / → (Shift ×10)　Nudge selected optic','Delete　Remove selected optic','Esc　Close panel, cancel placement or menu']
   }
 };
 const sections = ['file','edit','resources','settings','help'];
 const availableItems = 'a[href],button:not(:disabled)';
 
-export default function AppMenu() {
+export default function AppMenu({statusSlot = null}) {
   const {lang, setLang, t} = useLanguage();
   const {pathname} = useLocation();
   const projectId = /^\/cases\/(\d+)\/?$/.exec(pathname)?.[1];
   const words = copy[lang];
+  const [license,setLicense,refreshLicense] = useProductLicense();
   const [menu, setMenu] = useState(null);
   const [dialog, setDialog] = useState(null);
   const nav = useRef(null);
@@ -56,7 +58,7 @@ export default function AppMenu() {
   }, [dialog]);
   function dismissDialog() {
     setDialog(null);
-    triggers.current[dialog === 'settings' ? 'settings' : 'help']?.focus();
+    triggers.current[['settings','license'].includes(dialog) ? 'settings' : 'help']?.focus();
   }
   function showDialog(which) { setMenu(null); setDialog(which); }
   function command(action) {
@@ -94,7 +96,7 @@ export default function AppMenu() {
       {projectId ? <Link to={'/cases/'+projectId+'/edit'}>{words.editProject}</Link> : <button disabled>{words.editProject}</button>}</>,
     resources:<><Link to="/inventory">{t('nav.inventory')}</Link><Link to="/lab-documents">{t('nav.labDocs')}</Link>
       <Link to="/literature">{t('nav.literature')}</Link></>,
-    settings:<><button onClick={()=>showDialog('settings')}>{t('agentSettings.open')}</button>
+    settings:<>{license?.edition==='commercial' && <button onClick={()=>showDialog('license')}>{lang==='zh'?'桌面版授权…':'Desktop license…'}</button>}<button onClick={()=>showDialog('settings')}>{t('agentSettings.open')}</button>
       <button onClick={()=>command(()=>setLang(lang === 'zh' ? 'en' : 'zh'))}>{lang === 'zh' ? 'English' : '简体中文'}</button></>,
     help:<><button onClick={()=>showDialog('start')}>{words.start}</button>
       <button onClick={()=>showDialog('keys')}>{words.keys}</button></>
@@ -111,7 +113,14 @@ export default function AppMenu() {
         <div id={'app-menu-'+section} ref={el=>{panels.current[section]=el;}} className="app-menu-panel"
           hidden={menu!==section} onClick={e=>{if(e.target.closest('a[href]'))setMenu(null);}}>{contents[section]}</div>
       </div>)}</div>
+      <div className="app-menu-trailing">
+        {statusSlot}
+        <button type="button" className="app-menu-lang" title={lang === 'zh' ? 'Switch to English' : '切换为简体中文'}
+          onClick={()=>setLang(lang === 'zh' ? 'en' : 'zh')}>{lang === 'zh' ? 'EN' : '中文'}</button>
+      </div>
     </nav>
+    <LicenseNotice status={license} open={()=>showDialog('license')} retry={refreshLicense}/>
+    {dialog==='license' && license && <ProductLicense status={license} onChange={setLicense} dismiss={dismissDialog} retry={refreshLicense}/>}
     {dialog==='settings' && <AgentSettings onDismiss={dismissDialog}/>}
     {(dialog==='start'||dialog==='keys') && <dialog className="app-menu-help" ref={help} aria-labelledby="menu-help-title" onClose={dismissDialog}>
       <h2 id="menu-help-title">{words[dialog]}</h2>

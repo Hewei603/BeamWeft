@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {beamProfileFrames,beamProfileRadiusLimit,beamProfileWindow,beamRadiusReadings,visibleBeamProfiles} from '../src/components/chainBeamProfileData.js';
+import {beamProfileFrames,beamProfileRadiusLimit,beamProfileWavelengthGroups,beamProfileWindow,beamRadiusReadings,visibleBeamProfiles} from '../src/components/chainBeamProfileData.js';
 
 const curve=(wavelength_nm,segments,field_basis='solved-field')=>({axis:'tangential',wavelength_nm,segments,field_basis});
 const section=(uid,component,x0_mm,x1_mm,traces,extra={})=>({uid,label:uid,component,x0_mm,x1_mm,traces,...extra});
@@ -40,4 +40,20 @@ test('conflicting registrations remain local and radius jumps retain both values
   assert.deepEqual(frames[0].traces[0].segments,[[[0,.2],[5,.5]],[[5,.8],[15,.9]]]);
   assert.deepEqual(beamRadiusReadings(frames[0].traces,5)[0].values,[{value:.5,interpolated:false},{value:.8,interpolated:false}]);
   assert.equal(beamRadiusReadings(frames[0].traces,2)[0].values[0].interpolated,true);
+});
+
+test('wavelength labels and cursor readings keep cavity previews separate from current beams',()=>{
+  const [frame]=beamProfileFrames({sections:[section('oscillator','chain',0,60,[
+    curve(808,[[[0,1],[60,.5]]],'specified-source'),
+    curve(1064,[[[0,.15],[10,.14]]],'solved-field'),
+    {...curve(1064,[[[0,.15],[40,.15]]],'solved-field'),solution_basis:'hot-cavity-mode'},
+    curve(1064,[[[0,.15],[40,.16]]],'cavity-mode'),
+  ])]});
+  const groups=beamProfileWavelengthGroups(frame.traces);
+  assert.deepEqual(groups.map(group=>[group.wavelength,group.cavity]),[[808,false],[1064,false],[1064,true]]);
+  assert.equal(groups[1].segment.at(-1)[0],40);
+  assert.deepEqual(beamRadiusReadings(frame.traces,0).filter(reading=>reading.wavelength===1064)
+    .map(reading=>[reading.field_basis,reading.solution_basis,reading.values[0].value]),[
+    ['solved-field',undefined,.15],['solved-field','hot-cavity-mode',.15],['cavity-mode',undefined,.15],
+  ]);
 });

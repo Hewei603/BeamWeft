@@ -1,17 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { knowledgeApi } from '../api/knowledge';
-import { useLanguage } from '../LanguageContext';
+import { useLanguage, useUiText } from '../LanguageContext';
+import {createLatestRead} from '../components/latestRead';
 
 const ACCEPTED_TYPES = '.pdf,.txt,.md,.csv,.json,.log';
 
-function formatDate(iso) {
+function formatDate(iso,lang) {
   if (!iso) return '-';
-  return new Date(iso).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
+  return new Date(iso).toLocaleString(lang==='en'?'en':'zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
 export default function LabDocuments() {
-  const { t } = useLanguage();
-  const [sources, setSources] = useState([]);
+  const { t, lang } = useLanguage();
+  const q=useUiText();
+  const [sources, setSources] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [reads] = useState(createLatestRead);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -20,20 +27,21 @@ export default function LabDocuments() {
 
   useEffect(() => {
     loadSources();
+    return () => reads.cancel();
   }, []);
 
   const loadSources = async () => {
-    try {
-      const data = await knowledgeApi.listSources();
-      setSources(data.filter((source) => !source.case_id));
-    } catch (err) {
-      setUploadError(err.message);
-    }
+    setLoading(true); setLoadError(null);
+    await reads.run(() => knowledgeApi.listSources(), {
+      success: data => setSources(data.filter(source => !source.case_id)),
+      failure: err => setLoadError(err.message), settled: () => setLoading(false),
+    });
   };
 
   const handleFiles = async (files) => {
-    if (!files || files.length === 0) return;
+    if (uploading || !files || files.length === 0) return;
     setUploadError(null);
+    setNotice('');
     setUploading(true);
     const errors = [];
     for (const file of Array.from(files)) {
@@ -45,10 +53,11 @@ export default function LabDocuments() {
     }
     setUploading(false);
     if (errors.length > 0) setUploadError(errors.join('\n'));
+    setNotice([`已上传 ${files.length-errors.length}/${files.length} 份文档。`,`Uploaded ${files.length-errors.length}/${files.length} documents.`]);
     await loadSources();
   };
 
-  const handleFileInput = (event) => handleFiles(event.target.files);
+  const handleFileInput = (event) => {const files=Array.from(event.target.files);event.target.value='';handleFiles(files);};
 
   const handleDrop = (event) => {
     event.preventDefault();
@@ -58,12 +67,15 @@ export default function LabDocuments() {
 
   const handleDelete = async (source) => {
     if (!window.confirm(t('labDocsPage.deleteConfirm'))) return;
+    setDeleteError(null); setNotice('');
     setDeletingId(source.id);
     try {
       await knowledgeApi.deleteSource(source.id);
       setSources((prev) => prev.filter((item) => item.id !== source.id));
+      setNotice([`已删除「${source.title}」。`,`Deleted “${source.title}”.`]);
+      await loadSources();
     } catch (err) {
-      setUploadError(err.message);
+      setDeleteError({source, message:err.message});
     } finally {
       setDeletingId(null);
     }
@@ -81,17 +93,23 @@ export default function LabDocuments() {
         onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
-        onClick={() => fileInputRef.current?.click()}
+        onClick={() => !uploading && fileInputRef.current?.click()}
         role="button"
         tabIndex={0}
-        onKeyDown={(event) => event.key === 'Enter' && fileInputRef.current?.click()}
+        onKeyDown={event=>{
+          if (!['Enter',' '].includes(event.key)) return;
+          event.preventDefault();
+          if (!uploading && !event.repeat) fileInputRef.current?.click();
+        }}
         aria-label={t('labDocsPage.dropzone')}
+        aria-disabled={uploading}
       >
         <input
           ref={fileInputRef}
           type="file"
           accept={ACCEPTED_TYPES}
           multiple
+          disabled={uploading}
           style={{ display: 'none' }}
           onChange={handleFileInput}
         />
@@ -112,14 +130,22 @@ export default function LabDocuments() {
           <pre>{uploadError}</pre>
         </div>
       )}
+      {notice && <p role="status">{q(...notice)}</p>}
+      {deleteError && <div className="lab-docs-error" role="alert"><strong>{t('labDocsPage.deleteFailed')}</strong>
+        {deleteError.source.title} · {deleteError.message}
+        <button type="button" className="btn btn-secondary" disabled={deletingId!=null} onClick={()=>handleDelete(deleteError.source)}>{q('重试删除','Retry deletion')}</button></div>}
+      {loadError && <div className="lab-docs-error" role="alert"><strong>{q('文档列表读取失败：','Could not load document list: ')}</strong>{loadError}
+        {sources && <p>{q('下方保留上次读到的列表，尚未确认最新状态.','The last loaded list is shown below. Its current status is unconfirmed.')}</p>}
+        <button type="button" className="btn btn-secondary" onClick={loadSources}>{q('重新读取文档列表','Reload document list')}</button></div>}
 
       <div className="lab-docs-list-header">
-        <h2>{t('labDocsPage.listTitle')} <span className="lab-docs-count">{sources.length}</span></h2>
+        <h2>{t('labDocsPage.listTitle')} <span className="lab-docs-count">{sources?.length ?? '—'}</span></h2>
       </div>
 
-      {sources.length === 0 ? (
+      {loading && <p role="status">{q('正在读取文档列表…','Loading document list…')}</p>}
+      {!loading && !loadError && sources?.length === 0 ? (
         <div className="lab-docs-empty">{t('labDocsPage.empty')}</div>
-      ) : (
+      ) : sources?.length > 0 ? (
         <table className="lab-docs-table" aria-label={t('labDocsPage.listTitle')}>
           <thead>
             <tr>
@@ -140,12 +166,12 @@ export default function LabDocuments() {
                   <span className="lab-docs-badge">{source.source_type}</span>
                 </td>
                 <td>{source.chunk_count ?? '-'}</td>
-                <td>{formatDate(source.created_at)}</td>
+                <td>{formatDate(source.created_at,lang)}</td>
                 <td>
                   <button
                     className="lab-docs-delete-btn"
                     onClick={() => handleDelete(source)}
-                    disabled={deletingId === source.id}
+                    disabled={deletingId!=null || loading || Boolean(loadError)}
                     aria-label={`${t('common.delete')} ${source.title}`}
                   >
                     {deletingId === source.id ? `${t('common.delete')}...` : t('common.delete')}
@@ -155,7 +181,7 @@ export default function LabDocuments() {
             ))}
           </tbody>
         </table>
-      )}
+      ) : null}
     </div>
   );
 }

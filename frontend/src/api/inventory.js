@@ -6,6 +6,11 @@ export const inventoryCategoryLabels = {
 };
 
 export const inventoryApi = {
+  previewImport: async (file, sourceFile, mode) => {
+    const data = new FormData(); data.append('file', file); data.append('source_file', sourceFile); data.append('mode', mode);
+    return (await apiClient.post('/api/inventory/import/preview', data, {headers:{'Content-Type':'multipart/form-data'}})).data;
+  },
+  confirmImport: async previewId => (await apiClient.post('/api/inventory/import/confirm', {preview_id:previewId, confirm:true})).data,
   recognizeLabel: async file => { const data = new FormData(); data.append('file', file); return (await apiClient.post('/api/inventory/recognize-label', data, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 360000 })).data; },
   createItem: async payload => (await apiClient.post('/api/inventory/items', payload)).data,
   updateItem: async (itemId, payload) => (await apiClient.patch(`/api/inventory/items/${itemId}`, payload)).data,
@@ -19,9 +24,10 @@ export const inventoryApi = {
     return response.data;
   },
 
-  listItems: async ({ category, wavelengthNm, functionName, needsReview, limit = 100 } = {}) => {
+  listItems: async ({ category, nameQuery, wavelengthNm, functionName, needsReview, limit = 100 } = {}) => {
     const params = { limit };
     if (category) params.category = category;
+    if (nameQuery) params.q = nameQuery;
     if (wavelengthNm) params.wavelength_nm = wavelengthNm;
     if (functionName) params.function = functionName;
     if (needsReview) params.needs_review = true;

@@ -96,6 +96,7 @@ function CaseDetail() {
   const [selectedFileIds, setSelectedFileIds] = useState([]);
   const localReceipts = useRef(new Map());
   const [previewId, setPreviewId] = useState(null);
+  const [viewSlot, setViewSlot] = useState(null);
   const [archiveVisit,setArchiveVisit] = useState({key:0, fileId:null});
   const [previewRequest,setPreviewRequest] = useState(0);
   const [fileSelections] = useState(()=>new Map());
@@ -656,8 +657,10 @@ function CaseDetail() {
   if (!caseData) return <ReadStatus record={caseRecord} label={q('案例','project')} />;
 
   const revision = documentState?.sourceId;
-  const hasDraft = documentState?.dirty || documentState?.positionPending || documentState?.rawPending;
-  const modelTitle = documentState?.wholeSystem ? q('整机工程','Whole system') : revision != null
+  const hasDraft = documentState?.wholeSystem ? documentState?.systemDirty : (documentState?.dirty || documentState?.positionPending || documentState?.rawPending);
+  const modelTitle = documentState?.wholeSystem
+    ? q('整机工程','Whole system') + (documentState.systemChainId != null ? ' #' + documentState.systemChainId : '')
+    : revision != null
     ? [documentState.variantName || t(documentState.trial ? 'caseDetail.alternativeModel' : 'caseDetail.savedRevision'), '#' + revision].join(' ')
     : t(documentState ? 'caseDetail.emptyLayout' : 'caseDetail.loadingLayout');
 
@@ -686,6 +689,7 @@ function CaseDetail() {
                 </details>}
           </div>
         </div>
+        <div className="case-view-slot" ref={setViewSlot} hidden={activeTab!=='plan'}/>
         <nav className="tab-row" aria-label={t('caseDetail.projectViews')}>
           {tabs.map(([key, label]) => (
             <button key={key} className={activeTab === key ? 'tab active' : 'tab'}
@@ -770,7 +774,7 @@ function CaseDetail() {
         </div>
       )}
 
-      <div hidden={activeTab !== 'plan'}><ExperimentWorkbench key={id} caseData={caseData} caseFiles={attachments} fileListReady={filesRecord.data != null} selected={selectedFileIds} setSelected={setSelectedFileIds} refreshFiles={filesRecord.refresh} transfers={transfers} onArtifactsChanged={refreshArtifacts} composerActions={composerActions} openFiles={openFiles} onDocumentState={setDocumentState} /></div>
+      <div hidden={activeTab !== 'plan'}><ExperimentWorkbench key={id} caseData={caseData} caseFiles={attachments} fileListReady={filesRecord.data != null} selected={selectedFileIds} setSelected={setSelectedFileIds} refreshFiles={filesRecord.refresh} transfers={transfers} onArtifactsChanged={refreshArtifacts} composerActions={composerActions} openFiles={openFiles} onDocumentState={setDocumentState} navSlot={viewSlot} /></div>
       {activeTab === 'troubleshooting' && contentRecord.data != null && renderGenerated('troubleshooting')}
       {activeTab === 'report' && contentRecord.data != null && renderGenerated('report')}
 

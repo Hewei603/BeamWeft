@@ -2,13 +2,35 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import BeamLight from '../src/components/BeamLight.js';
+import BeamLight, {cavityModeColor,wavelengthColor} from '../src/components/BeamLight.js';
 
 function render(props) {
   return renderToStaticMarkup(React.createElement(BeamLight, {
     x:z=>z, y:h=>100-h, tolerance:.01, palette:'primary', ...props,
   }));
 }
+
+test('spectral display clamps ultraviolet and infrared and preserves visible hues', () => {
+  assert.equal(wavelengthColor(355),wavelengthColor(380));
+  assert.equal(wavelengthColor(808),wavelengthColor(780));
+  assert.equal(wavelengthColor(1064),wavelengthColor(780));
+  const channels = nm => wavelengthColor(nm).slice(1).match(/../g).map(channel => parseInt(channel,16));
+  const [uvRed,uvGreen,uvBlue] = channels(355);
+  const [greenRed,greenGreen,greenBlue] = channels(532);
+  const [irRed,irGreen,irBlue] = channels(1064);
+  assert.ok(uvBlue > uvRed && uvRed > uvGreen);
+  assert.ok(greenGreen > Math.max(greenRed,greenBlue));
+  assert.ok(irRed > Math.max(irGreen,irBlue));
+  assert.notEqual(wavelengthColor(null),wavelengthColor(380));
+  assert.notEqual(cavityModeColor,wavelengthColor(1064));
+});
+
+test('an explicit beam color overrides the role tint without changing preset rendering', () => {
+  const widths = [[[0,2],[5,3]]];
+  assert.match(render({widths,palette:'incident'}),/fill="var\(--bench-beam-incident, #f3b97f\)"/);
+  const color = wavelengthColor(1064);
+  assert.ok(render({widths,palette:'incident',color}).includes(`fill="${color}"`));
+});
 
 test('beam lighting leaves gaps open and never enlarges a subpixel waist', () => {
   const result = render({widths:[[[0,12],[4,.05],[8,10]],[[15,3],[18,4]],[[21,3]]]});

@@ -1,4 +1,4 @@
-import React,{useEffect,useId,useImperativeHandle,useMemo,useRef,useState} from 'react';
+import React,{useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {chainsApi} from '../api/chains';
 import {workbenchApi} from '../api/workbench';
@@ -16,6 +16,11 @@ import {chainAnchorPosition,chainOpticalGeometry,chainReferencePlane} from './ch
 import {chainOpticalDragControl,moveChainOptic} from './chainOpticalDrag';
 import {chainOpticalInputRoles} from './chainOpticalInputs';
 import ModeOverlap from './ModeOverlap';
+import {useMenuAction} from './menuCommands';
+import ChainDock from './ChainDock';
+import {ChainRunCards,PortReadings} from './ChainRunSummary.jsx';
+import {tidyNumbers} from './formatQuantity';
+import {elementRemoval,removeOptic} from './elementRemovalPlan.js';
 import SystemChainCanvas from './SystemChainCanvas';
 import SystemChainOpticalView from './SystemChainOpticalView';
 import {ChainJsonEditor,ChainLayoutEditor,ChainMetadata,ChainPhysicalLinks,ChainPlacementEditor,ChainPortReadback,ChainStudyEditor} from './SystemChainEditors';
@@ -29,12 +34,9 @@ const stateText=(state,ui)=>ui(({completed:'已完成',partial:'部分完成',fa
 
 export default function SystemChainWorkbench({caseId,draftScope,active,requestedId,canvas,files=[],onOpenStudy,onSaved,documentActions,onSystemView}) {
   const ui=useUiText(),errorText=useErrorText();
-  const sectionId=useId();
-  function jumpTo(section){
-    const target=document.getElementById(sectionId+'-'+section);
-    target?.focus({preventScroll:true});
-    target?.scrollIntoView({block:'start'});
-  }
+  const [dockReq,setDockReq]=useState(null);
+  const openDock=key=>setDockReq(previous=>({key,seq:(previous?.seq||0)+1}));
+  const dock={request:dockReq,open:openDock};
   const [graph,setGraph]=useState(emptyGraph),[baseline,setBaseline]=useState(null),[head,setHead]=useState(null);
   const [list,setList]=useState([]),[catalog,setCatalog]=useState(null),[definitions,setDefinitions]=useState({}),[definitionErrors,setDefinitionErrors]=useState({});
   const [ports,setPorts]=useState({}),[portErrors,setPortErrors]=useState({}),[portBusy,setPortBusy]=useState('');
@@ -46,16 +48,31 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const [loaded,setLoaded]=useState(false),[pendingOpen,setPendingOpen]=useState(null),[attempt,retry]=useState(0);
   const [rawFields,setRawFields]=useState({}),[pendingFields,setPendingFields]=useState({}),[storageError,setStorageError]=useState(false);
   const [undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
-  const requestedRef=useRef(null),graphRef=useRef(graph),timer=useRef(null),loadSequence=useRef(0),stageRef=useRef(null);
+  const requestedRef=useRef(null),graphRef=useRef(graph),timer=useRef(null),loadSequence=useRef(0),stageRef=useRef(null),nudgeRef=useRef(null);
   const cacheKey=draftStorageKey(API_BASE_URL,caseId,draftScope,'system-chain');
   const hasPending=Object.values(pendingFields).some(Boolean),dirty=baseline?!equalValues(graph,baseline):graph.nodes.length>0||Boolean(graph.title);
   const issues=chainIssues(graph),selected=graph.nodes.find(node=>node.uid===selection?.node);
+  const geometryPreview=useMemo(()=>chainOpticalGeometry(graph),[graph]);
   const selectedPosition=useMemo(()=>{
     if(selection?.kind!=='element')return null;
-    const scene=chainOpticalGeometry(graph);
-    const anchor=chainAnchorPosition(scene,{nodeUid:selection.node,pathUid:selection.path,elementUid:selection.uid});
-    return {anchor,control:chainOpticalDragControl(scene,selection),registered:scene.sections.find(item=>item.uid===selection.node)?.registered};
-  },[graph,selection]);
+    const anchor=chainAnchorPosition(geometryPreview,{nodeUid:selection.node,pathUid:selection.path,elementUid:selection.uid});
+    return {anchor,control:chainOpticalDragControl(geometryPreview,selection),registered:geometryPreview.sections.find(item=>item.uid===selection.node)?.registered};
+  },[geometryPreview,selection]);
+  const focusRange=useMemo(()=>{
+    if(!selection?.node)return null;
+    const section=geometryPreview.sections.find(item=>item.uid===selection.node);
+    if(!section)return null;
+    if(selection.kind==='element'){
+      const rows=(selection.path&&selection.path!=='primary'?section.routes.find(r=>r.path.uid===selection.path)?.rows:section.positions)||[];
+      const row=rows.find(item=>item.element?.uid===selection.uid);
+      if(row&&Number.isFinite(row.start))return {sectionUid:section.uid,start:row.start,end:row.end};
+    }
+    if(selection.kind==='plane'){
+      const plane=section.planes?.find(item=>item.uid===selection.uid);
+      if(plane&&Number.isFinite(plane.z_mm))return {sectionUid:section.uid,start:plane.z_mm,end:plane.z_mm};
+    }
+    return Number.isFinite(section.x0_mm)?{sectionUid:section.uid,start:section.x0_mm,end:section.x1_mm}:null;
+  },[geometryPreview,selection]);
   const inputRoles=useMemo(()=>chainOpticalInputRoles(graph),[graph]);
   const comparisonPlaces=useMemo(()=>graph.nodes.filter(node=>node.kind==='layout'&&node.project.incident_paths?.length)
     .flatMap(node=>{
@@ -80,24 +97,29 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const currentPorts=useMemo(()=>Object.fromEntries(Object.entries(ports).filter(([uid,record])=>record.project===graph.nodes.find(node=>node.uid===uid)?.project || record.chainId===head&&!dirty)),[ports,graph,head,dirty]);
   function select(value){setSelection(value);if(value?.node)setVisited(previous=>previous.includes(value.node)?previous:[...previous,value.node]);}
   function inspect(value){select(value);setPanel(previous=>previous==='placement'?'placement':'properties');}
-  function change(next){
+  function change(next,coalesceKey=null){
     const before=graphRef.current;
     if(equalValues(before,next))return;
     graphRef.current=next;
-    setUndo(previous=>[...previous.slice(-19),before]);setRedo([]);setGraph(next);setError(null);setNotice(null);
+    const now=Date.now();
+    const merge=coalesceKey&&nudgeRef.current?.key===coalesceKey&&now-nudgeRef.current.at<800;
+    nudgeRef.current=coalesceKey?{key:coalesceKey,at:now}:null;
+    if(!merge)setUndo(previous=>[...previous.slice(-19),before]);
+    setRedo([]);setGraph(next);setError(null);setNotice(null);
   }
   function updateNode(node){change({...graphRef.current,nodes:graphRef.current.nodes.map(old=>old.uid===node.uid?node:old)});}
-  function applyPosition(control,target){
+  function applyPosition(control,target,coalesce=false){
     if(busy||hasPending)return false;
     if(target===control.value)return true;
     const before=graphRef.current,next=moveChainOptic(before,control,target);
     if(equalValues(before,next))return false;
-    change(next);
+    change(next,coalesce?control.node+':'+control.path+':'+control.uid:null);
     return true;
   }
   function pending(key,value){setPendingFields(previous=>({...previous,[key]:value}));}
   function install(record){
-    setGraph(record.graph);setBaseline(record.graph);setHead(record.id);setRawFields({});setPendingFields({});setUndo([]);setRedo([]);setRun(null);setPorts({});
+    nudgeRef.current=null;
+    setGraph(record.graph);setBaseline(record.graph);setHead(record.id);setRawFields({});setPendingFields({});setUndo([]);setRedo([]);setRun(null);setPorts({});setNotice(null);
     select(record.graph.nodes[0]?{node:record.graph.nodes[0].uid,kind:'stage'}:null);setVisited(record.graph.nodes[0]?[record.graph.nodes[0].uid]:[]);
   }
   async function getRun(record,sequence){
@@ -107,7 +129,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     catch(cause){if(sequence===loadSequence.current)setError(cause);}
   }
   async function openRecord(id){
-    const sequence=++loadSequence.current;setBusy('read');setError(null);setPendingOpen(null);
+    const sequence=++loadSequence.current;setBusy('read');setError(null);setNotice(null);setPendingOpen(null);
     try{const record=await chainsApi.read(caseId,id);if(sequence!==loadSequence.current)return;install(record);await getRun(record,sequence);}
     catch(cause){if(sequence===loadSequence.current)setError(cause);}finally{if(sequence===loadSequence.current)setBusy('');}
   }
@@ -267,12 +289,52 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     const node=graphRef.current.nodes.find(node=>node.uid===uid),connections={...node.connections};delete connections[key];
     change({...graphRef.current,nodes:graphRef.current.nodes.map(old=>old===node?{...node,connections}:old),edges:graphRef.current.edges.filter(edge=>edge.to_node!==uid||edge.to_input!==key)});
   };
-  const undoGraph=()=>{if(undo.length){setRedo(previous=>[...previous,graph]);setGraph(undo.at(-1));setUndo(previous=>previous.slice(0,-1));setRawFields({});}};
-  const redoGraph=()=>{if(redo.length){setUndo(previous=>[...previous,graph]);setGraph(redo.at(-1));setRedo(previous=>previous.slice(0,-1));setRawFields({});}};
+  const undoGraph=()=>{nudgeRef.current=null;if(undo.length){setRedo(previous=>[...previous,graph]);setGraph(undo.at(-1));setUndo(previous=>previous.slice(0,-1));setRawFields({});}};
+  const redoGraph=()=>{nudgeRef.current=null;if(redo.length){setUndo(previous=>[...previous,graph]);setGraph(redo.at(-1));setRedo(previous=>previous.slice(0,-1));setRawFields({});}};
+  useMenuAction('undo',Boolean(active&&!busy&&!hasPending&&undo.length),undoGraph);
+  useMenuAction('redo',Boolean(active&&!busy&&!hasPending&&redo.length),redoGraph);
+  const nudgeable=Boolean(!busy&&!hasPending&&selectedPosition?.control);
+  const onWorkbenchKey=event=>{
+    if(event.defaultPrevented||event.nativeEvent?.isComposing||event.altKey)return;
+    const inField=Boolean(event.target?.closest?.('input,textarea,select,[contenteditable="true"]'));
+    const mod=event.ctrlKey||event.metaKey,key=event.key.toLowerCase();
+    if(mod&&key==='s'){
+      if(!busy&&!hasPending&&!issues.length&&dirty&&graph.title.trim()&&graph.nodes.length){event.preventDefault();save(false);}
+      return;
+    }
+    if(inField)return;
+    if(mod&&key==='z'&&!event.shiftKey){if(!busy&&!hasPending&&undo.length){event.preventDefault();undoGraph();}return;}
+    if(mod&&((key==='z'&&event.shiftKey)||(key==='y'&&!event.shiftKey))){if(!busy&&!hasPending&&redo.length){event.preventDefault();redoGraph();}return;}
+    if(mod)return;
+    if(event.key==='Escape'){
+      if(panel){event.preventDefault();setPanel(null);}
+      else if(selection){event.preventDefault();select(null);}
+      return;
+    }
+    if((event.key==='ArrowLeft'||event.key==='ArrowRight')&&nudgeable){
+      const control=selectedPosition.control,delta=(event.key==='ArrowRight'?1:-1)*(event.shiftKey?1:.1);
+      const target=Math.max(control.min,Math.min(control.max,Number((control.value+delta).toFixed(6))));
+      event.preventDefault();applyPosition(control,target,true);return;
+    }
+    if((event.key==='Delete'||event.key==='Backspace')&&!busy&&!hasPending&&selection?.kind==='element'&&selected?.kind==='layout'){
+      const pathUid=selection.path||'primary';
+      const path=pathUid==='primary'?selected.project.system:selected.project.incident_paths?.find(item=>item.uid===pathUid);
+      const index=path?.elements?.findIndex(element=>element.uid===selection.uid)??-1;
+      if(index<0)return;
+      const plan=elementRemoval(selected.project,index,pathUid);
+      if(!plan)return;
+      event.preventDefault();
+      if(plan.blockers.length){setPanel('properties');return;}
+      if(plan.canKeep||plan.canClose){
+        updateNode({...selected,project:removeOptic(selected.project,index,{pathUid,geometry:plan.canKeep?'keep':'close',assemblyUid:plan.group?.uid})});
+        select({node:selected.uid,kind:'stage'});
+      }
+    }
+  };
   const inspector=
       <aside className="chain-side-panel" hidden={!panel}>
         <header><h3>{panel==='placement'?ui('添加元件','Add optic'):ui('属性','Properties')}</h3>
-          <button type="button" aria-label={ui('关闭面板','Close panel')} onClick={()=>setPanel(null)}>×</button></header>
+          <button type="button" aria-label={ui('关闭面板','Close panel')} title="Esc" onClick={()=>setPanel(null)}>×</button></header>
         {panel==='placement'&&selected?.kind==='layout'&&<ChainPlacementEditor node={selected} selection={selection}
           catalog={catalog} disabled={Boolean(busy)||hasPending} preset={preset} onPreset={value=>{setPreset(value);setPlacementFailure(null);}}
           onPlace={placeOptic} failure={placementFailure}/>}
@@ -283,7 +345,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         {definitionErrors[node.uid]&&<p role="alert">{errorText(definitionErrors[node.uid])}<button type="button" onClick={()=>retry(n=>n+1)}>{ui('重读方法定义','Reload method definition')}</button></p>}
         {node.kind==='layout'?<>
           {drawing==='optical'&&panel==='properties'&&selected?.uid===node.uid&&run?.spatial?.field_record_id&&selectedReceiver&&
-            <button type="button" className="chain-return" onClick={()=>jumpTo('receivers')}>{ui('查看接收面光斑','Go to receiver spot')}</button>}
+            <button type="button" className="chain-return" onClick={()=>openDock('receivers')}>{ui('查看接收面光斑','Go to receiver spot')}</button>}
           {selectedComparison?.node.uid===node.uid&&panel==='properties'&&<ModeOverlap key={node.uid+'/'+selectedComparison.plane.uid}
             caseId={caseId} draft={node.project} revision={comparisonRevision} dirty={!comparisonRevision} plane={selectedComparison.plane}
             paths={selectedComparison.paths} disabled={Boolean(busy)} onOpenStudy={onOpenStudy} canvasReadout/>}
@@ -297,8 +359,9 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             {inputRoles.has(node.uid)&&<p className="field-note">{ui('此区段含待传递的横向场。独立区段的输入束和传播结果只用于条件试算。','This section includes a field interface. Standalone launch and propagation values are conditional calculations.')}</p>}
             <button type="button" disabled={Boolean(busy)||Boolean(portBusy)||hasPending} onClick={()=>previewPorts(node)}>{portBusy===node.uid?ui('正在读取可用端口…','Reading available ports…'):ui('核算当前光路并列出可接线端口','Evaluate layout and list connection ports')}</button>
             {portErrors[node.uid]&&<p role="alert">{errorText(portErrors[node.uid])}</p>}
-            {currentPorts[node.uid]&&<><p>{ui('当前光路可发布的类型化输出','Typed outputs available from this layout')} · {currentPorts[node.uid].status||''}</p>
-              {currentPorts[node.uid].input_issues?.map((issue,i)=><p key={i} role="alert">{typeof issue==='string'?issue:JSON.stringify(issue)}</p>)}<ChainPortReadback ports={currentPorts[node.uid].outputs}/></>}
+            {currentPorts[node.uid]&&<><p>{ui('当前光路可发布的类型化输出','Typed outputs available from this layout')} · {stateText(currentPorts[node.uid].status,ui)||''}</p>
+              {currentPorts[node.uid].input_issues?.map((issue,i)=><p key={i} role="alert">{typeof issue==='string'?issue:JSON.stringify(issue)}</p>)}
+              <PortReadings ports={currentPorts[node.uid].outputs} rawList={<ChainPortReadback ports={currentPorts[node.uid].outputs}/>}/></>}
           </details>
         </>:<ChainStudyEditor node={node} graph={graph} definition={definitions[node.uid]} definitions={definitions} ports={currentPorts} files={files} disabled={Boolean(busy)}
           onChange={updateNode} onEdge={connect} onRemoveEdge={key=>disconnect(node.uid,key)} onPending={pending} rawFields={rawFields} setRawFields={setRawFields}/>}
@@ -313,17 +376,106 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       </section>)}
         </div>
       </aside>;
-  return <section className="system-chain-workbench" aria-label={ui('全链路系统工作台','System chain workbench')}>
+  const runStale=Boolean(run&&(dirty||hasPending||head!==run.chain_id));
+  const dockTabs=[
+    {key:'results',
+      label:runStale?ui('上次仿真结果','Previous simulation results'):ui('仿真结果','Simulation results'),
+      badge:busy==='run'?ui('计算中','Running'):run?stateText(run.status,ui):null,
+      tone:busy==='run'?'running':run?.status,
+      content:<div className="chain-execution" aria-label={ui('全链路执行回执','System execution receipt')}>
+        {run?<>
+          <div className="chain-execution-meta">
+            <span>{ui('系统版本','System revision')} #{run.chain_id} · {ui('执行记录','Execution record')} #{run.id} · <strong>{stateText(run.status,ui)}</strong></span>
+            {busy==='run'?<span className="chain-notice inline">{ui('当前显示上一次完成的结果。','Showing the previous completed result.')}</span>:
+              runStale&&<span className="chain-notice inline">{ui('这些结果对应已保存版本。当前改动待复算。','These results belong to the saved revision. Current edits are awaiting a run.')}</span>}
+          </div>
+          <ChainRunCards run={run} graph={graph} onOpenStudy={onOpenStudy}/>
+          <div className="chain-run-nodes">
+            {run.nodes.map(receipt=><article key={receipt.uid} className={'chain-run-node '+receipt.status}>
+              <header className="chain-run-node-head">
+                <h4>{tidyNumbers(graph.nodes.find(node=>node.uid===receipt.uid)?.label||receipt.uid)} · <span>{stateText(receipt.status,ui)}</span></h4>
+                <div className="chain-run-node-links">
+                  {receipt.study_run_id&&<button type="button" className="chain-link-button" onClick={()=>onOpenStudy(receipt.study_run_id)}>{ui('打开完整计算记录','Open full calculation record')} #{receipt.study_run_id} ↗</button>}
+                  {receipt.revision_id&&<Link className="chain-link-button" to={`/cases/${caseId}?model_revision=${receipt.revision_id}`}>{ui('打开该光路保存版本','Open saved optical section')} #{receipt.revision_id} ↗</Link>}
+                </div>
+              </header>
+              {receipt.message&&<p role={receipt.status==='failed'?'alert':undefined}>{errorText(receipt.message)}</p>}
+              {receipt.summary&&<p className="chain-run-summary">{tidyNumbers(receipt.summary)}</p>}
+              {receipt.model_status&&receipt.model_status!=='completed'&&<p className="field-note">{ui('光路模型状态','Optical model status')}: {stateText(receipt.model_status,ui)}</p>}
+              {receipt.blocked_by&&<p>{ui('缺少上游输出','Missing upstream outputs')}: {receipt.blocked_by.map(item=>item.node+' / '+item.port+' → '+item.input).join('; ')}</p>}
+              {(receipt.warnings||[]).map((warning,i)=><p className="chain-notice subtle" key={i}>{tidyNumbers(warning)}</p>)}
+              <PortReadings ports={receipt.outputs} rawList={<ChainPortReadback ports={receipt.outputs}/>}/>
+            </article>)}
+          </div>
+        </>:<p className="field-note">{ui('尚未读取执行回执。保存并执行后，每个阶段会显示真实求解记录、可用输出和阻断原因。','No execution receipt loaded. After saving and executing, each stage shows its solver record, available outputs and any blocking issue.')}</p>}
+      </div>},
+    {key:'settings',
+      label:ui('阶段与接线','Stages & wiring'),
+      badge:graph.nodes.length||null,
+      content:<div className="chain-settings-pane">
+        <div className="chain-stage-actions">
+          <button type="button" className="chain-return" onClick={()=>{setDrawing(d=>d==='calculation'?'optical':'calculation');setPanel(null);stageRef.current?.scrollIntoView({block:'start'});}}>
+            {drawing==='calculation'?ui('返回光路图','Return to optical path'):ui('计算接线图','Calculation wiring diagram')}</button>
+          <button type="button" disabled={Boolean(busy)||graph.nodes.length>=36} onClick={()=>{addLayout(false);setPanel('properties');}}>{ui('添加空白光路','Add blank layout')}</button>
+          <button type="button" disabled={Boolean(busy)||!canvas?.project||canvas.rawPending||canvas.positionPending||graph.nodes.length>=36} onClick={()=>{addLayout(true);setPanel('properties');}}>{ui('复制独立光路到整机','Copy standalone layout into system')}</button>
+        </div>
+        <ChainPhysicalLinks graph={graph} onChange={change} disabled={Boolean(busy)}/>
+        <aside className="chain-stage-list"><h3>{ui('系统中的阶段','System stages')}</h3>
+          <nav aria-label={ui('选择系统阶段','Select system stage')}>{graph.nodes.map(node=><button type="button" key={node.uid} aria-pressed={selection?.node===node.uid} onClick={()=>inspect({node:node.uid,kind:'stage'})}>
+            <strong>{tidyNumbers(node.label)}</strong></button>)}</nav>
+          <details className="chain-add-study"><summary>{ui('添加计算阶段','Add calculation stage')}</summary><CapabilityBrowser caseId={caseId} onSelect={setMethod} selected={method} disabled={Boolean(busy)||graph.nodes.length>=36}/>
+            <button type="button" disabled={!method||Boolean(busy)||graph.nodes.length>=36} onClick={()=>{addStudy();setPanel('properties');}}>{ui('加入系统','Add to system')}</button></details>
+          <ChainMetadata metadata={graph.metadata} onChange={metadata=>change({...graph,metadata})} disabled={Boolean(busy)}/>
+        </aside>
+      </div>},
+    {key:'versions',
+      label:ui('保存、版本与导入导出','Save, revisions & JSON'),
+      content:<div className="chain-versions-pane">
+        <div className="chain-document-bar secondary">
+          <label>{ui('系统名称','System title')}<input maxLength={200} value={graph.title} disabled={Boolean(busy)} onChange={event=>change({...graph,title:event.target.value})}/></label>
+          <button type="button" disabled={Boolean(busy)} onClick={refreshList}>{ui('刷新版本','Refresh versions')}</button>
+          <button type="button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length||!dirty&&!!head} onClick={()=>save()}>{ui('保存系统版本','Save system revision')}</button>
+          <button type="button" onClick={()=>downloadJSON('system-chain.json',{graph,rawFields,pendingFields})}>{ui('导出系统','Export system')}</button>
+        </div>
+        <ChainJsonEditor label={ui('粘贴或编辑完整系统图 JSON','Paste or edit complete system graph JSON')} value={graph} disabled={Boolean(busy)} fileInput
+          draft={rawFields['graph-json']} onDraft={value=>setRawFields(previous=>({...previous,'graph-json':value}))}
+          onPending={value=>pending('graph-json',value)} onApply={value=>{
+            const next=graphRecord(value)?value:graphRecord(value.graph)?value.graph:null;
+            if(!next)throw Error(ui('系统图需要有效的 title、nodes、edges 及光路/计算节点。','The graph requires valid title, nodes, edges and layout/study nodes.'));
+            change(next);setRawFields(value.graph?value.rawFields||{}:{});setPendingFields(value.graph?value.pendingFields||{}:{});select(next.nodes[0]?{node:next.nodes[0].uid,kind:'stage'}:null);
+          }}/>
+      </div>},
+  ];
+  return <section className="system-chain-workbench" aria-label={ui('全链路系统工作台','System chain workbench')} onKeyDown={onWorkbenchKey}>
     {pendingOpen && <div className="chain-notice" role="alert"><p>{ui(`当前有未保存输入。打开系统 #${pendingOpen} 会替换当前草稿；可先导出副本。`,`There are unsaved inputs. Opening system #${pendingOpen} will replace this draft; export a copy first if needed.`)}</p>
-      <button type="button" onClick={()=>downloadJSON('system-chain-draft.json',{graph,rawFields,pendingFields})}>{ui('导出当前草稿','Export current draft')}</button>
-      <button type="button" onClick={()=>openRecord(pendingOpen)}>{ui('放弃当前草稿并打开','Discard current draft and open')}</button><button type="button" onClick={()=>setPendingOpen(null)}>{ui('继续编辑当前草稿','Keep editing current draft')}</button></div>}
-    <div className="chain-document-bar" role="group" aria-label={ui('光路操作','Optical layout actions')}>
-      <button type="button" aria-pressed={panel==='placement'} className="chain-place" disabled={Boolean(busy)||!loaded||!catalog||hasPending||(!graph.nodes.some(node=>node.kind==='layout')&&graph.nodes.length>=36)} onClick={startPlacement}>{ui('＋ 添加元件','＋ Add optic')}</button>
-      <button type="button" disabled={Boolean(busy)||!undo.length||hasPending} onClick={undoGraph}>{ui('撤销','Undo')}</button><button type="button" disabled={Boolean(busy)||!redo.length||hasPending} onClick={redoGraph}>{ui('重做','Redo')}</button>
-      <button type="button" aria-expanded={panel==='properties'} disabled={!selected} onClick={()=>setPanel(previous=>previous==='properties'?null:'properties')}>{ui('属性','Properties')}</button>
-      {nextComparison&&<button type="button" onClick={()=>{setDrawing('optical');select({node:nextComparison.node.uid,kind:'plane',path:'primary',uid:nextComparison.plane.uid});setPanel('properties');}}>{ui('模式匹配','Mode matching')}</button>}
-      {dirty&&<span className="chain-draft-status">{ui('未保存','Unsaved')}</span>}
-      <button type="button" className="btn btn-primary chain-run-button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save(true)}>{busy==='run'?ui('全链路执行中…','Executing system…'):ui('保存并执行全链路','Save and execute system')}</button>
+      <div className="chain-notice-actions">
+        <button type="button" onClick={()=>downloadJSON('system-chain-draft.json',{graph,rawFields,pendingFields})}>{ui('导出当前草稿','Export current draft')}</button>
+        <button type="button" onClick={()=>openRecord(pendingOpen)}>{ui('放弃当前草稿并打开','Discard current draft and open')}</button>
+        <button type="button" onClick={()=>setPendingOpen(null)}>{ui('继续编辑当前草稿','Keep editing current draft')}</button>
+      </div></div>}
+    <div className="chain-document-bar" role="toolbar" aria-label={ui('光路操作','Optical layout actions')}>
+      <div className="chain-toolbar-group chain-version-group">
+        <label className="chain-version-picker" title={ui('切换已保存的系统版本','Switch saved system revision')}>
+          <span className="chain-version-tag">{head?ui('版本','Rev')+' #'+head:ui('草稿','Draft')}</span>
+          <select aria-label={ui('已保存系统版本','Saved system revision')} value={head||''} disabled={Boolean(busy)} onChange={event=>{
+            if(!event.target.value)return;const id=Number(event.target.value);if(dirty||hasPending)setPendingOpen(id);else openRecord(id);
+          }}><option value="">{ui('未保存草稿','Unsaved draft')}</option>{head&&!list.some(row=>row.id===head)&&<option value={head}>#{head}</option>}
+            {list.map(row=><option key={row.id} value={row.id}>#{row.id} · {tidyNumbers(row.title)}{row.last_run?' · '+stateText(row.last_run.status,ui):''}{row.superseded?ui(' · 历史版本',' · historical'):''}</option>)}</select>
+        </label>
+        {dirty&&<span className="chain-draft-status">{ui('未保存','Unsaved')}</span>}
+      </div>
+      <div className="chain-toolbar-group">
+        <button type="button" aria-pressed={panel==='placement'} className="chain-place" disabled={Boolean(busy)||!loaded||!catalog||hasPending||(!graph.nodes.some(node=>node.kind==='layout')&&graph.nodes.length>=36)} onClick={startPlacement}>{ui('＋ 添加元件','＋ Add optic')}</button>
+        <button type="button" title={ui('撤销 (Ctrl+Z)','Undo (Ctrl+Z)')} disabled={Boolean(busy)||!undo.length||hasPending} onClick={undoGraph}>{ui('撤销','Undo')}</button>
+        <button type="button" title={ui('重做 (Ctrl+Shift+Z)','Redo (Ctrl+Shift+Z)')} disabled={Boolean(busy)||!redo.length||hasPending} onClick={redoGraph}>{ui('重做','Redo')}</button>
+        <button type="button" aria-expanded={panel==='properties'} disabled={!selected} onClick={()=>setPanel(previous=>previous==='properties'?null:'properties')}>{ui('属性','Properties')}</button>
+        {nextComparison&&<button type="button" onClick={()=>{setDrawing('optical');select({node:nextComparison.node.uid,kind:'plane',path:'primary',uid:nextComparison.plane.uid});setPanel('properties');}}>{ui('模式匹配','Mode matching')}</button>}
+        <button type="button" aria-pressed={drawing==='calculation'} onClick={()=>setDrawing(d=>d==='calculation'?'optical':'calculation')}>{drawing==='calculation'?ui('光路图','Optical layout'):ui('计算接线','Calculation connections')}</button>
+      </div>
+      <div className="chain-toolbar-group chain-toolbar-end">
+        {dirty&&<button type="button" title="Ctrl+S" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save()}>{ui('仅保存','Save only')}</button>}
+        <button type="button" className="btn btn-primary chain-run-button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save(true)}>{busy==='run'?ui('全链路执行中…','Executing system…'):ui('保存并执行全链路','Save and execute system')}</button>
+      </div>
     </div>
     {(busy||notice||storageError||hasPending) && <div className="chain-feedback" role="status">
       {busy&&<p>{busy==='run'?ui('逐阶段执行真实求解器，结束后回读持久记录；请勿关闭此页。','Running the real solvers stage by stage, then reading the persisted record. Keep this page open.'):ui('正在读取或保存…','Reading or saving…')}</p>}
@@ -337,69 +489,23 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     }}>{ui('重新读取','Reload')}</button></p>}
     {issues.map(issue=><p role="alert" className="error" key={issue}>{ui(...issueText[issue])}</p>)}
     <div ref={stageRef} className="chain-stage-root">
-      {drawing==='calculation'?<div className={'chain-main-stage'+(panel?' with-panel':'')}>
-        <div className="chain-drawing">
-          <button type="button" className="chain-return" onClick={()=>setDrawing('optical')}>{ui('返回光路图','Return to optical path')}</button>
-          <SystemChainCanvas graph={graph} selection={selection} onSelect={inspect} run={!dirty?run:null} calculationOnly/>
+      {drawing==='calculation'?<>
+        <div className={'chain-main-stage'+(panel?' with-panel':'')}>
+          <div className="chain-drawing">
+            <SystemChainCanvas graph={graph} selection={selection} onSelect={inspect} run={!dirty?run:null} calculationOnly/>
+          </div>
+          {inspector}
         </div>
-        {inspector}
-      </div>:<SystemChainOpticalView caseId={caseId} graph={graph} baseline={baseline} revisionId={head}
+        <ChainDock tabs={dockTabs} request={dock.request}/>
+      </>:<SystemChainOpticalView caseId={caseId} graph={graph} baseline={baseline} revisionId={head}
         run={run?.chain_id===head?run:null} previousRun={run?.chain_id!==head?run:null}
         selection={selection} onSelect={inspect} onDragSelect={select} reloadKey={attempt} editingDisabled={!loaded||Boolean(busy)||hasPending}
-        sectionId={sectionId} onJump={jumpTo} panelOpen={Boolean(panel)} draftPending={hasPending} running={busy==='run'}
+        panelOpen={Boolean(panel)} draftPending={hasPending} running={busy==='run'}
+        dockTabs={dockTabs} dock={dock} nudgeable={nudgeable} focusRange={focusRange}
         onPlace={panel==='placement'&&preset?placeOptic:undefined} onCancelPlacement={()=>setPanel(null)}
         onEdit={(before,next)=>{if(graphRef.current===before)change(next);}}>
         {inspector}
       </SystemChainOpticalView>}
     </div>
-    <details className="chain-disclosure chain-execution" aria-label={ui('全链路执行回执','System execution receipt')}><summary>
-      {run&&(dirty||hasPending||head!==run.chain_id)?ui('上次仿真结果','Previous simulation results'):ui('仿真结果','Simulation results')}
-      {busy==='run'?' · '+ui('计算中','Running'):run&&' · '+stateText(run.status,ui)}</summary>
-      {run?<><p>{ui('系统版本','System revision')} #{run.chain_id} · {ui('执行记录','Execution record')} #{run.id} · <strong>{stateText(run.status,ui)}</strong></p>
-        {busy==='run'?<p className="chain-notice">{ui('当前显示上一次完成的结果。','Showing the previous completed result.')}</p>:
-          (dirty||hasPending||head!==run.chain_id)&&<p className="chain-notice">{ui('这些结果对应已保存版本。当前改动待复算。','These results belong to the saved revision. Current edits are awaiting a run.')}</p>}
-        {run.nodes.map(receipt=><article key={receipt.uid} className={'chain-run-node '+receipt.status}><h4>{graph.nodes.find(node=>node.uid===receipt.uid)?.label||receipt.uid} · {stateText(receipt.status,ui)}</h4>
-          {receipt.message&&<p role={receipt.status==='failed'?'alert':undefined}>{errorText(receipt.message)}</p>}{receipt.summary&&<p>{receipt.summary}</p>}
-          {receipt.model_status&&<p>{ui('光路模型状态','Optical model status')}: {receipt.model_status}</p>}
-          {receipt.blocked_by&&<p>{ui('缺少上游输出','Missing upstream outputs')}: {receipt.blocked_by.map(item=>item.node+' / '+item.port+' → '+item.input).join('; ')}</p>}
-          {(receipt.warnings||[]).map((warning,i)=><p className="chain-notice" key={i}>{warning}</p>)}
-          {receipt.study_run_id&&<button type="button" onClick={()=>onOpenStudy(receipt.study_run_id)}>{ui('打开完整计算记录','Open full calculation record')} #{receipt.study_run_id}</button>}
-          {receipt.revision_id&&<Link className="btn btn-secondary" to={`/cases/${caseId}?model_revision=${receipt.revision_id}`}>{ui('打开该光路保存版本','Open saved optical section')} #{receipt.revision_id}</Link>}
-          <ChainPortReadback ports={receipt.outputs}/>
-        </article>)}</>:<p>{ui('尚未读取执行回执。保存并执行后，每个阶段会显示真实求解记录、可用输出和阻断原因。','No execution receipt loaded. After saving and executing, each stage shows its solver record, available outputs and any blocking issue.')}</p>}
-    </details>
-    <details className="chain-disclosure">
-      <summary>{ui('模型与计算设置','Model and calculation settings')}</summary>
-      <button type="button" className="chain-return" onClick={()=>{setDrawing('calculation');setPanel(null);stageRef.current?.scrollIntoView({block:'start'});}}>{ui('计算接线','Calculation connections')}</button>
-      <ChainPhysicalLinks graph={graph} onChange={change} disabled={Boolean(busy)}/>
-      <aside className="chain-stage-list"><h3>{ui('系统中的阶段','System stages')}</h3>
-        <div className="chain-stage-actions"><button type="button" disabled={Boolean(busy)||graph.nodes.length>=36} onClick={()=>{addLayout(false);setPanel('properties');}}>{ui('添加空白光路','Add blank layout')}</button>
-          <button type="button" disabled={Boolean(busy)||!canvas?.project||canvas.rawPending||canvas.positionPending||graph.nodes.length>=36} onClick={()=>{addLayout(true);setPanel('properties');}}>{ui('复制独立光路到整机','Copy standalone layout into system')}</button></div>
-        <nav aria-label={ui('选择系统阶段','Select system stage')}>{graph.nodes.map(node=><button type="button" key={node.uid} aria-pressed={selection?.node===node.uid} onClick={()=>inspect({node:node.uid,kind:'stage'})}>
-          <strong>{node.label}</strong></button>)}</nav>
-        <details className="chain-add-study"><summary>{ui('添加计算阶段','Add calculation stage')}</summary><CapabilityBrowser caseId={caseId} onSelect={setMethod} selected={method} disabled={Boolean(busy)||graph.nodes.length>=36}/>
-          <button type="button" disabled={!method||Boolean(busy)||graph.nodes.length>=36} onClick={()=>{addStudy();setPanel('properties');}}>{ui('加入系统','Add to system')}</button></details>
-        <ChainMetadata metadata={graph.metadata} onChange={metadata=>change({...graph,metadata})} disabled={Boolean(busy)}/>
-      </aside>
-    </details>
-    <details className="chain-disclosure">
-      <summary>{ui('保存、版本与导入导出','Save, revisions, and import/export')}</summary>
-      <div className="chain-document-bar"><label>{ui('系统名称','System title')}<input maxLength={200} value={graph.title} disabled={Boolean(busy)} onChange={event=>change({...graph,title:event.target.value})}/></label>
-        <label>{ui('已保存系统版本','Saved system revision')}<select value={head||''} disabled={Boolean(busy)} onChange={event=>{
-          if(!event.target.value)return;const id=Number(event.target.value);if(dirty||hasPending)setPendingOpen(id);else openRecord(id);
-        }}><option value="">{ui('未保存草稿','Unsaved draft')}</option>{head&&!list.some(row=>row.id===head)&&<option value={head}>#{head}</option>}
-          {list.map(row=><option key={row.id} value={row.id}>#{row.id} · {row.title}{row.superseded?ui(' · 历史版本',' · historical'):''}</option>)}</select></label>
-        <button type="button" disabled={Boolean(busy)} onClick={refreshList}>{ui('刷新版本','Refresh versions')}</button>
-        <button type="button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length||!dirty&&!!head} onClick={()=>save()}>{ui('保存系统版本','Save system revision')}</button>
-        <button type="button" onClick={()=>downloadJSON('system-chain.json',{graph,rawFields,pendingFields})}>{ui('导出系统','Export system')}</button>
-      </div>
-      <ChainJsonEditor label={ui('粘贴或编辑完整系统图 JSON','Paste or edit complete system graph JSON')} value={graph} disabled={Boolean(busy)} fileInput
-        draft={rawFields['graph-json']} onDraft={value=>setRawFields(previous=>({...previous,'graph-json':value}))}
-        onPending={value=>pending('graph-json',value)} onApply={value=>{
-          const next=graphRecord(value)?value:graphRecord(value.graph)?value.graph:null;
-          if(!next)throw Error(ui('系统图需要有效的 title、nodes、edges 及光路/计算节点。','The graph requires valid title, nodes, edges and layout/study nodes.'));
-          change(next);setRawFields(value.graph?value.rawFields||{}:{});setPendingFields(value.graph?value.pendingFields||{}:{});select(next.nodes[0]?{node:next.nodes[0].uid,kind:'stage'}:null);
-        }}/>
-    </details>
   </section>;
 }

@@ -30,6 +30,7 @@ export const translations = {
       agentTitle: 'Agent 工作台', agentDesc: '与 BeamWeft Agent 对话，生成实验制品',
       labDocsTitle: '实验室文档', labDocsDesc: '上传实验室守则、元件大全等全局知识',
       inventoryTitle: '元件库', inventoryDesc: '导入元件清单，按波长/功能精确筛选与智能匹配',
+      literatureTitle: '文献检索', literatureDesc: '检索 OpenAlex 与 arXiv 激光与光学文献并归档到工程',
     },
     agentSettings: {
       title: 'Agent 配置', description: '需要与 Agent 对话时，在这里接入模型。手工建模和物理计算可直接使用。',
@@ -421,7 +422,7 @@ export const translations = {
       cancel: 'Cancel', edit: 'Edit', delete: 'Delete', add: 'Add',
       search: 'Search', noDescription: 'No description', download: 'Download',
       generate: 'Generate', generating: 'Generating...', noContent: 'No content yet.',
-      footer: '© 2026 WHLab · BeamWeft optical workbench',
+      footer: '© 2026 WHLab · BeamWeft Optical Workbench',
     },
     cavityTypes: {
       linear: 'Linear', ring: 'Ring', 'bow-tie': 'Bow-tie', custom: 'Custom',
@@ -440,6 +441,7 @@ export const translations = {
       agentTitle: 'Agent Workspace', agentDesc: 'Chat with BeamWeft Agent to generate experiment artifacts',
       labDocsTitle: 'Lab Documents', labDocsDesc: 'Upload lab SOPs, equipment catalogs, and global knowledge',
       inventoryTitle: 'Inventory', inventoryDesc: 'Import the component workbook; exact wavelength/function filtering and matching',
+      literatureTitle: 'Literature Search', literatureDesc: 'Search OpenAlex & arXiv laser and optics papers and save them to projects',
     },
     agentSettings: {
       title: 'Agent configuration', description: 'Connect a model for Agent conversations. Manual modeling and physics calculations are available independently.',

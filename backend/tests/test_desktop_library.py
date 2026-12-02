@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
@@ -9,6 +10,24 @@ from app.storage_paths import (
     PREVIOUS_DATABASE, PREVIOUS_DATA_ENV, PREVIOUS_DATA_ROOT, database_path, library_data_root,
 )
 from scripts.desktop_status import build_identity
+
+
+@pytest.mark.parametrize("commercial", [False, True])
+def test_packaged_asset_recovery_and_license_bootstrap_match_distribution(tmp_path, monkeypatch, commercial):
+    from app import license_edition
+    monkeypatch.setattr(license_edition, "COMMERCIAL_BUILD", commercial)
+    frontend = tmp_path / "frontend"
+    dist = frontend / "dist"
+    dist.mkdir(parents=True)
+    with pytest.raises(ValueError) as error:
+        desktop_assets(tmp_path / "data", frontend)
+    assert ("Windows 安装程序" if commercial else "ZIP") in str(error.value)
+    with pytest.raises(ValueError) as error:
+        DesktopFrontend(dist)
+    assert ("Windows 安装程序" if commercial else "npm run build") in str(error.value)
+    (dist / "index.html").write_text("<head></head>")
+    for head in ("", '<meta name="beamweft-case-copy" content="current">'):
+        assert ('name="beamweft-edition" content="commercial"' in DesktopFrontend(dist, head).html) is commercial
 
 
 def test_desktop_data_selection_keeps_an_existing_library_and_respects_explicit_roots(tmp_path, monkeypatch):

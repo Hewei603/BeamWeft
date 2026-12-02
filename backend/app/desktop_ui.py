@@ -11,8 +11,11 @@ from starlette.exceptions import HTTPException
 from starlette.responses import HTMLResponse, PlainTextResponse
 from starlette.staticfiles import StaticFiles
 
+from . import license_edition
+
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 DISTRIBUTION_MARKER = "beamweft-distribution.json"
+INSTALLER_REPAIR = "工作台界面文件缺失或已改变。请关闭 BeamWeft，重新运行 BeamWeft Windows 安装程序，再打开原工程。现有工程与授权存放在独立目录。"
 
 
 def asset_hashes(dist):
@@ -41,6 +44,8 @@ def desktop_assets(data_root, frontend=FRONTEND):
                 return dist
         except (KeyError, OSError, TypeError, ValueError):
             pass
+        if license_edition.COMMERCIAL_BUILD:
+            raise ValueError(INSTALLER_REPAIR)
         raise ValueError("工作台界面文件缺失或已改变。请把完整的软件 ZIP 重新解压到新目录，然后从该目录启动。实验工程保存在独立的数据目录。")
 
     files = [frontend / name for name in ("index.html", "package.json", "package-lock.json", "vite.config.js")]
@@ -78,7 +83,11 @@ def desktop_assets(data_root, frontend=FRONTEND):
 class DesktopFrontend:
     def __init__(self, dist, head=""):
         if not (dist / "index.html").is_file():
+            if license_edition.COMMERCIAL_BUILD:
+                raise ValueError(INSTALLER_REPAIR)
             raise ValueError("缺少前端程序，请用 Launch-BeamWeft.bat 打开，或先在 frontend 运行 npm run build。")
+        if license_edition.COMMERCIAL_BUILD:
+            head += '<meta name="beamweft-edition" content="commercial">'
         self.html = (dist / "index.html").read_text(encoding="utf-8").replace("<head>", "<head>" + head, 1)
         self.static = StaticFiles(directory=dist)
         self.public_files = {"/" + path.name for path in dist.iterdir() if path.is_file() and path.name != "index.html"}

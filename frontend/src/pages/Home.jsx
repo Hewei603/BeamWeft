@@ -1,23 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import {createPortal} from 'react-dom';
+import { Link, useLocation,useNavigate } from 'react-router-dom';
 import { useLanguage } from '../LanguageContext';
 import AgentSettings from '../components/AgentSettings';
 import { casesApi, caseWorkspaceUrl } from '../api/cases';
 import { OpenProjectFile } from '../components/ProjectFile';
 import './Home.css';
+import CaseActivity from '../components/CaseActivity';
 
 function Home() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [recent, setRecent] = useState(null);
   const [recentError, setRecentError] = useState('');
   const [request, setRequest] = useState(0);
-  const {hash} = useLocation();
-  useEffect(() => {
-    if (hash === '#agent-settings') document.getElementById('agent-settings')?.focus();
-  }, [hash]);
+  const {hash,pathname,search} = useLocation();
+  const navigate=useNavigate();
+  const [settingsOpen,setSettingsOpen]=useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    casesApi.library({limit:4}, controller.signal).then(data => {
+    casesApi.library({limit:4,order:'activity'}, controller.signal).then(data => {
       if (!controller.signal.aborted) setRecent(data.items);
     }).catch(error => { if (!controller.signal.aborted) setRecentError(error.message); });
     return () => controller.abort();
@@ -25,13 +26,9 @@ function Home() {
   return (
     <div className="home-page">
       <section className="home-cover" aria-labelledby="home-title">
-        <picture className="home-optics" aria-hidden="true">
-          <source media="(max-width: 650px)" srcSet="/optical-relay-small.webp"/>
-          <img src="/optical-relay.webp" alt="" fetchPriority="high"/>
-        </picture>
         <div className="home-intro">
-          <h1 id="home-title" aria-label={t('home.title')}>{t('home.titleLead')}<br/><span>{t('home.titleEnd')}</span></h1>
-          <p>{t('home.subtitle')}</p>
+          <h1 id="home-title">{t('home.title')}</h1>
+          <p>{t('home.casesDesc')}</p>
           <div className="home-actions">
             <Link to="/cases/new" className="home-create"><span aria-hidden="true">＋</span>{t('home.newCase')}</Link>
             <Link to="/cases" className="home-projects">{t('home.viewCases')} <span aria-hidden="true">↗</span></Link>
@@ -41,28 +38,35 @@ function Home() {
       </section>
       <div className="home-library">
         <section aria-labelledby="home-project-heading">
-          <h2 id="home-project-heading">{t('home.recentProjects')}</h2>
+          <div className="home-section-title"><h2 id="home-project-heading">{t('home.recentProjects')}</h2><Link to="/cases">{t('home.viewCases')} →</Link></div>
           {recentError ? <p role="alert">{recentError} <button type="button" onClick={()=>{
             setRecentError(''); setRequest(n=>n+1);
           }}>{t('library.retry')}</button></p> : recent?.length ? <nav className="home-recent" aria-labelledby="home-project-heading">
             {recent.map(item => {
               const revision = item.opening_revision_id ?? item.revision_id;
-              return <Link key={item.id} to={caseWorkspaceUrl(item)} aria-label={item.title}>
-                <i className="home-file-icon" aria-hidden="true"/><span>{item.title}</span>
-                <small>{revision && t('library.model')+' #'+revision}</small>
-                <b aria-hidden="true">↗</b></Link>;
+              const created = item.created_at && (/[zZ]|[+-]\d\d:\d\d$/.test(item.created_at) ? item.created_at : item.created_at + 'Z');
+              return <div key={item.id} className="home-recent-item"><Link to={caseWorkspaceUrl(item)} aria-label={item.title}>
+                <i className="home-optic-icon" aria-hidden="true"/><span>{item.title}</span>
+                <small>{revision ? t('library.model')+' #'+revision : created ? new Date(created).toLocaleDateString(lang) : '#'+item.id}</small>
+                <b aria-hidden="true">↗</b></Link><CaseActivity item={item} compact/></div>;
             })}
           </nav> : <p className="home-empty" role="status">{recent ? t('home.empty') : t('common.loading')}</p>}
         </section>
-        <section aria-labelledby="home-lab-heading">
+        <aside><section aria-labelledby="home-lab-heading">
           <h2 id="home-lab-heading">{t('home.lab')}</h2>
           <nav className="home-lab-links" aria-labelledby="home-lab-heading">
-            {[['/inventory','home.inventoryTitle'],['/lab-documents','home.labDocsTitle'],['/agent','home.agentTitle']].map(([url,key])=>
-              <Link key={url} to={url}>{t(key)} <span aria-hidden="true">↗</span></Link>)}
+            {[
+              ['/inventory','home.inventoryTitle','home.inventoryDesc'],
+              ['/lab-documents','home.labDocsTitle','home.labDocsDesc'],
+              ['/literature','home.literatureTitle','home.literatureDesc'],
+            ].map(([url,key,desc])=>
+              <Link key={url} to={url}><div><strong>{t(key)}</strong><small>{t(desc)}</small></div><span aria-hidden="true">↗</span></Link>)}
           </nav>
-        </section>
+        </section><section className="home-model-settings"><h2>{t('agentSettings.title')}</h2>
+          <p>{t('agentSettings.newTaskScope')}</p><button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={()=>setSettingsOpen(true)}>{t('agentSettings.open')}</button>
+        </section></aside>
       </div>
-      <div className="home-config"><AgentSettings /></div>
+      {(settingsOpen || hash==='#agent-settings') && createPortal(<AgentSettings onDismiss={()=>{setSettingsOpen(false);if(hash==='#agent-settings')navigate({pathname,search,hash:''},{replace:true,preventScrollReset:true});}}/>,document.body)}
     </div>
   );
 }

@@ -1,0 +1,49 @@
+"""Authorize requests from the WebView that owns a packaged desktop session."""
+import hmac
+import os
+from pathlib import Path
+from threading import Event, Thread
+
+from starlette.responses import PlainTextResponse
+
+
+def bind_shell(app, port, document=None):
+    capability = os.environ.get("BEAMWEFT_SHELL_CAPABILITY")
+    session = os.environ.get("BEAMWEFT_SHELL_DIRECTORY")
+    if not capability or not session:
+        return
+
+    @app.middleware("http")
+    async def shell_only(request, call_next):
+        # The native document registry checks this one read-only identity endpoint.
+        if request.url.path != "/.well-known/beamweft-case" and not hmac.compare_digest(
+            request.headers.get("x-beamweft-window", ""), capability
+        ):
+            return PlainTextResponse("Open this project in its BeamWeft window.", status_code=403)
+        return await call_next(request)
+
+    workspace = Path(session)
+    (workspace / f"closing-{port}").unlink(missing_ok=True)
+    record = workspace / f"{port}.document"
+    if document is not None:
+        record.write_text(str(document), encoding="utf-8")
+    else:
+        record.unlink(missing_ok=True)
+    (workspace / str(port)).write_text(str(os.getpid()), encoding="ascii")
+
+
+def watch_shell(server, port):
+    """Allow SQLite and running request handlers to close before the host job ends."""
+    directory = os.environ.get("BEAMWEFT_SHELL_DIRECTORY")
+    if not directory:
+        return
+    session = Path(directory)
+    def watch():
+        tick = Event()
+        while not server.should_exit:
+            if (session / "closing").exists() or (session / f"closing-{port}").exists():
+                (session / str(port)).unlink(missing_ok=True)
+                server.should_exit = True
+                return
+            tick.wait(.25)
+    Thread(target=watch, daemon=True).start()

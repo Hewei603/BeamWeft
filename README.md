@@ -4,11 +4,15 @@
 
 **Product goal: general-purpose agentic laser and optical simulation.** Routine changes to components, layouts, parameters and experimental goals belong in project data and tool calls. New physics capabilities require independent model contracts; a single case must not dictate the entire application.
 
-In **1.9.1**, optical layouts saved by the Agent open in the same editor you use to build them by hand. Edit a component, see the recomputed beam, and ask the Agent to analyze your current draft. Saved alternatives and historical revisions remain available for comparison.
+In **1.9.1**, BeamWeft unifies single-section and full-chain (`SystemChain`) optical editing with **51 deterministic physics solvers**, a dark-canvas optical workbench, native Windows WebView2 packaging (`desktop/windows/`), offline Ed25519 commercial licensing, and auditable activity/review receipts. Layouts saved by the Agent open in the exact same editor you use by hand — edit a component, inspect the recomputed beam, and compare historical revisions side by side.
+
+> **Two product modes, one shared deterministic physics kernel & `.beamweft` project format:**
+> - **Desktop / Full-Stack Workbench** (this repository): interactive optical canvas, full-chain `SystemChain` editor, case library, inventory/literature review, RAG, and native Windows desktop shell.
+> - **Agent Toolkit** ([Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit)): packages the exact same 51 deterministic solvers, built-in publication SVG/PNG visualizer, and `.beamweft` exporter as a standard **MCP + Skill + CLI** toolkit for Antigravity, Codex, Claude Code, WorkBuddy, TRAE, and DeepSeek Harness.
 
 **A task-led AI Agent for laser experiment design, simulation and measurement analysis.** Start a project with a name, build its optical layout or add measured data, and save an editable `.beamweft` file for another workstation. The Agent chooses tools, checks real numerical results, saves editable optical projects and asks actionable measurement questions when information is missing.
 
-[Download for Windows](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.1/BeamWeft-1.9.1-Windows.zip) · [User guide](docs/GUIDE_V2.md) · [Codex exec setup](docs/CODEX_EXEC.md) · [Agent tools and model scope](docs/WORKBENCH.md) · [1.9 release notes](CHANGELOG.md)
+[Download for Windows](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.1/BeamWeft-1.9.1-Windows.zip) · [Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit) · [User guide](docs/GUIDE_V2.md) · [Desktop shell](desktop/windows/README.md) · [Commercial licensing](docs/COMMERCIAL-LICENSE.md) · [Codex exec setup](docs/CODEX_EXEC.md) · [Agent tools and model scope](docs/WORKBENCH.md) · [1.9 release notes](CHANGELOG.md)
 
 | 1064 nm resonator on the canvas | Inspecting the concave mirror |
 | --- | --- |
@@ -22,7 +26,9 @@ These two screenshots show the same example. Selecting a mirror reveals the beam
 - **An iterative, tool-using Agent** that reads inventory, attachments and previous results, constructs models, scans parameters, compares scenarios and saves editable projects. Missing inputs become questions with acquisition methods and units.
 - **General paraxial optical projects** for single-pass propagation, standing-wave cavities and coplanar rings, with T/S planes, thin/thick lenses, GRIN, real ABCD elements, measured-caustic fitting and two-parameter stability maps. Owned hardware constraints and revision history are retained.
 - **Continue propagation from a saved plane.** An interior crystal plane can feed another paraxial calculation with its local index, wavefront and chief-ray angle. A single-pass scalar diffraction study can hand its coherent field to a second layout after an aperture. Each downstream result retains the upstream reference and its numerical assumptions. [Workbench guide](docs/GUIDE_V2.md#从光路上的一个量继续计算)
-- **Readable optical visualization** with physical coordinates, active/crystal boundaries, radius/diameter and unit controls, field profiles, Gaussian cross sections and CSV/SVG/PNG exports. Engineering results can use the full page width.
+- **Full-chain (`SystemChain`) optical editing & 51 deterministic solvers**: connect multi-section layouts, nonlinear/gain/coating/diffraction studies (`StudyNode`), `ChainEdge`, and `PhysicalLink` handoffs with 2D spatial field & receiver intensity snapshots, docked run summaries, and collision-free callout geometry. Covers ABCD cavities (verified to double precision against reZonator 2), thermal lensing & coupled hot cavities, active Q-switching, Frantz–Nodvik pulse amplification, SHG/SFG/Raman & crystal phase matching, thin-film TMM coatings, Fresnel scalar diffraction, ray ensembles, and caustic/power/image-moment fitting.
+- **Native Windows desktop shell & offline commercial licensing**: WebView2 native desktop launcher + NSIS installer (`desktop/windows/`) and Ed25519 offline entitlement ledger (`docs/COMMERCIAL-LICENSE.md`) shared seamlessly with the companion [BeamWeft Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit).
+- **Readable optical visualization & case activity receipts**: dark-canvas optical bench with spectral-colored beam envelopes, physical coordinates, active/crystal boundaries, radius/diameter and unit controls, 2D Gaussian cross sections, CSV/SVG/PNG exports, case activity feeds, and auditable inventory/literature import review receipts.
 - **Consistent current results**: plans and reports use the latest project while preserving historical designs, raw tool traces, partial results and failures. Inventory refresh preserves identities, loans and manual condition records.
 
 **Model scope.** Cold-cavity and Gaussian beam calculations use BeamWeft's Python/NumPy ABCD solver. The single-pass coherent field calculation uses scalar Fresnel propagation with FFTs. Rezonator serves as an external reference for cold-cavity checks. Predicting actual lasing, output power or maximum efficiency requires gain and loss models and measurements beyond geometric stability and assumed thermal-lens scans. Modeling gain saturation, spatially varying thermal fields or compound cavities formed by uncoated faces requires additional inputs and validation. The acceptance case reports its layout together with those conditions.
@@ -149,13 +155,13 @@ works end to end; they are **not** a claim about production-scale accuracy.
 
 | Check | Result | Reproduce with |
 |---|---|---|
-| Backend test suite | 386 passed, 2 skipped | `cd backend && py -m pytest -q` |
-| Physics kernel vs analytic/literature | included above (TMM cross-checked against the independent `tmm` package to machine precision) | `py -m pytest tests/test_physics_*.py -q` |
+| Backend test suite | 390 passed (including reZonator 2 cold-cavity double-precision reference checks, commercial license & desktop session tests) | `cd backend && py -m pytest -q` |
+| Physics kernel vs analytic/literature | included above (ABCD cavities cross-checked against reZonator 2 to `<= 8e-16`; TMM against `tmm`; 2D `screen_m2` & Fresnel against independent FFT) | `py -m pytest tests/test_physics_*.py -q` |
 | Intent-routing cases | 57 passed | `py -m pytest tests/test_router.py -q` |
 | RAG dataset assertions | 8 passed (37-query dataset) | `py -m pytest tests/eval_rag_dataset.py -q` |
 | Agent trace completeness | 7 passed | `py -m pytest tests/eval_agent_trace.py -q` |
 | API auth dependency audit | 80 `/api/*` routes checked, 0 findings | `py scripts/audit_endpoint_acl.py` |
-| Frontend lint/build | Passed | `cd frontend && npm run lint && npm run build` |
+| Frontend unit tests & lint/build | Passed (`beamLight`, `chainBeamProfile`, `chainOpticalGeometry`, `workbenchUx`, `latestRead`, `desktopLicenseNotice`) | `cd frontend && node --test tests/*.test.mjs && npm run lint && npm run build` |
 
 Retrieval quality and latency on the synthetic corpus
 (report: `docs/benchmarks/resume_metrics_*.json`):
@@ -438,25 +444,31 @@ Core endpoints:
 |   |   |-- models/         # SQLAlchemy models
 |   |   |-- observability/  # audit and usage accounting
 |   |   |-- physics/        # deterministic kernel: ABCD/Gaussian, TMM, phase matching,
-|   |   |                   #   cavity design search, power-curve fits (pure numpy)
+|   |   |                   #   thermo-resonator, Q-switch, pulse amplifier, SHG/SFG/Raman,
+|   |   |                   #   Fresnel diffraction, ray bundles, image/caustic/power fits
+|   |   |-- workbench/      # 51 registered deterministic studies, SystemChain & 2D spatial fields
 |   |   |-- providers/      # Mock, OpenAI-compatible (OpenAI/DeepSeek/Qwen/Zhipu/Moonshot), Anthropic
 |   |   `-- schemas/
 |   |-- alembic/
-|   |-- scripts/
+|   |-- scripts/            # launcher, acceptance checks, Ed25519 license_issuer, native_library
 |   |-- tests/
 |   |-- requirements.txt
+|   |-- requirements-desktop.txt
 |   `-- requirements-dev.txt
+|-- desktop/
+|   `-- windows/            # Native WebView2 launcher (BeamWeft.cs), NSIS installer & build.py
 |-- frontend/
 |   |-- src/
 |   |   |-- api/
-|   |   |-- components/
+|   |   |-- components/     # SystemChainWorkbench, ChainDock, BeamBenchPlot, ProductLicense, etc.
 |   |   |-- pages/
 |   |   |-- LanguageContext.jsx
 |   |   `-- i18n.js
+|   |-- tests/
 |   |-- Dockerfile
 |   |-- Dockerfile.dev
 |   `-- package.json
-|-- docs/
+|-- docs/                   # guides, acceptance matrix, COMMERCIAL-LICENSE.md
 |-- docker-compose.yml
 |-- docker-compose.dev.yml
 |-- pyproject.toml

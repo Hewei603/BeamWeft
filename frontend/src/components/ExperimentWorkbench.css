@@ -58,10 +58,22 @@
 .wb-message-context>div+div { margin-top:.3rem; }
 .wb-message-context strong { color:#c5d2d9; font-size:.75rem; }
 .wb-message-context span { overflow-wrap:anywhere; }
-.wb-primary-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-block:0 .75rem; grid-column:1 / -1; }
+.wb-primary-actions { display:inline-flex; flex-wrap:nowrap; align-items:center; gap:2px; padding:2px; border:1px solid var(--ui-border,#364c57); border-radius:var(--radius-md,8px); background:var(--ui-inset,#101c24); margin:0; grid-column:1 / -1; }
+@media (max-width:760px) { .wb-primary-actions { flex-wrap:wrap; } }
+.wb-workspace > .wb-primary-actions { margin-block:0 .5rem; justify-self:start; }
+.wb-seg { display:inline-flex; align-items:center; gap:.28rem; min-height:29px; padding:.22rem .58rem; border:1px solid transparent; border-radius:var(--radius-sm,6px); background:transparent; color:var(--ui-muted,#a9bdc6); font-size:.79rem; font-weight:550; white-space:nowrap; cursor:pointer; transition:background-color .14s, color .14s, border-color .14s; }
+.wb-seg:hover { color:var(--ui-text,#e7eff2); background:#ffffff0c; }
+.wb-seg.active, .wb-seg[aria-pressed="true"] { color:#e9fffb; background:var(--ui-primary,#176f66); border-color:#4ba696; font-weight:650; }
+.wb-seg-agent span { color:#9ee5d7; }
+.wb-live-dot { width:7px; height:7px; border-radius:50%; background:#69f0c8; box-shadow:0 0 8px #69f0c8; display:inline-block; margin-inline-start:.2rem; }
 .wb-system-workspace { grid-template-columns:minmax(0,1fr); gap:.75rem; }
 .wb-system-workspace > .wb-primary-actions { margin-bottom:0; }
 .wb-system-workspace > .wb-conversation { position:static; }
+@media (min-width:1080px) {
+  .wb-system-workspace.wb-chain-conversation { grid-template-columns:minmax(0,1fr) 360px; gap:.75rem; align-items:start; }
+  .wb-system-workspace.wb-chain-conversation > .wb-chain-stage { grid-column:1; }
+  .wb-system-workspace.wb-chain-conversation > .wb-conversation { grid-column:2; position:sticky; top:.45rem; max-height:calc(100dvh - 4.5rem); }
+}
 .wb-workspace > .wb-conversation[hidden], .wb-workspace > .wb-results[hidden] { display:none; }
 .wb-workbench-menu { position:relative; }
 .wb-workbench-menu > summary { cursor:pointer; list-style:none; }

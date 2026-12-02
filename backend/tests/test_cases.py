@@ -78,6 +78,38 @@ def test_directory_keeps_the_local_file_view_separate_from_the_project_head(clie
     assert "opening_revision_id" not in library()[pinned]
 
 
+def test_activity_order_paginates_old_projects_and_exposes_small_task_receipts(client,db):
+    from datetime import datetime
+    from app.models import AgentTask,AgentToolCall,ExperimentCase,GeneratedContent
+    ids=[client.post("/api/cases",json={"title":name}).json()["id"] for name in ("老工程","新工程","无任务工程")]
+    for cid in ids:
+        row=db.get(ExperimentCase,cid);row.created_at=datetime(2020,1,1);row.updated_at=datetime(2020,1,1)
+    tasks=[]
+    for cid in ids[:2]:
+        output=GeneratedContent(case_id=cid,content_type="workbench",generated_at=datetime(2020,1,2),content={"private_payload":"must not return", "model_basis":{"revision_id":7},"result_model":{"revision_id":8},"workbench":{"summary":"已保存结果","status":"partial","next_steps":["补测损耗"],"failure_handoff":{"remaining":"阈值未验证"}}})
+        db.add(output);db.flush()
+        task=AgentTask(case_id=cid,mode="workbench",goal="判断工作状态",status="partial",created_at=datetime(2020,1,2),updated_at=datetime(2020,1,3),final_content_id=output.id)
+        db.add(task);db.flush();tasks.append(task)
+        db.add(AgentToolCall(task_id=task.id,tool_name="workbench_request",status="completed",input_json={"model_basis":{"revision_id":6}}))
+    db.commit()
+    path="/api/cases/library"
+    first=client.get(path,params={"order":"activity","limit":1}).json()
+    assert first["items"][0]["id"]==ids[1]
+    second=client.get(path,params={"order":"activity","limit":1,"before":first["next_before"],"before_activity":first["next_activity"]}).json()
+    item=second["items"][0]
+    assert item["id"]==ids[0] and item["status"]=="draft"
+    receipt=item["latest_task"]
+    assert receipt["status"]=="partial" and receipt["input_revision_id"]==7 and receipt["result_revision_id"]==8
+    assert receipt["remaining"]=="阈值未验证" and receipt["next_step"]=="补测损耗"
+    assert "must not return" not in str(second)
+    assert client.get(path,params={"order":"activity","before":1}).status_code==422
+    # A corrupted cross-case final pointer cannot expose another project's receipt.
+    tasks[0].final_content_id=tasks[1].final_content_id;db.commit()
+    item=next(i for i in client.get(path).json()["items"] if i["id"]==ids[0])
+    assert item["latest_task"]["summary"]=="" and item["latest_task"]["input_revision_id"]==6
+    assert next(i for i in client.get(path).json()["items"] if i["id"]==ids[2])["latest_task"] is None
+
+
 def test_get_case(client):
     """测试获取单个案例"""
     # 创建案例

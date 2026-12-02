@@ -67,8 +67,10 @@ export default function OpticalElementFields({catalog, element, wavelengthNm, ma
       const value=indexExpired?null:element[key]??null;
       const placeholder=indexExpired ? ui('请填写新波长的折射率','Enter the refractive index at the new wavelength') :
         key.includes('radius') ? ui('空白 = 平面','Blank = flat') : '';
+      const isOptional=key.includes('radius') || key==='n';
+      const minVal=key==='length_mm'||key==='thickness_mm'?0:undefined;
       if (commitNumbers) return <NumberEntry key={JSON.stringify([element.uid,key,value,placeholder])} field={key}
-        label={label} accessibleName={prefix+label} value={value} placeholder={placeholder} optional
+        label={label} accessibleName={prefix+label} value={value} min={minVal} placeholder={placeholder} optional={isOptional}
         disabled={locked(key)} owner={element.name} notify={onNumberNotice} change={next=>change(key,next)}/>;
       return <label key={key}>{label}<input aria-label={prefix + label} data-element-field={key} type="number" step="any"
         disabled={locked(key)} value={value??''} placeholder={placeholder}

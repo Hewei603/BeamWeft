@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { casesApi } from '../api/cases';
+import {Link} from 'react-router-dom';
 import { literatureApi } from '../api/literature';
 import { LiteratureSearchResult } from '../components/ModuleResults';
-import { useLanguage } from '../LanguageContext';
+import { useLanguage, useUiText } from '../LanguageContext';
 import { CaseSelect } from '../components/CaseBrowser';
 
 // Standalone literature search: look something up without creating a case
-// first. "存入案例" replays the same search as a case module, so the archived
-// copy went through exactly the same deterministic path as this page.
+// first. Archive the server's frozen search receipt, never the edited form.
 function LiteraturePage() {
   const { t } = useLanguage();
+  const q=useUiText();
   const [form, setForm] = useState({ query: '', yearFrom: '', maxResults: '20', sort: 'relevance' });
   const [result, setResult] = useState(null);
   const [searching, setSearching] = useState(false);
@@ -17,10 +17,12 @@ function LiteraturePage() {
   const [saveCaseId, setSaveCaseId] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedNote, setSavedNote] = useState(null);
+  const [selected,setSelected]=useState([]);
 
 
   const handleSearch = async (event) => {
     event.preventDefault();
+    if (searching || saving) return;
     if (!form.query.trim()) {
       setError(t('literaturePage.needQuery'));
       return;
@@ -29,12 +31,13 @@ function LiteraturePage() {
     setError(null);
     setSavedNote(null);
     try {
-      setResult(await literatureApi.search({
+      const response=await literatureApi.search({
         query: form.query.trim(),
         yearFrom: form.yearFrom.trim() || undefined,
         maxResults: form.maxResults.trim() || undefined,
         sort: form.sort,
-      }));
+      });
+      setResult(response);setSelected((response.papers || []).map((_,index)=>index));
     } catch (err) {
       setError(t('literaturePage.searchFailed') + err.message);
       setResult(null);
@@ -43,20 +46,13 @@ function LiteraturePage() {
     }
   };
 
-  const handleSaveToCase = async () => {
-    if (!saveCaseId) return;
+  const handleSaveToCase = async (indices = null) => {
+    if (!saveCaseId || searching || saving || !result?.snapshot_id) return;
     setSaving(true);
     setError(null);
     try {
-      const config = { query: form.query.trim(), sort: form.sort };
-      if (form.yearFrom.trim()) config.year_from = Number(form.yearFrom.trim());
-      if (form.maxResults.trim()) config.max_results = Number(form.maxResults.trim());
-      const module = await casesApi.createModule(Number(saveCaseId), {
-        module_type: 'literature_search',
-        config_json: config,
-      });
-      await casesApi.runModule(module.id, { config_json: config });
-      setSavedNote(t('literaturePage.savedNote'));
+      const saved = await literatureApi.archive(Number(saveCaseId), result.snapshot_id, indices);
+      setSavedNote({count:saved.result_json.papers.length,query:result.query,caseId:saved.case_id,moduleId:saved.id});
     } catch (err) {
       setError(t('literaturePage.saveFailed') + err.message);
     } finally {
@@ -99,7 +95,7 @@ function LiteraturePage() {
               <option value="year">{t('literaturePage.sortYear')}</option>
             </select>
           </label>
-          <button className="btn btn-primary" type="submit" disabled={searching}>
+          <button className="btn btn-primary" type="submit" disabled={searching || saving}>
             {searching ? t('literaturePage.searching') : t('literaturePage.searchBtn')}
           </button>
         </div>
@@ -113,16 +109,25 @@ function LiteraturePage() {
           )}
           {result.status === 'completed' && (
             <>
+                <p className="muted">{q('当前结果：','Current results: ')}{result.query} · {result.searched_at && new Date(result.searched_at).toLocaleString()}.
+                  {q('存入案例会保留这次已显示的结果和检索条件，不重新检索。','Saving preserves the displayed results and their search settings without searching again.')}</p>
                 <div className="action-row no-print">
                   <CaseSelect value={saveCaseId} onChange={setSaveCaseId} disabled={saving}
                     label={t('literaturePage.saveToCase')} emptyLabel={t('literaturePage.pickCase')}/>
                   <button className="btn btn-secondary" type="button"
-                    disabled={!saveCaseId || saving} onClick={handleSaveToCase}>
-                    {saving ? t('literaturePage.saving') : t('literaturePage.saveToCase')}
+                    disabled={!saveCaseId || saving || searching || !result.snapshot_id} onClick={()=>handleSaveToCase()}>
+                    {saving ? t('literaturePage.saving') : q('整组结果存入案例','Save all results to project')}
                   </button>
-                  {savedNote && <span className="muted">{savedNote}</span>}
+                  <button className="btn btn-secondary" type="button" disabled={!saveCaseId || saving || searching || !selected.length}
+                    onClick={()=>handleSaveToCase(selected)}>{q(`收藏所选 ${selected.length} 篇`,`Save ${selected.length} selected papers`)}</button>
                 </div>
-              <LiteratureSearchResult result={result} />
+                {savedNote && <div className="no-print"><p role="status">{q(`已收藏 ${savedNote.count} 篇 · 工程 #${savedNote.caseId} · 检索「${savedNote.query}」`,`Saved ${savedNote.count} papers · Project #${savedNote.caseId} · Search “${savedNote.query}”`)}</p>
+                  <div className="action-row"><Link className="btn btn-secondary" to={`/cases/${savedNote.caseId}?module=${savedNote.moduleId}`}>{q('查看工程内的文献记录 →','Open saved papers in project →')}</Link></div></div>}
+              <p className="muted">{q('收藏的是题录和摘要。打开 DOI／PDF 是查看原文，不会把文献标记成已读；阅读后的笔记或原件可放入工程实验资料.','Saving keeps citation details and abstracts. Opening a DOI or PDF does not mark it as read. Add reading notes or originals to project files.')}</p>
+              <LiteratureSearchResult result={result} renderPaperActions={(paper,index)=><div className="action-row">
+                <label className="checkbox-row"><input type="checkbox" aria-label={q('选择文献 ','Select paper ')+paper.title} checked={selected.includes(index)} disabled={saving || searching}
+                  onChange={event=>setSelected(current=>event.target.checked?[...current,index]:current.filter(value=>value!==index))}/>{q('选入收藏','Select to save')}</label>
+                <button type="button" className="btn btn-secondary" disabled={!saveCaseId || saving || searching} onClick={()=>handleSaveToCase([index])}>{q('只收藏这篇','Save only this paper')}</button></div>}/>
             </>
           )}
         </div>

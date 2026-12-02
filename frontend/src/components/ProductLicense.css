@@ -1,0 +1,11 @@
+.bw-license-notice{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.75rem;padding:.55rem 1rem;background:#1e3034;color:#e4efec;font-size:.85rem}
+.bw-license-notice button,.bw-license-actions button{font:inherit;color:#c0f1dd;background:#14332e;border:1px solid #47776b;border-radius:.32rem;padding:.38rem .65rem;cursor:pointer}
+.bw-license-dialog{max-width:min(34rem,88vw);box-sizing:border-box;padding:1.5rem;border:1px solid #526674;border-radius:.65rem;background:#14222c;color:#e8eff3}
+.bw-license-dialog::backdrop{background:#031019b5}
+.bw-license-dialog h2{margin:0 0 .85rem}
+.bw-license-dialog p{line-height:1.65;margin:.55rem 0}
+.bw-license-dialog label{display:grid;gap:.35rem;font-weight:600}
+.bw-license-dialog input[readonly]{font: .84rem/1.5 monospace;width:100%;box-sizing:border-box;color:#d2e8ec;background:#09151d;border:1px solid #465965;border-radius:.25rem;padding:.6rem}
+.bw-license-dialog [role=alert]{color:#ffc0ae}
+.bw-license-actions{display:flex;gap:.55rem;margin-top:1rem;flex-wrap:wrap}
+.bw-license-actions button:last-child{margin-left:auto}

@@ -218,6 +218,9 @@ def import_workbook(db: Session, path: str | Path, *, source_file: str | None = 
 
     # Sheet 1: mirrors (header row 0; forward-filled name/size groups)
     ws = wb.worksheets[0]
+    heading = _cell(next(ws.iter_rows(values_only=True), ()), 1).lower()
+    if heading not in {"name", "名称", "物料名称", "元件名称"} or ws.max_column < 7:
+        raise ValueError("第一张工作表应包含表头：序号、物料名称、S1 镀膜、S2 镀膜、规格、焦距或曲率、数量。请核对列顺序后重试。")
     last_name = ""
     last_size = ""
     for idx, (original, row) in enumerate(_data_rows(ws)):

@@ -438,7 +438,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     {ticks.map(({z,label},i)=><g key={i} data-z-tick={z}><line className="bench-grid" x1={x(z)} x2={x(z)} y1="46" y2={246+extra} /><text x={x(z)} y={264+extra} textAnchor="middle">{label}</text></g>)}
     {[-1, 0, 1].map(sign => <g key={sign}><line className={sign ? 'bench-grid' : 'bench-axis'} x1={left} x2={right} y1={y(sign * range)} y2={y(sign * range)} />
       <text x={left - 9} y={y(sign * range) + 4} textAnchor="end">{sign && !widest ? '—' : number(sign * range * 1000)}</text></g>)}
-    <text x={left} y="29">{engineering?ui('相对工程光轴 · ','Relative to optical axis · ')+(projection==='tangential'?'T':'S'):ui('相对束心','Relative to beam center')} / μm</text><text x={right} y={289+extra} textAnchor="end">{longest===earliest?ui('参考面重合 · 放置标尺 / mm','Coincident planes · placement ruler / mm'):offset?ui('相对 z = '+offset+' mm 的距离 / mm','Offset from z = '+offset+' mm / mm'):ui('轴向距离 z / mm','Axial distance z / mm')}</text>
+    <text x={left} y="41">{engineering?ui('相对工程光轴 · ','Relative to optical axis · ')+(projection==='tangential'?'T':'S'):ui('相对束心','Relative to beam center')} / μm</text><text x={right} y={289+extra} textAnchor="end">{longest===earliest?ui('参考面重合 · 放置标尺 / mm','Coincident planes · placement ruler / mm'):offset?ui('相对 z = '+offset+' mm 的距离 / mm','Offset from z = '+offset+' mm / mm'):ui('轴向距离 z / mm','Axial distance z / mm')}</text>
     {isLocal && <rect className="bench-pan-ruler" x={left-10} y={246+extra} width={right-left+12} height="47" fill="transparent" onPointerDown={startPan}>
       <title>拖动刻度平移视野</title></rect>}
     <g clipPath={'url(#'+clipId+')'}>

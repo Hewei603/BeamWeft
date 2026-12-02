@@ -1,13 +1,16 @@
 .navbar.app-menu {
   display:flex;
   align-items:center;
-  gap:clamp(.75rem, 2vw, 2rem);
-  padding:.3rem clamp(.75rem, 2vw, 2rem);
+  gap:clamp(.6rem, 1.5vw, 1.4rem);
+  padding:.25rem clamp(.75rem, 1.6vw, 1.5rem);
   position:relative;
-  z-index:12;
+  z-index:30;
 }
-.app-menu .product-wordmark { font-size:1.16rem; flex:none; }
+.app-menu .product-wordmark { font-size:1.12rem; flex:none; }
 .app-menu-groups { display:flex; align-items:center; flex-wrap:wrap; gap:2px; }
+.app-menu-trailing { margin-inline-start:auto; display:flex; align-items:center; gap:.45rem; min-width:0; }
+.app-menu-lang { min-height:28px; padding:.15rem .5rem; border:1px solid var(--ui-border,#364c57); border-radius:var(--radius-sm,6px); background:var(--ui-control,#20323c); color:var(--ui-text,#e7eff2); font-size:var(--text-xs,.75rem); font-weight:600; cursor:pointer; }
+.app-menu-lang:hover { background:var(--ui-control-hover,#29404c); border-color:var(--ui-accent,#7ad9cc); }
 .app-menu-group { position:relative; }
 .app-menu-heading, .app-menu-panel button, .app-menu-panel a {
   border:0; background:none; color:#d5e2e7; font:inherit; cursor:pointer;

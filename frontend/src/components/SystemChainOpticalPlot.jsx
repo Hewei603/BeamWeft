@@ -7,17 +7,31 @@ import {axisTicks,displayProfile,profileInView} from './plotViewport';
 import {MirrorGlyph,LensBody,ApertureGlyph} from './OpticGlyph';
 import ThinLensSymbol from './ThinLensSymbol';
 import MaterialGlyph from './MaterialGlyph';
-import BeamLight from './BeamLight';
+import BeamLight,{cavityModeColor,wavelengthColor} from './BeamLight';
 import {opticalMedia} from './opticalMedia';
 import {mirrorOrientation} from './opticSurface';
 import {chainAnchorPosition} from './chainOpticalGeometry';
+import {layoutCallouts,textWidth} from './calloutLayout';
 import './SystemChainOpticalPlot.css';
 
 const finite=Number.isFinite;
 const number=value=>finite(value)?Number(value.toPrecision(5)).toString():'—';
 const short=value=>String(value??'').length>29?String(value).slice(0,27)+'…':String(value??'');
-const laneHeight=280,beamHeight=64;
-const wavelengthColor=nm=>nm>0&&nm<=420?'#bca2ff':nm>=480&&nm<=580?'#85e6a5':nm>=700&&nm<900?'#f1b77e':'#76dcd2';
+const laneHeight=300,beamHeight=64;
+const waveText=(nm,ui)=>finite(nm)&&nm>0?number(nm)+' nm':ui('波长待确认','Wavelength unknown');
+
+function outcouplingLabel(output,ui) {
+  const wavelength=waveText(output.wavelength_nm,ui);
+  const status={
+    pending:ui('镜后待复算','Output needs a run'),
+    running:ui('正在复算','Calculating'),
+    dark:ui('无出光','No emission'),
+    unavailable:ui('出光结果未获得','Output unavailable'),
+    emitting:output.fieldAvailable?ui('出耦','Output'):ui('出光 · 包络待计算','Emitting · envelope unavailable'),
+  }[output.state];
+  return wavelength+' · '+status;
+}
+
 function opticName(element,ui){
   const name=element.name||element.kind;
   if(element.kind==='mirror')return /输出|output/i.test(name)?ui('输出镜','Output mirror'):element.radius_mm==null?ui('平面镜','Plane mirror'):ui('曲面镜','Curved mirror');
@@ -78,14 +92,19 @@ const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid
     const tolerance=radiusRange/1500;
     const line=segments.filter(part=>part.length>1).map(part=>displayProfile(part,tolerance));
     const boundary=sign=>line.map(part=>'M'+part.map(([z,r])=>x(z)+','+y(sign*r)).join('L')).join('');
-    const color=wavelengthColor(trace.wavelength_nm);
-    return <g key={trace.node+'/'+trace.path_uid+'/'+trace.axis+'/'+index} className={'chain-optical-trace '+trace.axis} data-envelope-node={trace.node} data-envelope-path={trace.path_uid||'primary'} data-envelope-axis={trace.axis}
+    const preview=trace.field_basis==='cavity-mode';
+    const color=preview?cavityModeColor:wavelengthColor(trace.wavelength_nm);
+    return <g key={trace.node+'/'+trace.path_uid+'/'+trace.axis+'/'+index} className={'chain-optical-trace '+trace.axis+(preview?' cavity-preview':'')} data-envelope-node={trace.node} data-envelope-path={trace.path_uid||'primary'} data-envelope-axis={trace.axis}
       data-envelope-wavelength={trace.wavelength_nm} data-envelope-basis={trace.field_basis}
-      style={{'--chain-beam-color':color,'--bench-beam-primary':color,'--bench-beam-sagittal':color,'--bench-beam-incident':color}}>
-      <title>{trace.wavelength_nm} nm · {trace.axis} · {trace.field_basis==='solved-field'
-        ?ui('实算横向场 · D4σ/2','Solved transverse field · D4σ/2')+(` · t=${number(trace.time_ns)} ns`):trace.field_basis==='cavity-mode'
-        ?ui('计算所得谐振腔本征模','Calculated cavity eigenmode'):ui('指定光源的计算传播','Calculated propagation of a specified source')}</title>
-      <BeamLight widths={segments} x={x} y={y} tolerance={tolerance} palette={palette}/>
+      style={{'--chain-beam-color':color}}>
+      <title>{waveText(trace.wavelength_nm,ui)} · {trace.axis} · {preview
+        ?ui('腔模预览 · 本征模半径','Cavity mode preview · eigenmode radius')
+        :trace.solution_basis==='hot-cavity-mode'
+        ?ui('当前出光工况的热腔模 · 高斯半径','Hot-cavity mode at the emission operating point · Gaussian radius')
+        :trace.field_basis==='solved-field'
+        ?ui('实算横向场 · D4σ/2','Solved transverse field · D4σ/2')+(` · t=${number(trace.time_ns)} ns`)
+        :ui('指定光源的计算传播','Calculated propagation of a specified source')}</title>
+      {!preview&&<BeamLight widths={segments} x={x} y={y} tolerance={tolerance} palette={palette} color={color}/>}
       {[1,-1].map(sign=><path key={sign} d={boundary(sign)}/>)}
       {segments.filter(part=>part.length===1).flatMap((part,i)=>[1,-1].map(sign=><circle key={i+'/'+sign} cx={x(part[0][0])} cy={y(sign*part[0][1])} r="2.5"/>))}
     </g>;
@@ -150,7 +169,7 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
               element.clear_aperture&&medium.region==='air'?<ApertureGlyph x={a} y={mid} halfHeight={h} aperture={element.clear_aperture} axis="tangential" className="bench-glyph"/>:
                 end===start?<path className="bench-glyph" d={`M${a} ${mid-h}V${mid+h}`}/>:null}
           <rect className="chain-optical-hit" x={a-8} y={mid-h-4} width={Math.max(16,b-a+16)} height={2*h+8}/>
-          {chosen&&<text className="chain-optical-selected-position" x={a} y={mid+h+18} textAnchor="middle">z {number(start)} mm</text>}
+          {chosen&&<text className="chain-optical-selected-position" x={(a+b)/2} y={mid+98} textAnchor="middle">z {number(start)} mm</text>}
         </>}
       </g>;
     })}
@@ -159,7 +178,8 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
 
 // Geometry and all beam samples arrive from exact-version calculated evidence. This
 // component performs presentation transforms only; it never solves a beam.
-export default function SystemChainOpticalPlot({scene,wavelengths,spatial,selection,onSelect,onDragSelect,graph,beginMove,editingDisabled,onPlace,onCancelPlacement,busy=false,onShowReceivers}) {
+export default function SystemChainOpticalPlot({scene,wavelengths,spatial,selection,onSelect,onDragSelect,graph,beginMove,editingDisabled,onPlace,onCancelPlacement,
+  busy=false,onShowReceivers,outputStates=[],showCavityModes,onShowCavityModes,nudgeable=false}) {
   const ui=useUiText(),errorText=useErrorText(),svg=useRef(null),shell=useRef(null),clip=useId();
   const pointer=useAxialGesture(false,graph,beginMove);
   const [size,setSize]=useState({width:1000,height:570}),[cameraState,setCameraState]=useState(null),[projection,setProjection]=useState('both');
@@ -172,7 +192,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
   const xScale=900/Math.max(100,zMax-zMin),x=z=>(z-zMin)*xScale+90,mid=lane=>125+lane.index*laneHeight;
   const frameKey=lanes.map(lane=>lane.key).join('|'),camera=cameraState?.key===frameKey?cameraState.camera:null;
   const setCamera=value=>setCameraState(previous=>({key:frameKey,camera:typeof value==='function'?value(previous?.key===frameKey?previous.camera:null):value}));
-  const bounds={x:0,y:0,width:Math.max(1050,x(zMax)+80),height:Math.max(300,lanes.length*laneHeight+35)};
+  // Extra space above and below the drawing keeps the floating toolbar and legend off the optics.
+  const bounds={x:0,y:-66,width:Math.max(1050,x(zMax)+80),height:Math.max(340,lanes.length*laneHeight+60)+66+34};
   const view=chainCamera(bounds,size,camera);
   const visibleZ={start:(view.x-90)/xScale+zMin,end:(view.x+view.width-90)/xScale+zMin};
   const radii=sections.flatMap(section=>visibleTraces(section).flatMap(trace=>(trace.segments||[]).flatMap(part=>profileInView(part,[],visibleZ).flatMap(segment=>segment.map(point=>point[1]).filter(value=>finite(value)&&value>=0)))));
@@ -232,7 +253,10 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
   };
   const navigate=event=>{
     if(event.key==='Escape'&&onPlace){event.preventDefault();event.stopPropagation();onCancelPlacement();return;}
-    if(event.target!==svg.current)return;const direction={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,-.2],ArrowDown:[0,.2]}[event.key];
+    if(event.target!==svg.current)return;
+    // With a movable optic selected, ←/→ nudge it (handled by the workbench); ↑/↓ still pan.
+    if(nudgeable&&(event.key==='ArrowLeft'||event.key==='ArrowRight'))return;
+    const direction={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,-.2],ArrowDown:[0,.2]}[event.key];
     if(direction)setCamera({x:view.x+view.width*(.5+direction[0]),y:view.y+view.height*(.5+direction[1]),scale:view.scale});
     else if(['+','='].includes(event.key))setCamera(zoomChainCamera(view,1.25));else if(event.key==='-')setCamera(zoomChainCamera(view,.8));else if(event.key==='Home')setCamera(null);else return;event.preventDefault();
   };
@@ -248,30 +272,60 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
     const rank=Math.max(...group.markers.map(marker=>marker.role==='output'?3:marker.role==='receiver'?2:1));
     if(!wavelengthLabels.has(group.wavelengthNm)||wavelengthLabels.get(group.wavelengthNm).rank<rank)wavelengthLabels.set(group.wavelengthNm,{...group,rank});
   }
-  for(const section of sections)for(const trace of visibleTraces(section)){if(!finite(trace.wavelength_nm)||wavelengthLabels.has(trace.wavelength_nm))continue;const first=trace.segments?.[0]?.[0],lane=laneFor(section.uid,trace.path_uid||'primary');if(first&&lane)wavelengthLabels.set(trace.wavelength_nm,{at:{x:x(first[0]),y:mid(lane)},wavelengthNm:trace.wavelength_nm,markers:[],rank:0});}
-  const displayWavelengths=[...wavelengthLabels.values()].sort((a,b)=>a.at.x-b.at.x);
-  let wavelengthEnd=40;
-  for(const label of displayWavelengths){label.labelX=Math.max(label.at.x,wavelengthEnd+46);wavelengthEnd=label.labelX+46;}
-  const wavelengthOverflow=Math.max(0,wavelengthEnd-(bounds.width-25));for(const label of displayWavelengths)label.labelX-=wavelengthOverflow;
+  const previewLabels=new Map();
+  for(const section of sections)for(const trace of visibleTraces(section)){
+    const wavelengthNm=trace.wavelength_nm;
+    if(!finite(wavelengthNm)||wavelengthNm<=0)continue;
+    const segment=trace.segments?.[0],lane=laneFor(section.uid,trace.path_uid||'primary');
+    if(!segment?.length || !lane)continue;
+    if(trace.field_basis==='cavity-mode'){
+      const key=section.uid+'/'+wavelengthNm;
+      previewLabels.set(key,{key,at:{x:x((segment[0][0]+segment.at(-1)[0])/2),y:mid(lane)},wavelengthNm,
+        text:waveText(wavelengthNm,ui)+' · '+ui('腔模预览','Cavity mode preview'),color:cavityModeColor});
+    }else if(!wavelengthLabels.has(wavelengthNm)){
+      wavelengthLabels.set(wavelengthNm,{at:{x:x(segment[0][0]),y:mid(lane)},wavelengthNm,markers:[],rank:0});
+    }
+  }
+  const outputLabels=outputStates.flatMap(output=>{
+    const lane=laneFor(output.sectionUid);
+    if(!lane)return [];
+    return [{key:'outlet-'+output.key,at:{x:x(output.z_mm),y:mid(lane)},wavelengthNm:output.wavelength_nm,
+      text:outcouplingLabel(output,ui),color:output.state==='emitting'?wavelengthColor(output.wavelength_nm):cavityModeColor,output}];
+  });
+  const calloutItems=[...wavelengthLabels.values()].map(label=>({...label,key:'wave-'+label.wavelengthNm,
+    text:waveText(label.wavelengthNm,ui),color:wavelengthColor(label.wavelengthNm)}))
+    .concat([...previewLabels.values()],outputLabels).map(label=>({...label,anchor:label.at.x,width:textWidth(label.text)}));
+  const displayWavelengths=[...new Set(calloutItems.map(label=>label.at.y))].flatMap(laneY=>layoutCallouts(
+    calloutItems.filter(label=>label.at.y===laneY),
+    {left:Math.max(20,view.x+12),right:Math.min(bounds.width-20,view.x+view.width-12),gap:14,rows:3}))
+    .map(label=>({...label,labelX:label.x,labelY:label.at.y+144+label.row*17}));
   const toggleFullscreen=async()=>{
     if(expanded){setExpanded(false);return;}try{setViewError('');if(fullscreen)await document.exitFullscreen();else await shell.current.requestFullscreen();}catch{setExpanded(true);}
   };
-  return <section ref={shell} className={'chain-optical-plot'+(expanded?' expanded':'')} aria-label={ui('整机光学剖面','Integrated optical profile')}>
-    <div className="chain-optical-toolbar" role="group" aria-label={ui('整机光学视野','Integrated optical view controls')}>
-      <button type="button" onClick={()=>setCamera(null)}>{ui('查看整机','Fit whole system')}</button>
-      <button type="button" disabled={!chosenSection} onClick={focus}>{ui('定位所选光学对象','Focus selected optic')}</button>
-      <button type="button" aria-label={ui('缩小光学剖面','Zoom out optical profile')} onClick={()=>setCamera(zoomChainCamera(view,.8))}>−</button><output>{Math.round(view.scale*100)}%</output>
-      <button type="button" aria-label={ui('放大光学剖面','Zoom in optical profile')} onClick={()=>setCamera(zoomChainCamera(view,1.25))}>+</button>
-      <button type="button" onClick={()=>setCamera({x:view.x+view.width/2,y:view.y+view.height/2,scale:1})}>1:1</button>
-      <label>{ui('包络','Envelope')}<select value={projection} onChange={event=>setProjection(event.target.value)}><option value="both">T + S</option><option value="tangential">T</option><option value="sagittal">S</option></select></label>
-      <button type="button" onClick={toggleFullscreen}>{fullscreen||expanded?ui('退出全屏','Exit fullscreen'):ui('全屏光路','Fullscreen optics')}</button>
-      <span>{onPlace?ui('点击高亮光路放置 · Esc 取消','Click the highlighted path to place · Esc cancels'):
-        fullscreen||expanded?ui('拖元件移动 · 滚轮缩放 · 拖空白平移','Drag optics to move · scroll to zoom · drag background to pan'):
-        ui('拖元件移动 · Ctrl/⌘ + 滚轮缩放 · 拖空白平移','Drag optics to move · Ctrl/⌘ + wheel to zoom · drag background to pan')}</span>
+  const hint=onPlace?ui('点击高亮光路放置 · Esc 取消','Click the highlighted path to place · Esc cancels'):
+    fullscreen||expanded?ui('拖元件移动 · 滚轮缩放 · 拖空白平移 · ←/→ 微调所选元件','Drag optics · scroll to zoom · drag background to pan · ←/→ nudge selection'):
+    ui('拖元件移动 · Ctrl/⌘ + 滚轮缩放 · 拖空白平移 · ←/→ 微调所选元件','Drag optics · Ctrl/⌘ + wheel to zoom · drag background to pan · ←/→ nudge selection');
+  return <section ref={shell} className={'chain-optical-plot'+(expanded?' expanded':'')+(busy?' refreshing':'')} aria-label={ui('整机光学剖面','Integrated optical profile')}>
+    <div className="chain-optical-frame">
+    <div className="chain-optical-toolbar chain-optical-hud" role="group" aria-label={ui('整机光学视野','Integrated optical view controls')}>
+      <button type="button" title={ui('适配整机 (Home)','Fit whole system (Home)')} onClick={()=>setCamera(null)}><span aria-hidden="true">⤢</span> {ui('整机','Fit')}</button>
+      <button type="button" title={ui('定位所选光学对象','Focus selected optic')} disabled={!chosenSection} onClick={focus}><span aria-hidden="true">◎</span> {ui('定位','Focus')}</button>
+      <span className="chain-optical-zoom">
+        <button type="button" aria-label={ui('缩小光学剖面','Zoom out optical profile')} title={ui('缩小 (−)','Zoom out (−)')} onClick={()=>setCamera(zoomChainCamera(view,.8))}>−</button><output>{Math.round(view.scale*100)}%</output>
+        <button type="button" aria-label={ui('放大光学剖面','Zoom in optical profile')} title={ui('放大 (+)','Zoom in (+)')} onClick={()=>setCamera(zoomChainCamera(view,1.25))}>+</button>
+        <button type="button" title={ui('实际比例','Actual size')} onClick={()=>setCamera({x:view.x+view.width/2,y:view.y+view.height/2,scale:1})}>1:1</button>
+      </span>
+      <label title={ui('切向 / 弧矢包络','Tangential / sagittal envelope')}>{ui('包络','Envelope')}<select value={projection} onChange={event=>setProjection(event.target.value)}><option value="both">T + S</option><option value="tangential">T</option><option value="sagittal">S</option></select></label>
+      {sections.some(section=>section.project.system.mode!=='single_pass')&&<label className="chain-optical-mode-toggle">
+        <input type="checkbox" checked={showCavityModes} onChange={event=>onShowCavityModes(event.target.checked)}/>
+        {ui('腔模预览','Cavity mode preview')}
+      </label>}
+      <button type="button" className="chain-optical-fullscreen" title={fullscreen||expanded?ui('退出全屏 (Esc)','Exit fullscreen (Esc)'):ui('全屏光路','Fullscreen optics')} onClick={toggleFullscreen}>
+        <span aria-hidden="true">{fullscreen||expanded?'⤡':'⛶'}</span> {fullscreen||expanded?ui('退出全屏','Exit fullscreen'):ui('全屏','Fullscreen')}</button>
     </div>
     {viewError&&<p role="status">{viewError}</p>}
     <svg ref={svg} className={dragFrame?'moving-optic':undefined} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="group" tabIndex={0} aria-label={ui('连续光轴、元件轮廓与已计算光束包络','Continuous optical axes, optic profiles and calculated beam envelopes')} onPointerDown={pan} onKeyDown={navigate}>
-      <defs><clipPath id={clip}><rect x="0" y="0" width={bounds.width} height={bounds.height}/></clipPath></defs>
+      <defs><clipPath id={clip}><rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}/></clipPath></defs>
       <g clipPath={`url(#${clip})`}>
         {lanes.map(lane=>{
           const center=mid(lane),traces=traceList(lane),first=lane.branch?lane.route.sourceZ:Math.min(...lane.sections.map(section=>section.x0_mm));
@@ -284,10 +338,10 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
           const wholePath=!lane.branch&&lane.sections.length>1&&lane.sections.every(section=>section.registered);
           return <g key={lane.key} data-optical-lane={lane.key} className={lane.branch?'chain-optical-lane branch':'chain-optical-lane'}>
             <text className="chain-optical-lane-title" x="16" y={center-113}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{!lane.branch&&(scene?.components?.length||0)>1?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
-            <text className="chain-optical-scale-label" x="16" y={center-88}>{traces.length?ui('光束半径 / μm','Beam radius / μm'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
+            <text className="chain-optical-scale-label" x="16" y={center-88}>{traces.length?ui('光束半径 / μm','Beam radius / μm'):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
             {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-70}V${center+62}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+112} textAnchor="middle">{tick.label}</text></g>)}
             {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${x(zMin)} ${center-sign*beamHeight}H${x(zMax)}`}/>
-              <text className="chain-optical-tick" x="70" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*radiusRange*1000):sign?'—':'0'}</text></g>)}
+              <text className="chain-optical-tick" x="56" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*radiusRange*1000):sign?'—':'0'}</text></g>)}
             <text className="chain-optical-axis-label" x={lane.local?1000:x(zMax)+12} y={center+112}>{lane.local?'z local / mm':'z / mm'}</text>
             {finite(first)&&finite(last)&&<path className="chain-optical-axis-extent" d={`M${x(first)} ${center}H${x(last)}`}/>}
             {lane.sections.map(section=><OpticalTrain key={section.uid} section={section} route={lane.branch?localRoute:null} mid={center} x={laneX} selection={selection} onSelect={onSelect}
@@ -315,14 +369,25 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
             style={{'--chain-wavelength-color':wavelengthColor(group.wavelengthNm)}}>
             <circle cx={group.at.x} cy={group.at.y} r="4"/><title>{group.wavelengthNm} nm · {ui('已求解波形','Computed waveform')} · {group.markers.map(marker=>'#'+marker.studyRunId).join(', ')}</title>
           </g>)}
-        {displayWavelengths.map(({at,labelX,wavelengthNm,markers})=><g key={wavelengthNm} className="chain-optical-wavelength" style={{'--chain-wavelength-color':wavelengthColor(wavelengthNm)}}><circle cx={at.x} cy={at.y} r="3"/><path d={`M${at.x} ${at.y+82}L${labelX} ${at.y+132}`}/><text x={labelX} y={at.y+150} textAnchor="middle">{number(wavelengthNm)} nm</text><title>{wavelengthNm} nm · {markers.length?ui('归档波形','Archived waveform')+' · '+markers.map(marker=>marker.channelUid+' #'+marker.studyRunId).join(', '):ui('近轴传播或腔模','Paraxial propagation or cavity mode')}</title></g>)}
+        {displayWavelengths.map(({key,at,labelX,labelY,wavelengthNm,markers,text,color,output})=><g key={key} className="chain-optical-wavelength"
+          data-wavelength-label={wavelengthNm} data-outcoupling-state={output?.state} style={{'--chain-wavelength-color':color}}>
+          {(!output||output.state==='emitting')&&<circle cx={at.x} cy={at.y} r="3"/>}
+          <path d={`M${at.x} ${at.y+120}L${labelX} ${labelY-12}`}/>
+          <text x={labelX} y={labelY} textAnchor="middle">{text}</text>
+          <title>{text}{markers?.length?' · '+ui('归档波形','Archived waveform')+' · '+markers.map(marker=>marker.channelUid+' #'+marker.studyRunId).join(', '):''}
+            {finite(output?.averagePowerW)?' · '+ui('平均功率','Average power')+' '+number(output.averagePowerW)+' W':''}</title>
+        </g>)}
         {!sections.length&&<text x="70" y="130" className="chain-optical-empty">{ui('添加实体光路，或打开包含光路的系统版本。','Add an optical layout or open a system revision containing one.')}</text>}
       </g>
     </svg>
-    <div className="chain-optical-legend"><span>━ T {ui('切向包络','tangential envelope')}</span><span>┄ S {ui('弧矢包络','sagittal envelope')}</span><span>┄ {ui('波形传递','waveform transfer')}</span>
-      {busy&&<span className="chain-optical-loading" role="status">{ui('正在刷新光束包络…','Updating beam envelopes…')}</span>}
+    <div className="chain-optical-legend chain-optical-hud bottom" aria-label={ui('图例','Legend')}>
+      <span>━ T {ui('切向','tangential')}</span><span>┄ S {ui('弧矢','sagittal')}</span><span>┄ {ui('波形传递','waveform transfer')}</span>
+      <span style={{color:cavityModeColor}}>━ {ui('白线 · 腔模预览','White · cavity mode preview')}</span>
+      <span className="chain-optical-hint">{hint}</span>
     </div>
-    <p className="chain-optical-note">{ui('包络来自指定光源传播、腔模或已求解的横向场。彩点和虚线标记已计算的波长通道。','Envelopes show propagated sources, cavity modes, or solved transverse fields. Colored markers and dashed links identify computed wavelength channels.')}
+    {busy&&<span className="chain-optical-loading" role="status">{ui('正在更新光束包络…','Updating beam envelopes…')}</span>}
+    </div>
+    <p className="chain-optical-note">{ui('包络来自指定光源传播、腔模或已求解的横向场。彩点和虚线标记已计算的波长通道；颜色表示波长，不代表功率。','Envelopes show propagated sources, cavity modes, or solved transverse fields. Colored markers and dashed links identify computed wavelength channels; color encodes wavelength, not power.')}
       {sections.some(section=>section.deferredFields?.length>0)&&<> {ui('部分接口尚无上游横向场，因此没有绘制对应的光束包络。','Some interfaces have no upstream transverse field, so their beam envelopes are unavailable.')}</>}</p>
     {spatial&&<details className="chain-optical-issues">
       <summary>{ui('横向场复算','Transverse-field calculation')} · {spatial.status==='completed'?ui('已完成','Completed'):

@@ -2,6 +2,7 @@ import {differentAtSameZ, fitInterval, profileInView, transverseExtent} from './
 
 const finite = Number.isFinite;
 const axes = new Set(['tangential', 'sagittal']);
+const isCavity = trace=>trace.field_basis==='cavity-mode';
 
 // Different reference frames may use the same numerical z. Keep those frames separate
 // so a gap or an unknown displacement cannot look like continuous propagation.
@@ -13,9 +14,10 @@ export function beamProfileFrames(scene) {
     const offset = local ? section.offset_mm : 0;
     let frame = frames.get(uid);
     if (!frame) {
-      frame = {uid, label:section.label, traces:[], start:Infinity, end:-Infinity, registered:false};
+      frame = {uid, label:section.label, traces:[], offsets:new Map(), start:Infinity, end:-Infinity, registered:false};
       frames.set(uid, frame);
     }
+    frame.offsets.set(section.uid,offset);
     frame.registered ||= !local && section.registered === true;
     const include = z => {
       if (finite(z)) {
@@ -74,6 +76,23 @@ export function beamProfileRadiusLimit(traces) {
   return peak ? peak*1.12 : null;
 }
 
+export function beamProfileWavelengthGroups(traces) {
+  const groups = new Map();
+  for (const trace of traces) {
+    const cavity = isCavity(trace);
+    const key = trace.wavelengthKey+'/'+(cavity?'cavity':'propagation');
+    const group = groups.get(key) || {key,cavity,wavelength:trace.wavelength,wavelengthKey:trace.wavelengthKey,segment:null};
+    for (const part of trace.segments || []) {
+      if (!part.length) continue;
+      const length = part.at(-1)[0]-part[0][0];
+      const current = group.segment;
+      if (!current || length > current.at(-1)[0]-current[0][0]) group.segment=part;
+    }
+    groups.set(key,group);
+  }
+  return [...groups.values()].sort((a,b)=>(a.wavelength??Infinity)-(b.wavelength??Infinity) || Number(a.cavity)-Number(b.cavity));
+}
+
 export function beamRadiusReadings(traces, position) {
   const readings = new Map();
   for (const trace of traces) {
@@ -85,8 +104,9 @@ export function beamRadiusReadings(traces, position) {
       const interpolated = z !== position && exact > 0;
       const previous = segment[exact-1];
       const value = interpolated ? previous[1] + (radius-previous[1])*(position-previous[0])/(z-previous[0]) : radius;
-      const key = trace.wavelengthKey+'/'+trace.axis;
-      const reading = readings.get(key) || {wavelength:trace.wavelength, wavelengthKey:trace.wavelengthKey, axis:trace.axis, values:[]};
+      const key = trace.wavelengthKey+'/'+trace.axis+'/'+(trace.field_basis||'')+'/'+(trace.solution_basis||'');
+      const reading = readings.get(key) || {key,wavelength:trace.wavelength,wavelengthKey:trace.wavelengthKey,
+        axis:trace.axis,field_basis:trace.field_basis,solution_basis:trace.solution_basis,values:[]};
       if (!reading.values.some(sample=>Math.abs(sample.value-value) <= Math.max(sample.value,value)*1e-8)) {
         reading.values.push({value, interpolated});
         readings.set(key,reading);

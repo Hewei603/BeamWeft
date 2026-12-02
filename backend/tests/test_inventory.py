@@ -6,6 +6,21 @@ from app.inventory.parser import classify_category, parse_coating, parse_geometr
 REVIEWER = {"x-user-role": "reviewer", "x-user-id": "98", "x-user-email": "rev@example.com"}
 
 
+def test_name_filter_is_literal_and_applied_before_the_limit(client, db):
+    from app.models import InventoryItem
+
+    db.add_all([
+        InventoryItem(category="mirror", name="Other mirror"),
+        InventoryItem(category="mirror", name="Target 99% mirror"),
+        InventoryItem(category="lens", name="Target 99% lens"),
+    ])
+    db.commit()
+    results = client.get("/api/inventory/items", params={"q": "99%", "category": "mirror", "limit": 1})
+    assert results.status_code == 200
+    assert [item["name"] for item in results.json()] == ["Target 99% mirror"]
+    assert client.get("/api/inventory/items", params={"q": "_"}).json() == []
+
+
 def test_sheet_geometry_follows_group_boundaries_and_explicit_vertical_merges(client):
     from openpyxl import Workbook
 

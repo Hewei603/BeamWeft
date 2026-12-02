@@ -15,9 +15,9 @@ export default function CasesList() {
     catch (cause) { setError(cause.message); }
   };
   return <div>
-    <div className="detail-header"><h1>{t('casesList.title')}</h1><div className="action-row"><OpenProjectFile/><Link to="/cases/new" className="btn btn-primary">{t('casesList.newCase')}</Link></div></div>
+    <div className="detail-header"><h1>{t('casesList.title')}</h1><div className="action-row"><OpenProjectFile/><Link to="/cases/new" className="btn btn-primary"><span aria-hidden="true">＋ </span>{t('casesList.newCase')}</Link></div></div>
     {error && <div className="error" role="alert">{error}</div>}
-    <CaseBrowser keepSearch revision={revision} renderItem={item => <CaseCard item={item} destination={caseWorkspaceUrl(item)}
+    <CaseBrowser keepSearch activityOrder revision={revision} renderItem={item => <CaseCard item={item} destination={caseWorkspaceUrl(item)}
       actions={<><Link to={'/cases/'+item.id+'/edit'} className="btn btn-secondary">{t('common.edit')}</Link>
         {!item.is_open_document && <button onClick={() => remove(item)} className="btn btn-secondary">{t('common.delete')}</button>}</>}/>}/>
   </div>;

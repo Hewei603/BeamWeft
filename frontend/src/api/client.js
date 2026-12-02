@@ -42,6 +42,9 @@ apiClient.interceptors.response.use(
   async (error) => {
     if (axios.isCancel(error)) return Promise.reject(error);
     if (error.response) {
+      if (error.response.status === 402 && error.response.data?.code === 'license_required') {
+        window.dispatchEvent(new Event('beamweft-license-required'));
+      }
       let responseData=error.response.data;
       if(responseData instanceof Blob && /json/i.test(responseData.type)){
         try {responseData=JSON.parse(await responseData.text());}catch{/* Fall back to the status for a malformed error body. */}

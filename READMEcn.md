@@ -4,11 +4,15 @@
 
 **产品目标：通用的 Agentic 激光光学仿真软件。** 从实验人员的目标、器件、资料、测量与工作流程出发；常规换件、改布局、改参数和换目标通过工程数据与工具调用完成。能力不足时扩展独立物理模型与契约，不能用单个案例的隐藏假设代替通用能力。
 
-在 **1.9.1** 中，Agent 保存的光路可以直接在工程画布上继续编辑。你可以手动改元件、看光束复算，也可以让 Agent 读取当前尚未保存的草稿。多个方案可分别打开，历史答复仍能定位到当时的光路。
+在 **1.9.1** 中，BeamWeft 将单段光路与全链路（`SystemChain`）光学编辑、**51 项确定性物理求解器**、暗色光学画布工作台、Windows 原生 WebView2 桌面打包（`desktop/windows/`）、Ed25519 离线商业授权以及可审计的案例活动与复核回执整合到同一套工程体系中。Agent 保存的光路可以直接在工程画布上继续编辑：手工改元件、看光束复算，或让 Agent 读取当前草稿，多个历史方案均可随时对照。
+
+> **双模式产品形态，共享同一确定性物理内核与 `.beamweft` 工程格式：**
+> - **桌面 / 全栈工作台**（本仓库）：交互式光学画布、多段 `SystemChain` 编辑器、工程库、元件与文献复核、两层 RAG 与 Windows 原生桌面客户端。
+> - **Agent Toolkit**（[Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit)）：将同一套 51 项确定性求解器、内置出版级 SVG/PNG 可视化模块与 `.beamweft` 导出器封装为标准 **MCP + Skill + CLI** 工具包，一键接入 Antigravity、Codex、Claude Code、WorkBuddy、TRAE、DeepSeek Harness 等任意宿主 Agent。
 
 **用任务驱动的 AI Agent 组织激光实验设计、仿真和数据分析。** 新建工程只需名称，可直接搭建光路或放入测量原件。实验目标、器件资料和约束都可以稍后补充。Agent 读取信息、选择工具、检查真实计算结果、保存工程，并在需要时给出有单位和获取方法的补测问题。
 
-[下载 Windows 版](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.1/BeamWeft-1.9.1-Windows.zip) · [使用指南](docs/GUIDE_V2.md) · [Codex exec 配置](docs/CODEX_EXEC.md) · [Agent 与物理工具边界](docs/WORKBENCH.md) · [1.9 更新说明](CHANGELOG.md)
+[下载 Windows 版](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.1/BeamWeft-1.9.1-Windows.zip) · [Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit) · [使用指南](docs/GUIDE_V2.md) · [Windows 桌面打包](desktop/windows/README.md) · [商业授权说明](docs/COMMERCIAL-LICENSE.md) · [Codex exec 配置](docs/CODEX_EXEC.md) · [Agent 与物理工具边界](docs/WORKBENCH.md) · [1.9 更新说明](CHANGELOG.md)
 
 | 画布上的 1064 nm 谐振腔 | 选中凹面镜查看参数 |
 | --- | --- |
@@ -22,7 +26,9 @@
 - **按需调用工具的 Agent**：查询元件库、读取附件和历史结果，构造光学模型、扫描参数、比较场景、保存可编辑工程；缺数据时明确说明问题、获取方法和回复格式。
 - **通用近轴光学工程**：单程、驻波腔及共面环形腔；T/S 两轴、平面介质、薄／厚透镜、GRIN、自定义 ABCD、实测焦散拟合和二维稳定图。已有元件的角色和参数可锁定，修改保存为新版本。
 - **从保存的截面接着算**。可以在晶体内部取出带当地折射率、波前和指向的光束，也可以在孔径后把相干衍射场交给另一段单程光路。手工和 Agent 都能引用同一结果，并核对上下游参考面与采样条件。[工作台操作说明](docs/GUIDE_V2.md#从光路上的一个量继续计算)
-- **可读的光场分析**：物理位置示意、晶体与掺杂段边界、半径／直径、单位切换、沿程曲线和截面高斯光斑，支持 CSV／SVG／PNG 导出；结果区可以展开全宽。
+- **全链路（`SystemChain`）光学编辑与 51 项确定性求解器**：串联多段光路布局、非线性/增益/镀膜/衍射求解节点（`StudyNode`）、`ChainEdge` 与 `PhysicalLink`，支持二维空间场与接收面光强快照、停靠式结果摘要与防碰撞标注排布。覆盖近轴 ABCD 谐振腔（与 reZonator 2 双精度对拍）、热透镜与耦合热腔扫描、主动调 Q 与 Frantz–Nodvik 脉冲放大、SHG/SFG/拉曼与晶体相位匹配、薄膜 TMM 镀膜、标量菲涅耳衍射、光线束追迹及焦散/功率/光斑图像拟合。
+- **Windows 原生桌面客户端与离线商业授权**：内置 WebView2 原生启动窗与 NSIS 安装包构建链路（`desktop/windows/`），以及基于 Ed25519 公钥验签的离线本地授权账本（[docs/COMMERCIAL-LICENSE.md](docs/COMMERCIAL-LICENSE.md)），与 [BeamWeft Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit) 无缝共享授权。
+- **可读的光场可视化与可审计复核回执**：暗色画布光学平台、真实光谱波长/冷腔光束包络、物理坐标与晶体边界、半径／直径与单位切换、二维截面高斯光斑、CSV／SVG／PNG 导出，以及案例活动时间线与元件导入/文献存档复核回执。
 - **数据与结论保持一致**：计划和报告使用最新工程，保留旧版本、工具输入输出、失败记录和未完成项。库存刷新保留借还、人工状态和器件身份。
 
 **模型范围。** 冷腔和高斯光束由 BeamWeft 的 Python/NumPy ABCD 内核计算，单程相干光场由基于傅里叶变换的标量菲涅耳传播方法计算。Rezonator 用作冷腔计算的外部对照。判断实际起振、输出功率或效率最优，还需要相应的增益、损耗和实验数据。增益饱和、空间热场和无膜端面形成的复合腔各自需要进一步建模和验证。验收案例中的 26 mm 腔长是在给定条件下得到的参考布局。
@@ -148,13 +154,13 @@ BeamWeft 有两类检索来源：
 
 | 检查项 | 结果 | 复现命令 |
 |---|---|---|
-| 后端测试套件 | 386 passed, 2 skipped | `cd backend && py -m pytest -q` |
-| 物理内核对拍(解析解/文献值) | 已含在上面(TMM 与独立的 `tmm` 库对拍至机器精度) | `py -m pytest tests/test_physics_*.py -q` |
+| 后端测试套件 | 390 passed（含 reZonator 2 冷腔双精度对拍、商业授权与桌面会话测试） | `cd backend && py -m pytest -q` |
+| 物理内核对拍(解析解/文献值) | 已含在上面（ABCD 腔与 reZonator 2 误差 `<= 8e-16`；TMM 对拍 `tmm`；2D `screen_m2` 与 Fresnel 对拍独立 FFT） | `py -m pytest tests/test_physics_*.py -q` |
 | 意图路由用例 | 57 passed | `py -m pytest tests/test_router.py -q` |
 | RAG 数据集断言 | 8 passed(37 条查询数据集) | `py -m pytest tests/eval_rag_dataset.py -q` |
 | Agent 轨迹完整性 | 7 passed | `py -m pytest tests/eval_agent_trace.py -q` |
 | API 鉴权依赖审计 | 80 条 `/api/*` 路由,0 findings | `py scripts/audit_endpoint_acl.py` |
-| 前端 lint/build | 通过 | `cd frontend && npm run lint && npm run build` |
+| 前端单元测试与 lint/build | 通过（`beamLight`、`chainBeamProfile`、`chainOpticalGeometry`、`workbenchUx`、`latestRead`、`desktopLicenseNotice`） | `cd frontend && node --test tests/*.test.mjs && npm run lint && npm run build` |
 
 合成语料上的检索质量与延迟
 (报告:`docs/benchmarks/resume_metrics_*.json`):
@@ -430,26 +436,31 @@ py scripts\tune_retrieval_thresholds.py --dataset ..\docs\evals\private\rag_eval
 |   |   |-- knowledge/      # 文档解析、切块、embedding、检索
 |   |   |-- models/         # SQLAlchemy 模型
 |   |   |-- observability/  # 审计与 usage 记账
-|   |   |-- physics/        # 确定性物理内核:ABCD/高斯、TMM、相位匹配、
-|   |   |                   #   腔型设计搜索、功率曲线拟合(纯 numpy)
+|   |   |-- physics/        # 确定性物理内核：ABCD/高斯、TMM、相位匹配、热腔、
+|   |   |                   #   调 Q、脉冲放大、SHG/SFG/拉曼、菲涅耳衍射、光斑与功率拟合
+|   |   |-- workbench/      # 51 项注册物理求解器、SystemChain 与二维空间场快照
 |   |   |-- providers/      # Mock、OpenAI 兼容(OpenAI/DeepSeek/通义/智谱/Kimi)、Anthropic
 |   |   `-- schemas/
 |   |-- alembic/
-|   |-- scripts/
+|   |-- scripts/            # 启动器、验收检查、Ed25519 license_issuer、native_library
 |   |-- tests/
 |   |-- requirements.txt
+|   |-- requirements-desktop.txt
 |   `-- requirements-dev.txt
+|-- desktop/
+|   `-- windows/            # 原生 WebView2 启动壳 (BeamWeft.cs)、NSIS 安装包与 build.py
 |-- frontend/
 |   |-- src/
 |   |   |-- api/
-|   |   |-- components/
+|   |   |-- components/     # SystemChainWorkbench、ChainDock、BeamBenchPlot、ProductLicense 等
 |   |   |-- pages/
 |   |   |-- LanguageContext.jsx
 |   |   `-- i18n.js
+|   |-- tests/
 |   |-- Dockerfile
 |   |-- Dockerfile.dev
 |   `-- package.json
-|-- docs/
+|-- docs/                   # 使用指南、验收矩阵、COMMERCIAL-LICENSE.md
 |-- docker-compose.yml
 |-- docker-compose.dev.yml
 |-- pyproject.toml

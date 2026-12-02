@@ -7,6 +7,26 @@
   background: var(--ui-panel, #15222b);
   color: var(--ui-text, #dce5ef);
 }
+.chain-beam-profile.fill {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.chain-beam-profile.fill .chain-beam-heading { margin-bottom: .35rem; }
+.chain-beam-profile.fill .chain-beam-toolbar { margin-bottom: .4rem; }
+.chain-beam-profile.fill label.chain-beam-slider { margin: .4rem 0 .25rem; }
+.chain-beam-profile.fill .chain-beam-figure {
+  flex: 1 1 175px;
+  min-height: 170px;
+}
+.chain-beam-profile.fill .chain-beam-figure svg {
+  height: 100%;
+  min-height: 170px;
+}
 
 .chain-beam-heading, .chain-beam-toolbar, .chain-beam-footer {
   display: flex;
@@ -48,6 +68,19 @@
 .chain-beam-toolbar .chain-beam-export { margin-inline-start: auto; }
 .chain-beam-profile :focus-visible { outline: 2px solid #9de1d2; outline-offset: 3px; }
 
+.chain-beam-output-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem 1rem;
+  margin-bottom: .55rem;
+  color: var(--ui-muted, #b9cbd1);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.chain-beam-output-readings span { border-inline-start: 2px solid #73918e; padding-inline-start: .45rem; }
+.chain-beam-output-readings [data-output-state="pending"],
+.chain-beam-output-readings [data-output-state="unavailable"] { border-color: #d2af76; }
+
 .chain-beam-figure {
   position: relative;
   border: 1px solid var(--ui-border, #49616a);
@@ -68,6 +101,17 @@
 .chain-beam-curve path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .chain-beam-curve.sagittal path { stroke-dasharray: 5 4; stroke-width: 1.5; }
 .chain-beam-curve circle { fill: currentColor; }
+.chain-beam-output-guide { stroke: #acbcb5; stroke-width: 1; stroke-dasharray: 3 4; opacity: .4; pointer-events: none; }
+.chain-beam-line-label { pointer-events: none; }
+.chain-beam-line-label path { stroke: currentColor; stroke-width: 1; opacity: .55; }
+.chain-beam-figure svg .chain-beam-line-label text {
+  fill: currentColor;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #14252d;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
 
 .chain-beam-empty {
   position: absolute;
@@ -97,7 +141,7 @@
   pointer-events: none;
 }
 .chain-beam-readout b { grid-column: 1 / -1; color: #ecf7f7; }
-.chain-beam-readout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chain-beam-readout span { overflow-wrap: anywhere; }
 
 .chain-beam-profile label.chain-beam-slider {
   display: flex;

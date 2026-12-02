@@ -120,6 +120,8 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
             return await call_next(request)
 
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+        from app.desktop_session import bind_shell, watch_shell
+        bind_shell(app, sock.getsockname()[1], document.path if document else None)
         (folder / "desktop-port").write_text(str(sock.getsockname()[1]), encoding="ascii")
         sock.listen(32)
         print(f"本机工程 {folder}\n{route}", flush=True)
@@ -127,6 +129,7 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
             # Queue connections while the application finishes startup.
             webbrowser.open(route)
         server = uvicorn.Server(uvicorn.Config(app, proxy_headers=False, log_level="warning"))
+        watch_shell(server, sock.getsockname()[1])
         asyncio.run(server.serve(sockets=[sock]))
 
 
@@ -134,14 +137,18 @@ def open_window(folder, marker, port, show_browser, document=None, assets=None):
     # Each workspace has one scheduler. Two processes must not recover or
     # cancel each other's live runs. This OS-backed lock releases on a crash.
     with closing(sqlite3.connect(folder / "desktop-lock.db", timeout=0.2)) as lock:
-        try:
-            lock.execute("BEGIN IMMEDIATE")
-        except sqlite3.OperationalError as exc:
-            if getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY:
-                raise
-            for _ in range(40):
+        for _ in range(40):
+            try:
+                lock.execute("BEGIN IMMEDIATE")
+                break
+            except sqlite3.OperationalError as exc:
+                if getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY:
+                    raise
                 try:
                     active_port = int((folder / "desktop-port").read_text(encoding="ascii"))
+                    shell = os.environ.get("BEAMWEFT_SHELL_DIRECTORY")
+                    if shell and (Path(shell) / f"closing-{active_port}").exists():
+                        continue
                     origin = f"http://127.0.0.1:{active_port}"
                     with closing(HTTPConnection("127.0.0.1", active_port, timeout=0.3)) as client:
                         client.request("GET", "/.well-known/beamweft-case")
@@ -155,7 +162,8 @@ def open_window(folder, marker, port, show_browser, document=None, assets=None):
                 except (OSError, ValueError, HTTPException):
                     pass
                 time.sleep(0.15)
-            raise ValueError("这个工作副本正在另一个窗口启动。请稍后重新打开。") from exc
+        else:
+            raise ValueError("这个工作副本正在另一个窗口启动。请稍后重新打开。")
         serve(folder, marker, port, show_browser, document, assets)
 
 

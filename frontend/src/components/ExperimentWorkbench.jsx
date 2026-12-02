@@ -44,6 +44,7 @@ import {correctionDraft,taskState,linkedTaskId} from './taskControl';
 import {mergeLatestMessages, prependMessages} from './conversationHistory';
 import { StudyResult } from './BeamStudy';
 import {downloadJSON as saveJSON} from './downloadFile';
+import {tidyNumbers} from './formatQuantity';
 import { PowerResult } from './PathPower';
 import './OpticalAnalysis.css';
 import './ExperimentWorkbench.css';
@@ -271,7 +272,7 @@ function EvidenceView({ caseData, workspace, attachments, filesKnown, factsRun, 
   </section>;
 }
 
-export default function ExperimentWorkbench({ caseData, caseFiles = [], fileListReady, selected, setSelected, refreshFiles, transfers, onArtifactsChanged, openFiles, composerActions, onDocumentState }) {
+export default function ExperimentWorkbench({ caseData, caseFiles = [], fileListReady, selected, setSelected, refreshFiles, transfers, onArtifactsChanged, openFiles, composerActions, onDocumentState, navSlot = null }) {
   const ui=useUiText();
   const errorLabel=useErrorText();
   const id = caseData.id;
@@ -394,10 +395,10 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
   const modelReady=Boolean(modelView);
   const fileAwaitingTask=Boolean(sending || state?.runs?.[0]?.active || ['pending','running'].includes(state?.runs?.[0]?.status));
   useEffect(()=>{
-    const wholeSystem=tab==='chain';
+    const wholeSystem=tab==='chain' || (hasWholeSystem && tab!=='project');
     onDocumentState?.(modelReady || wholeSystem ? {sourceId:viewRevision,trial,variantName,dirty,positionPending,rawPending,agentActive:fileAwaitingTask,
-      wholeSystem,hasVisibleCanvas:wholeSystem||showBench} : null);
-  },[onDocumentState,modelReady,tab,showBench,viewRevision,trial,variantName,dirty,positionPending,rawPending,fileAwaitingTask]);
+      wholeSystem,systemChainId:systemView?.chainId??null,systemDirty:Boolean(systemView?.dirty),hasVisibleCanvas:tab==='chain'||showBench} : null);
+  },[onDocumentState,modelReady,tab,hasWholeSystem,showBench,viewRevision,trial,variantName,dirty,positionPending,rawPending,fileAwaitingTask,systemView?.chainId,systemView?.dirty]);
   const viewedProject = modelView?.project;
   const networkOnly = !viewedProject?.system?.elements?.length && viewedProject?.network?.components?.length > 0;
   const viewedMode = networkOnly ? 'port_network' : viewedProject?.system.mode;
@@ -466,9 +467,9 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         onClick={()=>{if (!separate) { setDockRequested(false); setTab('project'); }}}>
         {separate ? ui('在新标签页打开','Open in new tab') : ui('打开单段光路','Open standalone layout')} · {label} #{rid}
       </Link>}
-        {comparison?.structure && <small>{comparison.structure}</small>}
+        {comparison?.structure && <small>{tidyNumbers(comparison.structure)}</small>}
         {!!comparison?.changes?.length && <small>{comparison.reference_revision_id && <>相对 #{comparison.reference_revision_id} · </>}
-          {comparison.changes.join('，')}{comparison.more_changes && '，另有改动'}</small>}
+          {tidyNumbers(comparison.changes.join('，'))}{comparison.more_changes && '，另有改动'}</small>}
       </div>;
     });
   }
@@ -890,32 +891,38 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         <button onClick={() => refresh().then(() => setError('')).catch(setError)}>{ui('重新连接','Reconnect')}</button>
       </div>}
     </aside>;
-  return <div className={'wb-workspace'+(docked?' wb-canvas-conversation':'')+(tab==='chain'?' wb-system-workspace':'')}>
-    <nav className="wb-primary-actions" aria-label={ui('当前工程操作','Project actions')}>
-      {hasWholeSystem?<button type="button" className={'btn '+(tab==='chain'?'btn-primary':'btn-secondary')} aria-pressed={tab==='chain'}
+  const conversationOpen = docked || (tab==='chain' && chainConversationOpen);
+  const primaryNav = <nav className="wb-primary-actions" aria-label={ui('当前工程操作','Project actions')}>
+      {hasWholeSystem?<button type="button" className={'wb-seg'+(tab==='chain'?' active':'')} aria-pressed={tab==='chain'}
         onClick={()=>{if(tab!=='chain')setTab('chain');else if(workbenchMenu.current)workbenchMenu.current.open=false;}}>{ui('整机光路','System optics')}</button>:
-        <><button type="button" className="btn btn-primary" onClick={openInputs}>{ui('手工计算','Manual calculation')}</button>
-          <button type="button" className="btn btn-secondary" aria-pressed={tab==='chain'} onClick={()=>setTab('chain')}>{ui('全链路系统','Whole system')}</button></>}
-      <button type="button" className="btn btn-secondary" aria-pressed={tab==='analysis'} onClick={()=>setTab('analysis')}>{ui('分析记录','Analysis history')}</button>
-      <button type="button" className="btn btn-secondary" onClick={openComposer}>{ui('与 Agent 讨论','Discuss with Agent')}</button>
+        <><button type="button" className={'wb-seg'+(tab==='project'?' active':'')} aria-pressed={tab==='project'} onClick={()=>setTab('project')}>{ui('光路画布','Optical canvas')}</button>
+          <button type="button" className={'wb-seg'+(tab==='chain'?' active':'')} aria-pressed={tab==='chain'} onClick={()=>setTab('chain')}>{ui('全链路系统','Whole system')}</button>
+          <button type="button" className="wb-seg" onClick={openInputs}>{ui('手工计算','Manual calculation')}</button></>}
+      <button type="button" className={'wb-seg'+(tab==='analysis'?' active':'')} aria-pressed={tab==='analysis'} onClick={()=>setTab('analysis')}>{ui('分析记录','Analysis history')}</button>
+      <button type="button" className={'wb-seg'+(['result','evidence','tools'].includes(tab)?' active':'')} aria-pressed={['result','evidence','tools'].includes(tab)} onClick={()=>setTab('result')}>{ui('任务与证据','Tasks & evidence')}</button>
+      <button type="button" className={'wb-seg wb-seg-agent'+(conversationOpen?' active':'')} aria-pressed={conversationOpen}
+        onClick={()=>conversationOpen?returnToBench():openComposer()}>
+        <span aria-hidden="true">✦</span> {ui('Agent','Agent')}{agentActive&&<i className="wb-live-dot" aria-label={ui('任务进行中','Task running')}/>}</button>
       {hasWholeSystem&&<details className="wb-workbench-menu" ref={workbenchMenu} onKeyDown={event=>{
         if(event.key==='Escape'&&event.currentTarget.open){
           event.currentTarget.open=false;
           event.currentTarget.querySelector('summary')?.focus();
         }
       }}>
-        <summary className="btn btn-secondary">{ui('更多','More')}</summary>
+        <summary className="wb-seg">{ui('更多','More')}</summary>
         <div className="wb-workbench-menu-panel">
           <button type="button" onClick={openInputs}>{ui('手工计算','Manual calculation')}</button>
-          <button type="button" onClick={()=>setTab('result')}>{ui('任务结果','Task results')}</button>
           <button type="button" onClick={()=>setTab('evidence')}>{ui('证据与约束','Evidence and constraints')}</button>
+          <button type="button" onClick={()=>setTab('tools')}>{ui('执行记录','Execution log')}</button>
           <details className="wb-standalone-archive"><summary>{ui('单段光路与存档','Standalone layouts and archives')}{modelView?.dirty?' · '+ui('有草稿','Has draft'):''}</summary>
-            <div className="wb-model-choices"><button type="button" onClick={()=>setTab('project')}>{ui('当前单段光路','Current standalone layout')} · {canvasLabel}</button>
+            <div className="wb-model-choices"><button type="button" onClick={()=>setTab('project')}>{ui('当前单段光路','Current standalone layout')} · {tidyNumbers(canvasLabel)}</button>
               {canvasLinks(otherModels)}</div>
           </details>
         </div>
       </details>}
-    </nav>
+    </nav>;
+  return <div className={'wb-workspace'+(docked?' wb-canvas-conversation':'')+(tab==='chain'?' wb-system-workspace':'')+(tab==='chain'&&chainConversationOpen?' wb-chain-conversation':'')}>
+    {navSlot ? createPortal(primaryNav,navSlot) : primaryNav}
     {tab===null&&<p className="wb-stage field-note" role="status">{ui('正在读取工程画布…','Loading project canvas…')}</p>}
     <div className="wb-stage" ref={setBenchHost} tabIndex={-1} hidden={!showBench} />
     {(chainVisited||useSystemCanvas)&&<div className="wb-chain-stage" id="current-system-canvas" ref={chainHost} tabIndex={-1} hidden={tab!=='chain'}><SystemChainWorkbench key={id} caseId={id} draftScope={caseData.draft_scope}
@@ -923,7 +930,7 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
       onSystemView={setSystemView}
       onSaved={()=>{setWorkbenchChanges(n=>n+1);onArtifactsChanged?.();}}/></div>}
     {docked ? createPortal(conversation,conversationHost) : conversation}
-    <main className="wb-results" hidden={tab===null||tab==='chain'}><div className="wb-result-header"><div><span className="wb-eyebrow">{ui('实验工作台','Workbench')}</span><h2>{ui('目标、工程与实验依据','Goals, project and evidence')}</h2></div>{!!state?.runs?.length && <label className="wb-run-selector">{ui('查看任务','View run')}<select aria-label={ui('任务轮次','Task run')} value={runId ?? current?.id ?? ''} onChange={event => { setRunId(Number(event.target.value)); if (['project', 'evidence'].includes(tab)) setTab('result'); }}>{runId != null && !state.runs.some(run=>run.id===runId) && <option value={runId}>{ui('历史任务','Archived run')} #{runId}</option>}{state.runs.map(run => <option key={run.id} value={run.id}>{ui('任务','Run')} #{run.id} · {stateText(taskState(run),ui)}</option>)}</select></label>}</div>
+    <div className="wb-results" role="region" aria-label={ui('工作台记录与计算','Workbench records and calculations')} hidden={tab===null||tab==='chain'}><div className="wb-result-header"><div><span className="wb-eyebrow">{ui('实验工作台','Workbench')}</span><h2>{ui('目标、工程与实验依据','Goals, project and evidence')}</h2></div>{!!state?.runs?.length && <label className="wb-run-selector">{ui('查看任务','View run')}<select aria-label={ui('任务轮次','Task run')} value={runId ?? current?.id ?? ''} onChange={event => { setRunId(Number(event.target.value)); if (['project', 'evidence'].includes(tab)) setTab('result'); }}>{runId != null && !state.runs.some(run=>run.id===runId) && <option value={runId}>{ui('历史任务','Archived run')} #{runId}</option>}{state.runs.map(run => <option key={run.id} value={run.id}>{ui('任务','Run')} #{run.id} · {stateText(taskState(run),ui)}</option>)}</select></label>}</div>
       <div className="wb-workspace-context">{showBench&&<button onClick={() => setTab('project')}>{canvasLabel}{viewedMode && (viewRevision || modelView?.dirty) ? ' · ' + (systemModes[viewedMode] || viewedMode) : ''}</button>}
         <span>{showBench && viewedWavelength != null && viewedWavelength+' nm · '}{filesKnown ? ui(`${attachments.length} 份资料`,`${attachments.length} files`) : ui('资料清单尚未读入','File list has not loaded')}</span><button onClick={() => setTab('evidence')}>{ui('核对依据与约束 ↗','Review evidence and constraints ↗')}</button></div>
       <nav className="wb-tabs" aria-label={ui('实验工作台视图','Workbench views')}>{[['project', '当前工程','Current project'], ['result', '任务结果','Task results'], ['analysis', '分析记录','Analysis history'], ['evidence', '证据与约束','Evidence and constraints'], ['tools', '执行记录','Execution log']].filter(([key])=>key!=='project'||!hasWholeSystem).map(([key, zh, en]) => <button key={key} className={tab === key ? 'active' : ''} aria-pressed={tab === key} onClick={() => {
@@ -1008,6 +1015,6 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
           </details>
         </>}
       </details>
-    </main>
+    </div>
   </div>;
 }
