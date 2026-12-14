@@ -243,8 +243,8 @@ export const PALETTE_ITEMS = [
   },
   {
     id: 'custom_dichroic', category: 'combos', icon: 'mirror_oc', presetKey: 'mirror',
-    zh: '自定义镀膜 / 二向色镜', en: 'Custom Dichroic Mirror',
-    descZh: '自定义曲率与双波长透反角色', descEn: 'Custom curvature & dichroic mirror',
+    zh: '二向色折转镜（几何）', en: 'Dichroic Fold Mirror (Geom.)',
+    descZh: '双波长折转/合束几何面，透反损耗在功率收支设置', descEn: 'Fold mirror geometry; set R/T in power budget',
     chainCompatible: true,
     build: () => ({ name: '二向色镜 DM', kind: 'mirror', radius_mm: null, aoi_deg: 0 }),
   },

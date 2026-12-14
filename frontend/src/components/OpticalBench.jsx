@@ -64,6 +64,7 @@ const statusEnglish = {
   '光斑待补入射参数':'Beam size needs input parameters',
 };
 const fmt = n => Number.isFinite(n) ? Number(n.toPrecision(5)).toString() : '—';
+const fmtZ = n => Number.isFinite(n) ? Number(n.toFixed(4)).toString() : '—';
 const rowKey = row => row.element.uid || row.index;
 const sameTrain = (a, b) => a.length === b.length && a.every((e,i)=>e.uid===b[i].uid && e.kind===b[i].kind);
 
@@ -874,10 +875,10 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
               />
             </div>
           ) :
-          viewingArm ? <p className="bench-hint">{activeRoute.entrance?'接入 '+activeRoute.entrance.element.name+' · z = '+positionText(activeRoute.entrance.start)+' mm':'入口待绑定'}</p>
-          : <p className="bench-hint">{ui('当前位置 z = ','Position z = ')}{positionText(selected.start)} mm</p>}
+          viewingArm ? <p className="bench-hint">{activeRoute.entrance?'接入 '+activeRoute.entrance.element.name+' · z = '+fmtZ(activeRoute.entrance.start)+' mm':'入口待绑定'}</p>
+          : <p className="bench-hint">{ui('当前位置 z = ','Position z = ')}{fmtZ(selected.start)} mm</p>}
         {!viewingArm && selected.end > selected.start && <p className="bench-segment-position">{axialLabel(selected,ui)}</p>}
-        <div className="bench-measure"><div><small>{isSource?ui('源面','Source plane'):ui('出射面','Exit plane')} z = {positionText(focusZ)} mm<br />
+        <div className="bench-measure"><div><small>{isSource?ui('源面','Source plane'):ui('出射面','Exit plane')} z = {fmtZ(focusZ)} mm<br />
         {beamName} · {fmt(wavelength)} nm · {isSource?ui('输入半径','Input radius'):hasPupil?ui('无限孔径参考半径','Infinite-aperture radius'):ui('半径','Radius')} / μm</small><strong>T {radiusText[0]}</strong>
         <strong>S {radiusText[1]}</strong></div>
         <svg viewBox="-34 -34 68 68" width="62" height="62" aria-label="T 与 S 计算半径的相对比例"><path d="M-32 0H32 M0 -32V32" stroke="#53646e" fill="none" />

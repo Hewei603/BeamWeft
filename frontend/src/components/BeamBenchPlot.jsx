@@ -538,7 +538,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
         onFocus={() => onSelect(row.index)}
         onPointerDown={e=>startHostMove(e,row.index)}>
         <title>{title}</title>
-        {selected && <text x={handle-left<110?Math.max(handle,left+8):handle} y="41" style={{fontSize:'11px',fill:'#d8b98a',fontWeight:600}} textAnchor={handle-left<110?'start':axisEnd-handle<110?'end':'middle'}>{gap ? ui('段尾','End') : ui('入射面','Entrance')} · {positionText(z)} mm</text>}
+        {selected && <text x={handle-left<110?Math.max(handle,left+8):handle} y="41" style={{fontSize:'11px',fill:'#d8b98a',fontWeight:600}} textAnchor={handle-left<110?'start':axisEnd-handle<110?'end':'middle'}>{gap ? ui('段尾','End') : ui('入射面','Entrance')} · {Number.isFinite(z) ? Number(z.toFixed(4)).toString() : positionText(z)} mm</text>}
         {gap ? <path className="bench-glyph" d={'M' + (handle - 6) + ' '+(rowY-10)+' l6 9 6 -9 z'} /> :
           air ? <line className="bench-glyph" x1={handle} x2={handle} y1={rowY-6} y2={rowY+2}/> :
           row.element.kind === 'lens' ? <ThinLensSymbol className="bench-glyph" x={handle} y={mid} halfHeight={halfHeight} focal={row.element.focal_mm}/> :
