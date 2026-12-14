@@ -65,7 +65,7 @@ class TransverseRegistration(StrictInput):
     offset_y_mm: float = Field(title="观测原点在参考纵轴的位置 / mm")
     rotation_deg: float = Field(title="观测横轴相对参考横轴的转角 / °")
     flip_y: bool = Field(title="旋转前反向观测纵轴")
-    basis: Basis = Field(title="标定面、坐标方向与依据")
+    basis: str = Field(default="", title="标定面、坐标方向与依据")
     fit_evidence: FitEvidence | None = Field(default=None, exclude_if=lambda v: v is None)
 
     def map_point(self, x_mm, y_mm):
@@ -100,7 +100,7 @@ class RegistrationFit(StrictInput):
         title="允许的最大位置差 / mm",
         description="可选。任一拟合或检验标记超出限值时，保留诊断并停止发布标定。",
     )
-    basis: Basis = Field(
+    basis: str = Field(default="",
         title="标记来源与坐标依据",
         description="说明同一物方面、标记如何一一对应、观测与参考的零点和方向。两组输入都使用已标定的毫米，标定点应独立于待检验的光斑。",
     )

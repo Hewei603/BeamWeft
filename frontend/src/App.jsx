@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
 import apiClient, { nativeFileSource } from './api/client';
 import AgentWorkspace from './pages/AgentWorkspace';
 import CaseForm from './pages/CaseForm';
@@ -7,8 +7,10 @@ import CasesList from './pages/CasesList';
 import Home from './pages/Home';
 import {AgentSettingsLauncher} from './components/AgentSettings';
 import { LanguageProvider, useLanguage } from './LanguageContext';
+import { ThemeProvider } from './ThemeContext';
 import { EXPECTED_BACKEND_VERSION } from './expectedBackend';
 import './App.css';
+import './themes.css';
 import AppMenu from './components/AppMenu';
 import './print.css';
 import { productName } from './brand';
@@ -84,38 +86,32 @@ function useProviderHealth() {
 }
 
 function ProviderPill({provider}) {
-  const { t } = useLanguage();
-  const { pathname } = useLocation();
-  if (!provider?.is_mock || provider.error) return null;
-  return (
-    <span className="provider-pill" role="status" title={t('banner.demoWorkbench')}>
-      <span className="provider-pill-dot" aria-hidden="true"/>
-      <span className="provider-pill-label">{t('banner.demoWorkbench')}</span>
-      {pathname === '/' ? <Link to="/#agent-settings">{t('banner.configure')}</Link>
-        : <AgentSettingsLauncher className="provider-settings-link">{t('banner.configure')}</AgentSettingsLauncher>}
-    </span>
-  );
+  const { lang } = useLanguage();
+  if (!provider) return null;
+  // Never alarm offline users in the global top bar; AI assistant is strictly optional.
+  if (provider.error || provider.is_mock) {
+    return (
+      <AgentSettingsLauncher className="provider-pill provider-pill-neutral">
+        <span className="provider-pill-dot neutral" aria-hidden="true"/>
+        <span className="provider-pill-label">{lang === 'zh' ? '纯本地模式' : 'Offline mode'}</span>
+      </AgentSettingsLauncher>
+    );
+  }
+  return null;
 }
 
-function ProviderAlerts({provider, backendVersion}) {
+function ProviderAlerts({backendVersion}) {
   const { t } = useLanguage();
-  const versionBanner = (backendVersion !== undefined && backendVersion !== EXPECTED_BACKEND_VERSION)
-    ? (
+  // Only alert globally on genuine backend version mismatch; optional AI configuration never raises a global red banner.
+  if (backendVersion !== undefined && backendVersion !== EXPECTED_BACKEND_VERSION) {
+    return (
       <div className="error" style={{ margin: '0.5rem 1rem' }}>
         ⚠ {t('banner.backendOutdated')}
         {backendVersion ? `（${t('banner.backendVersion')} ${backendVersion} ≠ ${EXPECTED_BACKEND_VERSION}）` : ''}
       </div>
-    )
-    : null;
-  if (provider?.error) {
-    return (
-      <>
-        {versionBanner}
-        <div className="error" style={{ margin: '0.5rem 1rem' }}>{t('banner.providerError')}{provider.error}</div>
-      </>
     );
   }
-  return versionBanner;
+  return null;
 }
 
 function AppShell() {
@@ -123,7 +119,7 @@ function AppShell() {
   return (
     <div className="app">
       <AppMenu statusSlot={<ProviderPill provider={health.provider} />} />
-      <ProviderAlerts provider={health.provider} backendVersion={health.backendVersion} />
+      <ProviderAlerts backendVersion={health.backendVersion} />
       <main className="main-content">
         <PageContent><Routes>
           <Route path="/" element={<Home />} />
@@ -146,11 +142,13 @@ function AppShell() {
 
 function App() {
   return (
-    <LanguageProvider>
-      <Router>
-        <AppShell />
-      </Router>
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        <Router>
+          <AppShell />
+        </Router>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }
 

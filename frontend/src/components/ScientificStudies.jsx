@@ -8,7 +8,7 @@ import ScientificPlot from './ScientificPlot';
 import StudyPlots from './StudyPlots';
 import StudyReport from './StudyReport';
 import {FrozenInputParameters} from './EngineeringParameters';
-import {resultRowSeverity,studyTableCSV} from './studyPresentation';
+import {declaredStudyPlots,resultRowSeverity,studyTableCSV} from './studyPresentation';
 import {assessedCurveTraces,resultValueAssessment} from './studyResultValidity';
 import StudyBindingSummary from './StudyBindingSummary';
 import StudyCascadeResults from './StudyCascadeResults';
@@ -136,6 +136,17 @@ function pixelWindow(view, grid) {
   return [left,top,right-left+1,bottom-top+1];
 }
 
+function plotTrace(trace){
+  const result={...trace};
+  delete result.assessments;
+  if(result.mode==='bar'){
+    result.type='bar';
+    delete result.mode;
+    delete result.connectgaps;
+  }
+  return result;
+}
+
 export function ScientificStudyOutput({definition, output, inputs=noInputs, fileEvidence, inputSummary=definition.input_summary, onWindow, pending, compact=false,recordId=definition.id,caseId}) {
   const ui=useUiText();
   const errorText=useErrorText();
@@ -200,11 +211,7 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
     if (!definition.chart && !raster) return null;
     const [xLabel,yLabel,series]=definition.chart || [raster.x_label,raster.y_label,[]];
     const xTitle=studySpecText(ui,xLabel), yTitle=studySpecText(ui,yLabel);
-    const data=assessedCurveTraces(series,output,inputs,ui).map(trace=>{
-      const result={...trace,name:studySpecText(ui,trace.name)};
-      delete result.assessments;
-      return result;
-    });
+    const data=assessedCurveTraces(series,output,inputs,ui).map(trace=>plotTrace({...trace,name:studySpecText(ui,trace.name)}));
     if(raster) {
       const x=detail?.x_edges_mm ?? propertyValue(output,raster.x), y=detail?.y_edges_mm ?? propertyValue(output,raster.y),
         z=detail?.density ?? propertyValue(output,raster.z);
@@ -241,11 +248,15 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
     const yRange=adaptiveGrid && (adaptiveViewport?.y || (yFull?.length && (raster.y_down?[yFull.at(-1),yFull[0]]:[yFull[0],yFull.at(-1)])));
     return data.length ? {data,layout:{autosize:true,margin:raster && narrowRaster?{l:54,r:14,t:25,b:105,autoexpand:false}:{l:70,r:20,t:25,b:55},xaxis:{title:{text:xTitle},constrain:'domain',...(xRange && {range:xRange,autorange:false})},
       yaxis:{title:{text:yTitle},...(yRange?{range:yRange,autorange:false}:raster?.y_down && {autorange:'reversed'}),...(raster?.equal_scale && {scaleanchor:'x',scaleratio:1,constrain:'domain'})},
-      legend:{orientation:'h'},paper_bgcolor:'#131d2a',plot_bgcolor:'#131d2a',font:{color:'#d2dfe5'}}} : null;
+      legend:{orientation:'h'},paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'#080e14',font:{color:'#d7e6ec',size:12}}} : null;
   },[definition.chart,definition.raster,output,inputs,colorScale,narrowRaster,densityRange,canUseDb,adaptiveGrid,detail,adaptiveViewport,ui]);
   const canSelect=onWindow && definition.raster?.pixel_window_input && chart?.data[0]?.type==='heatmap';
   const heatmap=chart?.data[0]?.type==='heatmap' ? chart.data[0] : null;
   const plotName=recordId?definition.name+'-'+recordId:definition.name;
+  const plots=Object.entries(definition.plots||{});
+  const bars=plots.filter(([,spec])=>spec[2]?.some(series=>series[3]==='bar'));
+  const barPlots=declaredStudyPlots({plots:Object.fromEntries(bars)},output,inputs,ui);
+  const linePlots=bars.length?{...definition,plots:Object.fromEntries(plots.filter(entry=>!bars.includes(entry)))}:definition;
   async function exportGrid() {
     setExportingGrid(true);setExportError('');
     try {downloadBlob(plotName+'.npz',await workbenchApi.nativeStudyGrid(caseId,recordId));}
@@ -309,7 +320,9 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
         onClick={exportGrid}>{exportingGrid?ui('正在复算并校验网格…','Calculating and verifying the grid…'):ui('导出原始分辨率网格 (.npz)','Export native-resolution grid (.npz)')}</button>}</div></div>}
     {exportError && <p role="alert">{exportError.grid && ui('原始分辨率网格未导出。','The native-resolution grid could not be exported. ')}{errorText(exportError.cause || exportError)}</p>}
     {chart && !heatmap && !waveform && <button type="button" onClick={async()=>{try{await plot.current?.exportImage('png');setExportError('');}catch(e){setExportError(e);}}}>{ui('导出当前曲线 PNG','Export current plot PNG')}</button>}
-    <StudyPlots definition={definition} output={output} inputs={inputs} filename={plotName} onPoint={scan?(x)=>{const index=rows.findIndex(row=>row.pump_w===x);if(index>=0)selectPoint(index,true);}:undefined}/>
+    {barPlots.map(item=><ScientificPlot key={item.key} data={item.data.map(plotTrace)} filename={plotName+'-'+item.key} ariaLabel={item.title}
+      layout={{...chart?.layout,xaxis:{title:{text:item.xTitle}},yaxis:{title:{text:item.yTitle}}}}/>)}
+    <StudyPlots definition={linePlots} output={output} inputs={inputs} filename={plotName} onPoint={scan?(x)=>{const index=rows.findIndex(row=>row.pump_w===x);if(index>=0)selectPoint(index,true);}:undefined}/>
     <StudyCascadeResults output={output} inputs={inputs} filename={plotName}/>
     {native.error && <p role="alert">{ui('视野细节未加载。','View details failed to load. ')}{errorText(native.error)} <button type="button" onClick={native.retry}>{ui('重试当前视野','Retry current view')}</button></p>}
     {plotFirst && <>{colorControl}{metricList}</>}
@@ -364,18 +377,18 @@ function FileColumnFields({title,target,textColumn,reference,source,needsRegistr
       {[...choices].map(([label,u])=><option key={label} value={u}>{label}</option>)}</select></label>}
     <label className="study-check"><input type="checkbox" checked={!!reference.omit_incomplete_rows}
       onChange={e=>update({omit_incomplete_rows:e.target.checked})}/>{ui('整行排除缺失读数，记录行号','Exclude rows with missing readings and record their row numbers')}</label>
-    {needsRegistration && <label>{ui('跨来源测点如何配对','How to match readings across sources')}<input required value={reference.registration || ''} maxLength={500}
+    {needsRegistration && <label>{ui('跨来源测点如何配对','How to match readings across sources')}<input value={reference.registration || ''} maxLength={500}
       onChange={e=>update({registration:e.target.value})}/></label>}
     {Object.entries(target.conditions || {}).map(([key,rule])=><label key={key}>{ui(title+'的实测工况','Measured conditions for '+title)} · {studySpecText(ui,rule.label)}
       <input required type={rule.value_type==='text'?'text':'number'} step="any" value={reference.condition_values?.[key] ?? ''}
         onChange={e=>update({condition_values:{...reference.condition_values,[key]:rule.value_type==='text'?e.target.value:number(e.target.value)}})}/></label>)}
-    {!!Object.keys(target.conditions || {}).length && <label>{ui('工况的原件位置或依据','Source location or evidence for operating conditions')}<input required maxLength={500}
+    {!!Object.keys(target.conditions || {}).length && <label>{ui('工况的原件位置或依据','Source location or evidence for operating conditions')}<input maxLength={500}
       value={reference.condition_note || ''} onChange={e=>update({condition_note:e.target.value})}/></label>}
     {!textColumn && <details><summary>{ui('校准','Calibration')}{calibration?ui(' · 已启用',' · Enabled'):''}</summary><label className="study-check"><input type="checkbox" checked={!!calibration}
       onChange={e=>update({calibration:e.target.checked?{gain:1,offset:0,note:''}:null})}/>{ui('按 原始读数 × 系数 ＋ 偏移 校准','Calibrate as original reading × factor + offset')}</label>
       {calibration && <><label>{ui('系数','Factor')}<input type="number" step="any" required value={calibration.gain} onChange={e=>update({calibration:{...calibration,gain:number(e.target.value)}})}/></label>
         <label>{ui('偏移（原件单位）','Offset (source units)')}<input type="number" step="any" required value={calibration.offset ?? 0} onChange={e=>update({calibration:{...calibration,offset:number(e.target.value)}})}/></label>
-        <label>{ui('校准依据','Calibration evidence')}<input required maxLength={500} value={calibration.note} onChange={e=>update({calibration:{...calibration,note:e.target.value}})}/></label></>}</details>}
+        <label>{ui('校准依据','Calibration evidence')}<input maxLength={500} value={calibration.note} onChange={e=>update({calibration:{...calibration,note:e.target.value}})}/></label></>}</details>}
     </div>;
 }
 
@@ -444,6 +457,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
   const [raw,setRaw]=useState(()=>restored ? restored.raw : initial && Object.keys(initial).some(key=>!Object.hasOwn(schema.properties,key))
     ? JSON.stringify(initial,null,2) : null);
   const [connections,setConnections]=useState(()=>restored?.connections ?? initialConnections ?? {});
+  const [loadingExample,setLoadingExample]=useState(false);
   const alternatives=useMemo(()=>exclusiveFields(schema),[schema]);
   const [choice,setChoice]=useState(()=>restored?.choice ?? (alternatives.find(k=>initialConnections?.[k] || initial?.[k]!=null) || ''));
   const active=key=>!alternatives.includes(key) || key===choice;
@@ -583,6 +597,14 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
     return Object.hasOwn(localInputIssues,failure?.message) ? ui(failure.message,localInputIssues[failure.message]) : errorText(failure);
   };
   return <form onSubmit={submit}><p>{studySpecText(ui,definition.scope)}</p>
+    <button type="button" className="btn btn-secondary" disabled={pending||loadingExample} onClick={async()=>{
+      setLoadingExample(true);setError('');
+      try{
+        const {inputs}=await workbenchApi.studyExample(caseId,definition.name);
+        setConnections({});setChoice(alternatives.find(key=>inputs[key]!=null)||'');
+        setRaw(null);setValues(editValues(definition,inputs));
+      }catch(cause){setError(cause);}finally{setLoadingExample(false);}
+    }}>{ui('填入示例','Load example')}</button>
     {saved!==snapshot && <p role="status">{restored && snapshot===openingSnapshot?ui('已恢复此标签页的计算草稿。','The calculation draft was restored in this tab.'):ui('当前输入已保留在此标签页。','Input is retained in this tab.')}</p>}
     <fieldset disabled={pending}>
     {raw===null && <ExclusiveStudyInput fields={alternatives} schema={schema} choice={choice} onChange={setChoice}/>}
@@ -611,7 +633,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
       const shared=definition.registration_inputs?.[key], sharedLabel=ui(schema.properties[shared]?.title || shared,englishInputTitle(shared,schema.properties[shared]?.title || shared));
       const inherits=shared && (selected?.registration_from || !selected?.registration?.trim());
       const registrationField=selected && target.shape==='state' && <label>{target.registration_label?studySpecText(ui,target.registration_label):ui('参考面与轴向对应关系','Reference-plane and axis registration')}
-        <input required={!shared} maxLength={500} value={inherits?'':selected.registration || ''}
+        <input maxLength={500} value={inherits?'':selected.registration || ''}
           placeholder={shared?ui(`留空沿用「${sharedLabel}」`,`Leave blank to reuse ${sharedLabel}`):undefined} onChange={e=>{
             const next={...selected,registration:e.target.value};
             delete next.registration_from;

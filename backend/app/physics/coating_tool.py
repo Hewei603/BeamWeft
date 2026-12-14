@@ -25,7 +25,7 @@ import numpy as np
 
 from .archetypes import archetype_stopband_estimate
 from .materials import MaterialError, index_info, load_materials, resolve_material
-from .tmm import Layer, Stack, solve_stack
+from .tmm import Layer, Stack, solve_stack, phase_dispersion
 
 
 def _interp_curve(curve: dict, wavelengths: list[float], key: str) -> list[float | None]:
@@ -140,20 +140,29 @@ def _eval_exact_stack(request: dict) -> dict:
         issues = []
         for key in sources:
             info = index_info(key, w)
-            if not info.in_range or not math.isfinite(info.n):
+            if not math.isfinite(info.n):
                 lo, hi = catalog[key]["valid_range_um"]
                 issues.append(f"{key} 色散模型的有效范围为 {lo * 1000:g}–{hi * 1000:g} nm")
+            elif not info.in_range:
+                warnings.append(f"{key} 在 {w:g} nm 采用色散公式外推。")
+                confidence = "out_of_range"
         if issues:
             query_results.append({"wavelength_nm": w, "R": None, "T": None, "A": None, "reason": "；".join(issues)})
             continue
         if stack.incident_index(w).imag != 0:
             raise ValueError("此膜系的功率归一化要求无吸收入射介质。")
         res = solve_stack(stack, w, aoi_deg=aoi, pol=pol)
+        if pol == "avg":
+            dispersion = {"polarization_phase":{p:phase_dispersion(stack,w,aoi,p) for p in ("s","p")}}
+        else:
+            dispersion = phase_dispersion(stack,w,aoi,pol)
+            dispersion.update({key:[res[key].real,res[key].imag] for key in ("r","t")})
         if not all(math.isfinite(res[key]) for key in ("R", "T", "A")):
             raise ValueError(f"{w:g} nm 处的膜系超出当前数值范围。请核对折射率、单位和膜厚。")
         query_results.append(
             {
                 "wavelength_nm": w,
+                **dispersion,
                 "R": round(res["R"], 6),
                 "T": round(res["T"], 6),
                 "A": round(res["A"], 6),
@@ -264,6 +273,8 @@ def evaluate_coating(request: dict) -> dict:
     ``archetype``) or left as ``auto`` (default), which infers from which
     payload is present, preferring exact data.
     """
+    if request.get("archetype") and not request.get("nominal"):
+        request = {**request, "nominal": request["archetype"]}
     mode = request.get("mode", "auto")
     has_stack = request.get("stack") is not None
     has_curve = bool(request.get("vendor_curve"))

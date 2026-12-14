@@ -20,8 +20,10 @@ const colors = {
 export const cavityModeColor = '#e4e9ee';
 
 // Display colors approximate spectral hues at a readable brightness on the optical plots.
-// Wavelengths outside the 380–780 nm display interval keep the nearest endpoint hue.
+// UV and IR use the same pseudo-colour anchors as the toolkit's dark plots.
 const spectralStops = [
+  [266, [114, 111, 249]],
+  [355, [165, 93, 225]],
   [380, [180, 149, 250]],
   [440, [161, 151, 255]],
   [470, [115, 159, 246]],
@@ -33,11 +35,19 @@ const spectralStops = [
   [605, [248, 171, 112]],
   [640, [247, 133, 127]],
   [780, [242, 113, 121]],
+  [808, [244, 114, 182]],
+  [940, [251, 146, 60]],
+  [976, [248, 164, 67]],
+  [1030, [203, 214, 76]],
+  [1064, [251, 191, 36]],
+  [1177, [251, 113, 133]],
+  [1550, [217, 70, 239]],
+  [2000, [214, 211, 209]],
 ];
 
 export function wavelengthColor(wavelengthNm) {
   if (!Number.isFinite(wavelengthNm) || wavelengthNm <= 0) return '#c4d3db';
-  const nm = Math.max(380, Math.min(780, wavelengthNm));
+  const nm = Math.max(spectralStops[0][0], Math.min(spectralStops.at(-1)[0], wavelengthNm));
   const high = spectralStops.findIndex(([wavelength]) => wavelength >= nm);
   const [rightNm, right] = spectralStops[high];
   const [leftNm, left] = spectralStops[Math.max(0, high - 1)];

@@ -26,7 +26,7 @@ class SelectedTable(InspectMeasurement):
 class Calibration(StrictInput):
     gain: float
     offset: float = 0
-    note: str = Field(min_length=1, max_length=500, pattern=r"\S")
+    note: str = Field(default="", max_length=500)
 
 
 class FileColumnReference(StrictInput):

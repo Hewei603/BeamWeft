@@ -1,11 +1,49 @@
 """Native tool protocols. Keep reasoning items for stateless Responses continuation."""
 import asyncio
 import json
+from functools import wraps
 
 from .base import ModelTurnError
 from ..observability.usage import attach_usage_payload
 
 
+class _Truncated(ModelTurnError):
+    pass
+
+
+def _bounded_turn(call):
+    @wraps(call)
+    async def invoke(provider, instructions, messages, tools, **kwargs):
+        rounds = [i for i, message in enumerate(messages) if message["role"] == "assistant"]
+        if len(rounds) >= 18:
+            cutoff = rounds[-4]
+            messages = [(_summarize_output(m) if i < cutoff and m["role"] == "tool" else m)
+                        for i, m in enumerate(messages)]
+        try:
+            return await call(provider, instructions, messages, tools, **kwargs)
+        except _Truncated:
+            correction = "上次工具参数超过输出上限。减少采样或拆分调用，仅提交本步的完整参数。"
+            return await call(provider, instructions + "\n" + correction, messages, tools, **kwargs)
+    return invoke
+
+
+def _summarize_output(message):
+    content = message.get("content", "")
+    if len(content) <= 3000:
+        return message
+    try:
+        data = json.loads(content)
+    except ValueError:
+        data = {}
+    result = data.get("result") if isinstance(data, dict) else {}
+    summary = {k: result[k] for k in ("id", "status", "revision_id", "summary", "message")
+               if isinstance(result, dict) and k in result}
+    receipt = {"tool_call_id": data.get("tool_call_id") if isinstance(data, dict) else None,
+               "result": summary, "archived_characters": len(content)}
+    return {**message, "content": json.dumps(receipt, ensure_ascii=False)}
+
+
+@_bounded_turn
 async def openai_turn(provider, instructions, messages, tools, *, reasoning_effort=None):
     inputs = []
     for message in messages:
@@ -28,6 +66,8 @@ async def openai_turn(provider, instructions, messages, tools, *, reasoning_effo
         include=["reasoning.encrypted_content"], max_output_tokens=7000, timeout=120,
         **({"reasoning": {"effort": reasoning_effort}} if reasoning_effort else {}),
     )
+    if getattr(getattr(response, "incomplete_details", None), "reason", None) == "max_output_tokens":
+        raise _Truncated("模型工具调用被截断。")
     if response.status != "completed":
         raise ModelTurnError("模型本轮未完整返回。")
     if any(getattr(block, "type", None) == "refusal" for item in response.output
@@ -42,6 +82,7 @@ async def openai_turn(provider, instructions, messages, tools, *, reasoning_effo
                                        "output_tokens": getattr(usage, "output_tokens", 0)})
 
 
+@_bounded_turn
 async def anthropic_turn(provider, instructions, messages, tools):
     native = []
     for message in messages:
@@ -68,7 +109,7 @@ async def anthropic_turn(provider, instructions, messages, tools):
         tool_choice={"type": "any", "disable_parallel_tool_use": True}, max_tokens=7000, timeout=120,
     )
     if response.stop_reason == "max_tokens":
-        raise ModelTurnError("模型工具调用被截断。")
+        raise _Truncated("模型工具调用被截断。")
     if response.stop_reason == "refusal":
         raise ModelTurnError("模型拒绝了本轮请求。", refused=True)
     result = {"items": [item.model_dump(exclude_none=True) for item in response.content],
@@ -79,6 +120,7 @@ async def anthropic_turn(provider, instructions, messages, tools):
                                        "output_tokens": response.usage.output_tokens})
 
 
+@_bounded_turn
 async def compatible_turn(provider, instructions, messages, tools):
     """Chat Completions native tools for configured compatible vendor endpoints."""
     native = [{"role": "system", "content": instructions}]
@@ -98,7 +140,7 @@ async def compatible_turn(provider, instructions, messages, tools):
     if getattr(choice.message, "refusal", None) or choice.finish_reason == "content_filter":
         raise ModelTurnError("模型未获准为本轮请求生成答复。", refused=True)
     if choice.finish_reason == "length":
-        raise ModelTurnError("模型工具调用被截断。")
+        raise _Truncated("模型工具调用被截断。")
     result = {"items": [choice.message.model_dump(exclude_none=True)],
               "calls": [{"id": c.id, "name": c.function.name, "arguments": c.function.arguments} for c in choice.message.tool_calls or []]}
     return attach_usage_payload(result, provider="openai_compatible", model=provider.model,

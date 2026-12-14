@@ -153,10 +153,11 @@ def test_no_pseudo_results_at_interface_or_incompatible_wavelength(client, db):
     assert "边界" in result["points"][1]["issue"]
     side = client.post(endpoint, json={**raw, "boundary_side": "downstream"}).json()
     assert side["points"][1]["difference"] == pytest.approx(0)
+    unannotated = client.post(endpoint, json={**raw, "absolute_width_bound": 0, "registration_note": ""})
+    assert unannotated.is_success and unannotated.json()["absolute_width_bound"] == 0
     for updates in [
         {"reference_revision_id": trial},
         {"positions_mm": [5, 5]},
-        {"absolute_width_bound": 0},
         {"position_reference": "element_depth"},
         {"region": "incident_train"},
     ]:

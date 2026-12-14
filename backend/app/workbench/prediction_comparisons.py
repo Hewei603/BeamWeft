@@ -45,9 +45,7 @@ class PredictionComparison(StrictInput):
         description="Experimentally accessible candidates. Fixed z uses the common unfolded main-path origin, including on the incident train.",
     )
     registration_note: str = Field(
-        min_length=1,
-        max_length=800,
-        pattern=r"\S",
+        default="", max_length=800,
         description="Basis for common coordinates, accessible planes, detector axis, and unchanged measurement conditions.",
     )
     absolute_width_bound: float | None = Field(
@@ -55,7 +53,7 @@ class PredictionComparison(StrictInput):
         ge=0,
         description="Instrument absolute error bound per outcome in the requested width convention and unit. Omit if unknown.",
     )
-    bound_source: str | None = Field(default=None, max_length=500)
+    bound_source: str | None = Field(default="", max_length=500)
     position_bound: DetectorPositionBound | None = None
 
     @model_validator(mode="after")
@@ -68,8 +66,6 @@ class PredictionComparison(StrictInput):
             raise ValueError("元件深度已经指定了取样侧。")
         if self.region == "incident_train" and self.beam_uid == "primary":
             raise ValueError("接入前的测点需要选择具体入射支路。")
-        if (self.absolute_width_bound is not None) != bool((self.bound_source or "").strip()):
-            raise ValueError("测量绝对误差界限与其依据需同时提供。")
         return self
 
 

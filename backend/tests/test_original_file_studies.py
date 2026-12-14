@@ -71,7 +71,8 @@ def test_cross_format_camera_and_dark_preserve_signed_values_and_real_pixel_coor
     assert {f["sha256"] for f in result["study_record"]["originals"]} == {signal["sha256"],blank["sha256"]}
     with_note = archive(client,root,"dark-float.npy",npy_frame(dark.astype("float32")))
     unverified = run(client,root,"measure_image_moments",{**args,"dark":with_note})
-    assert unverified.status_code == 422 and "读数单位" in unverified.text
+    assert unverified.is_success and unverified.json()["sum"] == 40
+    assert unverified.json()["background"]["assumed_same_units"]
     registered = run(client,root,"measure_image_moments",{**args,"dark":with_note,"dark_units_note":"同次导出原始 DN，仅更改浮点存储。"})
     assert registered.is_success, registered.text
     assert registered.json()["background"]["unit_registration"] and registered.json()["sum"] == 40

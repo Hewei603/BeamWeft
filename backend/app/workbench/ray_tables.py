@@ -19,10 +19,8 @@ POWER = Port(quantity="optics.power", label="辐射功率", unit="W", scale=1, a
 
 class RayTable(StrictInput):
     plane: str = Field(min_length=1, max_length=150, pattern=r"\S", title="光线登记面")
-    basis: str = Field(
-        min_length=1,
+    basis: str = Field(default="",
         max_length=1600,
-        pattern=r"\S",
         title="坐标、逐行对应与权重依据",
         description="说明参考面、朝前的轴向、横向 T/S 轴、介质，以及文件怎样表示每条光线携带的份额。",
     )

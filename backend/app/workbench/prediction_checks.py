@@ -24,7 +24,7 @@ def agent_check_prediction(bind, case_id, args, task_id):
 class PredictionCheck(StrictInput):
     prediction_id: int = Field(gt=0, description="Saved comparison of detector predictions in this project.")
     reading_id: int = Field(gt=0, description="Beam observation transcribed from an archived original.")
-    registration_note: str = Field(min_length=1, max_length=800, pattern=r"\S",
+    registration_note: str = Field(default="", max_length=800,
         description="Evidence that the beam, detector datum, axes, and acquisition conditions correspond.")
     data_role: DataRole = Field(default="unspecified", description="Declared relationship of this observation to the two models.")
     model_roles: dict[int, DataRole] = Field(default_factory=dict, max_length=2,

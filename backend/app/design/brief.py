@@ -6,6 +6,14 @@ import re
 from typing import Any
 
 FIELDS = {
+    "cavity_optical_length_mm": ("谐振腔单程光程", "mm"),
+    "area_mm2": ("增益模有效面积", "mm²"), "absorber_area_mm2": ("吸收体模面积", "mm²"),
+    "maximum_transmission": ("吸收体最大强度透过率", "1"),
+    "ground_absorption_cm2": ("吸收体基态截面", "cm²"), "excited_absorption_cm2": ("吸收体激发态截面", "cm²"),
+    "absorber_lifetime_us": ("吸收体恢复时间", "µs"), "emission_cm2": ("受激发射截面", "cm²"),
+    "lifetime_us": ("有效上能级寿命", "µs"), "ion_density_cm3": ("增益离子密度", "cm⁻³"),
+    "roundtrip_passive_loss": ("其余往返损耗份额", "1"), "absorption_fraction": ("泵浦吸收份额","1"),
+    "pump_mode_fraction": ("泵浦模式份额","1"), "pump_yield": ("泵浦量子产额","1"),
     "pump_wavelength_nm": ("泵浦波长", "nm"), "laser_wavelength_nm": ("激光波长", "nm"),
     "pump_power_w": ("泵浦最大功率", "W"), "pump_source": ("泵浦出光方式", ""),
     "gain_material": ("增益材料", ""), "cavity_type": ("腔型", ""),
@@ -68,7 +76,7 @@ Second-moment launch fields describe the emitted beam. Record the exit waist rad
 R50 is a radius of curvature of 50 mm, NOT a focal length of 50 mm. FL100 is focal length 100 mm.
 M1 is always the INPUT mirror, M2 always the OUTPUT mirror, regardless of curvature. A concave R200 INPUT and flat OUTPUT means input_roc_mm=200, input_mirror_flat=false, output_mirror_flat=true. Never swap these roles to fit an older template. When explicitly changing a mirror to flat, retract its previous roc with null. When mirrors are now owned, record ownership. A coating described as suitable or similar does NOT establish a numerical T/R or substrate data; emit mirror_coatings_user_confirmed only.
 For composite crystals preserve front endcap, ACTIVE doped segment, rear endcap and TOTAL physical length separately.
-Cr4+:YAG (including Cr⁴⁺:YAG) is a saturable absorber, not an undoped endcap or an Nd gain segment. Preserve has_saturable_absorber=true, absorber_material and its length when explicitly present. Do not hide this segment inside rear_cap_mm or infer active length as total minus only endcaps. The specialized continuous-wave planner cannot predict this crystal's Q-switched dynamics.
+Cr4+:YAG (including Cr⁴⁺:YAG) is a saturable absorber, not an undoped endcap or an Nd gain segment. Preserve has_saturable_absorber=true, absorber_material and its length when explicitly present. Do not hide this segment inside rear_cap_mm or infer active length as total minus only endcaps. A design with an absorber uses the passive Q-switch rate equations.
 An ambiguous label T=90% does not establish the output mirror transmission or the pump absorption. Only emit absorber_initial_transmission_pct when its physical meaning is explicit; only emit absorber_transmission_wavelength_nm when the wavelength is explicitly provided.
 Read 808 vs 880 literally. AR wavelength lists must match the label; never silently add the requested pump wavelength.
 Use null only when the latest message explicitly retracts a previous fact. Do not output null for omitted fields.
@@ -111,6 +119,14 @@ def validate_fact(key: str, value: Any):
     if key in {"source_z_mm", "collimator_z_mm", "focus_lens_z_mm"}:
         if not math.isfinite(number) or abs(number) > 10000:
             raise ValueError("请输入相对 M1 的有限轴向坐标（−10000 至 +10000 mm）。")
+        return number
+    if key in {"roundtrip_passive_loss","absorption_fraction","pump_mode_fraction","pump_yield","maximum_transmission"}:
+        if not math.isfinite(number) or not 0 <= number <= 1:
+            raise ValueError("份额须介于零与一之间。")
+        return number
+    if key == "ion_density_cm3" and math.isfinite(number) and number > 0:
+        return number
+    if key == "excited_absorption_cm2" and number == 0:
         return number
     if not math.isfinite(number) or number < 0 or number > 100000:
         raise ValueError("number out of range")

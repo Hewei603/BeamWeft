@@ -17,8 +17,6 @@ class Band(StrictInput):
     def ordered(self):
         if self.high is not None and self.high < self.low:
             raise ValueError("区间上限须大于等于下限。")
-        if self.basis != "assumed" and not self.source.strip():
-            raise ValueError("请填写参数来源，如资料页、文件与读数位置。")
         return self
 
     def bounds(self):

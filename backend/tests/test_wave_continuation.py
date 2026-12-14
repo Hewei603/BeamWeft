@@ -155,7 +155,7 @@ def test_frozen_result_binding_and_legacy_intensity_cannot_masquerade_as_field(c
     target = layout([space("detector", 75)])
     source = {"run_id": record["id"], "port": "exit_field"}
     unregistered = run(target, {"input_field": source})
-    assert unregistered.status_code == 422
+    assert unregistered.status_code == 200
     source["registration"] = "孔径出射面贴合下段入口。两段沿同一展开光轴，T/S 横轴同向。"
     bound = run(target, {"input_field": source}, window_mm=2)
     assert bound.status_code == 200, bound.text

@@ -22,7 +22,7 @@ _Pair = tuple[float, float]
 
 class RayFrame(StrictInput):
     plane: _Name
-    basis: _Evidence
+    basis: str = ""
     medium_n: float = Field(gt=0)
     wavelength_nm: float | None = Field(default=None, gt=0)
     warnings: list[str] = Field(default_factory=list, description="随光线在后续计算中保留的适用限制。")
@@ -102,10 +102,8 @@ _SHAPES = {"x-enum-labels": {"ellipse": "椭圆（等轴为圆）", "rectangle":
 
 class ExtendedEmitter(StrictInput):
     plane: _Name = Field(title="源所在参考面")
-    basis: str = Field(
-        min_length=1,
+    basis: str = Field(default="",
         max_length=500,
-        pattern=r"\S",
         title="尺寸、角范围及填充依据",
         description="说明资料来源、工作条件及是否有测量支撑位置与方向的联合分布。引用强度图时同时登记参考面和坐标对应。",
     )

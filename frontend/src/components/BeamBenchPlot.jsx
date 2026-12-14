@@ -197,6 +197,21 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
   const [automaticFrame,setAutomaticFrame] = useState(null);
   const frame = updateAxialFrame(automaticFrame,coordinates,fullView);
   if (frame !== automaticFrame) setAutomaticFrame(frame);
+  const hasRealSpan = longest > earliest;
+  const spanRef = useRef({ hasRealSpan, routeCount: routes.length, span: fullView.end - fullView.start });
+  const refitTick = useRef(0);
+  useLayoutEffect(() => {
+    const prev = spanRef.current;
+    const nextSpan = fullView.end - fullView.start;
+    const spanJumped = prev.span > 0 && nextSpan > 0 && (nextSpan / prev.span > 4 || prev.span / nextSpan > 4);
+    const shouldRefit = (!prev.hasRealSpan && hasRealSpan) || routes.length > prev.routeCount || spanJumped;
+    spanRef.current = { hasRealSpan, routeCount: routes.length, span: nextSpan };
+    if (shouldRefit && !gesture.active.current) {
+      refitTick.current += 1;
+      setCamera(null);
+      setAutomaticFrame(updateAxialFrame(null, coordinates, fullView));
+    }
+  }, [hasRealSpan, routes.length, fullView, coordinates, gesture.active]);
   const view = frozenDomain ?? camera ?? frame.anchor ?? fullView;
   // The ruler can contain empty space after an edit. Fitting the camera to
   // the current optics would pin a terminal element to the edge again.
@@ -388,7 +403,12 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
       e.preventDefault();e.currentTarget.focus({preventScroll:true});move(e);
     }
   };
+  const seenRefit = useRef(0);
   useLayoutEffect(()=>{
+    if (seenRefit.current !== refitTick.current) {
+      seenRefit.current = refitTick.current;
+      return;
+    }
     if (!plotTarget?.reveal || gesture.active.current) return;
     const next=revealPosition(view,bounds,focusZ);
     if(next===view)return;
@@ -438,7 +458,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     {ticks.map(({z,label},i)=><g key={i} data-z-tick={z}><line className="bench-grid" x1={x(z)} x2={x(z)} y1="46" y2={246+extra} /><text x={x(z)} y={264+extra} textAnchor="middle">{label}</text></g>)}
     {[-1, 0, 1].map(sign => <g key={sign}><line className={sign ? 'bench-grid' : 'bench-axis'} x1={left} x2={right} y1={y(sign * range)} y2={y(sign * range)} />
       <text x={left - 9} y={y(sign * range) + 4} textAnchor="end">{sign && !widest ? '—' : number(sign * range * 1000)}</text></g>)}
-    <text x={left} y="41">{engineering?ui('相对工程光轴 · ','Relative to optical axis · ')+(projection==='tangential'?'T':'S'):ui('相对束心','Relative to beam center')} / μm</text><text x={right} y={289+extra} textAnchor="end">{longest===earliest?ui('参考面重合 · 放置标尺 / mm','Coincident planes · placement ruler / mm'):offset?ui('相对 z = '+offset+' mm 的距离 / mm','Offset from z = '+offset+' mm / mm'):ui('轴向距离 z / mm','Axial distance z / mm')}</text>
+    <text x={left} y={routes.length ? 42 : 24} style={{fontSize:'11px'}}>{engineering?ui('相对工程光轴 · ','Relative to optical axis · ')+(projection==='tangential'?'T':'S'):ui('相对束心','Relative to beam center')} / μm</text><text x={right} y={289+extra} textAnchor="end">{longest===earliest?ui('参考面重合 · 放置标尺 / mm','Coincident planes · placement ruler / mm'):offset?ui('相对 z = '+offset+' mm 的距离 / mm','Offset from z = '+offset+' mm / mm'):ui('轴向距离 z / mm','Axial distance z / mm')}</text>
     {isLocal && <rect className="bench-pan-ruler" x={left-10} y={246+extra} width={right-left+12} height="47" fill="transparent" onPointerDown={startPan}>
       <title>拖动刻度平移视野</title></rect>}
     <g clipPath={'url(#'+clipId+')'}>
@@ -518,7 +538,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
         onFocus={() => onSelect(row.index)}
         onPointerDown={e=>startHostMove(e,row.index)}>
         <title>{title}</title>
-        {selected && <text x={handle} y="51" textAnchor={handle-left<100?'start':axisEnd-handle<100?'end':'middle'}>{gap ? ui('段尾','End') : ui('入射面','Entrance')} · {positionText(z)} mm</text>}
+        {selected && <text x={handle-left<110?Math.max(handle,left+8):handle} y="41" style={{fontSize:'11px',fill:'#d8b98a',fontWeight:600}} textAnchor={handle-left<110?'start':axisEnd-handle<110?'end':'middle'}>{gap ? ui('段尾','End') : ui('入射面','Entrance')} · {positionText(z)} mm</text>}
         {gap ? <path className="bench-glyph" d={'M' + (handle - 6) + ' '+(rowY-10)+' l6 9 6 -9 z'} /> :
           air ? <line className="bench-glyph" x1={handle} x2={handle} y1={rowY-6} y2={rowY+2}/> :
           row.element.kind === 'lens' ? <ThinLensSymbol className="bench-glyph" x={handle} y={mid} halfHeight={halfHeight} focal={row.element.focal_mm}/> :

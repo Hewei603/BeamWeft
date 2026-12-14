@@ -46,6 +46,7 @@ class ExperimentCaseUpdate(BaseModel):
 
 
 class ExperimentCaseResponse(ExperimentCaseBase):
+    cavity_type: str
     id: int
     created_at: datetime
     updated_at: Optional[datetime] = None

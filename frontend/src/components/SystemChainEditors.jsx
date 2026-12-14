@@ -11,12 +11,15 @@ import {newIncidentPath,withElementParameter} from './benchGeometry';
 import {chainPlacementTarget} from './chainOpticalPlacement';
 import {withIncidentWavelength} from './sharedMedium';
 import {InputField,shape,valueFor} from './ScientificInput';
+import {StudyInputContext} from './StudyInputContext';
+import {chainFieldKind,chainStudyChoices} from './chainStudyChoices';
 import {fitsPort} from './studyConnections';
 import {studySpecText,studyOutputText} from './studyTerms';
 import {englishInputTitle} from './studyEnglishLabels';
 import {layoutRecord} from './systemChainModel';
 import {enteredPosition} from './positionIntent';
 import {positionText} from './plotViewport';
+import OpticCatalogPalette from './OpticCatalogPalette';
 
 export function ChainJsonEditor({label,value,onApply,disabled,onPending=()=>{},draft,onDraft,fileInput=false}) {
   const ui=useUiText(),[localRaw,setLocalRaw]=useState(null),[error,setError]=useState('');
@@ -49,10 +52,6 @@ export function ChainMetadata({metadata,onChange,disabled}) {
   </details>;
 }
 
-const presetNames={gap:'Air gap',stop:'Aperture',space:'Plane-parallel plate',lens:'Thin lens',
-  mirror:'Flat folding mirror',thick_lens:'Thick lens',grin:'GRIN element',matrix:'Custom ABCD matrix',
-  astigmatic_lens:'Two-axis thin lens'};
-
 const placementErrors={
   noTarget:['先选中画布上的一个光路区段。','Select an optical section on the canvas.'],
   noGap:['请点击画布上的一段空气光路。','Click an air gap on the canvas.'],
@@ -80,14 +79,18 @@ export function ChainPlacementEditor({node,selection,catalog,disabled,preset,onP
     append:ui('路径末端','Path end'),
   }[target.mode];
   return <fieldset className="chain-add-element chain-placement-editor" disabled={disabled}>
-    <label>{ui('器件模型','Element model')}<select value={preset} onChange={event=>onPreset(event.target.value)}>
-      <option value="">{ui('选择器件模型','Select element model')}</option>
-      {Object.entries(catalog.presets).map(([key,entry])=><option key={key} value={key}>
-        {ui(entry.name||catalog.models?.[entry.kind]?.label||key,presetNames[key]||entry.name||key)}
-      </option>)}
-    </select></label>
-    <p className="field-note">{model?ui('在画布上点击位置放下元件。','Click a position on the canvas to place the optic.'):ui('先选元件，再到画布上点放置位置。','Choose an optic, then click its position on the canvas.')}</p>
-    <button type="button" className="btn btn-secondary" disabled={!model} title={node.label+' / '+pathName} onClick={()=>onPlace(selection)}>{ui('放到','Place at ')}{destination}</button>
+    <OpticCatalogPalette
+      mode="chain"
+      compact
+      disabled={disabled}
+      selectedId={preset}
+      onSelectItem={item => {
+        const key = item.presetKey && catalog.presets[item.presetKey] ? item.presetKey : Object.keys(catalog.presets)[0];
+        onPreset(key);
+      }}
+    />
+    <p className="field-note">{model?ui(`已选：${model.name} — 点击画布高亮光路或下方按钮放置`,`Selected: ${model.name} — click highlighted path or button below`):ui('点选任意器件，再点击画布光路放置。','Choose an optic, then click the path to place.')}</p>
+    <button type="button" className="btn btn-primary btn-compact" disabled={!model} title={node.label+' / '+pathName} onClick={()=>onPlace(selection)}>{ui('放到：','Place at: ')}{destination}</button>
     {failure&&<p role="alert">{ui(...(placementErrors[failure]||placementErrors.noTarget))}</p>}
   </fieldset>;
 }
@@ -245,7 +248,7 @@ function RamanFieldBinding({layouts,binding,disabled,onApply}) {
   const seeds=(layout?.project.incident_paths||[]).filter(path=>path.target_uid===crystal?.uid);
   const numberInRange=value=>Number.isFinite(Number(value))&&Number(value)>=1&&Number(value)<=5;
   const ready=crystal&&seeds.some(path=>path.uid===draft.stokes_path_uid)&&numberInRange(draft.pump_index)&&
-    numberInRange(draft.stokes_index)&&draft.index_basis?.trim();
+    numberInRange(draft.stokes_index);
   const update=(key,value)=>setDraft({...draft,[key]:value});
   return <details className="chain-input-port">
     <summary>{ui('拉曼晶体与种子支路','Raman crystal and seed path')} · {binding?ui('已登记','Registered'):ui('待登记','Unregistered')}</summary>
@@ -284,7 +287,7 @@ function RamanFieldBinding({layouts,binding,disabled,onApply}) {
       </label>
       <div className="action-row">
         <button type="button" disabled={!ready} onClick={()=>onApply({...draft,pump_index:Number(draft.pump_index),
-          stokes_index:Number(draft.stokes_index),index_basis:draft.index_basis.trim()})}>
+          stokes_index:Number(draft.stokes_index),index_basis:(draft.index_basis||'').trim()})}>
           {ui('应用晶体与种子登记','Apply crystal and seed binding')}</button>
         {binding&&<button type="button" onClick={()=>onApply(null)}>{ui('解除登记','Remove binding')}</button>}
       </div>
@@ -292,13 +295,14 @@ function RamanFieldBinding({layouts,binding,disabled,onApply}) {
   </details>;
 }
 
-export function ChainStudyEditor({node,graph,definition,definitions,ports,files,disabled,onChange,onEdge,onRemoveEdge,onPending,rawFields,setRawFields}) {
+export function ChainStudyEditor({node,graph,definition,definitions,ports,declaredPorts={},files,disabled,onChange,onEdge,onRemoveEdge,onPending,rawFields,setRawFields}) {
   const ui=useUiText(),errorText=useErrorText(),[fieldError,setFieldError]=useState('');
   if(!definition)return <p role="status">{ui('正在读取此方法的输入与端口定义…','Loading method inputs and port definitions…')}</p>;
   const properties=definition.inputs?.properties||{},required=definition.inputs?.required||[];
+  const context=chainStudyChoices(graph,node,definitions,ports);
   const outputs=graph.nodes.filter(source=>source.uid!==node.uid).flatMap(source=>{
     const declared=source.kind==='study'?definitions[source.uid]?.output_ports||{}:{};
-    const offered={...Object.fromEntries(Object.entries(declared).map(([key,port])=>[key,{port}])),...(ports[source.uid]?.outputs||{})};
+    const offered={...Object.fromEntries(Object.entries(declared).map(([key,port])=>[key,{port}])),...declaredPorts[source.uid],...(ports[source.uid]?.outputs||{})};
     return Object.entries(offered).map(([path,item])=>({source,path,...item}));
   });
   const editInput=(key,value,field)=>{
@@ -309,7 +313,7 @@ export function ChainStudyEditor({node,graph,definition,definitions,ports,files,
       onChange({...node,inputs});onPending(token,false);setFieldError('');
     }catch(cause){onPending(token,true);setFieldError(englishInputTitle(key,key)+' · '+errorText(cause));}
   };
-  return <div className="chain-study-editor"><p>{definition.scope}</p>
+  return <StudyInputContext.Provider value={context}><div className="chain-study-editor"><p>{definition.scope}</p>
     <label>{ui('对应的实体光路（只标注空间归属）','Associated optical layout (spatial grouping only)')}<select disabled={disabled} value={node.section||''} onChange={event=>onChange({...node,section:event.target.value||null})}>
       <option value="">{ui('尚未指定','Not specified')}</option>{graph.nodes.filter(n=>n.kind==='layout').map(layout=><option value={layout.uid} key={layout.uid}>{layout.label}</option>)}</select></label>
     {node.method==='nonlinear_waveform_cascade'&&(node.field_binding||Array.isArray(node.inputs?.stages)&&
@@ -331,11 +335,17 @@ export function ChainStudyEditor({node,graph,definition,definitions,ports,files,
             const [from_node,from_port]=JSON.parse(event.target.value);onEdge({from_node,from_port,to_node:node.uid,to_input:key,registration:''});
           }}><option value="">{ui('手动参数','Manual value')}</option>{external && <option value="external">{ui('已绑定外部记录（高级输入可核对）','Linked external record (review in advanced inputs)')}</option>}
             {edge && !offered.some(o=>o.source.uid===edge.from_node&&o.path===edge.from_port) && <option value={selected}>{edge.from_node} / {edge.from_port} · {ui('端口待核验','Port needs verification')}</option>}
-            {offered.map(output=><option key={JSON.stringify([output.source.uid,output.path])} value={JSON.stringify([output.source.uid,output.path])}>{output.source.label} · {studyOutputText(ui,output.port.label)} · {output.port.unit} · {output.port.shape}</option>)}</select></label>
+            {offered.map(output=>{
+              const loc = output.location ? studySpecText(ui, output.location) : output.path;
+              const portLabel = studyOutputText(ui, output.port.label);
+              const detail = loc && loc !== portLabel ? `${loc} · ${portLabel}` : portLabel;
+              return <option key={JSON.stringify([output.source.uid,output.path])} value={JSON.stringify([output.source.uid,output.path])}>{output.source.label} · {detail} · {output.port.unit} ({output.path})</option>;
+            })}</select></label>
             <small>{target.quantity} · {target.shape} · {target.unit}</small></>}
           {edge?<label>{ui('坐标 / 工况对应依据','Coordinate / condition registration')}<input maxLength={500} value={edge.registration||''} onChange={event=>onEdge({...edge,registration:event.target.value})}/></label>:
             external?<p>{JSON.stringify(external)}</p>:<InputField name={key} field={field} schema={definition.inputs} required={required.includes(key)}
-              value={raw} onChange={value=>editInput(key,value,field)} port={target} files={files} disabled={disabled}/>}
+              value={raw} onChange={value=>editInput(key,value,field)} port={target} files={files}
+              choices={context.choices[chainFieldKind(key,field)]} disabled={disabled}/>}
           {!edge&&!external&&raw===''&&Object.hasOwn(field,'default')&&<small>{ui('未填时采用方法默认值：','Method default when omitted: ')}{JSON.stringify(field.default)}</small>}
         </section>;
       })}
@@ -351,7 +361,7 @@ export function ChainStudyEditor({node,graph,definition,definitions,ports,files,
         onChange({...node,inputs:value.inputs,connections:value.connections||{}});setRawFields(previous=>Object.fromEntries(Object.entries(previous).filter(([key])=>!key.startsWith(node.uid+':'))));
         for(const key of Object.keys(properties))onPending(node.uid+':'+key,false);
       }}/>
-  </div>;
+  </div></StudyInputContext.Provider>;
 }
 
 export function ChainPhysicalLinks({graph,onChange,disabled}) {
@@ -370,7 +380,7 @@ export function ChainPhysicalLinks({graph,onChange,disabled}) {
       <label>{ui('目标观察面与路径','Target plane and path')}<select value={to} onChange={event=>setTo(event.target.value)}><option value="">{ui('选择终点','Select target')}</option>
       {endpoints.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
       <label>{ui('实际连接与参考系依据','Physical connection and reference-frame evidence')}<textarea value={basis} maxLength={1000} onChange={event=>setBasis(event.target.value)}/></label>
-      <button type="button" disabled={!from||!to||from===to||!basis.trim()} onClick={()=>{
+      <button type="button" disabled={!from||!to||from===to} onClick={()=>{
         onChange({...graph,physical_links:[...(graph.physical_links||[]),{from:JSON.parse(from),to:JSON.parse(to),basis:basis.trim()}]});setFrom('');setTo('');setBasis('');
       }}>{ui('加入实体传播连接','Add physical propagation connection')}</button></fieldset>
   </details>;

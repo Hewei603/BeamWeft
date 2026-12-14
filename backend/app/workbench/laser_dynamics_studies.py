@@ -1,13 +1,16 @@
 """Discoverable deterministic four-level laser studies, shared by UI and Agent."""
 import math
 from pydantic import Field, model_validator
+from typing import Literal
 from ..study_api import Port, StrictInput, Study
 from ..physics.laser_dynamics import active_q_switch, saturated_cw
 from .project_outputs import OUTGOING_POWER, WAVELENGTH, at_wavelength
 from .chain_ports import ABSORPTION_FRACTION
+from .gain_medium import GainMedium
 
 
-class SaturatedCW(StrictInput):
+class SaturatedCW(GainMedium):
+    cavity_passes: Literal[1,2] = Field(default=2,title="每往返通过增益介质的次数")
     pump_power_w: float = Field(default=30,ge=0,le=1e5,title="入射连续泵浦功率 / W")
     absorption_fraction: float = Field(default=.8,ge=0,le=1,title="泵浦吸收份额")
     pump_mode_fraction: float = Field(default=1,ge=0,le=1,title="吸收功率中进入有效模体积的份额")
@@ -22,8 +25,7 @@ class SaturatedCW(StrictInput):
     cavity_optical_length_mm: float = Field(default=200,gt=.1,le=1e6,title="谐振腔单程光程 / mm")
     output_coupler_transmission: float = Field(default=.1,gt=0,lt=1,title="输出镜功率透过率")
     roundtrip_passive_loss: float = Field(default=.02,ge=0,lt=1,title="其他往返功率损耗")
-    basis: str = Field(default="设计默认：室温 Nd:YAG 四能级近似；σe=2.8×10⁻¹⁹ cm²、τ=230 µs、约 1 at.% Nd。其余输入为明确的设计假设，非实测器件承诺。",
-                       min_length=1,max_length=3000,title="工况、来源与默认假设")
+    basis: str = Field(default="", max_length=3000,title="工况、来源与默认假设")
 
     @model_validator(mode="after")
     def valid_physics(self):
@@ -61,13 +63,22 @@ class ActiveQSwitch(SaturatedCW):
         return self
 
 
+def cw_power_curve(args):
+    result = saturated_cw(args)
+    # Keep the same material, temperature and cavity through the entire sweep.
+    pump = [i * args.pump_power_w / 32 for i in range(33)]
+    powers = [saturated_cw(args.model_copy(update={"pump_power_w": value}))["output_power_w"] for value in pump]
+    return {**result, "power_curve": {"pump_w": pump, "output_w": powers}}
+
+
 CW_POWER=at_wavelength(OUTGOING_POWER.model_copy(update={"label":"连续波模型输出功率"}),"signal_nm")
 AVERAGE_POWER=at_wavelength(Port(quantity="laser.time-averaged-output-power",label="调 Q 周期平均输出功率（不可替代瞬时功率）",unit="W",scale=1),"signal_nm")
 LASER_DYNAMICS_STUDIES=(
     Study("cw_saturated_output","四能级连续波饱和输出","1",
           "由泵浦光子数、模体积、寿命、受激截面和腔损耗求阈值及反转钳制后的连续输出，附完整能量账本。",
-          SaturatedCW,saturated_cw,
+          SaturatedCW,cw_power_curve,
           {"output_power_w":"连续输出 / W","threshold_pump_w":"入射泵浦阈值 / W","slope_efficiency":"模型斜率效率"},
+          chart=("入射泵浦 / W", "输出功率 / W", [("连续输出", "power_curve.pump_w", "power_curve.output_w", "lines")]),
           input_ports={"pump_power_w":at_wavelength(OUTGOING_POWER,"pump_nm"),"pump_nm":WAVELENGTH,"signal_nm":WAVELENGTH,
                        "absorption_fraction":ABSORPTION_FRACTION},
           output_ports={"output_power_w":CW_POWER,"signal_nm":WAVELENGTH},keywords=("CW","连续","Nd:YAG","gain","saturation","饱和","输出功率","阈值")),

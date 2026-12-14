@@ -12,6 +12,7 @@ from typing import Any
 import unicodedata
 
 from ..physics import beam as B
+from ..physics.materials import n_real
 from ..physics.design import _round_trip_with_lens
 from ..physics.materials import index_info
 from ..physics.toolkit import _FLAT_ROC_MM, _analyze_length, beam_envelope
@@ -57,9 +58,14 @@ def _resolve_crystal_structure(facts, inventory, *, assumption_policy):
     if (has_absorber or values.get("has_saturable_absorber") is True
             or bool(values.get("absorber_material")) or values.get("absorber_length_mm", 0) > 0
             or any(_has_saturable_absorber(m) for m in materials)):
-        return facts, inventory, [], [], (
-            "选定晶体含 Cr⁴⁺:YAG／可饱和吸收段。当前端泵连续两镜专用求解器没有增益—光子—吸收体动力学，"
-            "不能忽略该段后给出连续功率、调Q脉宽、重复频率或功率最优方案。")
+        facts = deepcopy(facts)
+        facts.setdefault("has_saturable_absorber", {"value": True, "source": "crystal structure"})
+        for seg in segments:
+            if seg.get("role") == "saturable_absorber":
+                for source, target in (("material","absorber_material"),("initial_transmission_pct","absorber_initial_transmission_pct"),
+                                       ("initial_transmission_wavelength_nm","absorber_transmission_wavelength_nm")):
+                    if seg.get(source) is not None:
+                        facts.setdefault(target, {"value":seg[source],"source":f"inventory:{inventory_id}"})
     if spec is not None:
         # A whole-part inscription cannot identify the active region of a bonded optic.
         active = [s for s in segments if s.get("role") == "gain"]
@@ -87,7 +93,7 @@ def _resolve_crystal_structure(facts, inventory, *, assumption_policy):
         if any(not math.isfinite(x) or x <= 0 for x in lengths):
             raise ValueError
         active_indices = [i for i, role in enumerate(roles) if role == "gain"]
-        if not active_indices or any(role not in {"gain", "undoped"} for role in roles):
+        if not active_indices or any(role not in {"gain", "undoped", "saturable_absorber"} for role in roles):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         issues.append({"level": "blocking", "text": "指定库存的晶体分段结构不完整；需要正长度、明确的增益段和无掺杂段，不能按总长全部当作增益段。"})
@@ -129,12 +135,7 @@ def _resolve_crystal_structure(facts, inventory, *, assumption_policy):
 
 
 def yvo4_index(wavelength_nm: float, polarization: str = "e") -> float:
-    lam2 = (wavelength_nm / 1000) ** 2
-    if not 400 <= wavelength_nm <= 2000:
-        raise ValueError("YVO4 折射率模型仅在 400–2000 nm 内使用")
-    n2 = (4.59905 + 0.110534 / (lam2 - 0.04813) - 0.012676 * lam2) if polarization == "e" else (
-        3.77834 + 0.069736 / (lam2 - 0.04724) - 0.010813 * lam2)
-    return math.sqrt(n2)
+    return n_real("yvo4_" + polarization, wavelength_nm)
 
 
 def mirror_radius(value):
@@ -156,7 +157,7 @@ def _radius_at(z: float, length: float, roc: float | None, wl: float, crystal: d
     half = crystal["thickness_mm"] / 2
     if f and dz > half:
         q = B.propagate_q(B.free_space(half), q)
-        q = B.propagate_q(B.thin_lens(f), q)
+        q = B.propagate_q(B.thin_lens(n * f), q)
         q = B.propagate_q(B.free_space(dz - half), q)
     else:
         q = B.propagate_q(B.free_space(dz), q)
@@ -179,7 +180,8 @@ def distance_scan(candidate: dict, wl: float, max_length: float, min_gap: float)
         for f in [None, 500, 200, 100, 50]:
             matrix = _round_trip_with_lens(length, mirror_radius(r1), mirror_radius(roc), crystal, f)
             state = B.stability(matrix)
-            scenarios.append({"f_mm": f, "stable": state["stable"], "m": round(state["m"], 6)})
+            scenarios.append({"f_mm": f, "thermal_focal_mm": f, "thermal_power_dioptres": 1000 / f if f else 0.,
+                              "internal_focal_mm": n * f if f else None, "stable": state["stable"], "m": round(state["m"], 6)})
         stable = scenarios[0]["stable"]
         rows.append({"gap_mm": gap, "length_mm": round(length, 6), "stable": stable, "m": scenarios[0]["m"],
                      "mode_radius_um": round(_radius_at(candidate["active_center_mm"], length, roc, wl, crystal, r1=r1) * 1000, 3) if stable else None,
@@ -196,7 +198,7 @@ def _thermal_stability_m(length, roc, crystal, focal, r1=None):
     roc = mirror_radius(roc)
     a = crystal["position_mm"] + crystal["thickness_mm"] / (2 * crystal["n"])
     b = length - crystal["position_mm"] - crystal["thickness_mm"] + crystal["thickness_mm"] / (2 * crystal["n"])
-    k = 0 if focal is None else crystal["n"] / focal
+    k = 0 if focal is None else 1 / focal
     d, e, c = 1 - 2 * b / roc, 2 * b * (1 - b / roc), -2 / roc
     return d + a * c - k * (e + 2 * a * d) + a * e * k * k
 
@@ -404,6 +406,45 @@ def solve_design(facts: dict, inventory: list[dict], *, assumption_policy: str =
               "sources": [],
               "power_prediction": {"output_w": None, "reason": "未提供吸收率、实际耦合效率与腔内损耗，不能预测输出功率或断言起振。"}}
 
+    if normalized_facts.get("has_saturable_absorber",{}).get("value"):
+        from ..workbench.passive_q import PassiveQSwitch
+        from ..physics.passive_q import passive_q_switch
+        values = {k:f["value"] for k,f in normalized_facts.items()}
+        parameters = {k:values[k] for k in PassiveQSwitch.model_fields if values.get(k) is not None}
+        for target, source, scale in (("initial_transmission","absorber_initial_transmission_pct",.01),
+                ("signal_nm","laser_wavelength_nm",1),("pump_nm","pump_wavelength_nm",1),
+                ("pump_power_w","pump_power_w",1),("gain_length_mm","active_length_mm",1),
+                ("output_coupler_transmission","oc_transmission_pct",.01)):
+            if values.get(source) is not None:
+                parameters[target] = values[source]*scale
+        if values.get("target_mode_radius_um") is not None:
+            parameters.setdefault("area_mm2", math.pi*(values["target_mode_radius_um"]*.001)**2)
+        measured_wl = values.get("absorber_transmission_wavelength_nm")
+        if measured_wl and parameters.get("signal_nm") != measured_wl:
+            parameters.pop("initial_transmission",None)
+        result["passive_q"] = {"study":"passive_q_switch","inputs":parameters}
+        required = {"initial_transmission","signal_nm","pump_nm","pump_power_w","gain_length_mm",
+                    "cavity_optical_length_mm","output_coupler_transmission","area_mm2"}
+        known_absorber = _has_saturable_absorber(values.get("absorber_material"))
+        if assumption_policy == "evidence_only" or not known_absorber:
+            required.update(("maximum_transmission","ground_absorption_cm2","excited_absorption_cm2",
+                             "absorber_lifetime_us","absorber_area_mm2"))
+        if assumption_policy == "evidence_only":
+            required.update(("emission_cm2","lifetime_us","ion_density_cm3","roundtrip_passive_loss",
+                             "absorption_fraction","pump_mode_fraction","pump_yield"))
+        needed = sorted(required.difference(parameters))
+        result["questions"] = [{"key":k,"question":f"请给出 {k}。","why":"用于被动调 Q 周期动力学。"} for k in needed]
+        if needed:
+            result["summary"] = "已选择被动调 Q 动力学，尚缺 " + "、".join(needed)
+        else:
+            preset = PassiveQSwitch(**parameters)
+            pulse = passive_q_switch(preset)
+            result["passive_q"].update(inputs=preset.model_dump(), result=pulse,
+                                       assumed_inputs=sorted(set(preset.model_fields_set)^set(PassiveQSwitch.model_fields)))
+            result.update(status=pulse["status"],summary="已计算被动调 Q 周期动力学。")
+            result["power_prediction"] = {"output_w":pulse.get("average_power_w"), "method":"passive_q_switch"}
+        return result
+
     if unsupported:
         result["status"] = "unsupported"
         result["summary"] = unsupported + "可继续通过已保存的通用光学工程进行分段冷腔稳定性和模半径计算；这不等于完成激光功率或脉冲仿真。"
@@ -469,10 +510,10 @@ def solve_design(facts: dict, inventory: list[dict], *, assumption_policy: str =
         if not n or not np:
             result["sources"].append({"title": "CRYSTECH Nd:YVO4: Sellmeier 与偏振资料", "url": INDEX_SOURCE})
         if not n:
-            n = yvo4_index(wl)
+            n = n_real("yvo4_e", wl)
             assumptions.append({"key": "crystal_index", "name": "晶体折射率", "value": n, "basis": "厂家 Sellmeier，假定 a-cut、π 偏振；低掺杂段与端帽使用相同折射率。", "source": INDEX_SOURCE})
         if not np:
-            np = yvo4_index(pump)
+            np = n_real("yvo4_e", pump)
             assumptions.append({"key": "pump_index", "name": "泵浦折射率", "value": np, "basis": "暂按 e 光支路；泵浦偏振待核对。", "source": INDEX_SOURCE})
     elif host == "yag":
         for key, wavelength, label in (("crystal_index", wl, "晶体折射率"), ("pump_index", pump, "泵浦折射率")):
@@ -592,7 +633,8 @@ def solve_design(facts: dict, inventory: list[dict], *, assumption_policy: str =
         for f in [None, 2000, 1000, 500, 300, 200, 150, 100, 75, 50]:
             matrix = _round_trip_with_lens(candidate["length_mm"], mirror_radius(r1), mirror_radius(candidate["R2_mm"]), candidate["crystal"], f)
             state = B.stability(matrix)
-            thermal.append({"f_mm": f, "dioptre": 0 if f is None else 1000 / f, "stable": state["stable"],
+            thermal.append({"f_mm": f, "thermal_focal_mm": f, "thermal_power_dioptres": 1000 / f if f else 0.,
+                            "internal_focal_mm": candidate["crystal"]["n"] * f if f else None, "dioptre": 0 if f is None else 1000 / f, "stable": state["stable"],
                             "m": round(state["m"], 5), "mode_radius_mm": round(_radius_at(candidate["active_center_mm"], candidate["length_mm"], candidate["R2_mm"], wl, candidate["crystal"], f, r1), 6) if state["stable"] else None})
         candidate["thermal_scan"] = thermal
         candidate["inventory_preference"] = stock_by_roc[candidate["R2_mm"]]

@@ -317,7 +317,7 @@ def replay_study(bind, case_id, args, registry, task_id=None):
                 if shared:
                     old_inputs = record(rid)["inputs"]
                     properties = study.inputs.model_json_schema()["properties"]
-                    notes.update({key: {"label":properties[key].get("title",key), "previous":old_inputs.get(key), "required":True}
+                    notes.update({key: {"label":properties[key].get("title",key), "previous":old_inputs.get(key), "required":False}
                                   for key in sorted(shared)})
                 for field, ref in links.items():
                     target = study.input_ports.get(field)
@@ -330,7 +330,7 @@ def replay_study(bind, case_id, args, registry, task_id=None):
                         notes[field] = {
                             "label": target.registration_label or target.label,
                             "previous": old_note,
-                            "required": target.shape == "state",
+                            "required": False,
                         }
                     if annotations.get(field):
                         ref["registration"] = annotations[field]
@@ -360,12 +360,7 @@ def replay_study(bind, case_id, args, registry, task_id=None):
                 archived = record(rid)
                 raw = recorded_study_inputs(archived)
                 for basis in shared:
-                    if not annotations.get(basis, "").strip():
-                        raise ValueError(f"换用新来源后，请重新确认「{notes[basis]['label']}」。")
-                    raw[basis] = annotations[basis]
-                for field in study.registration_inputs.keys() & links.keys():
-                    if field in notes and not annotations.get(field, "").strip():
-                        raise ValueError(f"请核对「{notes[field]['label']}」先前单独登记的配准说明。")
+                    raw[basis] = annotations.get(basis, "")
                 result = run_study(bind, case_id, *entry, raw, task_id, connections=links)
                 mapped[rid] = result["study_record"]["id"]
                 row.update(action="computed", result_id=mapped[rid], science_status=result.get("status", "completed"),

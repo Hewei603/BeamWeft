@@ -217,8 +217,8 @@ def test_edited_wavelength_carries_a_visible_assumption_through_preview_and_reca
     assert preview.json()["model_warnings"] == [note]
     uids = [el["uid"] for el in project_data["system"]["elements"][-2:]]
     capture = CaptureModel(project_revision_id=changed, first_uid=uids[0], last_uid=uids[1], name="retuned")
-    with pytest.raises(ValueError, match="依据或假设"):
-        capture_model(db, LOCAL, a, capture)
+    unannotated = capture_model(db, LOCAL, a, capture)
+    assert unannotated["wavelength_nm"] == 850 and unannotated["note"] == ""
     qualified = capture_model(db, LOCAL, a, capture.model_copy(update={"note": "Sensitivity study, same optical power assumed."}))
     assert qualified["wavelength_nm"] == 850
 

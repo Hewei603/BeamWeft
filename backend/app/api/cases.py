@@ -113,15 +113,24 @@ def case_library(request: Request, q: str = Query("", max_length=255), before: i
     files = select(func.count(Attachment.id)).where(Attachment.case_id == case.id).scalar_subquery()
     contents = select(GeneratedContent.id).where(GeneratedContent.case_id == case.id)
     revision = contents.where(GeneratedContent.content_type == "optical_project").order_by(GeneratedContent.id.desc()).limit(1)
+    chain = contents.where(GeneratedContent.content_type == "system_chain").order_by(GeneratedContent.id.desc()).limit(1)
     studies = contents.with_only_columns(func.count(GeneratedContent.id)).where(GeneratedContent.content_type == "scientific_study")
     content_time = select(func.max(GeneratedContent.generated_at)).where(GeneratedContent.case_id == case.id).correlate(case).scalar_subquery()
     task_time = select(func.max(func.coalesce(AgentTask.updated_at,AgentTask.created_at))).where(AgentTask.case_id == case.id).correlate(case).scalar_subquery()
     base_time = func.coalesce(case.updated_at,case.created_at)
     content_activity = sql_case((content_time > base_time,content_time),else_=base_time)
     activity = sql_case((task_time > content_activity,task_time),else_=content_activity)
+    if db.get_bind().dialect.name == "sqlite":
+        # SQLite mixes CURRENT_TIMESTAMP's seconds with six-digit ORM timestamps.
+        # Canonical text preserves every stored microsecond in ordering and cursor comparisons.
+        activity = func.substr(activity, 1, 19) + "." + sql_case(
+            (func.length(activity) > 19, func.substr(func.substr(activity, 21) + "000000", 1, 6)), else_="000000")
+        if before_activity is not None:
+            before_activity = before_activity.strftime("%Y-%m-%d %H:%M:%S.%f")
     query = select(case.id, case.title, func.substr(case.description, 1, 240).label("description"),
                    case.created_at, case.status, case.project_id, case.cavity_type, case.tags,
                    files.label("file_count"), revision.scalar_subquery().label("revision_id"),
+                   chain.scalar_subquery().label("chain_id"),
                    studies.scalar_subquery().label("study_count"),activity.label("activity_at"))
     restriction = case_visibility(principal)
     if restriction is not None:
@@ -224,7 +233,7 @@ async def delete_case(case_id: int, request: Request, db: Session = Depends(get_
     return None
 
 
-def write_case_snapshot(bind, case_id, principal, destination, opening_revision_id=None):
+def write_case_snapshot(bind, case_id, principal, destination, opening_revision_id=None, *, chain_id=None, study_id=None):
     with bind.connect() as conn:
         if conn.dialect.name == "sqlite":
             conn.exec_driver_sql("BEGIN")
@@ -233,7 +242,8 @@ def write_case_snapshot(bind, case_id, principal, destination, opening_revision_
         with Session(conn) as snapshot:
             case = get_case_or_404(case_id, snapshot)
             assert_case_view(snapshot, case, principal)
-            write_package(snapshot, case, destination, principal, opening_revision_id)
+            write_package(snapshot, case, destination, principal, opening_revision_id,
+                          opening_chain_id=chain_id, opening_study_id=study_id)
             return case.title
 
 
@@ -274,6 +284,8 @@ def export_case_bundle(
     case_id: int,
     request: Request,
     revision_id: int | None = Query(None, gt=0),
+    chain_id: int | None = Query(None, gt=0),
+    study_id: int | None = Query(None, gt=0),
     db: Session = Depends(get_db),
     principal: Principal = Depends(get_current_principal),
 ):
@@ -282,7 +294,8 @@ def export_case_bundle(
     tmp = NamedTemporaryFile(prefix=f"beamweft-case-{case_id}-", suffix=".zip", delete=False)
     tmp.close()
     try:
-        case_title = write_case_snapshot(bind, case_id, principal, tmp.name, revision_id)
+        case_title = write_case_snapshot(bind, case_id, principal, tmp.name, revision_id,
+                                         chain_id=chain_id, study_id=study_id)
         native = request.url.path.endswith("/project-file")
         title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", case_title).strip(" .")[:100] or "BeamWeft"
         if re.match(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", title, re.I):

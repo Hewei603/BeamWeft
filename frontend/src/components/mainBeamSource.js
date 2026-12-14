@@ -4,6 +4,23 @@ export function unspecifiedSource() {
   return {tangential:{radius_mm:null, wavefront:'unknown', curvature_mm:null, m2:null}};
 }
 
+export function emittingSource(overrides = {}) {
+  return {
+    tangential: {
+      radius_mm: overrides.radius_mm ?? 0.5,
+      wavefront: overrides.wavefront ?? 'waist',
+      curvature_mm: overrides.curvature_mm ?? null,
+      m2: overrides.m2 ?? 1,
+    },
+  };
+}
+
+export function isSourceActive(system) {
+  if (!system || system.mode !== 'single_pass') return true;
+  if (system.source) return Number.isFinite(system.source.tangential?.radius_mm);
+  return Number.isFinite(system.input_radius_mm);
+}
+
 export function launchSettings(system) {
   return Object.fromEntries(launchFields.filter(key => Object.hasOwn(system,key)).map(key => [key,system[key]]));
 }

@@ -59,7 +59,8 @@ def _round_trip_with_lens(
 
     The lens sits at the centre of the crystal (or mid-cavity when no crystal is
     described) and is therefore traversed twice per round trip, as it physically
-    is.
+    is. f_mm is the air-equivalent focal length. In physical-angle coordinates
+    the lens inside a medium of index n has focal length n*f_mm.
     """
     if crystal:
         n = float(crystal["n"])
@@ -69,7 +70,7 @@ def _round_trip_with_lens(
         if pos < 0 or tail < 0:
             raise ValueError("crystal does not fit")
         half = [B.free_space(t / 2.0)]
-        lens = [B.thin_lens(f_mm)] if f_mm else []
+        lens = [B.thin_lens(n * f_mm)] if f_mm else []
         forward = ([B.free_space(pos), B.interface_flat(1.0, n)] + half + lens + half
                    + [B.interface_flat(n, 1.0), B.free_space(tail)])
         backward = ([B.free_space(tail), B.interface_flat(1.0, n)] + half + lens + half
@@ -86,7 +87,7 @@ def thermal_lens_margin(length_mm, r1_mm, r2_mm, crystal, *, ceiling_dioptre=_DI
     """First strict stability boundary reached from a cold, two-mirror resonator.
 
     In (height, n*angle), let a,b be the reduced propagation lengths to either
-    side of the lens and k=n*P/1000 for positive power P in dioptres. The forward
+    side of the lens and k=P/1000 for air-equivalent power P in dioptres. The forward
     matrix has A=1-bk, B=a+b-abk, C=-k, D=1-ak. Reciprocity and AD-BC=1 give
     (m+1)/2=(A-B/R1)(D-B/R2) and (m-1)/2=B(C-A/R2-D/R1+B/(R1*R2)).
     All four factors are linear in k. Their zeros include repeated roots even
@@ -134,7 +135,7 @@ def thermal_lens_margin(length_mm, r1_mm, r2_mm, crystal, *, ceiling_dioptre=_DI
         ]
         for constant, slope, boundary_m in factors:
             if slope:
-                power = -1000 * constant / (slope*n*direction)
+                power = -1000 * constant / (slope*direction)
                 if 0 < power <= limit:
                     limit, kind, critical_m = power, "critical", boundary_m
     return {

@@ -1,6 +1,9 @@
 import apiClient from './client';
 
 export const chainsApi = {
+  promote: async (id,project) => (await apiClient.post(`/api/cases/${id}/optical-project/promote-to-chain`,{project})).data,
+  appendStage: async (id,chain,type) => (await apiClient.post(`/api/cases/${id}/system-chains/append-stage`,{chain,stage:{type}})).data,
+  staticPorts: async (id,node,signal) => (await apiClient.post(`/api/cases/${id}/system-chains/ports`,node,{signal})).data,
   list: async (caseId,signal) => (await apiClient.get(`/api/cases/${caseId}/chains`,{signal})).data,
   read: async (caseId,id,signal) => (await apiClient.get(`/api/cases/${caseId}/chains/${id}`,{signal})).data,
   save: async (caseId,graph,parentId) => (await apiClient.post(`/api/cases/${caseId}/chains`,{graph,...(parentId && {parent_id:parentId})})).data,

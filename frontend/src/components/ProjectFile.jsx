@@ -144,6 +144,7 @@ export function ProjectFileActions({id, createdAt, editor, transfers, onDelete, 
   useMenuAction('saveAs', isNative && !nativeRequiresSaveAs && !status?.busy && !agentActive, () => save('as'));
   useEffect(() => {
     const key = event => {
+      if (event.defaultPrevented) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault(); save(event.shiftKey ? 'as' : 'project');
       }

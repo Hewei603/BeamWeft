@@ -47,6 +47,7 @@ class AnalysisRequest(BaseModel):
     candidate: int = Field(default=1, ge=1, le=5)
     mode: Literal["cavity", "pump"] = "cavity"
     output_gap_mm: float | None = Field(default=None, ge=.001, le=2000, allow_inf_nan=False)
+    thermal_focal_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False, description="Air-equivalent thermal focal length in mm.")
     thermal_f_mm: float | None = Field(default=None, ge=1, le=1e7, allow_inf_nan=False)
     samples: int = Field(default=900, ge=100, le=5000)
     scan_samples: int = Field(default=600, ge=100, le=2000)

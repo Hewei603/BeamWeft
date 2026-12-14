@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from .local_secrets import PREFIX, protect, unprotect
 from threading import RLock
 from typing import Literal, get_args
 
@@ -28,12 +29,12 @@ REASONING_EFFORTS = {
 }
 MODEL_SUGGESTIONS = {
     "codex_exec": ["gpt-6.1-sol"],
-    "deepseek": ["deepseek-chat", "deepseek-reasoner"],
+    "deepseek": ["deepseek-flash", "deepseek-v4-pro"],
     "qwen": ["qwen-plus", "qwen-turbo"],
-    "zhipu": ["glm-4-plus"],
-    "moonshot": ["moonshot-v1-8k"],
+    "zhipu": ["glm-5.3-flash"],
+    "moonshot": ["kimi-k3.1-pro"],
     "openai": ["gpt-6.1-sol", "gpt-4o-mini", "gpt-4o"],
-    "anthropic": ["claude-sonnet-4-5"],
+    "anthropic": ["claude-sonnet-5-5"],
 }
 ALLOWED_FIELDS = {"ai_provider"} | {
     f"{provider}_{field}"
@@ -55,6 +56,11 @@ def settings_path(settings) -> Path:
 
 
 def read_overrides(settings) -> dict:
+    with SETTINGS_LOCK:
+        return _read_overrides(settings)
+
+
+def _read_overrides(settings) -> dict:
     path = settings_path(settings)
     if not path.exists():
         return {}
@@ -72,6 +78,18 @@ def read_overrides(settings) -> dict:
             raise ValueError("Unknown provider")
         if "openai_reasoning_effort" in data and data["openai_reasoning_effort"] not in REASONING_EFFORTS["openai"]:
             raise ValueError("Invalid OpenAI reasoning effort")
+        if os.name == "nt":
+            migrate = False
+            for key, value in data.items():
+                if key.endswith("_api_key") and value:
+                    if value.startswith(PREFIX):
+                        data[key] = unprotect(value)
+                    else:
+                        migrate = True
+            if migrate:
+                write_overrides(settings, data)
+        else:
+            path.chmod(0o600)
         return data
     except (ValueError, OSError) as exc:
         # Never include file contents (which contain credentials) in errors.
@@ -89,7 +107,9 @@ def write_overrides(settings, data: dict) -> None:
             prefix=".agent-settings-", suffix=".tmp", delete=False,
         ) as handle:
             temporary = Path(handle.name)
-            json.dump(data, handle, ensure_ascii=False, indent=2)
+            stored = {k: protect(v) if os.name == "nt" and k.endswith("_api_key") and v else v
+                      for k, v in data.items()}
+            json.dump(stored, handle, ensure_ascii=False, indent=2)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)

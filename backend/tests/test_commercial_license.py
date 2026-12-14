@@ -31,6 +31,34 @@ def order(home, key, products=("desktop",), name="LAB-1", days=15, seats=1):
     return issue(home, name, license.device_request(), key)
 
 
+def test_clock_guard_allows_one_day_rollback_and_detects_tampering(tmp_path, monkeypatch):
+    import sqlite3
+    from datetime import datetime, timezone
+
+    class TestClock(datetime):
+        instant = datetime(2026, 1, 7, tzinfo=timezone.utc)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.instant
+
+    monkeypatch.setattr(license, "datetime", TestClock)
+    monkeypatch.setattr(license, "license_dir", lambda: tmp_path)
+    monkeypatch.setattr(license, "device_request", lambda: "BW1-clock-test")
+    license._observe_clock()
+    TestClock.instant -= timedelta(hours=24)
+    license._observe_clock()
+    TestClock.instant -= timedelta(microseconds=1)
+    with pytest.raises(license.LicenseError) as rolled_back:
+        license._observe_clock()
+    assert rolled_back.value.reason == "clock_rollback"
+    with sqlite3.connect(tmp_path / "entitlements.sqlite") as db:
+        db.execute("UPDATE clock_guard SET max_seen_utc = ?", (TestClock.instant.isoformat(),))
+    with pytest.raises(license.LicenseError) as tampered:
+        license._observe_clock()
+    assert tampered.value.reason == "clock_guard"
+
+
 def test_seat_is_atomic_idempotent_and_isolated(tmp_path, commercial):
     today = license.utc_today()
     for _ in range(2):

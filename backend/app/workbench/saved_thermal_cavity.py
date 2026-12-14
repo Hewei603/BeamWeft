@@ -1,6 +1,10 @@
 """Resolve the two-mirror rod model directly from a frozen optical project revision."""
 from dataclasses import replace
 
+import numpy as np
+from ..physics import beam
+from .optics import _matrix
+
 from pydantic import Field, create_model
 
 from ..study_api import StrictInput
@@ -26,36 +30,61 @@ class SavedCavityStudy(StrictInput):
 def resolve_cavity(params):
     system = params.layout.system
     elements = system.elements
-    if system.mode != "standing_wave" or len(elements) < 3 or elements[0].kind != "mirror" or elements[-1].kind != "mirror":
-        raise ValueError("该光热模型需要驻波直腔，两端为反射镜，中间含一个均匀增益圆棒段。")
+    ring = system.mode == "ring"
+    if system.mode not in ("standing_wave","ring") or len(elements) < 3 or (
+            not ring and (elements[0].kind != "mirror" or elements[-1].kind != "mirror")):
+        raise ValueError("热腔需要环形往返光路，或两端含反射镜的驻波光路。")
     first, last = elements[0], elements[-1]
-    if last.radius_mm is None:
-        raise ValueError("当前闭环求解器要求末端输出镜具有有限曲率，可将物理输出端安排在末端。")
-    location = 0.
-    rod = None
-    ident = [1.,0.,0.,1.]
-    for e in elements:
-        is_rod = e.uid == params.gain_uid
-        if e.aoi_deg or (e.clear_aperture is not None and not is_rod):
-            raise ValueError(f"元件「{e.name}」含斜入射或有限孔径，该轴对称无截断模型不能直接采用。")
-    for e in elements[1:-1]:
-        if e.uid == params.gain_uid:
-            if e.kind != "space" or e.n is None or e.n <= 1. or e.length_mm <= 0:
-                raise ValueError("指定的增益元件必须是具有实体长度、工作波长折射率的均匀介质段。")
-            ap = e.clear_aperture
-            if ap and (ap.shape != "ellipse" or ap.center_t_mm or ap.center_s_mm or
-                       min(ap.width_mm, ap.height_mm or ap.width_mm) < 2*params.conditions.rod_radius_mm):
-                raise ValueError("晶体有效通光孔径须覆盖所填圆棒横截面，偏心或截断需要二维模型。")
-            rod = {"crystal_start_mm":location,"gain_length_mm":e.length_mm,"crystal_index":e.n}
-        elif e.kind == "matrix" and e.length_mm == 0 and e.matrix_t == ident and (e.matrix_s is None or e.matrix_s == ident):
+    gain_index = next((i for i,item in enumerate(elements) if item.uid == params.gain_uid),None)
+    if gain_index is None:
+        raise ValueError("光路中没有指定的增益介质。")
+    rod = elements[gain_index]
+    if rod.kind != "space" or not rod.n or rod.length_mm <= 0:
+        raise ValueError("增益介质需要实体长度与工作折射率。")
+    config = CoupledLaserScan(**params.conditions.model_dump(),signal_nm=system.wavelength_nm,
+        cavity_length_mm=sum(e.length_mm for e in elements),crystal_start_mm=sum(e.length_mm for e in elements[:gain_index]),
+        gain_length_mm=rod.length_mm,crystal_index=rod.n,input_radius_mm=first.radius_mm,output_radius_mm=last.radius_mm)
+    config._arms = {}
+    config._apertures = {}
+    config._cavity_passes = 1 if ring else 2
+    config._optical_length = sum(e.length_mm*(config.group_index if e.uid==rod.uid else e.n or 1.) for e in elements)
+    for plane in ("tangential", "sagittal"):
+        # Each arm starts at the centre of the gain. The left arm is traversed backwards.
+        half = _matrix(rod.model_copy(update={"length_mm":rod.length_mm/2}), plane)
+        if ring:
+            transfer = half.copy()
+            apertures = []
+            for element in [*elements[gain_index+1:],*elements[:gain_index]]:
+                if element is last:
+                    to_output = transfer.copy()
+                if element.clear_aperture:
+                    apertures.append((transfer.copy(),element.clear_aperture))
+                transfer = _matrix(element,plane,system.wavelength_nm) @ transfer
+            config._arms[plane] = (np.eye(2),half @ transfer,to_output if last is not rod else half @ transfer)
+            config._apertures[plane] = ([],apertures)
             continue
-        elif e.kind != "space" or e.n != 1 or e.medium_role:
-            raise ValueError(f"元件「{e.name}」超出该闭环模型的双镜、空气间隔、单根增益棒与理想零厚度参考面范围。")
-        location += e.length_mm
-    if rod is None:
-        raise ValueError("该工程修订的腔内没有指定的增益介质标识。")
-    return CoupledLaserScan(**params.conditions.model_dump(), **rod, signal_nm=system.wavelength_nm,
-                            cavity_length_mm=location,input_radius_mm=first.radius_mm,output_radius_mm=last.radius_mm)
+        def reverse(matrix):
+            a,b,c,d = matrix.ravel()
+            return np.array([[d,b],[c,a]])
+        paths = ([*reversed(elements[1:gain_index])], elements[gain_index+1:-1])
+        arms, stops = [], []
+        for side,(interior,mirror) in enumerate(zip(paths,(first,last))):
+            transfer = half.copy()
+            apertures = []
+            for element in [*interior,mirror]:
+                matrix = _matrix(element,plane,system.wavelength_nm)
+                if side == 0 and element is not mirror:
+                    matrix = reverse(matrix)
+                if element.clear_aperture:
+                    ap = element.clear_aperture
+                    apertures.append((transfer.copy(), ap))
+                if element is not mirror:
+                    transfer = matrix @ transfer
+            arms.append(reverse(transfer) @ matrix @ transfer)
+            stops.append(apertures)
+        config._arms[plane] = (*arms,transfer)
+        config._apertures[plane] = stops
+    return config
 
 
 def scan_saved_cavity(params):

@@ -3,6 +3,7 @@ import {useLanguage} from '../LanguageContext';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api/workbench';
+import {chainsApi} from '../api/chains';
 import { inventoryApi } from '../api/inventory';
 import ScientificPlot from './ScientificPlot';
 import OpticalFieldView from './OpticalFieldView';
@@ -448,7 +449,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     onModelView({sourceId, trial, variantName:current?.variant_name, studyOrigin, dirty, rawPending, positionPending, project:draft});
   }, [onModelView, draft, sourceId, trial, current, studyOrigin, dirty, rawPending, positionPending, positionEntries]);
   const analysis = current?.analysis?.mode !== 'port_network' && Object.keys(current?.analysis?.planes || {}).length ? current.analysis : null;
-  const savedElements = current?.project.system.elements || [];
+  const savedElements = draft?.system.elements || [];
   const objects = useMemo(() => engineeringObjects(draft), [draft]);
   const objectNames = useMemo(() => componentLabels(objects.map(o => ({uid:o.key,name:o.title}))), [objects]);
   const selectedObject = objects.find(object => object.key === objectKey) || objects[0];
@@ -521,7 +522,8 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     [incoming, draft]);
   const applyMerge = project => {
     const target = incoming;
-    accept(target);
+    history.edit(target.current.project,'应用工程修订');
+    accept(target,true);
     if (equalValues(project, target.current.project)) {
       cache.clear(); setDraftNotice('已采用当前已存版本。'); return;
     }
@@ -636,6 +638,14 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
   useImperativeHandle(fileActions, () => ({
     startHeadUpdate,
     checkFileInputs,
+    async applyRevision(revisionId) {
+      const before=readEditor(),epoch=editEpoch.current;
+      const record=await getCanvasProject(caseId,revisionId);
+      if(!mounted.current || editEpoch.current!==epoch)throw Error('读取期间画布已更新');
+      history.edit(before,'画布草稿');
+      history.edit(record.current.project,'应用工程修订');
+      accept(record,true);showProject();
+    },
     async openStudyInput(runId, inputKey, stillSelected) {
       if (!draft || busy || pending) throw Error('工程正在读取或更新，请稍后再打开方案。');
       if (hasEditorChanges || history.getSnapshot().dirty || positionBuffer.current.length)
@@ -725,7 +735,8 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     const epoch = editEpoch.current;
     setBusy(true); setError('');
     try {
-      const result = await workbenchApi.scanProject(caseId, sourceId, {system:current.project.system, x, y});
+      const request={system:readEditor().system,x,y};
+      const result=hasEditorChanges ? await workbenchApi.scanPreview(caseId,request) : await workbenchApi.scanProject(caseId,sourceId,request);
       if (mounted.current && epoch === editEpoch.current) setMap(result);
     } catch (cause) {
       if (mounted.current && epoch === editEpoch.current) setError(cause.message);
@@ -796,6 +807,14 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       onMeasuredLaunch={installMeasuredLaunch} onModeChange={changeMode}
       error={error} onEdit={edit} beginGesture={beginGesture} canUndo={canUndo && !rawPending} canRedo={canRedo && !rawPending}
       onUndo={() => travel('undo')} onRedo={() => travel('redo')} undoLabel={undoLabel} redoLabel={redoLabel} onSave={save} unlock={unlock}
+      onPromote={async()=>{
+        setBusy(true);setError('');
+        try{
+          const record=await chainsApi.promote(caseId,readEditor());
+          if(mounted.current){setSearch({chain:String(record.id)});onProjectChanged?.();}
+        }catch(cause){if(mounted.current)setError(cause.message);}
+        finally{if(mounted.current)setBusy(false);}
+      }}
       onParameters={() => { showProject(); if (settings.current) { settings.current.open = true; setTimeout(() => settings.current?.scrollIntoView({ block: 'start' }), 0); } }}
       inventoryObjects={objects} inventoryBlock={stockBlock} onPickStock={object=>pickStock(object,'bench')}
       stockPicker={pickerTarget?.area==='bench'?stockPicker:null}
@@ -869,16 +888,16 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       </details>
       {current.project.system.mode !== 'single_pass' && <section className="op-map">
         <h3>二维稳定图</h3>
-        <p>扫描基于已存版本 #{sourceId}。{hasEditorChanges ? '请先应用并保存画布上的编辑，再扫描新参数。' : '选择两个参数，查看 T/S 同时稳定的范围。'}</p>
+        <small>{hasEditorChanges?'画布草稿':'工程 #'+sourceId}</small>
         {x && y ? <details className="op-scan-config" open={!map || undefined}>
           <summary>扫描设置 · X {x.start}—{x.stop} / Y {y.start}—{y.stop}</summary>
           <div className="op-axes">{axisEditor(x, setX, 'X')}{axisEditor(y, setY, 'Y')}</div>
           <small>首次扫描以当前非零参数值上下 10% 建议探索范围，并按模型边界收窄。可按实物允差或实验目的修改。</small>
-          <button className="btn btn-primary" disabled={busy || hasEditorChanges || !validScanPair(x,y)}
-            onClick={scan}>计算并保存二维扫描</button>
+          <button className="btn btn-primary" disabled={busy || !validScanPair(x,y)}
+            onClick={scan}>{hasEditorChanges?'计算草稿扫描':'计算并保存二维扫描'}</button>
           {!validScanPair(x,y) && <p role="status">请选择两个不同的元件参数，并为每个参数填写递增的范围和 2 至 101 个采样点。</p>}
         </details> : <p>这个版本可扫描的元件参数不足两个。</p>}
-        {map && <><OpticalScanView scan={map} system={current.project.system} recordLabel={'记录 #' + map.artifact_id} />
+        {map && <><OpticalScanView scan={map} system={draft.system} recordLabel={map.artifact_id?'记录 #' + map.artifact_id:'画布草稿'} />
           <button className="btn btn-secondary" onClick={() => download(`stability-map-${map.artifact_id}.json`, map)}>导出完整扫描数据</button></>}
       </section>}
     </>}

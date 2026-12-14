@@ -18,6 +18,10 @@
     "space": {"kind": "space", "name": "平行介质片", "medium_role": "medium", "length_mm": 5, "n": null, "index_reference": {"model": null, "wavelength_nm": null}},
     "lens": {"kind": "lens", "name": "薄透镜", "focal_mm": 50},
     "mirror": {"kind": "mirror", "name": "平面折转镜", "radius_mm": null},
+    "concave": {"kind":"mirror","name":"凹面腔镜","radius_mm":200},
+    "gain": {"kind":"space","name":"激光晶体","length_mm":10,"n":1.82,"medium_role":"gain"},
+    "nonlinear": {"kind":"space","name":"非线性晶体","length_mm":10,"medium_role":"nonlinear"},
+    "brewster": {"kind":"space","name":"布儒斯特片","length_mm":4,"n":1.45,"brewster":true},
     "thick_lens": {"kind": "thick_lens", "name": "厚透镜", "length_mm": 5, "n": null, "front_radius_mm": 50, "back_radius_mm": -50},
     "grin": {"kind": "grin", "name": "GRIN 元件", "length_mm": 5, "n": null, "gradient_per_mm": 0.02},
     "matrix": {"kind": "matrix", "name": "自定义 ABCD", "matrix_t": [1, 0, 0, 1]}

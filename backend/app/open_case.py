@@ -52,16 +52,28 @@ def _read_json(archive, name, checksum=None):
     return json.loads(data)
 
 
-def opening_revision(archive):
+def opening_view(archive, records):
     try:
         member = archive.getinfo(VIEW)
     except KeyError:
-        return None
+        if any(row["content_type"] in {"optical_project", "optical_snapshot"} for row in records):
+            return {}
+        return {field: max(ids) for field, kind in (("chain_id", "system_chain"), ("study_id", "scientific_study"))
+                if (ids := [row["id"] for row in records if row["content_type"] == kind])}
     if member.file_size > 1024:
         raise PackageError("工程文件的起始视图记录过大。")
     try:
-        return _id(json.loads(archive.read(member))["revision_id"])
-    except (ValueError, KeyError, TypeError) as exc:
+        view = json.loads(archive.read(member))
+        kinds = {"revision_id": {"optical_project", "optical_snapshot"}, "chain_id": {"system_chain"},
+                 "study_id": {"scientific_study"}}
+        result = {key: _id(view[key]) for key in kinds if view.get(key) is not None}
+        if not result or any(not any(row["id"] == rid and row["content_type"] in kinds[key] for row in records)
+                             for key, rid in result.items()):
+            raise PackageError("工程文件指定的起始光路版本缺失，或所选的分析记录不在工程中。")
+        return result
+    except PackageError:
+        raise
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise PackageError("工程文件的起始光路版本无效。") from exc
 
 
@@ -166,12 +178,7 @@ def _restore(archive, stage, final, digest):
     if any(n > 1 for n in Counter(e.filename for e in entries).values()):
         raise PackageError("同一成员在案例包中出现多次，请重新导出。")
     manifest = _read_json(archive, "manifest.json")
-    selected = opening_revision(archive)
-    if selected is not None and not any(
-        row["id"] == selected and row["content_type"] in {"optical_project", "optical_snapshot"}
-        for row in manifest["generated_contents"]
-    ):
-        raise PackageError("工程文件指定的起始光路版本缺失。请从发送方重新保存该工程。")
+    view = opening_view(archive, manifest["generated_contents"])
     legacy = "package_format" not in manifest
     limits = manifest.get("source_id_limits", {})
     history = {}
@@ -210,7 +217,8 @@ def _restore(archive, stage, final, digest):
                         conn.exec_driver_sql("INSERT INTO sqlite_sequence(name,seq) VALUES (?,?)", (name, limit))
     finally:
         engine.dispose()
-    marker = {"sha256": digest, "case_id": case_id, "source_id_limits": limits, "opening_revision_id": selected,
+    marker = {"sha256": digest, "case_id": case_id, "source_id_limits": limits, "opening_revision_id": view.get("revision_id"),
+              **{"opening_" + k: v for k, v in view.items()},
               "legacy": legacy or bool(manifest["package_format"].get("legacy_origin")),
               "source_version": (manifest.get("package_format") or {}).get("app_version")}
     (stage / MARKER).write_text(json.dumps(marker), encoding="utf-8")

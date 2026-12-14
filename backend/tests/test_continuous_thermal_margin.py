@@ -14,7 +14,7 @@ def half_trace(geometry, power):
 
 @pytest.mark.parametrize("geometry,bracket,sign", [
     ((190, 250, 250.5, None), (4.07, 4.08), -1),
-    ((185, 210, 275, {"n": 1.8, "thickness_mm": 12, "position_mm": 25}), (0.60, 0.62), -1),
+    ((185, 210, 275, {"n": 1.8, "thickness_mm": 12, "position_mm": 25}), (1.08, 1.12), -1),
     ((310, 200, 200, None), (12, 14), 1),
     ((200, 100, 150, None), (19, 21), 1),  # Trace loses its quadratic term.
 ])

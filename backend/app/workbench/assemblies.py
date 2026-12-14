@@ -13,7 +13,7 @@ class Part(StrictInput):
     role: str = ""
     ownership: str = "proposed"
     inventory_id: int | None = None
-    source: str = Field(min_length=1)
+    source: str = Field(default="")
     locked_parameters: list[str] = Field(default_factory=list)
     unknowns: list[str] = Field(default_factory=list)
 

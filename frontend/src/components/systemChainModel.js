@@ -69,6 +69,11 @@ export function interLayoutTransfers(graph) {
   return [...transfers.values()];
 }
 
+function boxesCollide(a, b, pad = 12) {
+  return a.x < b.x + b.width + pad && a.x + a.width + pad > b.x &&
+    a.y < b.y + b.height + pad && a.y + a.height + pad > b.y;
+}
+
 export function chainBoxes(graph) {
   const depth=new Map(graph.nodes.map(node=>[node.uid,0]));
   const ordering=graph.nodes.every(node=>node.kind==='layout')
@@ -82,19 +87,53 @@ export function chainBoxes(graph) {
     const project=node.project, paths=[project?.system,...(project?.incident_paths||[])];
     const width=node.kind==='layout'?Math.max(640,80+(project?.observation_planes?.length||0)*150,
       ...paths.map(path=>(chainPathGeometry(path?.elements||[]).at(-1)?.endX||110)+120),
-      160+(project?.network?.components?.length||0)*150):320;
+      160+(project?.network?.components?.length||0)*150):360;
     const height=node.kind==='layout'?110+paths.length*116+(project?.observation_planes?.length?70:0)+
-      (project?.network?.components?.length?Math.max(180,110+(project.network.links?.length||0)*7):0):155;
+      (project?.network?.components?.length?Math.max(180,110+(project.network.links?.length||0)*7):0):152;
     return [node.uid,{width,height}];
   }));
   const cols=[];
   for(const node of graph.nodes){const d=depth.get(node.uid)||0;cols[d]=Math.max(cols[d]||0,sizes.get(node.uid).width);}
-  const left=cols.map((_,i)=>cols.slice(0,i).reduce((sum,width)=>sum+(width||320)+100,30)),rowEnds=new Map();
-  return graph.nodes.map(node=>{
+  const left=cols.map((_,i)=>cols.slice(0,i).reduce((sum,width)=>sum+(width||360)+100,30)),rowEnds=new Map();
+  const initial = graph.nodes.map(node=>{
     const col=depth.get(node.uid)||0,size=sizes.get(node.uid),y=rowEnds.get(col)||30;
     rowEnds.set(col,y+size.height+70);
     return {uid:node.uid,...size,x:Number.isFinite(node.position?.x)?node.position.x:left[col],y:Number.isFinite(node.position?.y)?node.position.y:y};
   });
+  // If explicit backend/saved coordinates cause cards to overlap (e.g. tight default templates),
+  // compute a clean stratified non-overlapping swimlane layout: layouts on top, studies below.
+  let hasOverlap = false;
+  for (let i = 0; i < initial.length && !hasOverlap; i++) {
+    for (let j = i + 1; j < initial.length; j++) {
+      if (boxesCollide(initial[i], initial[j], 8)) { hasOverlap = true; break; }
+    }
+  }
+  if (!hasOverlap) return initial;
+
+  const layouts = graph.nodes.filter(n => n.kind === 'layout');
+  const studies = graph.nodes.filter(n => n.kind !== 'layout');
+  const pos = new Map();
+  let curX = 32, maxLayoutBottom = 32;
+  for (const node of layouts) {
+    const size = sizes.get(node.uid);
+    pos.set(node.uid, { uid: node.uid, ...size, x: curX, y: 32 });
+    curX += size.width + 88;
+    maxLayoutBottom = Math.max(maxLayoutBottom, 32 + size.height);
+  }
+  const studyTop = layouts.length ? maxLayoutBottom + 84 : 32;
+  const colY = new Map();
+  let orphanX = 32;
+  for (const node of studies) {
+    const size = sizes.get(node.uid);
+    const parent = node.section && pos.get(node.section);
+    const colKey = parent ? node.section : '__orphan__';
+    const baseX = parent ? parent.x : orphanX;
+    const nextY = colY.get(colKey) ?? studyTop;
+    pos.set(node.uid, { uid: node.uid, ...size, x: baseX, y: nextY });
+    colY.set(colKey, nextY + size.height + 44);
+    if (!parent) orphanX += size.width + 64;
+  }
+  return graph.nodes.map(node => pos.get(node.uid));
 }
 
 export function boundingBox(boxes) {

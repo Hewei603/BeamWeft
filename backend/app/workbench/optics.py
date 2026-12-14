@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
 import numpy as np
-from pydantic import AfterValidator, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 
 from ..study_api import StrictInput
@@ -85,7 +85,8 @@ def resolve_medium_wavelength(data):
                 info = index_info(reference["model"], float(wavelength))
             except (MaterialError, TypeError, ValueError) as exc:
                 raise ValueError(f"「{element.get('name', '')}」的色散模型或工作波长无法识别。") from exc
-            if info.in_range and math.isfinite(info.n):
+            explicit_unknown = same_wavelength and "n" in element and element["n"] is None
+            if math.isfinite(info.n) and (info.in_range or not explicit_unknown):
                 n = info.n
         if same_wavelength:
             supplied = element.get("n")
@@ -96,7 +97,7 @@ def resolve_medium_wavelength(data):
                 continue
             if supplied is not None and not math.isclose(float(supplied), n, abs_tol=1e-9):
                 condition = f"{float(wavelength):g} nm 处" if wavelength is not None else "当前"
-                raise ValueError(f"「{element.get('name', '')}」的折射率与{condition}已选用的材料模型不一致。")
+                raise ValueError(f"「{element.get('name', '')}」的折射率与{condition}已选用的材料模型不一致。独立实测值请登记为单点折射率。")
             if supplied == n:
                 continue
         if updated is None:
@@ -155,6 +156,10 @@ class OpticalElement(StrictInput):
     focal_mm: float | None = Field(default=None, description="薄透镜的空气等效焦距。正值会聚，负值发散，薄透镜的焦距为空时待补。")
     radius_mm: float | None = Field(default=None, description="镜面曲率半径。空值表示平面，正值表示凹面，负值表示凸面。")
     aoi_deg: float = Field(default=0, ge=0, lt=85)
+    brewster: bool = False
+    substrate_n: float | None = Field(default=None, gt=0)
+    _previous_index: float = PrivateAttr(default=1.)
+    _next_index: float = PrivateAttr(default=1.)
     front_radius_mm: float | None = Field(default=None, description="厚透镜前表面的曲率半径。正值表示曲率中心在下游，空值表示平面。")
     back_radius_mm: float | None = Field(default=None, description="厚透镜后表面的曲率半径。正值表示曲率中心在下游，空值表示平面。")
     gradient_per_mm: float = Field(default=0, ge=0, le=10, description="Focusing quadratic GRIN coefficient g; n(r) approximately n0*(1-g²r²/2).")
@@ -178,7 +183,7 @@ class OpticalElement(StrictInput):
     @model_validator(mode="after")
     def physical(self):
         if self.index_reference is not None and self.kind != "space":
-            calibrated = self.kind in {"thick_lens", "grin"} and self.index_reference.model is None
+            calibrated = self.kind == "thick_lens" or (self.kind == "grin" and self.index_reference.model is None)
             if not calibrated:
                 raise ValueError("目录折射率模型须绑定到均匀介质段。厚透镜和 GRIN 的中心折射率可登记为工作波长下的单点值。")
         if (self.kind == "registered") != (self.prescription is not None):
@@ -285,6 +290,13 @@ class OpticalSystem(StrictInput):
 
     @model_validator(mode="after")
     def topology(self):
+        for i, element in enumerate(self.elements):
+            if element.kind == "thick_lens":
+                neighbours = (self.elements[i-1] if i or self.mode == "ring" else None,
+                              self.elements[(i+1)%len(self.elements)] if i+1 < len(self.elements) or self.mode == "ring" else None)
+                element._previous_index, element._next_index = (
+                    (item.n or 1.) if item and item.kind in {"space", "thick_lens", "grin"} else 1.
+                    for item in neighbours)
         if self.input_curvature_mm == 0:
             raise ValueError("Flat input wavefront is null, not zero curvature radius")
         if self.source is not None and (self.mode != "single_pass" or self.input_radius_mm is not None
@@ -446,10 +458,10 @@ def _scan_grid(start, stop, count):
     return [start, *(start * (1-i/(count-1)) + stop * (i/(count-1)) for i in range(1, count-1)), stop]
 
 
-def _solve_scan_point(raw):
+def _solve_scan_point(raw, *, profile=False):
     try:
         with np.errstate(over="raise", invalid="raise"):
-            return analyze_system(raw, profile=False, stamp=False)
+            return analyze_system(raw, profile=profile, stamp=False)
     except (FloatingPointError, OverflowError) as exc:
         raise ValueError("该参数组合的光线传输或光束数值超出可表示范围，请核对参数和单位。") from exc
 
@@ -507,9 +519,10 @@ APERTURE_REFERENCE = (
 class UniformSection:
     length_mm: float
     index: float
+    tangential_scale: float = 1.
 
     def matrix(self, plane):
-        return B.slab(self.length_mm, self.index)
+        return B.free_space(self.length_mm / self.index * (self.tangential_scale if plane == "tangential" else 1.))
 
 
 @dataclass(frozen=True)
@@ -517,10 +530,12 @@ class QuadraticSurface:
     """Signed C coefficients in reduced ray coordinates, in reciprocal millimetres."""
     tangential: float
     sagittal: float
+    tangential_magnification: float = 1.
 
     def matrix(self, plane):
+        m = self.tangential_magnification if plane == "tangential" else 1.
         c = self.sagittal if plane == "sagittal" else self.tangential
-        return np.array([[1., 0.], [c, 1.]])
+        return np.array([[m, 0.], [c/m, 1/m]])
 
 
 def paraxial_sections(element, wavelength_nm=None, *, length=None, index=None):
@@ -528,14 +543,22 @@ def paraxial_sections(element, wavelength_nm=None, *, length=None, index=None):
     n = element.n if index is None else index
     distance = element.length_mm if length is None else length
     if element.kind == "space" or (element.kind == "grin" and not element.gradient_per_mm):
-        return (UniformSection(distance, n),)
+        angle = math.atan(n) if element.brewster and not element.aoi_deg else math.radians(element.aoi_deg)
+        return (UniformSection(distance, n, math.cos(angle)**2 / (1 - (math.sin(angle)/n)**2)),)
     if element.kind == "thick_lens":
-        front = (1 - n) / element.front_radius_mm if element.front_radius_mm else 0.
-        back = (n - 1) / element.back_radius_mm if element.back_radius_mm else 0.
-        return (QuadraticSurface(front, front), UniformSection(distance, n), QuadraticSurface(back, back))
+        incident, outgoing = element._previous_index, element._next_index
+        angle = math.radians(element.aoi_deg)
+        invariant = incident * math.sin(angle)
+        ci = math.cos(angle)
+        ct = math.sqrt(1 - (invariant/n)**2)
+        co = math.sqrt(1 - (invariant/outgoing)**2)
+        front = (incident*ci - n*ct) / element.front_radius_mm if element.front_radius_mm else 0.
+        back = (n*ct - outgoing*co) / element.back_radius_mm if element.back_radius_mm else 0.
+        return (QuadraticSurface(front/(ci*ci), front), UniformSection(distance, n, (ci/ct)**2),
+                QuadraticSurface(back/(ci*ci), back, co/ci))
     if element.kind == "lens":
-        c = B.thin_lens(element.focal_mm)[1, 0]
-        return (QuadraticSurface(c, c),)
+        return (QuadraticSurface(*(B.thin_lens(element.focal_mm, element.aoi_deg, axis)[1, 0]
+                                   for axis in ("tangential", "sagittal"))),)
     if element.kind == "mirror":
         if element.radius_mm is None:
             return (QuadraticSurface(0., 0.),)
@@ -724,6 +747,9 @@ def trace_element(element, plane, q, z, wavelength_nm, effective_wl, samples_per
         if element.kind == "thick_lens":
             entrance, _, _ = paraxial_sections(element)
             inside = B.propagate_q(entrance.matrix(plane), q)
+        if plane == "tangential" and element.kind in ("space", "thick_lens"):
+            segment = next(s for s in paraxial_sections(element) if isinstance(s, UniformSection))
+            inside /= segment.tangential_scale
         distances, minima = uniform_depths(inside, element.n, element.length_mm, samples_per_segment)
         for waist_at in minima:
             zr = inside.imag * element.n
@@ -837,6 +863,10 @@ def analyze_system(config: OpticalSystem | dict, *, profile=True, stamp=True) ->
               "scope": ["Paraxial, coplanar tangential/sagittal axes; M²=1 eigenmodes, equivalent M² single-pass", "Centered elements on the nominal axis; registered observation planes report supplied input offsets and pointing",
                         "No gain, output-power, diffraction/aperture, or thermal-field prediction"], "planes": {}}
     warnings = model_wavelength_notes(paths, system.wavelength_nm)
+    for optic in paths:
+        ref = optic.index_reference
+        if ref is not None and ref.model and not index_info(ref.model,system.wavelength_nm).in_range:
+            warnings.append(f"{optic.name} 的 {ref.model} 色散在 {system.wavelength_nm:g} nm 超出标定区间，使用模型外推值。")
     if any(e.clear_aperture for e in paths):
         warnings.append(APERTURE_REFERENCE)
         result["intensity_model"] = "unclipped_reference"
@@ -924,11 +954,14 @@ def scan_system(config: OpticalScan | dict) -> dict:
         raw = scan.system.model_dump()
         _set_scan_value(raw["elements"][scan.element_index], scan.parameter, value)
         try:
-            solved = _solve_scan_point(raw)
+            raw["samples_per_segment"] = 2
+            solved = _solve_scan_point(raw, profile=True)
             row = {"value": float(value), "status": solved["status"], "stable_both_planes": solved.get("stable_both_planes")}
             for plane, data in solved["planes"].items():
                 row[plane] = {key: data[key] for key in ("m", "stable", "input", "output", "downstream_waist_in_air",
                                                          "message", "width_basis", "effective_wavelength_nm", "beam_quality_m2") if key in data}
+                if data.get("waists"):
+                    row[plane]["waist_radius_mm"] = min(waist["radius_mm"] for waist in data["waists"])
             rows.append(row)
         except (ValueError, ArithmeticError) as exc:
             rows.append({"value": float(value), "status": "invalid", "message": _scan_issue(exc, scan.system)})

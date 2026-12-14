@@ -6,6 +6,7 @@ import math
 import numpy as np
 from pydantic import Field
 
+from ..physics.scalar_field import magnify_field
 from ..physics.scalar_field import FieldGrid, GaussianAxis, display_raster, field_result, integrate_cells
 from ..study_api import MissingStudyInput, Port, RasterView, StrictInput, Study
 from .beam_source import missing_axis_inputs
@@ -107,9 +108,10 @@ def field_grid(width, cells, wl, t, s, path, offset):
             grid.aperture(element.clear_aperture, element.name, element.uid, z)
         for section in sections:
             if isinstance(section, UniformSection):
-                grid.propagate(section.length_mm, section.index)
+                grid.propagate(section.length_mm, section.index, section.tangential_scale)
             elif isinstance(section, QuadraticSurface):
                 grid.phase_surface(section.tangential, section.sagittal)
+                grid.field = magnify_field(grid.field,grid.x,section.tangential_magnification)
             else:
                 raise ValueError(f"当前标量场方法无法传播「{element.name}」声明的物理传输。")
     return grid

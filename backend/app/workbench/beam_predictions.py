@@ -13,7 +13,7 @@ class MeasuredCaustic(StrictInput):
     waist_z_mm: float
     divergence_half_angle_rad: float = Field(gt=0)
     sampled_range_mm: tuple[float, float]
-    measurement_basis: str = Field(min_length=1)
+    measurement_basis: str = Field(default="")
     prediction_warnings: list[str] = Field(default_factory=list, max_length=32, exclude_if=lambda v: not v)
 
     @model_validator(mode="after")

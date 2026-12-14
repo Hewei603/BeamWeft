@@ -14,6 +14,7 @@ from ..version import provider_display_name
 from .measurement_sources import offers_table_columns, original_prefix
 from .project_outputs import ProjectReference
 from .studies import frozen_quantity
+from .study_categories import study_category
 
 
 class CapabilitySearch(StrictInput):
@@ -41,6 +42,7 @@ class SourceSignature(StrictInput):
 
 class BrowserSearch(CapabilitySearch):
     sources: list[SourceSignature] = Field(default_factory=list)
+    limit: int = Field(default=100, ge=1, le=200)
 
 
 def _normalize(value):
@@ -80,7 +82,7 @@ class CapabilityDirectory:
             display_name = provider_display_name(provider)
             self.entries[name] = {"name": name, "kind": "study" if study else "action", "title": title,
                                   "provider": provider, "provider_display_name": display_name, "scope": description,
-                                  **({"version": study.version} if study else {})}
+                                  **({"version": study.version, "category": study_category(name)} if study else {})}
             for weight, field in [(1, description), (2, fields), (3, quantities), (4, f"{provider} {display_name}"),
                                   (6, keywords), (8, name), (10, title)]:
                 for token in _terms(_normalize(field), indexing=True):

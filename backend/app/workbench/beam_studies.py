@@ -60,7 +60,7 @@ class RegisteredSeries(StrictInput):
 
 class FitReference(StrictInput):
     study_id: int = Field(gt=0)
-    note: str = Field(min_length=1, max_length=800, pattern=r"\S", description="Why these coordinates, axes and run conditions correspond to the same uninterrupted physical beam.")
+    note: str = Field(default="", max_length=800, description="Why these coordinates, axes and run conditions correspond to the same uninterrupted physical beam.")
     z_offset_mm: float = Field(default=0, description="Coordinate in the original fit = new measurement position plus this offset (mm), same positive direction.")
 
 

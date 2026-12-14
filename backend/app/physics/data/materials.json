@@ -1,5 +1,233 @@
 {
   "_meta": {
+    "nonlinear_crystals": {
+  "kdp": {
+    "axes": ["kdp_o","kdp_o","kdp_e"], "group": "-42m",
+    "d": [[0,0,0,0.43,0,0],[0,0,0,0,0.43,0],[0,0,0,0,0,0.43]],
+    "source": "EKSMA Optics, Nonlinear & Laser Crystals, 2022, p.2.8, d36 at 1.06 μm. d14=d25=d36 under Kleinman symmetry."
+  },
+  "dkdp": {
+    "axes": ["dkdp_o","dkdp_o","dkdp_e"], "group": "-42m",
+    "d": [[0,0,0,0.4,0,0],[0,0,0,0,0.4,0],[0,0,0,0,0,0.4]],
+    "source": "EKSMA Optics, Nonlinear & Laser Crystals, 2022, p.2.8, d36 at 1.06 μm. d14=d25=d36 under Kleinman symmetry."
+  },
+  "bibo": {
+    "axes": ["bibo_x","bibo_y","bibo_z"], "group": "2",
+    "d": [[2.53,3.2,-1.76,1.66,0,0],[0,0,0,0,1.66,3.2],[0,0,0,0, -1.76,1.66]],
+    "source": "Petrov et al., Proc. SPIE 7501 (2009), https://buchvarov.phys.uni-sofia.bg/downloads/2009-3.pdf, dielectric xyz frame with x the twofold axis. Maker-fringe coefficients averaged under Kleinman symmetry."
+  },
+  "bbo": {
+    "axes": [
+      "bbo_o",
+      "bbo_o",
+      "bbo_e"
+    ],
+    "group": "3m",
+    "d": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0.04,
+        -2.2
+      ],
+      [
+        -2.2,
+        2.2,
+        0,
+        0.04,
+        0,
+        0
+      ],
+      [
+        0.04,
+        0.04,
+        0.16,
+        0,
+        0,
+        0
+      ]
+    ],
+    "source": "CASTECH BBO technical data. Conventional y-mirror 3m coordinates; signs follow the chosen domain."
+  },
+  "ktp": {
+    "axes": [
+      "ktp_x",
+      "ktp_y",
+      "ktp_z"
+    ],
+    "group": "mm2",
+    "d": [
+      [
+        0,
+        0,
+        0,
+        0,
+        1.95,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        3.9,
+        0,
+        0
+      ],
+      [
+        1.95,
+        3.9,
+        15.3,
+        0,
+        0,
+        0
+      ]
+    ],
+    "source": "EKSMA Optics KTP catalog 2022; same-sign contracted coefficients."
+  },
+  "lbo": {
+    "catalogue_axes": ["lbo_x","lbo_y","lbo_z"],
+    "axes": [
+      "lbo_kato_x",
+      "lbo_kato_y",
+      "lbo_kato_z"
+    ],
+    "group": "mm2",
+    "d": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.05
+      ],
+      [
+        1.05,
+        0.04,
+        -0.98,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        -0.98,
+        0,
+        0
+      ]
+    ],
+    "source": "EKSMA Optics LBO catalog 2022; optical XYZ frame (polar axis Y), Kleinman symmetry."
+  },
+  "mgo_ln": {
+    "axes": [
+      "mgo_ln_o",
+      "mgo_ln_o",
+      "mgo_ln_e"
+    ],
+    "group": "3m",
+    "d": [
+      [
+        0,
+        0,
+        0,
+        0,
+        4.35,
+        -2.1
+      ],
+      [
+        -2.1,
+        2.1,
+        0,
+        4.35,
+        0,
+        0
+      ],
+      [
+        4.35,
+        4.35,
+        25,
+        0,
+        0,
+        0
+      ]
+    ],
+    "source": "Covesion, MgO:PPLN technical guide; representative d33=25 pm/V before periodic poling."
+  },
+  "clbo": {
+    "axes": [
+      "clbo_o",
+      "clbo_o",
+      "clbo_e"
+    ],
+    "group": "-42m",
+    "d": [
+      [
+        0,
+        0,
+        0,
+        0.95,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0.95,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.95
+      ]
+    ],
+    "source": "Dmitriev et al., Handbook of Nonlinear Optical Crystals, representative d36 (pm/V), Kleinman approximation."
+  },
+  "zgp": {
+    "axes": [
+      "zgp_o",
+      "zgp_o",
+      "zgp_e"
+    ],
+    "group": "-42m",
+    "d": [
+      [
+        0,
+        0,
+        0,
+        75,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        75,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        75
+      ]
+    ],
+    "source": "Dmitriev et al., Handbook of Nonlinear Optical Crystals, representative d36 (pm/V), Kleinman approximation."
+  }
+},
     "description": "Bundled dispersion snapshot for the BeamWeft physics kernel. All coefficient forms evaluate with wavelength in MICROMETRES. Sources are public dispersion formulas (journal Sellmeier fits / vendor datasheets as noted). Thin-film entries are REPRESENTATIVE deposited-film indices (deposition-dependent) and are marked confidence='representative'.",
     "snapshot_date": "2026-07",
     "models": {
@@ -22,6 +250,7 @@
     "source": "vacuum approximation; n_air(15C,101kPa)~1.000273 ignored (<3e-4)"
   },
   "fused_silica": {
+    "thermo_mechanical": {"n2_m2_per_w": 2e-20, "n2_reference_nm": 800, "k_w_mk": 1.38, "alpha_per_k": 5.5e-07, "dn_dt_per_k": 1e-05, "source": "800 nm nonlinear index: Impact of material properties on nonlinear spectral broadening, Opt. Commun. (2025), Table 1. Room-temperature bulk properties: Heraeus, Properties of fused silica."},
     "name": "熔融石英",
     "index_basis": "scalar",
     "kind": "substrate",
@@ -49,6 +278,7 @@
     "checks": {"n@0.5876um": 1.5168, "n@1.064um": 1.5066}
   },
   "sapphire_o": {
+    "thermo_mechanical": {"n2_m2_per_w": 3.1e-20, "n2_reference_nm": 800, "k_w_mk": 33, "alpha_per_k": 5e-06, "dn_dt_per_k": 1.3e-05, "source": "800 nm nonlinear index: Opt. Commun. (2025), Table 1, S0030401825010880. Bulk thermal properties: Optogama catalog 2025, Ti:sapphire."},
     "name": "蓝宝石 · o",
     "index_basis": "ordinary",
     "kind": "substrate",
@@ -88,6 +318,7 @@
     "checks": {"n@0.5893um": 1.3777}
   },
   "yag": {
+    "thermo_mechanical": {"n2_m2_per_w": 6.3e-20, "n2_reference_nm": 800, "k_w_mk": 13, "dn_dt_per_k": 9.86e-06, "alpha_per_k": 6.96e-06, "source": "800 nm nonlinear index: Opt. Commun. (2025), Table 1, S0030401825010880. Nd:YAG thermal data: Optogama 2025, p.38."},
     "name": "YAG",
     "index_basis": "scalar",
     "kind": "laser_host",
@@ -160,6 +391,7 @@
     "checks": {"n@1.064um": 2.1652}
   },
   "bbo_o": {
+    "thermo_mechanical": {"dn_dt_per_k": -1.66e-05, "source": "CASTECH BBO crystal datasheet"},
     "name": "BBO · o",
     "index_basis": "ordinary",
     "kind": "nonlinear",
@@ -169,12 +401,13 @@
     "C": 0.01822,
     "D": 0.01354,
     "k": 0.0,
-    "valid_range_um": [0.22, 1.06],
+    "valid_range_um": [0.189, 2.60],
     "confidence": "high",
     "source": "Kato, IEEE JQE 22, 1013 (1986), beta-BaB2O4 ordinary",
     "checks": {"n@1.064um": 1.6551, "n@0.532um": 1.6749}
   },
   "bbo_e": {
+    "thermo_mechanical": {"dn_dt_per_k": -9.3e-06, "source": "CASTECH BBO crystal datasheet"},
     "name": "BBO · e",
     "index_basis": "extraordinary",
     "kind": "nonlinear",
@@ -184,12 +417,15 @@
     "C": 0.01667,
     "D": 0.01516,
     "k": 0.0,
-    "valid_range_um": [0.22, 1.06],
+    "valid_range_um": [0.189, 2.60],
     "confidence": "high",
     "source": "Kato, IEEE JQE 22, 1013 (1986), beta-BaB2O4 extraordinary",
     "checks": {"n@1.064um": 1.5392, "n@0.532um": 1.5547}
   },
   "lbo_x": {
+    "dn_dt_polynomial": [2.3000000000000004e-06, -3.7600000000000004e-06],
+    "thermo_source": "Kato, Grechin & Umemura (2018), https://doi.org/10.1088/1555-6611/aac9df",
+    "thermo_mechanical": {"dn_dt_per_k": -9.3e-06, "source": "CASTECH LBO room-temperature thermo-optic coefficients, leading term"},
     "name": "LBO · x",
     "index_basis": "x",
     "kind": "nonlinear",
@@ -206,6 +442,9 @@
     "checks": {"n@1.064um": 1.5656}
   },
   "lbo_y": {
+    "dn_dt_polynomial": [-1.9318e-05, 5.779e-06],
+    "thermo_source": "Kato, Grechin & Umemura (2018), https://doi.org/10.1088/1555-6611/aac9df",
+    "thermo_mechanical": {"dn_dt_per_k": -1.36e-05, "source": "CASTECH LBO room-temperature thermo-optic coefficients, leading term"},
     "name": "LBO · y",
     "index_basis": "y",
     "kind": "nonlinear",
@@ -222,6 +461,9 @@
     "checks": {"n@1.064um": 1.5905}
   },
   "lbo_z": {
+    "dn_dt_polynomial": [-1.1569e-05, 4.073000000000001e-06],
+    "thermo_source": "Kato, Grechin & Umemura (2018), https://doi.org/10.1088/1555-6611/aac9df",
+    "thermo_mechanical": {"dn_dt_per_k": -6.3e-06, "source": "CASTECH LBO room-temperature thermo-optic coefficients, leading term"},
     "name": "LBO · z",
     "index_basis": "z",
     "kind": "nonlinear",
@@ -238,6 +480,9 @@
     "checks": {"n@1.064um": 1.6055}
   },
   "ktp_x": {
+    "dn_dt_coefficients": [1.6270000000000003e-06, 8.416e-06, -5.353e-06, 1.717e-06],
+    "thermo_source": "Kato and Takaoka, Appl. Opt. 41 (2002), DOI 10.1364/AO.41.005040; inverse powers of wavelength in μm.",
+    "thermo_mechanical": {"dn_dt_per_k": 1.1e-05, "source": "EKSMA Optics, KTP crystal datasheet, representative room-temperature slope"},
     "name": "KTP · x",
     "index_basis": "x",
     "kind": "nonlinear",
@@ -253,6 +498,9 @@
     "checks": {"n@1.064um": 1.7402}
   },
   "ktp_y": {
+    "dn_dt_coefficients": [5.4250000000000006e-06, 5.154e-06, -4.063e-06, 1.997e-06],
+    "thermo_source": "Kato and Takaoka, Appl. Opt. 41 (2002), DOI 10.1364/AO.41.005040; inverse powers of wavelength in μm.",
+    "thermo_mechanical": {"dn_dt_per_k": 1.3e-05, "source": "EKSMA Optics, KTP crystal datasheet, representative room-temperature slope"},
     "name": "KTP · y",
     "index_basis": "y",
     "kind": "nonlinear",
@@ -268,6 +516,9 @@
     "checks": {"n@1.064um": 1.7479}
   },
   "ktp_z": {
+    "dn_dt_coefficients": [-1.8970000000000002e-06, 3.6677e-05, -2.9220000000000005e-05, 9.221e-06],
+    "thermo_source": "Kato and Takaoka, Appl. Opt. 41 (2002), DOI 10.1364/AO.41.005040; inverse powers of wavelength in μm.",
+    "thermo_mechanical": {"dn_dt_per_k": 1.6e-05, "source": "EKSMA Optics, KTP crystal datasheet, representative room-temperature slope"},
     "name": "KTP · z",
     "index_basis": "z",
     "kind": "nonlinear",
@@ -283,6 +534,9 @@
     "checks": {"n@1.064um": 1.8297}
   },
   "ktp_eksma2022_x": {
+    "dn_dt_coefficients": [1.6270000000000003e-06, 8.416e-06, -5.353e-06, 1.717e-06],
+    "thermo_source": "Kato and Takaoka, Appl. Opt. 41 (2002), DOI 10.1364/AO.41.005040; inverse powers of wavelength in μm.",
+    "thermo_mechanical": {"dn_dt_per_k": 1.1e-05, "source": "EKSMA Optics, KTP crystal datasheet, representative room-temperature slope"},
     "name": "KTP · x · EKSMA 2022 室温条件数据", "index_basis": "x", "kind": "nonlinear",
     "model": "sellmeier_a", "A": 3.0067, "B": 0.0395, "C": 0.04251, "D": 0.01247,
     "k": 0.0, "valid_range_um": [0.532, 1.064], "confidence": "source-conditioned",
@@ -291,6 +545,9 @@
     "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf"
   },
   "ktp_eksma2022_y": {
+    "dn_dt_coefficients": [5.4250000000000006e-06, 5.154e-06, -4.063e-06, 1.997e-06],
+    "thermo_source": "Kato and Takaoka, Appl. Opt. 41 (2002), DOI 10.1364/AO.41.005040; inverse powers of wavelength in μm.",
+    "thermo_mechanical": {"dn_dt_per_k": 1.3e-05, "source": "EKSMA Optics, KTP crystal datasheet, representative room-temperature slope"},
     "name": "KTP · y · EKSMA 2022 室温条件数据", "index_basis": "y", "kind": "nonlinear",
     "model": "sellmeier_a", "A": 3.0319, "B": 0.04152, "C": 0.04586, "D": 0.01337,
     "k": 0.0, "valid_range_um": [0.532, 1.064], "confidence": "source-conditioned",
@@ -299,6 +556,9 @@
     "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf"
   },
   "ktp_eksma2022_z": {
+    "dn_dt_coefficients": [-1.8970000000000002e-06, 3.6677e-05, -2.9220000000000005e-05, 9.221e-06],
+    "thermo_source": "Kato and Takaoka, Appl. Opt. 41 (2002), DOI 10.1364/AO.41.005040; inverse powers of wavelength in μm.",
+    "thermo_mechanical": {"dn_dt_per_k": 1.6e-05, "source": "EKSMA Optics, KTP crystal datasheet, representative room-temperature slope"},
     "name": "KTP · z · EKSMA 2022 室温条件数据", "index_basis": "z", "kind": "nonlinear",
     "model": "sellmeier_a", "A": 3.3134, "B": 0.05694, "C": 0.05941, "D": 0.016713,
     "k": 0.0, "valid_range_um": [0.532, 1.064], "confidence": "source-conditioned",
@@ -307,6 +567,9 @@
     "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf"
   },
   "lbo_eksma2022_x": {
+    "dn_dt_polynomial": [2.3000000000000004e-06, -3.7600000000000004e-06],
+    "thermo_source": "Kato, Grechin & Umemura (2018), https://doi.org/10.1088/1555-6611/aac9df",
+    "thermo_mechanical": {"dn_dt_per_k": -9.3e-06, "source": "CASTECH LBO room-temperature thermo-optic coefficients, leading term"},
     "name": "LBO · x · EKSMA 2022 室温条件数据", "index_basis": "x", "kind": "nonlinear",
     "model": "sellmeier_a", "A": 2.4542, "B": 0.01125, "C": 0.01135, "D": 0.01388,
     "k": 0.0, "valid_range_um": [0.354666666666, 1.064], "confidence": "source-conditioned",
@@ -315,6 +578,9 @@
     "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyOSwicHVyIjoiYmxvYl9pZCJ9fQ==--d3e31902625303a88108eb6e652e19330ece24b2/EKSMA_Optics_LBO_Crystals.pdf"
   },
   "lbo_eksma2022_y": {
+    "dn_dt_polynomial": [-1.9318e-05, 5.779e-06],
+    "thermo_source": "Kato, Grechin & Umemura (2018), https://doi.org/10.1088/1555-6611/aac9df",
+    "thermo_mechanical": {"dn_dt_per_k": -1.36e-05, "source": "CASTECH LBO room-temperature thermo-optic coefficients, leading term"},
     "name": "LBO · y · EKSMA 2022 室温条件数据", "index_basis": "y", "kind": "nonlinear",
     "model": "sellmeier_a", "A": 2.5390, "B": 0.01277, "C": 0.01189, "D": 0.01849,
     "E": 4.3025e-5, "F": -2.9131e-5,
@@ -324,6 +590,9 @@
     "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyOSwicHVyIjoiYmxvYl9pZCJ9fQ==--d3e31902625303a88108eb6e652e19330ece24b2/EKSMA_Optics_LBO_Crystals.pdf"
   },
   "lbo_eksma2022_z": {
+    "dn_dt_polynomial": [-1.1569e-05, 4.073000000000001e-06],
+    "thermo_source": "Kato, Grechin & Umemura (2018), https://doi.org/10.1088/1555-6611/aac9df",
+    "thermo_mechanical": {"dn_dt_per_k": -6.3e-06, "source": "CASTECH LBO room-temperature thermo-optic coefficients, leading term"},
     "name": "LBO · z · EKSMA 2022 室温条件数据", "index_basis": "z", "kind": "nonlinear",
     "model": "sellmeier_a", "A": 2.5865, "B": 0.0131, "C": 0.01223, "D": 0.01862,
     "E": 4.5778e-5, "F": -3.2526e-5,
@@ -331,6 +600,22 @@
     "validated_wavelengths_nm": [354.6666666666667, 532, 1064], "reference_temperature_c": 20,
     "source": "EKSMA Rev.20220510 LBO p2 complete Sellmeier including lambda^6; room-temperature formula adopted at20C. k=0 is an ideal-loss assumption.",
     "source_url": "https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyOSwicHVyIjoiYmxvYl9pZCJ9fQ==--d3e31902625303a88108eb6e652e19330ece24b2/EKSMA_Optics_LBO_Crystals.pdf"
+  },
+  "kdp_o": {
+    "index_basis":"ordinary","kind":"nonlinear","checks":{"n@1.06um":1.4938},
+    "name":"KDP ordinary","model":"general_sellmeier","offset":2.259276,"resonances":[[13.00522,2,400],[0.01008956,0,0.012942625]],"valid_range_um":[0.18,1.5],"confidence":"model","source":"EKSMA Optics, Nonlinear & Laser Crystals 2022, p.2.8","source_url":"https://eksmaoptics.com/out/media/EKSMA_Optics_Nonlinear_and_Laser_Crystals2022.pdf"
+  },
+  "kdp_e": {
+    "index_basis":"extraordinary","kind":"nonlinear","checks":{"n@1.06um":1.4599},
+    "name":"KDP extraordinary","model":"general_sellmeier","offset":2.132668,"resonances":[[3.2279924,2,400],[0.008637494,0,0.012281043]],"valid_range_um":[0.18,1.5],"confidence":"model","source":"EKSMA Optics, Nonlinear & Laser Crystals 2022, p.2.8","source_url":"https://eksmaoptics.com/out/media/EKSMA_Optics_Nonlinear_and_Laser_Crystals2022.pdf"
+  },
+  "dkdp_o": {
+    "index_basis":"ordinary","kind":"nonlinear","checks":{"n@1.06um":1.4931},
+    "name":"DKDP ordinary","model":"general_sellmeier","offset":2.2409,"resonances":[[2.2470,2,126.9205],[0.0097,0,0.0156]],"valid_range_um":[0.2,2.0],"confidence":"model","source":"EKSMA Optics, Nonlinear & Laser Crystals 2022, p.2.8","source_url":"https://eksmaoptics.com/out/media/EKSMA_Optics_Nonlinear_and_Laser_Crystals2022.pdf"
+  },
+  "dkdp_e": {
+    "index_basis":"extraordinary","kind":"nonlinear","checks":{"n@1.06um":1.4582},
+    "name":"DKDP extraordinary","model":"general_sellmeier","offset":2.1260,"resonances":[[0.7844,2,123.4032],[0.0086,0,0.0120]],"valid_range_um":[0.2,2.0],"confidence":"model","source":"EKSMA Optics, Nonlinear & Laser Crystals 2022, p.2.8","source_url":"https://eksmaoptics.com/out/media/EKSMA_Optics_Nonlinear_and_Laser_Crystals2022.pdf"
   },
   "bibo_x": {
     "name": "BiBO · x",
@@ -454,5 +739,904 @@
     "confidence": "representative",
     "source": "bulk MgF2 ordinary (Dodge 1984) as proxy for evaporated MgF2 AR films",
     "checks": {}
+  },
+  "sapphire_e": {
+    "thermo_mechanical": {"n2_m2_per_w": 3.1e-20, "n2_reference_nm": 800, "k_w_mk": 33, "alpha_per_k": 5e-06, "dn_dt_per_k": 1.3e-05, "source": "Scalar bulk approximation from polycrystalline sapphire, Opt. Commun. (2025), Table 1, S0030401825010880. Thermal properties: Optogama Ti:sapphire."},
+    "name": "Al2O3 · e",
+    "index_basis": "extraordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "1) I. H. Malitson and M. J. Dodge.",
+    "source_url": "http://www.opticsinfobase.org/josa/abstract.cfm?uri=josa-62-11-1336",
+    "model": "general_sellmeier",
+    "offset": 1.0,
+    "resonances": [
+      [
+        1.5039759,
+        2,
+        0.005480263229440001
+      ],
+      [
+        0.55069141,
+        2,
+        0.014799428078409999
+      ],
+      [
+        6.5927379,
+        2,
+        402.89513977350396
+      ]
+    ],
+    "valid_range_um": [
+      0.2,
+      5.0
+    ],
+    "checks": {
+      "n@2.6um": 1.715981
+    }
+  },
+  "diamond": {
+    "name": "C",
+    "index_basis": "scalar",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "F. Peter.",
+    "source_url": "https://doi.org/10.1007/BF01330487",
+    "model": "general_sellmeier",
+    "offset": 1.0,
+    "resonances": [
+      [
+        0.3306,
+        2,
+        0.030624999999999996
+      ],
+      [
+        4.3356,
+        2,
+        0.011236
+      ]
+    ],
+    "valid_range_um": [
+      0.226,
+      0.76
+    ],
+    "checks": {
+      "n@0.493um": 2.433929
+    }
+  },
+  "calgo_e": {
+    "name": "CaGdAlO4 · e",
+    "index_basis": "extraordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "P. Loiko, P. Becker, L. Bohatý, C. Liebald, M. Peltz, S. Vernay, D. Rytz, J. M. Serres, X. Mateos, Y. Wang, X. Xu, J. Xu, A. Major, A. Baranov, U. Griebner, V. Petrov.",
+    "source_url": "https://doi.org/10.1364/OL.42.002275",
+    "model": "general_sellmeier",
+    "offset": 3.7416,
+    "resonances": [
+      [
+        0.039,
+        0.0,
+        0.02021
+      ]
+    ],
+    "polynomial": [
+      [
+        -0.01276,
+        2.0
+      ]
+    ],
+    "valid_range_um": [
+      0.35,
+      2.1
+    ],
+    "checks": {
+      "n@1.225um": 1.936181
+    }
+  },
+  "calgo_o": {
+    "thermo_mechanical": {"k_w_mk": 6.7, "alpha_per_k": 1e-05, "dn_dt_per_k": -7.6e-06, "source": "Loiko et al., Proc. SPIE 10082, 1008215 (2017), sigma polarization; Crytur Yb:CALGO data sheet."},
+    "name": "CaGdAlO4 · o",
+    "index_basis": "ordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "P. Loiko, P. Becker, L. Bohatý, C. Liebald, M. Peltz, S. Vernay, D. Rytz, J. M. Serres, X. Mateos, Y. Wang, X. Xu, J. Xu, A. Major, A. Baranov, U. Griebner, V. Petrov.",
+    "source_url": "https://doi.org/10.1364/OL.42.002275",
+    "model": "general_sellmeier",
+    "offset": 3.64863,
+    "resonances": [
+      [
+        0.03926,
+        0.0,
+        0.02239
+      ]
+    ],
+    "polynomial": [
+      [
+        -0.01121,
+        2.0
+      ]
+    ],
+    "valid_range_um": [
+      0.35,
+      2.1
+    ],
+    "checks": {
+      "n@1.225um": 1.912686
+    }
+  },
+  "clbo_e": {
+    "name": "CsLiB6O10 · e",
+    "index_basis": "extraordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "T. Sasaki, Y. Mori, M. Yoshimura.",
+    "source_url": "https://doi.org/10.1016/S0925-3467(02)00316-6",
+    "model": "general_sellmeier",
+    "offset": 2.0588,
+    "resonances": [
+      [
+        0.00838,
+        0.0,
+        0.01363
+      ]
+    ],
+    "polynomial": [
+      [
+        -0.00607,
+        2.0
+      ]
+    ],
+    "valid_range_um": [
+      0.19,
+      2.75
+    ],
+    "checks": {
+      "n@1.47um": 1.431638
+    }
+  },
+  "clbo_o": {
+    "name": "CsLiB6O10 · o",
+    "index_basis": "ordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "T. Sasaki, Y. Mori, M. Yoshimura.",
+    "source_url": "https://doi.org/10.1016/S0925-3467(02)00316-6",
+    "model": "general_sellmeier",
+    "offset": 2.2104,
+    "resonances": [
+      [
+        0.01018,
+        0.0,
+        0.01424
+      ]
+    ],
+    "polynomial": [
+      [
+        -0.01258,
+        2.0
+      ]
+    ],
+    "valid_range_um": [
+      0.19,
+      2.75
+    ],
+    "checks": {
+      "n@1.47um": 1.479175
+    }
+  },
+  "luag": {
+    "name": "Lu3Al5O12",
+    "index_basis": "scalar",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "J. Hrabovský, M. Kučera, L. Paloušová, L. Bi, M. Veis.",
+    "source_url": "https://doi.org/10.1364/OME.417670",
+    "model": "general_sellmeier",
+    "offset": 2.077,
+    "resonances": [
+      [
+        1.237,
+        2.0,
+        0.01893376
+      ]
+    ],
+    "polynomial": [
+      [
+        -0.0104,
+        2.0
+      ]
+    ],
+    "valid_range_um": [
+      0.193,
+      1.69
+    ],
+    "checks": {
+      "n@0.9415um": 1.825316
+    }
+  },
+  "mgf2_e": {
+    "name": "MgF2 · e",
+    "index_basis": "extraordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "M. J. Dodge.",
+    "source_url": "https://doi.org/10.1364/AO.23.001980",
+    "model": "general_sellmeier",
+    "offset": 1.0,
+    "resonances": [
+      [
+        0.41344023,
+        2,
+        0.0013573786484644
+      ],
+      [
+        0.50497499,
+        2,
+        0.0082376716650244
+      ],
+      [
+        2.4904862,
+        2,
+        565.107746280025
+      ]
+    ],
+    "valid_range_um": [
+      0.2,
+      7.0
+    ],
+    "checks": {
+      "n@3.6um": 1.363937
+    }
+  },
+  "n_lak21": {
+    "name": "N-LAK21",
+    "index_basis": "scalar",
+    "kind": "substrate",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "SCHOTT Zemax catalog 2017-01-20b (obtained from http://www.schott.com)See also SCHOTT glass data sheets",
+    "source_url": "https://refractiveindex.info/download/data/2017/schott_2017-01-20b.agf",
+    "model": "general_sellmeier",
+    "offset": 1.0,
+    "resonances": [
+      [
+        1.22718116,
+        2,
+        0.00602075682
+      ],
+      [
+        0.420783743,
+        2,
+        0.0196862889
+      ],
+      [
+        1.01284843,
+        2,
+        88.4370099
+      ]
+    ],
+    "valid_range_um": [
+      0.32,
+      2.5
+    ],
+    "checks": {
+      "n@1.41um": 1.622531
+    }
+  },
+  "n_sf11": {
+    "name": "N-SF11",
+    "index_basis": "scalar",
+    "kind": "substrate",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "SCHOTT Zemax catalog 2017-01-20b (obtained from http://www.schott.com)See also SCHOTT glass data sheets",
+    "source_url": "https://refractiveindex.info/download/data/2017/schott_2017-01-20b.agf",
+    "model": "general_sellmeier",
+    "offset": 1.0,
+    "resonances": [
+      [
+        1.73759695,
+        2,
+        0.013188707
+      ],
+      [
+        0.313747346,
+        2,
+        0.0623068142
+      ],
+      [
+        1.89878101,
+        2,
+        155.23629
+      ]
+    ],
+    "valid_range_um": [
+      0.37,
+      2.5
+    ],
+    "checks": {
+      "n@1.435um": 1.745511
+    }
+  },
+  "quartz_e": {
+    "name": "SiO2 · e",
+    "index_basis": "extraordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "G. Ghosh.",
+    "source_url": "https://doi.org/10.1016/S0030-4018(99)00091-7",
+    "model": "general_sellmeier",
+    "offset": 1.28851804,
+    "resonances": [
+      [
+        1.09509924,
+        2,
+        0.0102101864
+      ],
+      [
+        1.15662475,
+        2,
+        100.0
+      ]
+    ],
+    "valid_range_um": [
+      0.198,
+      2.0531
+    ],
+    "checks": {
+      "n@1.1256um": 1.54197
+    }
+  },
+  "quartz_o": {
+    "name": "SiO2 · o",
+    "index_basis": "ordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "G. Ghosh.",
+    "source_url": "https://doi.org/10.1016/S0030-4018(99)00091-7",
+    "model": "general_sellmeier",
+    "offset": 1.28604141,
+    "resonances": [
+      [
+        1.07044083,
+        2,
+        0.0100585997
+      ],
+      [
+        1.10202242,
+        2,
+        100.0
+      ]
+    ],
+    "valid_range_um": [
+      0.198,
+      2.0531
+    ],
+    "checks": {
+      "n@1.1256um": 1.533267
+    }
+  },
+  "tgg": {
+    "name": "Tb3Ga5O12",
+    "index_basis": "scalar",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "interpolated",
+    "source": "Schlarb & Sugg (1994), least-squares Cauchy fit to five measured points",
+    "model": "cauchy_series",
+    "terms": [
+      [
+        1.9323962893689044,
+        0
+      ],
+      [
+        0.012518876915381942,
+        -2
+      ],
+      [
+        0.0002473616779533972,
+        -4
+      ]
+    ],
+    "measured_points": [
+      [
+        0.40466,
+        2.0178
+      ],
+      [
+        0.43583,
+        2.0057
+      ],
+      [
+        0.54607,
+        1.9765
+      ],
+      [
+        0.633,
+        1.9656
+      ],
+      [
+        1.07981,
+        1.9434
+      ],
+      [
+        1.08445,
+        1.9432
+      ],
+      [
+        1.14091,
+        1.942
+      ],
+      [
+        1.15228,
+        1.9421
+      ],
+      [
+        1.17668,
+        1.9415
+      ]
+    ],
+    "valid_range_um": [
+      0.40466,
+      1.17668
+    ],
+    "checks": {
+      "n@0.7907um": 1.953053
+    }
+  },
+  "zgp_e": {
+    "name": "ZnGeP2 · e",
+    "index_basis": "extraordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "D. E. Zelmon, E. A. Hanning, P. G. Schunemann.",
+    "source_url": "https://doi.org/10.1364/JOSAB.18.001307",
+    "model": "general_sellmeier",
+    "offset": 8.0929,
+    "resonances": [
+      [
+        1.8649,
+        2,
+        0.41468
+      ],
+      [
+        0.84052,
+        2,
+        452.05
+      ]
+    ],
+    "valid_range_um": [
+      2.0,
+      9.0
+    ],
+    "checks": {
+      "n@5.5um": 3.150149
+    }
+  },
+  "zgp_o": {
+    "name": "ZnGeP2 · o",
+    "index_basis": "ordinary",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "D. E. Zelmon, E. A. Hanning, P. G. Schunemann.",
+    "source_url": "https://doi.org/10.1364/JOSAB.18.001307",
+    "model": "general_sellmeier",
+    "offset": 8.0409,
+    "resonances": [
+      [
+        1.68625,
+        2,
+        0.40824
+      ],
+      [
+        1.288,
+        2,
+        611.05
+      ]
+    ],
+    "valid_range_um": [
+      2.0,
+      9.0
+    ],
+    "checks": {
+      "n@5.5um": 3.111774
+    }
+  },
+  "znse": {
+    "name": "ZnSe",
+    "index_basis": "scalar",
+    "kind": "bulk_crystal",
+    "k": 0.0,
+    "confidence": "high",
+    "source": "1) J. Connolly, B. diBenedetto, R. Donadio.",
+    "source_url": "https://doi.org/10.1117/12.957359",
+    "model": "general_sellmeier",
+    "offset": 1.0,
+    "resonances": [
+      [
+        4.45813734,
+        2,
+        0.04034468054718161
+      ],
+      [
+        0.467216334,
+        2,
+        0.15317138957619955
+      ],
+      [
+        2.8956629,
+        2,
+        2221.8223685820367
+      ]
+    ],
+    "valid_range_um": [
+      0.54,
+      18.2
+    ],
+    "checks": {
+      "n@9.37um": 2.410205
+    }
+  },
+  "mgo_ln_e": {
+    "name": "MgO(5 mol%):LiNbO₃ · e",
+    "index_basis": "extraordinary",
+    "kind": "nonlinear",
+    "model": "gayer",
+    "a": [
+      5.756,
+      0.0983,
+      0.202,
+      189.32,
+      12.52,
+      0.0132
+    ],
+    "b": [
+      2.86e-06,
+      4.7e-08,
+      6.113e-08,
+      0.0001516
+    ],
+    "k": 0,
+    "valid_range_um": [
+      0.5,
+      4.0
+    ],
+    "source": "Gayer et al., Applied Physics B 91 (2008), Table 1 corrected 2010",
+    "source_url": "https://doi.org/10.1007/s00340-010-4203-7",
+    "confidence": "high",
+    "checks": {
+      "n@1.064um": 2.146959
+    }
+  },
+  "mgo_ln_o": {
+    "name": "MgO(5 mol%):LiNbO₃ · o",
+    "index_basis": "ordinary",
+    "kind": "nonlinear",
+    "model": "gayer",
+    "a": [
+      5.653,
+      0.1185,
+      0.2091,
+      89.61,
+      10.85,
+      0.0197
+    ],
+    "b": [
+      7.941e-07,
+      3.134e-08,
+      -4.641e-09,
+      -2.188e-06
+    ],
+    "k": 0,
+    "valid_range_um": [
+      0.5,
+      1.7
+    ],
+    "source": "Gayer et al., Applied Physics B 91 (2008), Table 1 corrected 2010",
+    "source_url": "https://doi.org/10.1007/s00340-010-4203-7",
+    "confidence": "high",
+    "checks": {
+      "n@1.064um": 2.229069
+    }
+  },
+  "kgw_np": {
+    "name": "KGW · np",
+    "index_basis": "np",
+    "kind": "laser_host",
+    "model": "pujol",
+    "A": 1.5344,
+    "B": 0.436,
+    "C": 0.0346629924,
+    "D": 0.0020999,
+    "k": 0,
+    "valid_range_um": [
+      0.35,
+      1.3
+    ],
+    "confidence": "high",
+    "source": "Pujol et al., Appl. Phys. B 68, 187–197 (1999), Table 3, Eq. 1.",
+    "checks": {
+      "n@1.06um": 1.981919
+    }
+  },
+  "kgw_nm": {
+    "thermo_mechanical": {"k_w_mk": 3.3, "dn_dt_per_k": -9.2e-06, "alpha_per_k": 1.029e-05, "source": "Optogama 2025 catalog, Yb:KGW and Nd:KGW comparison on Nm axis."},
+    "name": "KGW · nm",
+    "index_basis": "nm",
+    "kind": "laser_host",
+    "model": "pujol",
+    "A": 1.5437,
+    "B": 0.4541,
+    "C": 0.0356869881,
+    "D": 0.0021566999999999997,
+    "k": 0,
+    "valid_range_um": [
+      0.35,
+      1.3
+    ],
+    "confidence": "high",
+    "source": "Pujol et al., Appl. Phys. B 68, 187–197 (1999), Table 3, Eq. 1.",
+    "checks": {
+      "n@1.06um": 2.010273
+    }
+  },
+  "kgw_ng": {
+    "name": "KGW · ng",
+    "index_basis": "ng",
+    "kind": "laser_host",
+    "model": "pujol",
+    "A": 1.3867,
+    "B": 0.6573,
+    "C": 0.0289068004,
+    "D": 0.00029130000000000003,
+    "k": 0,
+    "valid_range_um": [
+      0.35,
+      1.3
+    ],
+    "confidence": "high",
+    "source": "Pujol et al., Appl. Phys. B 68, 187–197 (1999), Table 3, Eq. 1.",
+    "checks": {
+      "n@1.06um": 2.06103
+    }
+  },
+  "gdvo4_o": {
+    "name": "gdvo4_o",
+    "kind": "laser_host",
+    "index_basis": "o",
+    "model": "sellmeier_a",
+    "A": 3.823,
+    "B": 0.07847,
+    "C": 0.0343,
+    "D": 0.00618,
+    "valid_range_um": [
+      0.42,
+      1.6
+    ],
+    "source": "Sato & Taira, Opt. Mater. Express 4, 876 (2014), Eq. 8 and Table 2. https://doi.org/10.1364/OME.4.000876",
+    "confidence": "high",
+    "reference_temperature_c": 23,
+    "thermo_mechanical": {
+      "dn_dt_per_k": 1.52e-05,
+      "alpha_per_k": 1.19e-06
+    },
+    "checks": {
+      "n@1.064um": 1.97167
+    }
+  },
+  "gdvo4_e": {
+    "name": "gdvo4_e",
+    "kind": "laser_host",
+    "index_basis": "e",
+    "model": "sellmeier_a",
+    "A": 4.701,
+    "B": 0.1227,
+    "C": 0.04199,
+    "D": 0.008368,
+    "valid_range_um": [
+      0.42,
+      1.6
+    ],
+    "source": "Sato & Taira, Opt. Mater. Express 4, 876 (2014), Eq. 8 and Table 2. https://doi.org/10.1364/OME.4.000876",
+    "confidence": "high",
+    "reference_temperature_c": 23,
+    "thermo_mechanical": {
+      "dn_dt_per_k": 9.92e-06,
+      "alpha_per_k": 7.96e-06
+    },
+    "checks": {
+      "n@1.064um": 2.19182
+    }
+  },
+  "bawo4_o": {
+    "name": "bawo4_o",
+    "kind": "laser_host",
+    "index_basis": "o",
+    "model": "sellmeier_a",
+    "A": 3.355,
+    "B": 0.01738,
+    "C": 0.08176,
+    "D": 0.0965,
+    "valid_range_um": [
+      0.4,
+      0.7
+    ],
+    "source": "Voronina et al., J. Optoelectron. Adv. Mater. 5, 887 (2003), Eq. 3, Fig. 3. https://old.joam.inoe.ro/arhiva/pdf5_4/Voronina.pdf",
+    "confidence": "high",
+    "checks": {
+      "n@0.5893um": 1.84037
+    }
+  },
+  "bawo4_e": {
+    "name": "bawo4_e",
+    "kind": "laser_host",
+    "index_basis": "e",
+    "model": "sellmeier_a",
+    "A": 3.346,
+    "B": 0.0177,
+    "C": 0.08197,
+    "D": 0.0962,
+    "valid_range_um": [
+      0.4,
+      0.7
+    ],
+    "source": "Voronina et al., J. Optoelectron. Adv. Mater. 5, 887 (2003), Eq. 4, Fig. 3. https://old.joam.inoe.ro/arhiva/pdf5_4/Voronina.pdf",
+    "confidence": "high",
+    "checks": {
+      "n@0.5893um": 1.83829
+    }
+  },
+  "ggg": {
+    "name": "Gd₃Ga₅O₁₂",
+    "kind": "laser_host",
+    "model": "sellmeier_b",
+    "B": [
+      1.7727,
+      0.9767,
+      4.9668
+    ],
+    "C": [
+      0.024554890000000003,
+      0.0001890625,
+      515.971225
+    ],
+    "valid_range_um": [
+      0.36,
+      6.0
+    ],
+    "dn_dt_coefficients": [
+      1.69e-05,
+      0,
+      0,
+      6e-07
+    ],
+    "checks": {
+      "n@0.5893um": 1.97014,
+      "n@0.6328um": 1.96515
+    },
+    "confidence": "high",
+    "source": "Wood & Nassau, Appl. Opt. 29, 3704 (1990), Tables I–III. https://doi.org/10.1364/AO.29.003704"
+  },
+  "nd_glass_n31": {
+    "name": "Nd:N31 phosphate glass",
+    "kind": "laser_host",
+    "model": "cauchy_series",
+    "terms": [
+      [
+        1.5305828315605459,
+        0
+      ],
+      [
+        0.0024220747172253843,
+        -2
+      ],
+      [
+        0.0002861873761294058,
+        -4
+      ]
+    ],
+    "valid_range_um": [
+      0.486133,
+      1.053
+    ],
+    "checks": {
+      "n@0.58756um": 1.54,
+      "n@1.053um": 1.533
+    },
+    "confidence": "interpolation",
+    "thermo_mechanical": {
+      "k_w_mk": 0.56,
+      "dn_dt_per_k": -4.3e-06,
+      "alpha_per_k": 1.15e-05
+    },
+    "source": "Hu et al., High Power Laser Sci. Eng. 2, e1 (2014), Table 1. Three-term Cauchy interpolation constrained by nd, n1053 and Vd. https://doi.org/10.1017/hpl.2014.4"
+  },
+  "lbo_kato_x": {
+    "name": "lbo_kato_x",
+    "index_basis": "x",
+    "kind": "nonlinear",
+    "model": "sellmeier_a",
+    "A": 2.4542,
+    "B": 0.01125,
+    "C": 0.01135,
+    "D": 0.01388,
+    "E": 0,
+    "F": 0,
+    "valid_range_um": [
+      0.29,
+      1.6
+    ],
+    "dn_dt_polynomial": [
+      2.3000000000000004e-06,
+      -3.7600000000000004e-06
+    ],
+    "source": "Kato (1994), DOI 10.1109/3.362711; Kato et al. (2018), DOI 10.1088/1555-6611/aac9df",
+    "confidence": "high",
+    "checks": {
+      "n@1.064um": 1.56478
+    }
+  },
+  "lbo_kato_y": {
+    "name": "lbo_kato_y",
+    "index_basis": "y",
+    "kind": "nonlinear",
+    "model": "sellmeier_a",
+    "A": 2.539,
+    "B": 0.01277,
+    "C": 0.01189,
+    "D": 0.01849,
+    "E": 4.3025e-05,
+    "F": -2.9131e-05,
+    "valid_range_um": [
+      0.29,
+      1.6
+    ],
+    "dn_dt_polynomial": [
+      -1.9318e-05,
+      5.779e-06
+    ],
+    "source": "Kato (1994), DOI 10.1109/3.362711; Kato et al. (2018), DOI 10.1088/1555-6611/aac9df",
+    "confidence": "high",
+    "checks": {
+      "n@1.064um": 1.59043
+    }
+  },
+  "lbo_kato_z": {
+    "name": "lbo_kato_z",
+    "index_basis": "z",
+    "kind": "nonlinear",
+    "model": "sellmeier_a",
+    "A": 2.5865,
+    "B": 0.0131,
+    "C": 0.01223,
+    "D": 0.01862,
+    "E": 4.5778e-05,
+    "F": -3.2526e-05,
+    "valid_range_um": [
+      0.29,
+      1.6
+    ],
+    "dn_dt_polynomial": [
+      -1.1569e-05,
+      4.073000000000001e-06
+    ],
+    "source": "Kato (1994), DOI 10.1109/3.362711; Kato et al. (2018), DOI 10.1088/1555-6611/aac9df",
+    "confidence": "high",
+    "checks": {
+      "n@1.064um": 1.60534
+    }
   }
 }

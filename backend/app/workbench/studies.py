@@ -30,6 +30,11 @@ from .nonlinear_power import NONLINEAR_POWER_STUDIES
 from .crystal_drive import CRYSTAL_DRIVE
 from .pulse_surface_load import SURFACE_LOAD
 from .laser_dynamics_studies import LASER_DYNAMICS_STUDIES
+from .passive_q import PASSIVE_Q
+from .ultrafast import ULTRAFAST
+from .resonant_conversion import RESONANT_CONVERSION
+from .gain_medium import LOOKUP_MEDIUM
+from .alignment_study import ALIGNMENT_STUDIES
 from .pulse_amplifier import AMPLIFIER_STUDY
 from .crystal_orientation import DIRECTIONAL_CRYSTAL_STUDY,RESOLVED_CRYSTAL_PULSE_STUDY
 from .image_study import IMAGE_MOMENTS
@@ -54,6 +59,7 @@ from .medium_beam import MEDIUM_STUDY, register_fitted_plane
 from .thermo_laser_study import COUPLED_LASER, CRYSTAL_HEATING
 from .saved_thermal_cavity import SAVED_THERMAL_CAVITY
 from .chain_adapters import CHAIN_ADAPTER_STUDIES
+from .stage_waveforms import STAGE_WAVEFORMS
 from .laser_target_search import TARGET_SEARCH
 from .layout_prefix import select_prefix_endpoint
 from .table_inputs import FileColumnReference, resolve_table_inputs, table_group
@@ -273,6 +279,7 @@ BUILTINS = (
     TARGET_SEARCH,
     SAVED_THERMAL_CAVITY,
     *CHAIN_ADAPTER_STUDIES,
+    *STAGE_WAVEFORMS,
     WAVE_STUDY,
     GENERATE_RAY_SOURCE, RAY_TABLE_STUDY, RAY_STUDY,
     FIELD_MAP_STUDY,
@@ -288,6 +295,11 @@ BUILTINS = (
     CRYSTAL_DRIVE,
     SURFACE_LOAD,
     *LASER_DYNAMICS_STUDIES,
+    PASSIVE_Q,
+    *ULTRAFAST,
+    *RESONANT_CONVERSION,
+    LOOKUP_MEDIUM,
+    *ALIGNMENT_STUDIES,
     AMPLIFIER_STUDY,
     DIRECTIONAL_CRYSTAL_STUDY,
     RESOLVED_CRYSTAL_PULSE_STUDY,
@@ -346,11 +358,15 @@ BUILTINS = (
           table=("points", {"z_mm":"位置 / mm", "radius_mm":"半径 / mm", "diameter_mm":"全宽 / mm", "extrapolated":"外推"})),
     Study("compute_phase_match", "非线性晶体相位匹配", "2", "按内置室温色散数据求倍频或和频的相位匹配角与走离。双轴晶体搜索主平面。", PhaseMatch,
           _phase_match, {"matched": "匹配解数", "matched_wavelength_nm": "有匹配解的和频波长 / nm"},
+          chart=("角度 / °","相对效率",[("角度调谐","tuning.angle_deg","tuning.angle_efficiency","lines")]),
+          plots={"温度调谐":("温度 / °C","相对效率",[("温度调谐","tuning.temperature_c","tuning.temperature_efficiency","lines")])},
           table=("solutions", {"plane": "平面", "theta_deg": "θ / °", "phi_deg": "φ / °", "walkoff_mrad": "走离 / mrad", "confidence": "置信度"}),
           input_ports={"lambda1_nm": WAVELENGTH, "lambda2_nm": WAVELENGTH},
           output_ports={"matched_wavelength_nm": WAVELENGTH}),
     Study("compute_coating", "镀膜光谱", "2", "按给定的入射介质、基底及有序膜层求解反射与透射；也可采用实测曲线或标称模型。", Coating,
-          lambda args: run_coating_tmm(args.config), accepts_inputs_from=(("BeamWeft", "1"),),
+          lambda args: run_coating_tmm(args.config.model_dump(exclude_none=True)),
+          chart=("波长 / nm", "功率份额", [(key, "query_results.*.wavelength_nm", "query_results.*." + key, "lines+markers")
+                                          for key in ("R", "T", "A")]), accepts_inputs_from=(("BeamWeft", "1"),),
           table=("query_results", {"wavelength_nm": "波长 / nm", "R": "反射率 R", "T": "透射率 T",
                                    "A": "膜层吸收率 A", "reason": "适用范围"})),
     Study("analyze_optical_system", "近轴光路传播与腔模", "2", "计算双轴 ABCD 矩阵、单程平行入射几何焦点或腔本征模。几何传输可留空入射束径；光斑和输出光束状态需要入射场条件。末端参考面在空气中。", PropagationStudySystem, _propagate,
@@ -490,6 +506,38 @@ def _available(study, output, sources=None, assessments=None):
     return available
 
 
+def row_port_templates(study):
+    """Typed row contracts are available before the first run."""
+    return {f"{table}.<index>.{column}": port.model_dump(mode="json")
+            for table, declaration in study.row_outputs.items() for column, port in declaration.columns.items()}
+
+
+def static_study_outputs(study, inputs):
+    from .network import declared_ports
+
+    outputs = {path: {"port": port.model_dump(mode="json")} for path, port in study.output_ports.items()}
+    for table, declaration in study.row_outputs.items():
+        if table == "ports":
+            count = sum(len(declared_ports(model.get("kind"), model.get("ports")))
+                        for part in inputs.get("components", []) if isinstance(part, dict)
+                        for model in [part.get("model") or {}])
+        elif study.name == "absorbed_mode_area":
+            layout = inputs.get("layout") or {}
+            paths = [*layout.get("incident_paths", []), {"uid": "primary", "power_budget": layout.get("single_pass_power")}]
+            count = sum(1 for path in paths if path["uid"] != inputs.get("signal_uid", "primary")
+                        and inputs.get("pump_uid") in (None, path["uid"])
+                        for stage in (path.get("power_budget") or {}).get("stages", [])
+                        if stage.get("scope") == "host" and (stage.get("law") or {}).get("mode") == "bulk")
+        else:
+            datasets = [inputs, inputs.get("conditions") or {}, inputs.get("pump") or {}]
+            names = {"rows": ("pump_powers_w",), "stages": ("stages",), "points": ("positions_mm", "z_mm")}.get(table, (table,))
+            count = max((len(data[key]) for data in datasets for key in names if isinstance(data.get(key), list)), default=1)
+        for index in range(max(count, 1)):
+            for column, port in declaration.columns.items():
+                outputs[f"{table}.{index}.{column}"] = {"port": port.model_dump(mode="json")}
+    return outputs
+
+
 class UnpublishedOutput(ValueError):
     """The selected study in this case did not publish this port."""
 
@@ -559,10 +607,8 @@ def _source_references(study, raw, connections):
             raise ValueError(f"{key} 的共用配准说明须来自该方法声明的文本输入。")
         if basis and (ref.registration_from or not ref.registration.strip()):
             text = raw.get(basis)
-            if not isinstance(text, str) or not text.strip() or len(text) > 500:
-                label = study.inputs.model_fields[basis].title or basis
-                raise ValueError(f"请在「{label}」填写本次共同配准的依据（1 到 500 个字符），或为来源单独说明。")
-            refs[key] = ref.model_copy(update={"registration":text, "registration_from":basis})
+            if isinstance(text, str) and text:
+                refs[key] = ref.model_copy(update={"registration":text, "registration_from":basis})
     return refs
 
 
@@ -577,8 +623,8 @@ def _resolve(db, case_id, study, raw, connections):
             raise ValueError(f"{field} 需要一个已声明的输入接口，且只能选择填写值或引用结果中的一种。")
         if isinstance(reference, FileColumnReference):
             if target and (target.conditions or reference.condition_values):
-                if reference.condition_values.keys() - target.conditions.keys() or not reference.condition_note.strip():
-                    raise ValueError(f"{target.label}需要按输入声明提供测量工况，并注明其原件位置或依据。")
+                if reference.condition_values.keys() - target.conditions.keys():
+                    raise ValueError(f"{target.label}测量工况包含未声明的字段。")
                 condition_sources[field] = reference.condition_values
             tables[field] = reference
             continue
@@ -595,12 +641,6 @@ def _resolve(db, case_id, study, raw, connections):
     for group in study.paired_inputs:
         from_file = [tables[k] for k in group if k in tables]
         if from_file and all(inputs.get(key) is not None for key in group):
-            # Authored labels name the resolved rows in order, as in historical recipes.
-            # Only a bound label introduces a source whose row alignment needs registration.
-            sourced = [k for k in group if k in tables or k not in study.text_column_inputs]
-            jointly_read = len(from_file) == len(sourced) and len({table_group(ref) for ref in from_file}) == 1
-            if not jointly_read and not all(ref.registration.strip() for ref in from_file):
-                raise ValueError(f"{'、'.join(group)} 使用了不同来源，请说明各行按什么对应，并按相同顺序提供记录。")
             if len({len(inputs[k]) for k in group if isinstance(inputs.get(k), list)}) > 1:
                 raise ValueError(f"{'、'.join(group)} 的测点数不一致，请核对配对关系。")
     validated = study.inputs.model_validate(inputs)
@@ -616,9 +656,7 @@ def _resolve(db, case_id, study, raw, connections):
         if differences:
             note = connections[match.other].registration.strip()
             issue = "两个输入来源的" + "、".join(differences) + "不同"
-            if not note:
-                raise ValueError(issue + "。请选取对应来源，或注明将此值用于另一工况的依据。")
-            transfers.append(issue + "。本次跨工况引用依据：" + note)
+            transfers.append(issue + ("。本次跨工况引用依据：" + note if note else "。"))
     return validated, evidence, origins, condition_sources, transfers
 
 

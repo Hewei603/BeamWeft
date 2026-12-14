@@ -1,5 +1,22 @@
 import {useLayoutEffect, useRef} from 'react';
+import {flushSync} from 'react-dom';
 import {localId} from '../api/localId.js';
+
+// Flush the field before React dispatches the gesture. A drag can then
+// read the new project snapshot even when selection remounts the inspector.
+export function useCommitOnCanvasSelection(field, editing) {
+  useLayoutEffect(()=>{
+    if(!editing)return;
+    const input=field.current,doc=input?.ownerDocument;
+    if(!doc)return;
+    const commit=event=>{
+      if(doc.activeElement===input && event.target.closest?.('.optical-bench svg, .system-chain-workbench svg'))
+        flushSync(()=>input.blur());
+    };
+    doc.addEventListener('pointerdown',commit,true);
+    return ()=>doc.removeEventListener('pointerdown',commit,true);
+  },[field,editing]);
+}
 
 // SVG groups need explicit keyboard activation. Captured gestures deliver real
 // taps on release; assistive technologies can still invoke their click action.

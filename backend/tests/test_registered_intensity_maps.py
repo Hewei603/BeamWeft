@@ -135,8 +135,8 @@ def test_known_translation_remains_observable_and_incompatible_windows_or_grids_
         image(e, [0, 1], [[1, 2]])
     with pytest.raises(ValidationError):
         image([0, 1, 1], [0, 1], [[3, 4]])
-    with pytest.raises(ValidationError):
-        compare(ref, ref, observed_units_per_reference_unit=1)
+    calibrated = compare(ref, ref, observed_units_per_reference_unit=1)
+    assert calibrated["relative_l1"] == pytest.approx(0.)
 
 
 def test_signed_centroid_uses_the_same_observation_axes_after_exchange_and_mirror():

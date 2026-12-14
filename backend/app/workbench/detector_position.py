@@ -9,8 +9,7 @@ from .optics import StrictInput
 
 class DetectorPositionBound(StrictInput):
     plus_minus_mm: float = Field(ge=0, description="Documented hard bound on axial detector location in mm, about each stated coordinate.")
-    source: str = Field(min_length=1, max_length=500, pattern=r"\S",
-                        description="Basis for this absolute position bound in the stated reference frame.")
+    source: str = Field(default="", max_length=500, description="Basis for this absolute position bound in the stated reference frame.")
 
 
 def _travel(layout, anchors, beam_uid, target_uid, depth, frame):

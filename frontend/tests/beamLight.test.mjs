@@ -10,10 +10,10 @@ function render(props) {
   }));
 }
 
-test('spectral display clamps ultraviolet and infrared and preserves visible hues', () => {
-  assert.equal(wavelengthColor(355),wavelengthColor(380));
-  assert.equal(wavelengthColor(808),wavelengthColor(780));
-  assert.equal(wavelengthColor(1064),wavelengthColor(780));
+test('spectral display distinguishes UV and IR channels and preserves visible hues', () => {
+  const channelsNm=[266,355,380,780,808,940,976,1030,1064,1177,1550,2000];
+  assert.equal(new Set(channelsNm.map(wavelengthColor)).size,channelsNm.length);
+  assert.equal(wavelengthColor(2500),wavelengthColor(2000));
   const channels = nm => wavelengthColor(nm).slice(1).match(/../g).map(channel => parseInt(channel,16));
   const [uvRed,uvGreen,uvBlue] = channels(355);
   const [greenRed,greenGreen,greenBlue] = channels(532);

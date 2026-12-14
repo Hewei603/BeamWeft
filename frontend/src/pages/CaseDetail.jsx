@@ -74,15 +74,21 @@ function CaseDetail() {
     ['overview', t('caseDetail.tabs.overview')],
     ['attachments', t('caseDetail.filesView')],
   ];
-  const advancedTabs = [
-    ['troubleshooting', t('caseDetail.tabs.troubleshooting')],
-    ['report', t('caseDetail.tabs.report')],
-    ['knowledge', t('caseDetail.tabs.knowledge')],
-    ['modules', t('caseDetail.tabs.modules')],
-    ['agent', q("旧版模块助手", "Legacy module assistant")],
-  ];
   const caseId = Number(id);
 
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  async function commitInlineTitle() {
+    const trimmed = titleDraft.trim();
+    setEditingTitle(false);
+    if (!trimmed || !caseData || trimmed === caseData.title) return;
+    try {
+      await casesApi.updateDetails(id, { changes: { title: trimmed }, expected: { title: caseData.title } });
+      caseRecord.refresh();
+    } catch (err) {
+      setActionError({ key: 'caseDetail.actionFailed', cause: err });
+    }
+  }
   const caseRecord = useCaseRead(caseId, casesApi.get);
   const caseData = caseRecord.data;
   const projectTitle = useRef(null);
@@ -668,7 +674,31 @@ function CaseDetail() {
     <div className="case-workspace">
       <header className="case-project-bar">
         <div className="case-project-name">
-          <h1 ref={projectTitle} tabIndex={-1}>{caseData.title}</h1>
+          {editingTitle ? (
+            <input
+              className="case-title-input"
+              aria-label={q('工程名称', 'Project name')}
+              value={titleDraft}
+              maxLength={255}
+              autoFocus
+              onChange={e => setTitleDraft(e.target.value)}
+              onBlur={commitInlineTitle}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); commitInlineTitle(); }
+                if (e.key === 'Escape') { e.preventDefault(); setEditingTitle(false); }
+              }}
+            />
+          ) : (
+            <h1
+              ref={projectTitle}
+              tabIndex={-1}
+              className="case-title-editable"
+              title={q('双击或点击重命名工程', 'Click to rename project')}
+              onClick={() => { setTitleDraft(caseData.title || ''); setEditingTitle(true); }}
+            >
+              {caseData.title}
+            </h1>
+          )}
           {activeTab==='plan' && documentState?.hasVisibleCanvas!==false && <a className="canvas-skip" href={documentState?.wholeSystem?'#current-system-canvas':'#current-optical-canvas'}
             onClick={event=>{
               const canvas=document.querySelector('#current-system-canvas:not([hidden])') ||
@@ -695,12 +725,6 @@ function CaseDetail() {
             <button key={key} className={activeTab === key ? 'tab active' : 'tab'}
               aria-current={activeTab === key ? 'page' : undefined} onClick={() => setActiveTab(key)}>{label}</button>
           ))}
-          <label className="case-record-navigation">
-            <select aria-label={t('caseDetail.moreViews')} value={advancedTabs.some(([key]) => key === activeTab) ? activeTab : ''} onChange={event => { if (event.target.value) setActiveTab(event.target.value); }}>
-              <option value="">{t('caseDetail.moreViews')}</option>
-              {advancedTabs.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
         </nav>
         <ProjectFileActions id={id} createdAt={caseData.created_at}
           agentActive={documentState?.agentActive}

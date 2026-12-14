@@ -5,6 +5,7 @@ from scipy.integrate import cumulative_trapezoid
 from scipy.optimize import brentq
 
 from .constants import H_PLANCK,C_LIGHT
+from .gain_medium import signal_absorption
 
 
 def _fn_energy(energy, saturation_j, log_gain):
@@ -24,12 +25,13 @@ def amplify_pulse(args):
     total=float(cumulative[-1])
     el=H_PLANCK*C_LIGHT/(channel.wavelength_nm*1e-9)
     area=args.area_mm2*1e-6
-    sigma=args.emission_cm2*1e-4
+    sigma=(args.emission_cm2+signal_absorption(args))*1e-4
     saturation=el*area/sigma
     log_gain=math.log(args.small_signal_power_gain)
     stored=saturation*log_gain
     ions=args.ion_density_cm3*args.area_mm2*args.gain_length_mm*1e-3
-    if stored/el>ions:
+    transparency=signal_absorption(args)*1e-4/sigma*ions
+    if stored/el+transparency>ions:
         raise ValueError("小信号增益要求的反转超过该体积内可用离子数，请核对增益、截面、长度与掺杂。")
     def source(at):
         at=np.asarray(at,dtype=float)
@@ -114,16 +116,27 @@ def amplify_pulse(args):
     exit_loss=out_medium*(1-args.output_transmission)
     residual=stored+total-residual_stored-expected-input_loss-exit_loss-tail
     remaining_log=residual_stored/saturation
+    recovery={}
+    if args.repetition_rate_hz:
+        available=1/args.repetition_rate_hz-duration
+        if available < 0:
+            raise ValueError("重复周期小于实际脉冲宽度。")
+        decay=math.exp(-available/(args.lifetime_us*1e-6))
+        equilibrium=math.log(args.equilibrium_power_gain or args.small_signal_power_gain)
+        recovered_gain=equilibrium+(remaining_log-equilibrium)*decay
+        recovery=dict(repetition_rate_hz=args.repetition_rate_hz, recovery_time_ns=available*1e9,
+                      next_small_signal_gain=math.exp(recovered_gain), recovered_energy_j=(recovered_gain-remaining_log)*saturation)
     warnings=[]
     if not converged:
         warnings.append("导出波形在 4097 点/12轮限制内未达到能量积分精度，不可作为已收敛级联输入。")
-    return {"status":"completed" if converged else "partial","converged":converged,
+    return {**recovery,"status":"completed" if converged else "partial","converged":converged,
         "operating_state":"amplified" if total and args.small_signal_power_gain>1 else "no_input" if not total else "passive",
         "signal_nm":channel.wavelength_nm,"input_energy_j":total,"output_energy_j":expected,
         "energy_gain":expected/total if total else None,"peak_output_w":peak,
         "saturation_fluence_j_cm2":el/sigma/1e4,"saturation_energy_j":saturation,
         "initial_stored_energy_j":stored,"extracted_energy_j":extracted,"remaining_stored_energy_j":residual_stored,
-        "initial_inversion_count":stored/el,"remaining_inversion_count":residual_stored/el,
+        "transparency_inversion_count":transparency,
+        "initial_inversion_count":transparency+stored/el,"remaining_inversion_count":transparency+residual_stored/el,
         "remaining_small_signal_gain":math.exp(remaining_log),
         "pulse_duration_ns":duration*1e9,"equivalent_duration_ns":equivalent_duration*1e9,
         "output_equivalent_duration_ns":output_equivalent_duration*1e9,
@@ -140,6 +153,6 @@ def amplify_pulse(args):
         "summary":"按上游累积输入通量求饱和放大；瞬时增益随储能提取下降，输出波形与能量账本一致。",
         "assumptions":["单波长、均匀有效面积、单程行波、初始反转在脉冲入射时给定；F_sat=hν/σ，对应快下能级四能级近似。",
                        "采用迟延时间坐标，不求材料传播延迟、群速度色散、光谱展宽、自相位调制、ASE、横向分布或损伤。",
-                       "补泵、脉冲间恢复与重复率均未建模；不从单脉冲能量生成平均功率。",
+                       "初始增益取自脉冲抵达时刻。给出重复率时，脉冲间反转按上能级寿命向给定泵浦平衡值恢复。",
                        f"仅裁去能量误差上界受控的暗尾；所裁输入总能量 {tail:.6g} J 单列损失，未当成增益提取。",
                        "给定截面、寿命与初始增益必须对应相同材料、波长、偏振和温度；本次输入是计算依据，不等同实测。"]}

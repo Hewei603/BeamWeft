@@ -2,6 +2,7 @@
 import math
 
 import numpy as np
+from .chain_channels import material_family
 
 from ..physics.nonlinear_field import propagate_field
 from ..physics.nonlinear_power import wavelengths
@@ -44,7 +45,7 @@ def _raman_element(state, binding, model):
           "拉曼晶体横向模型只支持正入射及无晶体硬孔径的边界。")
     material = element.index_reference
     if material and material.model:
-        _need(material.model.casefold() == model.material.casefold(), "拉曼实体晶体的材料登记与计算材料不符。")
+        _need(material_family(material.model) == material_family(model.material), "拉曼实体晶体的材料登记与计算材料不符。")
     return layout, SampledPlane(layout_uid=layout.uid, element_uid=element.uid, z_mm=entrance_z, face="entrance")
 
 
@@ -166,6 +167,7 @@ def run_raman_snapshot(state, uid):
     pump, seed, time, index = _hot_pump(state, uid, layout, entrance, args["waveform"], names, wavelengths(model))
     stokes = _stokes_seed(state, layout, entrance, binding, seed, time[index])
     solution = propagate_field(model.model_dump(), [pump.array(), stokes.array()], state.spacing,
+                               walkoff_xy_mrad=model.walkoff_xy_mrad,
                                refractive_indices=[binding["pump_index"], binding["stokes_index"]], profile_samples=9)
     exit_plane = entrance.model_copy(update={"z_mm": entrance.z_mm + model.length_mm, "face": "exit"})
     notes = ("受激准连续拉曼横向传播，衍射和泵浦耗尽，平面无反射界面。",

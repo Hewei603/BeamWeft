@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .materials import n_real
+from .materials import n_real,index_info
 
 # Registry of crystals this module knows how to phase-match, mapping a crystal
 # name to its optic class and the material keys for its principal indices.
@@ -40,6 +40,10 @@ _BIAXIAL = {
 def energy_conserving_third(lambda1_nm: float, lambda2_nm: float) -> float:
     """Return lambda3 for ``1/lambda3 = 1/lambda1 + 1/lambda2``."""
     return 1.0 / (1.0 / lambda1_nm + 1.0 / lambda2_nm)
+
+
+def _outside(keys, wavelengths):
+    return [f"{key}：{wl:g} nm" for key in keys for wl in set(wavelengths) if not index_info(key,wl).in_range]
 
 
 # --------------------------------------------------------------------------
@@ -174,7 +178,7 @@ def phase_match_uniaxial(
         theta_deg=math.degrees(theta), phi_deg=None, plane=None,
         lambda1_nm=l1, lambda2_nm=l2, lambda3_nm=l3,
         walkoff_mrad=walkoff, delta_theta_int_mrad_cm=None,
-        confidence="high",
+        confidence="out_of_range" if _outside([crystal+"_o",crystal+"_e"],[l1,l2,l3]) else "high",
         notes=f"Uniaxial type {pm_type} {process}, pol {''.join(assign)}; theta from optic axis. "
               f"Walk-off reported for the extraordinary harmonic only.",
     )
@@ -279,8 +283,8 @@ def phase_match_biaxial_plane(
         crystal=crystal, process=process, type=pm_type,
         theta_deg=theta_deg, phi_deg=phi_deg, plane=plane,
         lambda1_nm=l1, lambda2_nm=l2, lambda3_nm=l3,
-        walkoff_mrad=None, delta_theta_int_mrad_cm=None,
-        confidence="medium",
+        walkoff_mrad=1000*_walkoff_uniaxial(*const_and_pair(l3)[1],ang) if assign[-1]=="e" else 0., delta_theta_int_mrad_cm=None,
+        confidence="out_of_range" if _outside(_BIAXIAL[crystal].values(),[l1,l2,l3]) else "medium",
         notes=f"Biaxial {plane}-plane principal-plane approximation, type {pm_type} {process}, "
               f"pol {''.join(assign)}. Walk-off not reported for biaxial cuts.",
     )

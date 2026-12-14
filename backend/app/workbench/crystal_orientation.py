@@ -4,21 +4,27 @@ from typing import Literal
 from pydantic import Field,model_validator
 
 from ..study_api import Port,StrictInput,Study
-from ..physics.crystal_orientation import CONFIGURATIONS,resolve_orientation
+from ..physics.crystal_orientation import CONFIGURATIONS,phase_matched_coefficients,resolve_orientation
 from ..physics.nonlinear_power import single_pass
 from .nonlinear_power import SFGInput,SFGParameters,PowerWaveform,WAVEFORM_PORT,NonlinearCascade,nonlinear_cascade,NONLINEAR_POWER_STUDIES,Note,Positive
 from .project_outputs import OUTGOING_POWER,at_wavelength
 
 
 class DirectionalCrystal(StrictInput):
+    material: str | None = Field(default=None,title="非线性晶体")
+    plane: Literal["xy","yz","xz","qpm"] | None = None
+    pm_type: Literal["I","II"] = "I"
+    phi_deg: float | None = None
+    tensor: list[list[float]] | None = None
+    poling_period_um: float | None = Field(default=None,gt=0)
     configuration:Literal["ktp_1064_type_ii","lbo_1064_532_type_ii"]=Field(default="ktp_1064_type_ii",title="晶体与已核验偏振工况",
         json_schema_extra={"x-enum-labels":{"ktp_1064_type_ii":"KTP：1064+1064→532，Type II，xy平面",
                                           "lbo_1064_532_type_ii":"LBO：1064+532→354.667，Type II，yz平面"}})
     angle_deg:float|None=Field(default=None,ge=0,le=90,title="主平面角度 / °（留空求相位匹配角）",
         description="KTP为φ，从+x向+y且θ=90°；LBO为θ，从+z向+y且φ=90°。指定角度按真实失配计算，不自动改回匹配角。")
-    temperature_c:float=Field(default=20,title="条件工况温度 / °C",description="当前仅接受20°C室温参考；不提供温度外推或热调谐。")
-    first_nm:float=Field(default=1064,gt=0,title="第一输入真空波长 / nm",description="当前来源工况固定1064 nm。")
-    second_nm:float|None=Field(default=None,gt=0,title="第二输入真空波长 / nm",description="留空按所选工况取KTP1064 nm或LBO532 nm；不外推其他波长。")
+    temperature_c:float=Field(default=20,title="条件工况温度 / °C",description="用于主轴折射率热光修正。")
+    first_nm:float=Field(default=1064,gt=0,title="第一输入真空波长 / nm",description="第一输入光波长。")
+    second_nm:float|None=Field(default=None,gt=0,title="第二输入真空波长 / nm",description="留空时沿用所选示例的第二输入波长。")
     first_w:float=Field(default=.5,ge=0,le=1e18,title="第一本征偏振输入功率 / W",description="KTP沿z；LBO沿x。是该模式分量功率，不能把总功率同时填到两输入。")
     second_w:float=Field(default=.5,ge=0,le=1e18,title="第二本征偏振输入功率 / W",description="KTP位于xy面；LBO位于yz面。输入面功率，未自动加入偏振器或界面损失。")
     sum_seed_w:float=Field(default=0,ge=0,le=1e18,title="和频种子输入功率 / W")
@@ -37,35 +43,40 @@ class DirectionalCrystal(StrictInput):
     def supported_conditions(self):
         spec=CONFIGURATIONS[self.configuration]
         if self.second_nm is None:
-            self.second_nm=spec["second_nm"]
-        if self.temperature_c!=20:
-            raise ValueError("当前入口仅支持20°C室温条件工况。其他温度请使用含温度相关色散和非线性系数的显式晶体模型。")
-        if self.first_nm!=spec["first_nm"] or self.second_nm!=spec["second_nm"]:
-            raise ValueError("当前入口仅接受所选已核验的离散波长组合；其他波长需补相应色散及非线性系数依据。")
+            self.second_nm=self.first_nm if self.material else spec["second_nm"]
         return self
 
 
 def directional_conversion(args):
-    orientation=resolve_orientation(args.configuration,args.angle_deg)
-    spec=CONFIGURATIONS[args.configuration]
-    basis=(f"EKSMA Rev.20220510 p2，来源 {orientation['source_url']}；色散数据集 {orientation['dispersion_dataset']}。"
-           "目录室温公式作为20°C条件输入，仅核验所列离散波长，无温度外推。吸收系数为本次输入，默认0是理想化假设。")
-    polarization=(f"{orientation['crystal']} {orientation['plane']}平面；θ={orientation['theta_deg']:.12g}°，φ={orientation['phi_deg']:.12g}°；"
-                  +" + ".join(spec["polarizations"][:2])+" → "+spec["polarizations"][2]+"；"
-                  +orientation["tensor_formula"]+"；"+orientation["tensor_basis"])
+    if args.material:
+        orientation=phase_matched_coefficients(args.material,args.first_nm,args.second_nm,args.temperature_c,
+            args.pm_type,args.plane,angle_deg=args.angle_deg,phi_deg=args.phi_deg,tensor=args.tensor,poling_period_um=args.poling_period_um)
+        basis=orientation["tensor_source"]
+        polarization=" + ".join(orientation["assignment"][:2])+" → "+orientation["assignment"][2]
+        orientation.update(angle_mode="specified_angle" if args.angle_deg is not None else "phase_matched",
+            validity={"basis":basis},waves=[{"wave":label,"wavelength_nm":orientation[wave+"_nm"],
+            "polarization":pol,"effective_index":orientation["n_"+wave]} for wave,pol,label in zip(
+            ("first","second","sum"),orientation["assignment"],("第一输入","第二输入","和频输出"))])
+    else:
+        orientation=resolve_orientation(args.configuration,args.angle_deg,args.first_nm,args.second_nm,args.temperature_c)
+        spec=CONFIGURATIONS[args.configuration]
+        basis=f"EKSMA Rev.20220510 {orientation['source_url']}；色散数据集 {orientation['dispersion_dataset']}。"
+        polarization=" + ".join(spec["polarizations"][:2])+" → "+spec["polarizations"][2]+"；"+orientation["tensor_formula"]+"；"+orientation["tensor_basis"]
     physical={key:getattr(args,key) for key in ("length_mm","effective_area_mm2","temperature_c","relative_tolerance",
         "first_w","second_w","sum_seed_w","first_phase_rad","second_phase_rad","sum_phase_rad",
         "first_loss_per_mm","second_loss_per_mm","sum_loss_per_mm","samples")}
-    model=SFGInput(**physical,process="sfg",material=f"{orientation['crystal']} / EKSMA2022 source-conditioned orientation",
-        parameter_basis=basis,polarization_basis=polarization,valid_temperature_c=[20,20],
-        valid_wavelength_nm=[orientation["sum_nm"],orientation["first_nm"]],
+    model=SFGInput(**physical,process="sfg",material=orientation["crystal"] if args.material else f"{orientation['crystal']} / EKSMA2022 source-conditioned orientation",
+        qpm_wavevector_per_mm=orientation.get("qpm_wavevector_per_mm",0.),
+        walkoff_xy_mrad=orientation["walkoff_xy_mrad"],
+        parameter_basis=basis,polarization_basis=polarization,valid_temperature_c=[args.temperature_c,args.temperature_c],
+        valid_wavelength_nm=[orientation["sum_nm"],max(args.first_nm,args.second_nm)],
         **{key:orientation[key] for key in ("first_nm","second_nm","n_first","n_second","n_sum","d_eff_pm_per_v")})
     result=single_pass(model)
     excluded={"first_w","second_w","sum_seed_w","first_phase_rad","second_phase_rad","sum_phase_rad","samples"}
     resolved={key:value for key,value in model.model_dump().items() if key not in excluded}
     for row,key in zip(orientation["waves"],["first_output_w","second_output_w","sum_output_w"]):
         row["output_w"]=result[key]
-    return {**result,**orientation,"resolved_model":resolved,"configuration":args.configuration,
+    return {**result,**orientation,"resolved_model":resolved,"configuration":args.material or args.configuration,
         "summary":f"{orientation['crystal']} {'自动相位匹配' if orientation['angle_mode']=='phase_matched' else '指定角度'}：θ={orientation['theta_deg']:.6g}°、φ={orientation['phi_deg']:.6g}°，"
                   f"和频输出 {result['converted_power_w']:.6g} W；折射率与d_eff由来源数据和方向计算。",
         "assumptions":[*result["assumptions"],orientation["validity"]["basis"],
@@ -75,7 +86,7 @@ def directional_conversion(args):
 RESOLVED_MODEL_PORT=Port(quantity="nonlinear.three-wave-parameters",label="已解析晶体方向与三波参数",unit="1",scale=1,shape="state")
 
 
-DIRECTIONAL_CRYSTAL_STUDY=Study("crystal_directional_conversion","KTP/LBO 晶轴方向与单程转换","1",
+DIRECTIONAL_CRYSTAL_STUDY=Study("crystal_directional_conversion","晶轴方向与单程转换","1",
     "选择有来源的室温晶体工况和角度（留空自动相位匹配），自动计算三个有效折射率及张量投影，并调用耗尽三波引擎求实际功率。",
     DirectionalCrystal,directional_conversion,
     metrics={"theta_deg":"θ / °","phi_deg":"φ / °","d_eff_pm_per_v":"d_eff / pm·V⁻¹",
@@ -98,7 +109,7 @@ class ResolvedCrystalPulse(StrictInput):
         description="直接连接晶体方向研究的resolved_model输出；保留其色散、张量、长度、面积、温度、损耗和来源。")
     ports:list[str]=Field(min_length=3,max_length=3,title="第一输入、第二输入、和频输出通道",
         description="按此顺序填上游通道uid。两输入必须已存在；第三个可创建零种子输出。需要声明实际偏振/晶轴配准。")
-    quasi_cw_basis:Note=Field(title="准连续包络及晶轴配准依据",
+    quasi_cw_basis: str = Field(default="", title="准连续包络及晶轴配准依据",
         description="确认脉冲变化远慢于群延迟与材料响应；写明各输入通道对应的晶体本征偏振。不适用于飞秒或未建模走离。")
     full_period_ns:Positive|None=Field(default=None,title="完整重复周期 / ns（可选）",
         description="仅在波形覆盖完整重复周期时填写，才发布该晶体周期平均沉积热；不能从截取的单脉冲重建平均功率。")

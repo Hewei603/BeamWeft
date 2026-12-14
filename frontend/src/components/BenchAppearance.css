@@ -1,26 +1,27 @@
 .app:has(.case-workspace) { background:var(--ui-bg); }
 .case-project-bar .tab-row .tab.active { color:#ade6d7; border-bottom-color:#80c8b4; }
 .optical-bench {
-  --bench-border:var(--ui-border); --bench-ink:var(--ui-text); --bench-panel:#1d2e38; --bench-control:var(--ui-control);
-  --bench-chart-height:clamp(336px,55svh,640px);
-  border-color:var(--bench-border); border-radius:10px; background:var(--ui-inset); color:var(--bench-ink);
+  --bench-border:var(--ui-border); --bench-ink:var(--ui-text); --bench-panel:var(--ui-panel); --bench-control:var(--ui-control);
+  --bench-chart-height:clamp(360px,58svh,660px);
+  border:1px solid var(--bench-border); border-radius:var(--radius-lg); background:var(--ui-inset); color:var(--bench-ink);
   font-family:'Inter','Segoe UI','Microsoft YaHei',sans-serif;
+  box-shadow:0 8px 32px rgba(2,6,12,0.42);
 }
-.optical-bench .bench-toolbar { background:var(--ui-panel); border-bottom-color:var(--bench-border); }
-.optical-bench .bench-head { padding:.38rem .85rem; }
-.optical-bench .bench-actions select,.optical-bench .bench-caption select { min-height:2rem; padding-block:.25rem; }
-.bench-heading h2 { letter-spacing:-.035em; }
-.bench-heading h2::before { content:''; display:inline-block; width:3px; height:.85em; margin-inline-end:.5rem;
-  border-radius:2px; background:#93d7c3; }
-.optical-bench .btn,.optical-bench .bench-head select,.optical-bench .bench-caption select { border-radius:.45rem; }
+.optical-bench .bench-toolbar { background:var(--ui-surface); border-bottom:1px solid var(--ui-border-subtle); }
+.optical-bench .bench-head { padding:.42rem .9rem; }
+.optical-bench .bench-actions select,.optical-bench .bench-caption select { min-height:2rem; padding-block:.22rem; }
+.bench-heading h2 { letter-spacing:-.03em; font-size:1rem; font-weight:600; }
+.bench-heading h2::before { content:''; display:inline-block; width:3px; height:.85em; margin-inline-end:.48rem;
+  border-radius:2px; background:linear-gradient(180deg, var(--ui-accent), var(--ui-champagne)); }
+.optical-bench .btn,.optical-bench .bench-head select,.optical-bench .bench-caption select { border-radius:var(--radius-sm); }
 .optical-bench .btn-secondary,.optical-bench .bench-head select,.optical-bench .bench-caption select {
-  border:1px solid #39505a; background:var(--bench-control); color:#dbe7eb;
+  border:1px solid var(--ui-border); background-color:var(--bench-control); color:var(--ui-text);
 }
-.optical-bench .btn-secondary:hover:not(:disabled) { border-color:#70918f; background:#1e343c; }
+.optical-bench .btn-secondary:hover:not(:disabled) { border-color:rgba(94,234,212,0.4); background:var(--ui-control-hover); }
 .optical-bench .bench-diagram { background:var(--ui-inset); }
 .optical-bench .bench-plot-scroll {
-  background:linear-gradient(160deg,#10232d 0%,#0b1921 56%,#0a151d 100%);
-  border:1px solid #293f49; border-radius:.65rem; margin:.6rem 0;
+  background:radial-gradient(ellipse 80% 55% at 50% 0%, rgba(20,122,112,0.08), transparent 70%), linear-gradient(180deg,#081017 0%,#060b10 100%);
+  border:1px solid var(--ui-border-subtle); border-radius:var(--radius-md); margin:.5rem 0;
 }
 .optical-bench .bench-svg { margin:.45rem 0 0; }
 .bench-envelope-area { fill:#72d7ce; fill-opacity:.115; pointer-events:none; stroke:none; }
@@ -35,8 +36,8 @@
 .bench-caption .bench-state { margin-inline-start:auto; }
 .optical-bench .bench-legend { border-bottom:1px solid #293b45; padding-bottom:.5rem; }
 .optical-bench .bench-caption label.bench-projection { display:inline-flex; flex-direction:row; align-items:center; gap:.35rem; margin:0; color:#b3c6d1; font-size:.8rem; white-space:nowrap; }
-.optical-bench .bench-projection select,.optical-bench .bench-viewport > select { width:auto; max-width:100%; border:1px solid #39505a; border-radius:.4rem; background:var(--bench-control);
-  color:#dbe7eb; min-height:1.85rem; padding-inline:.45rem; font:inherit; }
+.optical-bench .bench-projection select,.optical-bench .bench-viewport > select { width:auto; max-width:100%; border:1px solid #39505a; border-radius:.4rem; background-color:var(--bench-control);
+  color:#dbe7eb; min-height:1.85rem; padding-inline:.48rem; font:inherit; }
 .bench-engineering.primary { color:#72d7ce; }
 .bench-engineering.incident { color:#f3b97f; }
 .bench-engineering.primary.baseline { color:#a4bfbc; }

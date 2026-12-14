@@ -1,7 +1,7 @@
 """Database engine and session management."""
 import logging
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.schema import CreateIndex
@@ -19,6 +19,19 @@ else:
     engine_kwargs.update({"pool_size": 10, "max_overflow": 20})
 
 engine = create_engine(settings.database_url, **engine_kwargs)
+if (engine.dialect.name == "sqlite" and engine.url.database not in (None, "", ":memory:")
+        and engine.url.query.get("mode") != "memory"):
+    @event.listens_for(engine, "connect")
+    def configure_sqlite(connection, _record):
+        cursor = connection.cursor()
+        try:
+            cursor.execute("PRAGMA busy_timeout=15000")
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cursor.close()
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

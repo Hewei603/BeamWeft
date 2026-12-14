@@ -22,10 +22,21 @@ sys.path.insert(0, str(REPO / "backend"))
 from app.storage_paths import PREVIOUS_PROJECT_SUFFIX, PROJECT_SUFFIX, database_path, library_data_root
 
 
+def saved_opening_marker(stream):
+    from app.open_case import _read_json, opening_view
+    with zipfile.ZipFile(stream) as archive:
+        records = _read_json(archive, "manifest.json")["generated_contents"]
+        view = opening_view(archive, records)
+    return {"opening_" + field: view.get(field) for field in ("revision_id", "chain_id", "study_id")}
+
+
 def document_route(origin, marker):
     path = origin + f"/cases/{marker['case_id']}"
-    revision = marker.get("opening_revision_id")
-    return path if revision is None else f"{path}?model_revision={revision}"
+    for field, query in (("revision_id", "model_revision"), ("chain_id", "chain"), ("study_id", "study")):
+        selected = marker.get("opening_" + field)
+        if selected is not None:
+            return f"{path}?{query}={selected}"
+    return path
 
 
 def serve(folder, marker, port, show_browser, document=None, assets=None):
@@ -78,12 +89,19 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
                     raise ApiError(409, str(exc)) from exc
 
             @app.post("/api/document/save")
-            def save_document(request: Request, revision_id: int | None = None, selection: str | None = None):
+            def save_document(request: Request, revision_id: int | None = None, selection: str | None = None,
+                              chain_id: int | None = None, study_id: int | None = None):
                 local_write(request)
+                if all(selected is None for selected in (revision_id, chain_id, study_id)):
+                    chain_id = app.state.opened_case.get("opening_chain_id")
+                    study_id = app.state.opened_case.get("opening_study_id")
+                new_view = {}
 
                 def snapshot(path):
-                    return write_case_snapshot(
-                        engine, marker["case_id"], Principal(actor="desktop", role="user"), path, revision_id)
+                    title = write_case_snapshot(engine, marker["case_id"], Principal(actor="desktop", role="user"),
+                                                path, revision_id, chain_id=chain_id, study_id=study_id)
+                    new_view.update(saved_opening_marker(path))
+                    return title
 
                 try:
                     target = destinations.take(selection) if selection is not None else None
@@ -91,7 +109,7 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
                         if target is None or target.path == document.path:
                             receipt = document.save(snapshot, selection=target)
                             app.state.opened_case = {**app.state.opened_case, "sha256": receipt["sha256"],
-                                                     "opening_revision_id": revision_id}
+                                                     **new_view}
                             return receipt
                         receipt = target.write(snapshot)
                 except (PackageError, ValueError, OSError) as exc:
@@ -211,13 +229,12 @@ def main():
                           UPLOAD_DIR=str(folder / "uploads"), VECTOR_STORE_DIR=str(folder / "vectors"),
                           MIGRATE_LEGACY_ON_START="false", AUTO_CREATE_TABLES="true", REQUIRE_AUTH="false",
                           RETRIEVAL_BACKEND="sql_json", CORS_ORIGINS="[]")
-        from app.open_case import open_stream, opening_revision
+        from app.open_case import open_stream
         _, marker = open_stream(source, folder.parent, folder.name)
         # In-place saves reuse the working database. The file can now open on
         # a different revision from the one used to create that database.
         if digest != folder.name:
-            with zipfile.ZipFile(source) as archive:
-                marker = {**marker, "sha256": digest, "opening_revision_id": opening_revision(archive)}
+            marker = {**marker, "sha256": digest, **saved_opening_marker(source)}
         if recovered_from:
             marker = {**marker, "recovered_from": recovered_from}
     if args.extract_only:

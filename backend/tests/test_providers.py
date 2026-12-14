@@ -214,7 +214,7 @@ def test_cn_provider_deepseek_uses_openai_client(monkeypatch):
     provider = get_ai_provider()
     get_settings.cache_clear()
     assert provider.__class__.__name__ == "OpenAIProvider"
-    assert provider.model == "deepseek-chat"
+    assert provider.model == "deepseek-flash"
     assert "deepseek.com" in provider.base_url
 
 

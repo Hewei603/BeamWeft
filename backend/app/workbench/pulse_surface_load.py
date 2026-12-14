@@ -1,4 +1,5 @@
 """Single-colour pulse fluence at a registered optical surface and condition-matched LIDT comparison."""
+from itertools import accumulate
 import math
 from typing import Literal
 
@@ -23,7 +24,7 @@ class Exposure(StrictInput):
 
 
 class Rating(Exposure):
-    source: Note = Field(title="对应器件的测试记录或厂商依据")
+    source: str = Field(default="", title="对应器件的测试记录或厂商依据")
     wavelength_nm: Positive = Field(title="测试波长 / nm")
     fwhm_ns: tuple[Positive,Positive] = Field(title="测试资料覆盖的强度 FWHM 范围 / ns")
     peak_fluence_j_cm2: Positive = Field(title="同一光斑定义下的峰值 LIDT / (J/cm²)")
@@ -35,10 +36,11 @@ class Rating(Exposure):
 
 
 class SurfaceLoad(StrictInput):
+    scaling_mode: Literal["strict", "iso_pulse_duration"] = "iso_pulse_duration"
     waveform: PowerWaveform = Field(title="样品面的一次完整单色脉冲或单脉冲周期")
     operating: Exposure = Field(title="实际工况")
     threshold: Rating | None = Field(default=None,title="可选的同条件实测阈值")
-    registration_basis: Note = Field(title="脉冲窗口、表面光斑、偏振、清洁状态及试验匹配依据")
+    registration_basis: str = Field(default="", title="脉冲窗口、表面光斑、偏振、清洁状态及试验匹配依据")
 
 
 def surface_load(p):
@@ -64,6 +66,8 @@ def surface_load(p):
     multiplier=2 if op.profile=="gaussian_1e2" else 1
     fluence=energy*multiplier/area
     issues=[]
+    warnings = []
+    reference_duration = effective_threshold = None
     threshold=p.threshold
     if threshold is None:
         issues.append("缺少该受光面与脉冲工况下的损伤阈值。")
@@ -73,22 +77,40 @@ def surface_load(p):
             same=(math.isclose(operating_value,test_value,rel_tol=1e-8) if isinstance(operating_value,float)
                   else operating_value==test_value)
             if not same:
-                issues.append(f"实际工况与阈值测试不匹配：{Exposure.model_fields[field].title}")
+                if p.scaling_mode != "strict" and field in {"radius_x_mm", "radius_y_mm"}:
+                    warnings.append(f"{Exposure.model_fields[field].title}：测试 {test_value:g}，工作 {operating_value:g}。")
+                else:
+                    issues.append(f"实际工况与阈值测试不匹配：{Exposure.model_fields[field].title}")
         if not math.isclose(wave.wavelength_nm,threshold.wavelength_nm,rel_tol=1e-8):
             issues.append("波长与阈值测试不匹配。")
-        if not threshold.fwhm_ns[0]<=fwhm<=threshold.fwhm_ns[1]:
-            issues.append("实算脉冲 FWHM 超出阈值资料的覆盖区间。")
-    ratio=None if issues else fluence/threshold.peak_fluence_j_cm2
+        effective_threshold = threshold.peak_fluence_j_cm2
+        reference_duration = min(max(fwhm, threshold.fwhm_ns[0]), threshold.fwhm_ns[1])
+        if reference_duration != fwhm:
+            if p.scaling_mode == "strict":
+                issues.append("实算脉冲 FWHM 超出阈值资料的覆盖区间。")
+            else:
+                effective_threshold *= math.sqrt(fwhm / reference_duration)
+                warnings.append(f"阈值由 {reference_duration:g} ns 按脉宽平方根折算至 {fwhm:g} ns。")
+    ratio=None if issues else fluence/effective_threshold
     return {"status":"partial" if issues else "completed", "pulse_energy_j":float(energy),"fwhm_ns":fwhm,
             "peak_fluence_j_cm2":float(fluence),"peak_irradiance_w_cm2":peak*multiplier/area,
+            "load_plot":{"time_ns":t.tolist() if hasattr(t,"tolist") else list(t),
+                "fluence_j_cm2": [float(v)*multiplier/area for v in accumulate(
+                    [0., *(0.5*(a+b)*(y-x)*1e-9 for x,y,a,b in zip(t,t[1:],power,power[1:]))])],
+                "threshold_j_cm2": [effective_threshold if not issues else None]*len(t)},
             "threshold_ratio":ratio,"threshold_state":"unassessed" if issues else
             ("at_or_above_test_threshold" if ratio>=1 else "below_test_threshold"),
-            "warnings":issues or (["计算峰值通量已达到或超过所给实测阈值。"] if ratio>=1 else []),
+            "scaled_from_test_ns":reference_duration if reference_duration != fwhm else None,
+            "effective_threshold_j_cm2":effective_threshold if not issues else None,
+            "safety_margin":1 / ratio if ratio else None,
+            "warnings":warnings + (issues or (["计算峰值通量已达到或超过所给实测阈值。"] if ratio>=1 else [])),
             "assumptions":[p.registration_basis,"光斑两半径在受光面定义，沿脉冲不变；按原时间网格积分。低于所给阈值只表示该试验条件下的数值比较。"]}
 
 
 SURFACE_LOAD=Study("compare_pulse_surface_load","单脉冲表面通量与损伤阈值核对","1",
     "由样品面单色功率波形和椭圆光斑计算峰值通量、辐照度；对照相同器件及试验条件的LIDT。缺参或条件不符保留负荷，阈值比较留空。",
-    SurfaceLoad,surface_load,metrics={"peak_fluence_j_cm2":"峰值通量 / J·cm⁻²","peak_irradiance_w_cm2":"峰值辐照度 / W·cm⁻²",
+    SurfaceLoad,surface_load,chart=("时间 / ns", "通量 / J·cm⁻²", [
+        ("累计通量", "load_plot.time_ns", "load_plot.fluence_j_cm2", "lines"),
+        ("测试阈值", "load_plot.time_ns", "load_plot.threshold_j_cm2", "lines")]), metrics={"peak_fluence_j_cm2":"峰值通量 / J·cm⁻²","peak_irradiance_w_cm2":"峰值辐照度 / W·cm⁻²",
         "fwhm_ns":"实际 FWHM / ns","threshold_ratio":"实际通量 / 实测阈值","threshold_state":"阈值比较"},
     input_ports={"waveform":WAVEFORM_PORT},keywords=("LIDT","损伤","非线性晶体","阈值","峰值通量","脉冲","风险"))

@@ -4,6 +4,7 @@ import math
 import re
 
 import numpy as np
+from .chain_channels import generated_at, material_family
 
 from ..physics.apertures import aperture_mask
 from ..physics.nonlinear_field import propagate_field
@@ -22,6 +23,10 @@ RECEIVER_METHOD = "waveform_receiver_readout"
 
 def supports_spatial_snapshot(node):
     method = getattr(node, "method", None)
+    if getattr(node,"stage_type",None) or (getattr(node,"section",None) and method in {
+            "single_pass_shg","single_pass_sfg","single_pass_dfg_opa","single_pass_raman",
+            "frantz_nodvik_amplifier","ultrafast_dispersion_compressor"}):
+        return True
     if method == CRYSTAL_METHOD:
         return True
     if method != RAMAN_METHOD:
@@ -77,6 +82,7 @@ class Slice:
 
 class RegisteredSnapshot:
     def __init__(self, graph, records, cells, spacing):
+        self.graph = graph
         self.nodes = {node.uid: node for node in graph.nodes}
         self.records = records
         self.inputs = {(edge.to_node, edge.to_input): edge for edge in graph.edges}
@@ -87,6 +93,8 @@ class RegisteredSnapshot:
         self.conversions = []
         self.receivers = []
         self.saved_fields = {}
+        self.unit_power_sources = set()
+        self.interfaces = []
         self.issues = []
 
     def edge(self, uid, name):
@@ -104,7 +112,9 @@ class RegisteredSnapshot:
                    if link.from_.node == source_uid and link.to.node == target_uid
                    and (target_path is None or link.to.path_uid == target_path)
                    and _lambda(self.nodes[source_uid], link.from_.path_uid) is not None
-                   and _same(_lambda(self.nodes[source_uid], link.from_.path_uid), wavelength_nm)
+                   and (_same(_lambda(self.nodes[source_uid], link.from_.path_uid), wavelength_nm) or
+                        link.from_.path_uid == "primary" and any(_same(value, wavelength_nm) for value in
+                        generated_at(self.graph, self.nodes[source_uid], link.from_.plane_uid)))
                    and _lambda(self.nodes[target_uid], link.to.path_uid) is not None
                    and _same(_lambda(self.nodes[target_uid], link.to.path_uid), wavelength_nm)]
         _need(len(choices) == 1, "跨段光场需要唯一、同波长的已登记参考面连接。")
@@ -203,7 +213,7 @@ class RegisteredSnapshot:
         declared_material = element[1].index_reference
         crystal = self.record(resolved.from_node)["output"].get("crystal")
         if declared_material and declared_material.model and crystal:
-            _need(declared_material.model.casefold() == crystal.casefold(), "实体介质的登记材料与非线性计算的晶体不符。")
+            _need(material_family(declared_material.model) == material_family(crystal), "实体介质的登记材料与非线性计算的晶体不符。")
         _need(element[1].aoi_deg == 0, "此横向非线性模型需要正入射晶体。")
         role = self.edge(uid, "waveform")
         _need(role.from_port == "waveform", "晶体输入须使用上游原始波形的通道身份。")
@@ -235,7 +245,7 @@ class RegisteredSnapshot:
                 clipped_w[name] = float(np.sum(np.abs(values[~mask]) ** 2) * self.spacing ** 2)
                 values *= mask
             fields.append(values)
-        solution = propagate_field(model, fields, self.spacing, profile_samples=9)
+        solution = propagate_field(model, fields, self.spacing, walkoff_xy_mrad=model.get("walkoff_xy_mrad"), profile_samples=9)
         updated = dict(frame.fields)
         for channel_index, (name, values, wavelength, index) in enumerate(zip(
                 names, solution["fields"], solution["wavelengths_nm"], solution["refractive_indices"], strict=True)):
@@ -286,6 +296,12 @@ class RegisteredSnapshot:
 
 def _snapshot(graph, order, records, cells, spacing, running):
     state = RegisteredSnapshot(graph, records, cells, spacing)
+    legacy = any(getattr(node,"field_binding",None) or getattr(node,"method",None) in (CRYSTAL_METHOD,RAMAN_METHOD)
+                 and not node.section for node in graph.nodes)
+    if any(getattr(n,"stage_type",None) for n in graph.nodes) or not legacy and (
+        graph.physical_links or any(getattr(n,"section",None) and supports_spatial_snapshot(n) for n in graph.nodes)):
+        from .stage_spatial import stage_snapshot
+        return stage_snapshot(state,order,running)
     conversion_uids = {node.uid for node in graph.nodes if supports_spatial_snapshot(node)}
     for uid in order:
         method = getattr(state.nodes[uid], "method", None)
@@ -310,25 +326,53 @@ def _snapshot(graph, order, records, cells, spacing, running):
 
 def run_spatial_snapshot(graph, order, records, running=lambda: True):
     """Return proof-bearing measurements, plus separate packed receiver grids."""
-    if not any(supports_spatial_snapshot(node) for node in graph.nodes):
+    if not graph.physical_links and not any(supports_spatial_snapshot(node) for node in graph.nodes):
         return None, {}
     mode = "upstream-pulse-peak"
     window = 3.2
-    state = _snapshot(graph, order, records, 256, window / 256, running)
+    staged = any(getattr(n,"stage_type",None) for n in graph.nodes)
+    fine_cells,coarse_cells = (192,128) if staged else (256,192)
+    state = _snapshot(graph, order, records, fine_cells, window / fine_cells, running)
     convergence = None
     if state.receivers and not state.issues and running():
-        coarse = _snapshot(graph, order, records, 192, window / 192, running)
+        coarse = _snapshot(graph, order, records, coarse_cells, window / coarse_cells, running)
         convergence = _compare_grids(state, coarse)
+        for count in (256,384,512) if staged else (384,512):
+            if convergence["passed"] or not running():
+                break
+            refined = _snapshot(graph, order, records,count,window/count,running)
+            convergence = _compare_grids(refined,state)
+            state = refined
         if not convergence["passed"]:
             state.issues.append({"uid": "sampling", "message": "横向网格复算未通过，暂不能发布接收面光斑。"})
             state.segments, state.conversions, state.receivers, state.saved_fields = [], [], [], {}
-    assumptions = ["热腔等效热透镜的 TEM00 出射场，零厚度输出镜的正向出射侧。",
-                   "晶体以准连续瞬时包络、准轴衍射和理想平面界面计算。当前路径未登记走离或群延迟。"]
+    assumptions = ["谐振腔采用两轴往返矩阵的基模。晶体求解准连续横向包络和近轴衍射，按登记的逐波走离量传播。"]
+    if state.unit_power_sources:
+        assumptions.append("以下几何源按单位入射功率计算束宽和相对强度："+"、".join(sorted(state.unit_power_sources))+"。")
     if any(row.get("process") == "raman" for row in state.conversions):
         assumptions.append("受激拉曼计算使用登记的独立连续 Stokes 场，并计入抽运耗尽、吸收和声子热。")
+    # Coincident interfaces share one longitudinal coordinate, including when
+    # a user joins to an interior observation station in the receiving section.
+    layouts = {node.uid:node for node in graph.nodes if node.kind == "layout"}
+    downstream = {link.to.node for link in graph.physical_links}
+    origins = {uid:0. for uid in layouts if uid not in downstream}
+    for _ in layouts:
+        pending = [link for link in graph.physical_links if link.from_.node in origins and link.to.node not in origins]
+        if not pending:
+            break
+        for link in pending:
+            left = _station(layouts[link.from_.node],link.from_)
+            right = _station(layouts[link.to.node],link.to)
+            origins[right.layout_uid] = origins[left.layout_uid] + left.z_mm - right.z_mm
+    for segment in state.segments:
+        origin = origins.get(segment["node_uid"],0.)
+        for sample in segment["samples"]:
+            sample["system_z_mm"] = origin + sample["z_mm"]
     return {"status": "completed" if not state.issues and state.receivers else "partial" if state.conversions else "blocked",
-            "mode": mode, "segments": state.segments, "conversions": state.conversions,
+            "mode": mode, "segments": state.segments, "conversions": state.conversions,"section_origins_mm":origins,
             "receivers": state.receivers, "issues": state.issues, "spacing_mm": state.spacing, "cells": state.cells,
+            "unit_power_sources": sorted(state.unit_power_sources),
+            "interfaces":state.interfaces,
             "grid_convergence": convergence, "assumptions": assumptions}, state.saved_fields
 
 

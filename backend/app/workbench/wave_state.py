@@ -54,18 +54,20 @@ class FresnelMedium(StrictInput):
     kind: Literal["medium"]
     length_mm: float = Field(ge=0, le=1e6)
     index: float = Field(ge=1, le=5)
+    tangential_scale: float = Field(default=1., gt=0, exclude_if=lambda value: value == 1.)
 
     def section(self):
-        return UniformSection(self.length_mm, self.index)
+        return UniformSection(self.length_mm, self.index, self.tangential_scale)
 
 
 class FresnelPhase(StrictInput):
     kind: Literal["phase"]
     c_t_per_mm: float
     c_s_per_mm: float
+    tangential_magnification: float = Field(default=1.,gt=0,exclude_if=lambda v:v==1.)
 
     def section(self):
-        return QuadraticSurface(self.c_t_per_mm, self.c_s_per_mm)
+        return QuadraticSurface(self.c_t_per_mm, self.c_s_per_mm,self.tangential_magnification)
 
 
 Section = Annotated[FresnelMedium | FresnelPhase, Field(discriminator="kind")]
@@ -100,10 +102,12 @@ class FresnelElement(StrictInput):
         for section in sections:
             if isinstance(section, UniformSection):
                 if section.length_mm:
-                    frozen.append(FresnelMedium(kind="medium", length_mm=section.length_mm, index=section.index))
+                    frozen.append(FresnelMedium(kind="medium", length_mm=section.length_mm, index=section.index,
+                                                tangential_scale=section.tangential_scale))
             elif isinstance(section, QuadraticSurface):
-                if section.tangential or section.sagittal:
-                    frozen.append(FresnelPhase(kind="phase", c_t_per_mm=section.tangential, c_s_per_mm=section.sagittal))
+                if section.tangential or section.sagittal or section.tangential_magnification != 1:
+                    frozen.append(FresnelPhase(kind="phase", c_t_per_mm=section.tangential, c_s_per_mm=section.sagittal,
+                                              tangential_magnification=section.tangential_magnification))
             else:
                 raise ValueError(f"当前标量场方法无法传播「{element.name}」声明的物理传输。")
         law = None

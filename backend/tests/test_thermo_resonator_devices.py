@@ -75,7 +75,9 @@ def test_failure_preserves_rows_and_never_labels_transients_converged():
     assert run_coupled_scan(unstable)["rows"][0]["status"] == "unstable"
     partial = run_coupled_scan(CoupledLaserScan(operation="cw",max_iterations=1,pump_powers_w=[0,20]))
     assert partial["status"] == "partial" and partial["converged_points"] == 1
-    assert partial["rows"][1]["status"] == "thermal_not_converged"
+    trial = partial["rows"][1]
+    assert trial["status"] == "thermal_not_converged" and not trial["publishable"]
+    assert trial["output_w"] is None and trial["iteration_log"][-1]["output_w"] is not None
     with pytest.raises(ValueError):
         CoupledLaserScan(pump_powers_w=[-1])
 

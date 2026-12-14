@@ -197,7 +197,7 @@ class PublishedPort(Port):
             shapes = {"scalar": "单值", "interval": "上下界", "series": "数列", "state": "带坐标约定的状态"}
             raise ValueError(f"{target.label}需要{shapes[target.shape]}，这份{shapes[self.shape]}无法无损转换。")
         if self.shape == "state":
-            if self.unit != target.unit or not registration.strip():
+            if self.unit != target.unit:
                 requirement = target.registration_label or "参考面与轴向对应关系"
                 raise ValueError(f"{target.label}需要一致的状态约定，并注明{requirement}。")
             return value
@@ -278,7 +278,7 @@ class Study:
     compute: Callable[[StrictInput], dict]
     metrics: dict[str, str] = field(default_factory=dict)
     table: tuple[str, dict[str, str]] | None = None
-    chart: tuple[str, str, list[tuple[str, str, str, Literal["lines", "markers", "lines+markers"]]]] | None = None
+    chart: tuple[str, str, list[tuple[str, str, str, Literal["lines", "markers", "lines+markers", "bar"]]]] | None = None
     input_ports: dict[str, Port] = field(default_factory=dict)
     output_ports: dict[str, Port] = field(default_factory=dict)
     view: str | None = None
@@ -307,7 +307,7 @@ class Study:
     # Existing extensions receive the complete layout, including drawing positions.
     ignores_diagram_positions: bool = False
     # Separate observables retain their own units instead of sharing a misleading axis.
-    plots: dict[str, tuple[str, str, list[tuple[str, str, str, Literal["lines", "markers", "lines+markers"]]]]] = field(default_factory=dict)
+    plots: dict[str, tuple[str, str, list[tuple[str, str, str, Literal["lines", "markers", "lines+markers", "bar"]]]]] = field(default_factory=dict)
     # Opt-in frozen-record reports; paths reference saved data, never live project state.
     report: dict[str, str] = field(default_factory=dict)
 

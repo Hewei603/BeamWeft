@@ -12,6 +12,9 @@ WAIST_OFFSETS = (-5, -2, -1, -.5, -.25, .25, .5, 1, 2, 5)
 def uniform_depths(q, n, length, count):
     depths = set(np.linspace(0, length, count))
     focus, rayleigh = -q.real * n, q.imag * n
+    tolerance = 32*math.ulp(max(1., length, abs(focus)))
+    if -tolerance <= focus < 0 or length < focus <= length+tolerance:
+        focus = min(length,max(0.,focus))
     # The waist can lie just outside this component while its strongly
     # curved near field remains inside (e.g. on the other side of a face).
     depths.update(focus + offset * rayleigh for offset in WAIST_OFFSETS

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-13 — Free Optical Bench, Commercial Palette & Dual-Theme Overhaul
+
+- **Unified Free Optical Bench (`自由实验台`) & Multi-Stage Launchpad (`多级整机`)**: Simplified navigation, added 1-click `+ 泵浦耦合` front 808 nm pump arm attachment directly on any bench, replaced empty multi-stage canvas with a clean launchpad (zero phantom pump node, 1-click import from Free Bench as Stage 1), and made `＋ 新建工程` open immediately with inline title renaming.
+- **Visual 6-Category Optical Device Catalog, 5 Templates & Reusable Modules**: Replaced raw `<select>` insertion with a searchable 27-optic visual palette (`OpticCatalogPalette`), 5 ready-to-run laser templates, and local reusable custom module saving (`我的组合`).
+- **Continuous Scrub-Bar Controls & Lab Gestures**: Added dual-mode scrubbable numeric bars (`↔` horizontal drag + hairline slider + exact typing), unlocked M1 first-mirror spacing adjustment, added 1-click element bypass/restore (`⊘ 旁路移出`), `Ctrl+D` duplicate, 1D/2D scan click-to-apply, and automatic viewport re-framing from sub-mm microchip cavities to multi-meter relays.
+- **Ceramic Light & Obsidian Dark Balance + Local-First UX**: Removed global red error banners when optional AI/Codex CLI is unconfigured, balanced Ceramic Light contrast across buttons/panels/selects/power readouts, eliminated dark↔light switch flicker, and validated across 274 frontend tests + freehand multi-case browser audits.
+
 ## 1.9.1 — 2026-11-22
 
 - Use BeamWeft for the application, launch and update scripts, documentation, and Windows distribution.

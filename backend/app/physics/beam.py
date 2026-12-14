@@ -48,9 +48,11 @@ def free_space(distance_mm: float) -> np.ndarray:
     return np.array([[1.0, float(distance_mm)], [0.0, 1.0]])
 
 
-def thin_lens(focal_mm: float) -> np.ndarray:
+def thin_lens(focal_mm: float, aoi_deg: float = 0., plane: str = "tangential") -> np.ndarray:
     """Thin lens; positive focal length converges."""
-    return np.array([[1.0, 0.0], [-1.0 / float(focal_mm), 1.0]])
+    cosine = math.cos(math.radians(aoi_deg))
+    focal = float(focal_mm) * (cosine if plane == "tangential" else 1 / cosine)
+    return np.array([[1.0, 0.0], [-1.0 / focal, 1.0]])
 
 
 def thermal_lens(focal_mm: float) -> np.ndarray:
@@ -96,13 +98,17 @@ def interface_curved(radius_mm: float, n1: float, n2: float) -> np.ndarray:
     return np.array([[1.0, 0.0], [(n1 - n2) / (n2 * r), n1 / n2]])
 
 
-def slab(thickness_mm: float, n: float) -> np.ndarray:
+def slab(thickness_mm: float, n: float, aoi_deg: float = 0., plane: str = "tangential",
+         brewster: bool = False, n_env: float = 1.) -> np.ndarray:
     """A plane-parallel slab of index ``n`` immersed in air.
 
     Equivalent single matrix ``[[1, t/n], [0, 1]]`` (the well-known focal-shift
     result); the surrounding index is assumed 1 on both sides.
     """
-    return np.array([[1.0, float(thickness_mm) / float(n)], [0.0, 1.0]])
+    angle = math.atan(n / n_env) if brewster and not aoi_deg else math.radians(aoi_deg)
+    cosine_t = math.sqrt(1 - (n_env * math.sin(angle) / n)**2)
+    scale = math.cos(angle) / cosine_t if plane == "tangential" else 1.
+    return free_space(float(thickness_mm) / n * scale**2)
 
 
 def matrix(a: float, b: float, c: float, d: float) -> np.ndarray:

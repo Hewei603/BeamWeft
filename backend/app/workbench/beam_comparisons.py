@@ -41,10 +41,8 @@ class ReadingQuery(ReadProject):
 class WidthBounds(StrictInput):
     tangential: float | None = Field(default=None, ge=0)
     sagittal: float | None = Field(default=None, ge=0)
-    source: str = Field(
-        min_length=1,
+    source: str = Field(default="",
         max_length=500,
-        pattern=r"\S",
         description="Documented absolute bounds on measured widths in the original unit and definition. Do not insert a standard deviation as a hard bound.",
     )
 
@@ -70,9 +68,7 @@ class CompareBeam(StrictInput):
         description="Optional documented detector coordinate: unfolded z from the shared origin or depth from the source element entrance, according to position_reference. Omit to use the original registered position.",
     )
     registration_note: str = Field(
-        min_length=1,
-        max_length=800,
-        pattern=r"\S",
+        default="", max_length=800,
         description="Evidence for shared physical datum or moving mount, beam, axis orientation, and relevant run conditions. Ask if the mapping is unknown.",
     )
     data_role: DataRole = Field(

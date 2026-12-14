@@ -4,9 +4,12 @@ from pydantic import Field,model_validator
 from ..study_api import StrictInput,Study,Port
 from ..physics.pulse_amplifier import amplify_pulse
 from .nonlinear_power import PowerWaveform,WAVEFORM_PORT
+from .gain_medium import GainMedium
+from .stage_waveforms import GAIN_RATIO
+from .project_outputs import LENGTH
 
 
-class FrantzNodvik(StrictInput):
+class FrantzNodvik(GainMedium):
     waveform:PowerWaveform=Field(title="入射单波长功率波形")
     gain_wavelength_nm:float=Field(default=1064,gt=0,title="受激截面所对应信号波长 / nm")
     small_signal_power_gain:float=Field(default=3,ge=1,le=1e12,title="脉冲到达时小信号功率增益 G₀")
@@ -19,10 +22,10 @@ class FrantzNodvik(StrictInput):
     input_transmission:float=Field(default=1,ge=0,le=1,title="增益段入口被动功率透过率")
     output_transmission:float=Field(default=1,ge=0,le=1,title="增益段出口被动功率透过率")
     pump_during_pulse_w:float=Field(default=0,ge=0,title="脉冲期间补泵 / W",description="本方法不含补泵，只接受0；初始储能由G₀给定。")
-    repetition_rate_hz:float|None=Field(default=None,gt=0,title="重复频率 / Hz",description="本单次放大方法不重建重复运行，须留空；周期增益恢复需其他模型。")
+    repetition_rate_hz:float|None=Field(default=None,gt=0,title="重复频率 / Hz")
+    equilibrium_power_gain:float|None=Field(default=None,ge=1,title="脉冲间泵浦平衡增益")
     energy_tolerance:float=Field(default=1e-5,ge=1e-7,le=1e-3,title="输出波形能量积分相对容差")
-    basis:str=Field(default="设计假设：1064 nm Nd:YAG 四能级有效截面2.8e-19 cm²、上寿命230 µs；下态0.2 ns需依具体试样核对；初始增益是脉冲到达时给定值，未预测泵浦建立过程。",
-                    min_length=1,max_length=3000,title="材料与初始反转依据")
+    basis: str = Field(default="", max_length=3000,title="材料与初始反转依据")
 
     @model_validator(mode="after")
     def scope(self):
@@ -32,8 +35,6 @@ class FrantzNodvik(StrictInput):
             raise ValueError("输入波形波长与增益截面所对应波长不一致；请提供该波长的材料参数，不能沿用其他波长截面。")
         if self.pump_during_pulse_w!=0:
             raise ValueError("Frantz–Nodvik 短脉冲模型不含补泵，请使用含泵浦恢复的动态放大模型。")
-        if self.repetition_rate_hz is not None:
-            raise ValueError("单次预储能放大不能重建重复频率或平均功率；需显式模拟脉冲间增益恢复。")
         return self
 
 
@@ -47,6 +48,7 @@ AMPLIFIER_STUDY=Study("frantz_nodvik_amplifier","Frantz–Nodvik 短脉冲放大
     plots={"增益耗尽":("时间 / ns","瞬时功率增益",[("增益","profile.time_ns","profile.instantaneous_gain","lines")]),
            "剩余储能":("时间 / ns","储能 / J",[("储能","profile.time_ns","profile.remaining_stored_j","lines")])},
     table=("convergence_log",{"iteration":"细分轮次","samples":"波形点数","relative_energy_quadrature_error":"能量积分相对误差"}),
-    input_ports={"waveform":WAVEFORM_PORT},output_ports={"waveform":WAVEFORM_PORT,
+    input_ports={"waveform":WAVEFORM_PORT,"small_signal_power_gain":GAIN_RATIO,"gain_length_mm":LENGTH},output_ports={"waveform":WAVEFORM_PORT,
+        "remaining_small_signal_gain":GAIN_RATIO,
         "output_energy_j":Port(quantity="laser.predicted-pulse-energy",label="放大后脉冲能量",unit="J",scale=1)},
     keywords=("amplifier","放大器","Frantz","Nodvik","饱和放大","储能提取","MOPA"))

@@ -41,6 +41,25 @@ def isolated_provider_clients(monkeypatch):
     return calls
 
 
+def test_legacy_plaintext_key_storage_migrates_and_survives_reopen(tmp_path):
+    import json
+    import os
+    from types import SimpleNamespace
+    from app.agent_settings import read_overrides
+
+    path = tmp_path / ".agent-settings.json"
+    settings = SimpleNamespace(agent_settings_file=str(path))
+    legacy = {"ai_provider": "openai", "openai_api_key": "synthetic-roundtrip-api-key"}
+    path.write_text(json.dumps(legacy), encoding="utf8")
+    assert read_overrides(settings) == legacy
+    assert read_overrides(settings) == legacy
+    if os.name == "nt":
+        assert legacy["openai_api_key"] not in path.read_text(encoding="utf8")
+        assert json.loads(path.read_text(encoding="utf8"))["openai_api_key"].startswith("dpapi:v1:")
+    else:
+        assert path.stat().st_mode & 0o777 == 0o600
+
+
 def test_settings_read_existing_env_without_revealing_key(client, monkeypatch):
     monkeypatch.setenv("AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "secret-env-value")

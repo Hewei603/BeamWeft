@@ -52,7 +52,7 @@ def test_material_side_reference_inside_a_saved_window(client):
     assert material["launch_ray"]["t_offset_mm"] == pytest.approx(.112)
     assert material["tangential"]["curvature_mm"] == pytest.approx(6 + (1.5*z_rayleigh)**2/6)
     legs = {"sections":[{"length_mm":12,"next_medium_n":1}]}
-    assert run(client,root,"propagate_paraxial_sections",legs,{"input_beam":ref}).status_code == 422
+    assert run(client,root,"propagate_paraxial_sections",legs,{"input_beam":ref}).status_code == 200
     ref["registration"] = "窗口内 6 mm，同一坐标和 T/S 轴，顺光束方向。"
     assert run(client,root,"propagate_paraxial_sections",legs,{"input_air":ref}).status_code == 422
     result = run(client,root,"propagate_paraxial_sections",legs,{"input_beam":ref})

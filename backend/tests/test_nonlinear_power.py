@@ -141,7 +141,7 @@ def test_seed_survival_is_not_counted_as_net_conversion():
 
 
 @pytest.mark.parametrize("changes", [{"fundamental_w": -1}, {"effective_area_mm2": 0}, {"temperature_c": 40},
-    {"valid_wavelength_nm": [600, 1200]}, {"n_harmonic": 0}, {"parameter_basis": " "},
+    {"valid_wavelength_nm": [600, 1200]}, {"n_harmonic": 0},
     {"fundamental_nm": float("nan")}, {"fundamental_loss_per_mm": -1}])
 def test_invalid_or_outside_material_domain_rejected(changes):
     with pytest.raises(ValidationError):

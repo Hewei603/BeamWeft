@@ -50,6 +50,7 @@ def rezonator_reference():
 @pytest.fixture(autouse=True)
 def use_mock_ai_provider(monkeypatch, tmp_path):
     """Keep API tests deterministic even when the app container uses OpenAI."""
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
     monkeypatch.setenv("AI_PROVIDER", "mock")
     monkeypatch.setenv("AGENT_SETTINGS_FILE", str(tmp_path / "agent-settings.json"))
     # Literature search must never hit the network in tests: the mock source

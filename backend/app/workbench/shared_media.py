@@ -117,10 +117,15 @@ def resolved_host_route(path, anchors, host_wavelength_nm=None):
             index.update(interaction="reflect" if action == "legacy_reflect" else action,
                          interaction_source="legacy_reflection" if action == "legacy_reflect" else "explicit")
             if action == "transmit_thin":
-                # A zero-length uniform section is an identity for rays, Gaussian beams and sampled fields.
-                # Keep its aperture at the real surface. Substrate refraction and power are independent inputs.
-                optic = OpticalElement(uid=optic.uid, name=optic.name, kind="space", length_mm=0,
-                                       n=1., clear_aperture=optic.clear_aperture)
+                # Curvature is positive for a concave mirror facing the cavity.
+                # Transmission from that face through its plano substrate is a negative lens.
+                if optic.substrate_n and optic.substrate_n != 1 and optic.radius_mm:
+                    optic = OpticalElement(uid=optic.uid,name=optic.name,kind="lens",
+                        focal_mm=-optic.radius_mm/(optic.substrate_n-1),aoi_deg=optic.aoi_deg,
+                        clear_aperture=optic.clear_aperture)
+                else:
+                    optic = OpticalElement(uid=optic.uid, name=optic.name, kind="space", length_mm=0,
+                                           n=1., clear_aperture=optic.clear_aperture)
                 index["n"] = 1.
         elif choices and optic.uid in choices:
             issue = f"“{optic.name}”当前的元件模型没有可选透反端口，旧的支路选择与模型不符。请核对此元件及支路范围。"

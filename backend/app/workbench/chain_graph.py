@@ -17,6 +17,7 @@ from .studies import InputSource, StudyFailure, _output_value, run_study
 from .study_inputs import SaveVariant, save_variant, snapshot_request_key
 from .chain_spatial import run_spatial_snapshot, supports_spatial_snapshot
 from .sampled_field import SampledField
+from .chain_channels import generated_at
 
 
 CHAIN = "system_chain"
@@ -45,6 +46,16 @@ class ChainNode(StrictInput):
 class LayoutNode(ChainNode):
     kind: Literal["layout"]
     project: OpticalProject
+    stage_type: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    stage_output: "StageOutput | None" = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class StageOutput(StrictInput):
+    node: Identifier
+    port: str
+    channel_uid: str
+    wavelength_nm: float = Field(gt=0)
+    continuous: bool = False
 
 
 class RamanFieldBinding(StrictInput):
@@ -53,7 +64,16 @@ class RamanFieldBinding(StrictInput):
     stokes_path_uid: str = Field(min_length=1, max_length=100)
     pump_index: FiniteFloat = Field(ge=1, le=5)
     stokes_index: FiniteFloat = Field(ge=1, le=5)
-    index_basis: str = Field(min_length=1, max_length=1000)
+    index_basis: str = Field(default="", max_length=1000)
+
+
+class CrystalFieldBinding(StrictInput):
+    element_uid: str = Field(min_length=1)
+    refractive_indices: list[float] = Field(min_length=2,max_length=3)
+    walkoff_xy_mrad: list[tuple[float,float]] | None = None
+    seed_radius_mm: float = Field(gt=0)
+    spectator_index_model: str | None = None
+    orientation: dict | None = Field(default=None,exclude_if=lambda v:v is None)
 
 
 class StudyNode(ChainNode):
@@ -63,6 +83,7 @@ class StudyNode(ChainNode):
     version: str | None = Field(default=None, max_length=80)
     section: Identifier | None = Field(default=None, description="Optical section this calculation describes, for the workbench display.")
     inputs: dict = Field(default_factory=dict)
+    crystal_field: CrystalFieldBinding | None = Field(default=None, exclude_if=lambda v: v is None)
     connections: dict[str, InputSource] = Field(default_factory=dict, description="Optional existing case-scoped typed references. Internal edges are declared on the graph.")
     field_binding: RamanFieldBinding | None = Field(default=None, exclude_if=lambda value: value is None,
         description="For a single seeded Raman cascade: bind the actual material segment and external coherent Stokes path. Indexes refer to the two optical frequencies in that segment.")
@@ -85,7 +106,7 @@ class PhysicalEndpoint(StrictInput):
 class PhysicalLink(StrictInput):
     from_: PhysicalEndpoint = Field(alias="from")
     to: PhysicalEndpoint
-    basis: str = Field(min_length=1, max_length=1000, description="Registration of the two actual geometry reference planes. Does not claim a field transfer calculation.")
+    basis: str = Field(default="", max_length=1000, description="Registration of the two geometry reference planes.")
 
 
 def _endpoint_wavelength(nodes, endpoint):
@@ -145,7 +166,10 @@ class SystemChain(StrictInput):
             targets.add(key)
         for link in self.physical_links:
             first, second = (_endpoint_wavelength(nodes, endpoint) for endpoint in (link.from_, link.to))
-            if first is None or second is None or not math.isclose(first, second, rel_tol=1e-8):
+            colors = {first} if first is not None else set()
+            if link.from_.path_uid == "primary":
+                colors.update(generated_at(self, nodes[link.from_.node], link.from_.plane_uid))
+            if second is None or not any(math.isclose(v, second, rel_tol=1e-8) for v in colors):
                 raise ValueError("跨区段物理连接需要两端为同一波长。频率变化应通过晶体计算阶段连接。")
         execution_order(self.nodes, self.edges)
         return self
@@ -154,6 +178,25 @@ class SystemChain(StrictInput):
 class ChainSubmission(StrictInput):
     graph: SystemChain
     parent_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def compile_stages(cls, data):
+        if isinstance(data, dict):
+            graph = data.get("graph", data)
+            if isinstance(graph, dict) and "stages" in graph:
+                from .chain_builder import compile_laser_chain
+                return {"graph": compile_laser_chain(graph), "parent_id": data.get("parent_id")}
+        return data
+
+    @classmethod
+    def model_json_schema(cls, *args, **kwargs):
+        from .chain_builder import LaserChainSpec
+        schema = super().model_json_schema(*args, **kwargs)
+        high_level = LaserChainSpec.model_json_schema()
+        schema.setdefault("$defs", {}).update(high_level.pop("$defs", {}))
+        schema["properties"]["graph"] = {"anyOf": [schema["properties"]["graph"], high_level]}
+        return schema
 
 
 class ChainMissing(ValueError):
@@ -326,7 +369,8 @@ def run_chain(bind, case_id, chain_id, registry, task_id=None):
             continue
         try:
             if isinstance(node, LayoutNode):
-                step.update(status="completed", **_save_layout(bind, case_id, node))
+                step.update(_save_layout(bind, case_id, node))
+                step["status"] = step["model_status"] if step["model_status"] in {"needs_input", "partial"} else "completed"
                 continue
             study, provider = _method(node, registry)
             sources = {name: value.model_dump(mode="json", exclude_defaults=True) for name, value in node.connections.items()}
@@ -364,12 +408,12 @@ def run_chain(bind, case_id, chain_id, registry, task_id=None):
     good = {"completed", "ok", "converged"}
     incomplete = [step["uid"] for step in terminal if step["status"] not in good]
     failed = [step["uid"] for step in steps if step["status"] not in good | {"partial"}]
-    status = "completed" if not incomplete and not failed else "partial"
+    status = "completed" if not incomplete and all(step["status"] in good for step in steps) else "partial"
     if failed and not any(step.get("study_run_id") or step.get("revision_id") for step in steps):
         status = "blocked"
     data = {"chain_id": chain_id, "status": status, "nodes": steps, "incomplete_endpoints": incomplete,
             "warnings": [step["uid"] for step in steps if step["status"] == "partial" or step.get("model_status") == "partial"]}
-    if any(supports_spatial_snapshot(node) for node in graph.nodes):
+    if graph.physical_links or any(supports_spatial_snapshot(node) for node in graph.nodes):
         ids = {step["uid"]: step["study_run_id"] for step in steps if step.get("study_run_id")}
         with Session(bind) as db:
             saved = {row.id: row.content for row in db.query(GeneratedContent)

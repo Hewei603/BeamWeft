@@ -125,10 +125,13 @@ def _history(db, case, generated, sources, principal):
 
     tasks = rows(AgentTask, (AgentTask.case_id == case.id) & AgentTask.mode.in_(["design", "workbench"]))
     if tasks:
-        from .design import service as design_service
-        from .workbench import service as workbench_service
+        from importlib.util import find_spec
         from .run_ownership import owner_state
-        active = design_service.ACTIVE_RUNS | workbench_service.ACTIVE_RUNS
+        active = set()
+        if find_spec("app.workbench.service") is not None:
+            from .design import service as design_service
+            from .workbench import service as workbench_service
+            active = design_service.ACTIVE_RUNS | workbench_service.ACTIVE_RUNS
         if any(task.status in {"pending", "running"} or task.id in active for task in tasks):
             raise PackageError("案例有正在运行的任务。请等待完成，或在工作台停止任务后导出。")
         for task in tasks:
@@ -170,7 +173,7 @@ def _write_json(archive, member, data):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def write_package(db, case, filename, principal, opening_revision_id=None):
+def write_package(db, case, filename, principal, opening_revision_id=None, *, opening_chain_id=None, opening_study_id=None):
     def case_rows(model):
         return db.query(model).filter_by(case_id=case.id).order_by(model.id).all()
 
@@ -219,8 +222,19 @@ def write_package(db, case, filename, principal, opening_revision_id=None):
                      for item in sorted(module.files, key=lambda f: f.id)]
             manifest["case_modules"].append({**record(module), "files": files})
         manifest["history_sha256"] = _write_json(archive, HISTORY, history)
-        if opening_revision_id is not None:
-            _write_json(archive, VIEW, {"revision_id": opening_revision_id})
+        view = {"revision_id": opening_revision_id} if opening_revision_id is not None else {}
+        for key, rid, kind in (("chain_id", opening_chain_id, "system_chain"), ("study_id", opening_study_id, "scientific_study")):
+            if rid is not None:
+                if not any(item.id == rid and item.content_type == kind for item in generated):
+                    raise PackageError("所选记录不属于此工程。")
+                view[key] = rid
+        if not view and not any(item.content_type in {"optical_project", "optical_snapshot"} for item in generated):
+            for kind, field in (("system_chain", "chain_id"), ("scientific_study", "study_id")):
+                latest = next((item.id for item in reversed(generated) if item.content_type == kind), None)
+                if latest is not None:
+                    view[field] = latest
+        if view:
+            _write_json(archive, VIEW, view)
         _write_json(archive, "manifest.json", manifest)
         if sum(i.file_size for i in archive.infolist()) > TOTAL_LIMIT:
             raise PackageError("案例展开后超过当前可移交的 8 GiB 上限。")

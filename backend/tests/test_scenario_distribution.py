@@ -102,9 +102,9 @@ def test_distribution_requires_sourced_complete_joint_support_and_finite_nonnega
     for bad in (-1, True, "2", float("inf"), float("nan")):
         with pytest.raises(ValidationError):
             run([([0], 1), ([1], bad)])
-    for metadata in ({"source": "  "}, {"basis": "unknown"}):
-        with pytest.raises(ValidationError):
-            run([([0], 1), ([1], 0)], **metadata)
+    assert run([([0], 1), ([1], 0)], source="")["distribution"]["scenarios"][0]["fraction"] == 1
+    with pytest.raises(ValidationError):
+        run([([0], 1), ([1], 0)], basis="unknown")
     with pytest.raises(ValidationError):
         run([([0], 0), ([1], 0)])
     # Without any random condition there is exactly one empty joint coordinate.

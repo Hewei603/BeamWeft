@@ -19,8 +19,7 @@ class MeasuredLaunch(VariantLabel):
     study_id: int = Field(gt=0, description="Case-scoped original width fit, as listed by read_beam_studies.")
     axis: Literal["tangential", "sagittal"] = Field(description="Transverse model axis aligned with the measured axis.")
     source_z_mm: float = Field(description="Position of the model's source plane in the original fit coordinate, increasing downstream.")
-    registration: str = Field(min_length=1, max_length=800, pattern=r"\S",
-        description="Evidence for common light, transverse direction, forward axial frame and uninterrupted propagation up to the source plane.")
+    registration: str = Field(default="", max_length=800, description="Evidence for common light, transverse direction, forward axial frame and uninterrupted propagation up to the source plane.")
     normal_exit_to_air: bool = Field(default=False, exclude_if=lambda value: not value,
         description="确认标定坐标为垂轴平面出射界面：实测在介质内侧，工程入射源在同一界面空气侧。")
     path_uid: str | None = Field(default=None, min_length=1, max_length=100,

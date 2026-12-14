@@ -125,8 +125,8 @@ def _measure(args):
             raise ValueError("暗场与信号帧的原图尺寸不同，请配准到同一像元阵列。")
         if array_input:
             if source["sample_type"] != reference["sample_type"] and not args.dark_units_note:
-                raise ValueError("NPY 暗场配对使用了不同数值类型。请核对读数单位和相机增益，"
-                                 "若两者已经处于相同标度，请填写暗场与信号读数单位的对应依据。")
+                result["warnings"].append(f"信号与暗场采样类型分别为 {source['sample_type']} 和 "
+                                          f"{reference['sample_type']}，按相同读数单位扣除。")
         elif not (reference.get('encoded_max') == source['encoded_max'] if 'encoded_max' in source else
                   reference['mode'] == source['mode'] and 'encoded_max' not in reference):
             raise ValueError("暗场与信号帧的原图尺寸及像元读数范围须一致，请核对采集和配准。")

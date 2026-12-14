@@ -31,9 +31,67 @@ const fields={
   fundamental_loss_per_mm:'Fundamental power absorption / mm⁻¹',harmonic_loss_per_mm:'Harmonic power absorption / mm⁻¹',pump_loss_per_mm:'Pump power absorption / mm⁻¹',stokes_loss_per_mm:'Stokes power absorption / mm⁻¹',
   first_phase_rad:'First input phase / rad',second_phase_rad:'Second input phase / rad',sum_phase_rad:'Sum-frequency input phase / rad',
   raman_shift_cm1:'Selected Stokes Raman shift / cm⁻¹',gain_m_per_w:'Raman gain for this shift, polarization and temperature / (m/W)',samples:'Axial output sample count',
+  // Ultrafast pulse propagation & dispersion compressor
+  mode:'Propagation / process mode',wavelength_nm:'Center wavelength λ₀ / nm',pulse_duration_fs:'Input pulse FWHM / fs',
+  pulse_energy_j:'Input pulse energy / J',energy_j:'Pulse energy / J',chirp_c:'Initial chirp parameter C',
+  pulse_shape:'Pulse envelope shape',shape:'Pulse envelope shape',pulse_fwhm_fs:'Input pulse FWHM / fs',
+  spectral_fwhm_nm:'Spectral bandwidth FWHM / nm',window_fs:'Time window / fs',
+  length_mm_ultrafast:'Medium length / mm',beta2_fs2_per_mm:'Group-velocity dispersion β₂ / (fs²·mm⁻¹)',
+  beta3_fs3_per_mm:'Third-order dispersion β₃ / (fs³·mm⁻¹)',gamma_per_w_m:'Nonlinear coefficient γ / (W⁻¹·m⁻¹)',
+  gamma_per_w_mm:'Nonlinear coefficient γ / (W⁻¹·mm⁻¹)',
+  second_gvm_fs_per_mm:'Second-wave group-velocity mismatch Δβ₁ / (fs·mm⁻¹)',
+  second_beta2_fs2_per_mm:'Second-wave GVD β₂ / (fs²·mm⁻¹)',
+  gvm_fs_per_mm:'Group-velocity mismatch Δβ₁ / (fs·mm⁻¹)',
+  harmonic_beta2_fs2_per_mm:'Harmonic GVD β₂ / (fs²·mm⁻¹)',
+  loss_per_mm:'Linear attenuation α / mm⁻¹',raman_fraction:'Raman fraction f_R',self_steepening:'Include self-steepening',
+  time_window_fs:'Time window / fs',grid_points:'Time grid points N',steps:'Propagation steps',
+  second_energy_j:'Second-wave pulse energy / J',delta_k_per_mm:'Wavevector mismatch Δk / mm⁻¹',
+  coupling_per_sqrt_w_mm:'Nonlinear coupling κ / (W⁻¹/²·mm⁻¹)',beta1_mismatch_fs_per_mm:'Group-velocity walk-off Δβ₁ / (fs·mm⁻¹)',
+  beta2_second_fs2_per_mm:'Second-wave GVD β₂ / (fs²·mm⁻¹)',beta2_output_fs2_per_mm:'Generated-wave GVD β₂ / (fs²·mm⁻¹)',
+  beta1_output_fs_per_mm:'Generated-wave walk-off Δβ₁ / (fs·mm⁻¹)',
+  groove_density_per_mm:'Grating groove density / (lines·mm⁻¹)',incidence_deg:'Angle of incidence / °',
+  separation_mm:'Perpendicular grating separation / mm',passes:'Number of passes',diffraction_order:'Diffraction order m',
+  // Passive Q-switch, DFG/OPA, OPO, Misalignment, Caird/Findlay-Clay
+  initial_transmission:'Saturable absorber initial transmission T₀',nonsaturable_loss:'Non-saturable loss',
+  absorber_sigma_gs_cm2:'Absorber ground-state cross section σ_gs / cm²',absorber_sigma_es_cm2:'Absorber excited-state cross section σ_es / cm²',
+  absorber_lifetime_us:'Absorber recovery lifetime / µs',absorber_area_mm2:'Mode area in absorber / mm²',
+  pump_rate_w:'Absorbed pump power / W',signal_wavelength_nm:'Signal wavelength / nm',idler_wavelength_nm:'Idler wavelength / nm',
+  pump_wavelength_nm:'Pump wavelength / nm',pump_intensity_gw_cm2:'Pump peak intensity / (GW·cm⁻²)',
+  signal_intensity_gw_cm2:'Seed signal intensity / (GW·cm⁻²)',crystal_length_mm:'Crystal length / mm',
+  tilt_mrad:'Mirror tilt angle / mrad',decenter_mm:'Element decenter / mm',
+};
+const zhFields = {
+  mode:'传播 / 过程模式',wavelength_nm:'中心波长 λ₀ / nm',pulse_duration_fs:'输入脉宽 FWHM / fs',
+  pulse_energy_j:'输入脉冲能量 / J',energy_j:'脉冲能量 / J',chirp_c:'初始啁啾参数 C',
+  pulse_shape:'脉冲包络形状',shape:'脉冲包络形状',pulse_fwhm_fs:'输入脉宽 FWHM / fs',
+  spectral_fwhm_nm:'光谱带宽 FWHM / nm',window_fs:'时间计算窗口 / fs',samples:'时间网格点数 N',
+  beta2_fs2_per_mm:'群速度色散 β₂ / (fs²·mm⁻¹)',
+  beta3_fs3_per_mm:'三阶色散 β₃ / (fs³·mm⁻¹)',gamma_per_w_m:'非线性系数 γ / (W⁻¹·m⁻¹)',
+  gamma_per_w_mm:'非线性系数 γ / (W⁻¹·mm⁻¹)',
+  second_gvm_fs_per_mm:'第二波群速度走离 Δβ₁ / (fs·mm⁻¹)',
+  second_beta2_fs2_per_mm:'第二波色散 β₂ / (fs²·mm⁻¹)',
+  gvm_fs_per_mm:'群速度走离 Δβ₁ / (fs·mm⁻¹)',
+  harmonic_beta2_fs2_per_mm:'谐波色散 β₂ / (fs²·mm⁻¹)',
+  loss_per_mm:'线性损耗系数 α / mm⁻¹',raman_fraction:'拉曼响应份额 f_R',self_steepening:'开启自陡峭效应',
+  time_window_fs:'时间计算窗口 / fs',grid_points:'时间网格点数 N',steps:'轴向步进数',
+  second_nm:'第二入射波长 / nm',second_energy_j:'第二波脉冲能量 / J',delta_k_per_mm:'波矢失配 Δk / mm⁻¹',
+  coupling_per_sqrt_w_mm:'非线性耦合系数 κ / (W⁻¹/²·mm⁻¹)',beta1_mismatch_fs_per_mm:'群速度走离 Δβ₁ / (fs·mm⁻¹)',
+  beta2_second_fs2_per_mm:'第二波色散 β₂ / (fs²·mm⁻¹)',beta2_output_fs2_per_mm:'生成波色散 β₂ / (fs²·mm⁻¹)',
+  beta1_output_fs_per_mm:'生成波走离 Δβ₁ / (fs·mm⁻¹)',length_mm:'介质长度 / mm',
+  groove_density_per_mm:'光栅刻线密度 / (lines·mm⁻¹)',incidence_deg:'入射角 / °',
+  separation_mm:'光栅垂直间距 / mm',passes:'通过次数',diffraction_order:'衍射级次 m',
+  initial_transmission:'可饱和吸收体初始透过率 T₀',nonsaturable_loss:'非饱和损耗',
+  absorber_sigma_gs_cm2:'吸收体基态截面 σ_gs / cm²',absorber_sigma_es_cm2:'吸收体激发态截面 σ_es / cm²',
+  absorber_lifetime_us:'吸收体恢复寿命 / µs',absorber_area_mm2:'吸收体处模斑面积 / mm²',
+  pump_wavelength_nm:'泵浦波长 / nm',signal_wavelength_nm:'信号光波长 / nm',idler_wavelength_nm:'闲频光波长 / nm',
+  crystal_length_mm:'晶体长度 / mm',tilt_mrad:'镜面倾斜角 / mrad',decenter_mm:'元件偏心量 / mm',
 };
 export const englishStudyTitle=englishStudyTerm;
+export function chineseInputTitle(name,title) {
+  if (/[\u3400-\u9fff]/.test(title || '')) return title;
+  return zhFields[name] || title || name;
+}
 export function englishInputTitle(name,title) {
   if(name==='relative_tolerance')return title==='热光焦度自洽残差容限'?'Thermal optical-power self-consistency tolerance':'Integration relative tolerance';
-  return /[\u3400-\u9fff]/.test(title || '')?fields[name] || englishStudyTerm(title):title;
+  return fields[name] || (/[\u3400-\u9fff]/.test(title || '') ? englishStudyTerm(title) : title);
 }

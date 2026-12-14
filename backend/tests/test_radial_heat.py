@@ -49,7 +49,7 @@ def test_hollow_heat_source_matches_independent_finite_volume_solution():
 
 @pytest.mark.parametrize("change",[{"absorbed_w":[2,1]},{"heat_fraction":[.8,.3]},{"relative_density":[0]},
     {"zone_edges_mm":[1,2]},{"zone_edges_mm":[3]},{"zone_edges_mm":[1,1],"relative_density":[1,2]},
-    {"side_conductance":0},{"basis":" "}])
+    {"side_conductance":0}])
 def test_invalid_heat_sources_explain_missing_physics(change):
     with pytest.raises(ValueError):
         model(**change)

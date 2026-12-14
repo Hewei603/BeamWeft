@@ -1,26 +1,26 @@
-.app:has(.case-workspace) .navbar { padding-block: .2rem; }
-.app:has(.case-workspace) .product-wordmark { font-size: 1.08rem; }
+.app:has(.case-workspace) .navbar { padding-block: .22rem; }
+.app:has(.case-workspace) .product-wordmark { font-size: 1.06rem; }
 .app:has(.case-workspace) > .disclaimer { padding: .3rem .85rem; font-size: .78rem; }
-.main-content:has(.case-workspace) { max-width: min(1920px, 100%); padding: .25rem clamp(.55rem, 1.2vw, 1.25rem) .75rem; }
+.main-content:has(.case-workspace) { max-width: min(1920px, 100%); padding: .22rem clamp(.55rem, 1.1vw, 1.15rem) .75rem; }
 
 .case-project-bar {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) auto auto auto;
+  grid-template-columns: minmax(10rem, 1fr) auto auto auto;
   grid-template-areas: "name slot views actions";
   align-items: center;
-  column-gap: clamp(.4rem, 1.1vw, 1rem);
-  row-gap: .3rem;
-  margin-bottom: .35rem;
-  padding: .2rem 0 .35rem;
-  border-bottom: 1px solid var(--ui-border-subtle, #263943);
+  column-gap: clamp(.35rem, .85vw, .75rem);
+  row-gap: .28rem;
+  margin-bottom: .4rem;
+  padding: .24rem 0 .4rem;
+  border-bottom: 1px solid var(--ui-border-subtle);
 }
-.case-view-slot { grid-area: slot; display: flex; align-items: center; min-width: 0; }
+.case-view-slot { grid-area: slot; display: flex; align-items: center; min-width: 0; max-width: 100%; }
 .case-view-slot[hidden] { display: none; }
-.case-project-name { grid-area: name; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .65rem; }
+.case-project-name { grid-area: name; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .55rem; }
 .case-project-name h1 {
   margin: 0;
   color: var(--ui-text, #e2edf1);
-  font-size: clamp(.98rem, 1.35vw, 1.22rem);
+  font-size: clamp(.95rem, 1.25vw, 1.16rem);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -54,17 +54,21 @@
 
 .case-project-bar .tab-row {
   grid-area: views;
+  display: flex;
   align-items: center;
-  gap: .15rem;
+  flex-wrap: nowrap;
+  gap: .08rem;
   margin: 0;
   border: 0;
+  min-width: 0;
 }
-.case-project-bar .tab { padding: .5rem .65rem; font-size: .85rem; white-space: nowrap; color:var(--ui-muted); }
-.case-project-bar .tab.active { font-weight:650; color:var(--ui-link); border-bottom-color:var(--ui-link); }
+.case-project-bar .tab { padding: .38rem .46rem; font-size: .8rem; white-space: nowrap; color:var(--ui-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+.case-project-bar .tab:hover { color: var(--ui-text); background: transparent; border-color: transparent; }
+.case-project-bar .tab.active { font-weight:600; color:var(--ui-accent); border-bottom-color:var(--ui-accent); background: transparent; }
 .case-project-bar .case-record-navigation { width: auto; padding: 0; }
-.case-project-bar .case-record-navigation select { max-width: 10rem; font-size: .78rem; }
-.case-file-actions { grid-area: actions; display: flex; align-items: center; gap: .28rem; }
-.case-file-save.btn { padding: .48rem .65rem; font-size: .82rem; white-space: nowrap; }
+.case-project-bar .case-record-navigation select { max-width: 9rem; font-size: .78rem; }
+.case-file-actions { grid-area: actions; display: flex; align-items: center; gap: .24rem; flex-shrink: 0; }
+.case-file-save.btn { padding: .4rem .62rem; font-size: .8rem; white-space: nowrap; }
 .case-manage { position: relative; }
 .case-manage > summary {
   display: grid;
@@ -97,8 +101,17 @@
 .case-file-feedback small { overflow-wrap: anywhere; color: #b8d5d4; }
 .case-file-feedback [role="alert"] { color: #ffbdb6; }
 
-@media (max-width: 1180px) {
+@media (max-width: 1220px) {
   .case-project-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "name views actions" "slot slot slot";
+  }
+}
+html[lang="en"] .case-project-bar {
+  column-gap: clamp(.28rem, .65vw, .6rem);
+}
+@media (max-width: 1500px) {
+  html[lang="en"] .case-project-bar {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "name views actions" "slot slot slot";
   }

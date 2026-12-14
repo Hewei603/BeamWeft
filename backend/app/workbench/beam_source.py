@@ -44,7 +44,7 @@ class FitOrigin(StrictInput):
         description="Identity of the source mapping, original readings and fitted result. Older receipts may only store the case study ID.")
     measured_axis: Literal["X", "Y", "T", "S"]
     coordinate_mm: float
-    registration: str = Field(min_length=1, max_length=800)
+    registration: str = Field(default="", max_length=800)
     width_basis: Literal["second_moment", "gaussian_equivalent"]
     wavelength_nm: float = Field(gt=0)
     medium_n: float | None = Field(default=None, gt=0, exclude_if=lambda value: value is None,

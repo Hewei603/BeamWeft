@@ -14,6 +14,8 @@ Tools:
 - :func:`run_coating_tmm`    — re-export of :func:`coating_tool.evaluate_coating`.
 """
 from __future__ import annotations
+import math
+import numpy as np
 
 from typing import Any
 from math import ceil, isfinite, ulp
@@ -423,6 +425,65 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
     lambda2 = config.get("lambda2_nm")
     lambda2 = float(lambda2) if lambda2 is not None else None
     pm_type = str(config.get("pm_type") or config.get("shg_pm_type") or "I").upper()
+
+    from .materials import load_materials
+    from .crystal_orientation import nonlinear_family, phase_matched_coefficients
+    from scipy.optimize import brentq
+    crystal = nonlinear_family(crystal)
+    families = load_materials()["_meta"]["nonlinear_crystals"]
+    if crystal in families:
+        preset = families[crystal]
+        dataset=config.get("dispersion_basis")
+        cuts = config.get("planes") or ([config["plane"]] if config.get("plane") else
+               (["qpm"] if crystal == "mgo_ln" else [None] if preset["axes"][0]==preset["axes"][1] else ["xy","yz","xz"]))
+        found = []
+        warnings = []
+        temperature = config.get("temperature_c",20.)
+        period = config.get("poling_period_um")
+        length = config.get("length_mm",10.)
+        for cut in cuts:
+            try:
+                solution = phase_matched_coefficients(crystal,lambda1,lambda2,temperature,pm_type,cut,
+                    angle_deg=config.get("angle_deg"),phi_deg=config.get("phi_deg"),tensor=config.get("tensor"),poling_period_um=period,dataset=dataset)
+            except ValueError as exc:
+                found.append({"plane":cut,"theta_deg":None,"phi_deg":None,"notes":str(exc)})
+                continue
+            solution.update(lambda1_nm=lambda1,lambda2_nm=lambda2 or lambda1,lambda3_nm=solution["sum_nm"],
+                            process="SFG" if lambda2 else "SHG",type=pm_type)
+            warnings.extend(solution["warnings"])
+            found.append(solution)
+        matched = [r for r in found if r["theta_deg"] is not None]
+        output = {"status":"completed","tool":"phase_match","solutions":found,"matched":len(matched),
+                  "warnings":list(dict.fromkeys(warnings)),
+                  "disclaimer":"切角使用所列色散数据集，订购前可对照厂商的轴系与参考温度。",
+                  "summary":f"{crystal.upper()} {pm_type} 类在所选主平面找到 {len(matched)} 个解。"}
+        if matched:
+            best=max(matched,key=lambda r:abs(r["d_eff_pm_per_v"]))
+            def delta(angle,temp):
+                return phase_matched_coefficients(crystal,lambda1,lambda2,temp,pm_type,best["plane"],
+                    angle_deg=angle,phi_deg=best["phi_deg"],assignment=best["assignment"],tensor=config.get("tensor"),
+                    poling_period_um=best["poling_period_um"],dataset=dataset)["phase_mismatch_per_mm"]
+            angle=best["angle_deg"]
+            angles=np.linspace(max(0.,angle-2),min(90.,angle+2),101)
+            low,high=config.get("temperature_range_c") or (temperature-15,temperature+15)
+            temps=np.linspace(low,high,101)
+            thermal=np.array([delta(angle,t) for t in temps])
+            roots=[brentq(lambda t:delta(angle,t),t1,t2) for t1,t2,d1,d2 in zip(temps,temps[1:],thermal,thermal[1:]) if d1*d2<0]
+            roots.extend(float(t) for t,d in zip(temps,thermal) if abs(d)<1e-10)
+            tuning=np.sinc(thermal*length/math.tau)**2
+            output.update(temperature_roots_c=sorted(set(roots)),poling_period_um=best["poling_period_um"],
+                          tuning={"angle_deg":angles.tolist(),"angle_efficiency":np.sinc(np.array([delta(a,temperature) for a in angles])*length/math.tau).tolist(),
+                                  "temperature_c":temps.tolist(),"temperature_efficiency":tuning.tolist()})
+            output["tuning"]["angle_efficiency"]=[e*e for e in output["tuning"]["angle_efficiency"]]
+            peak_temp=min(roots,key=lambda t:abs(t-temperature)) if roots else temperature
+            widths=[brentq(lambda t:np.sinc(delta(angle,t)*length/math.tau)**2-.5,a,b)
+                    for a,b,u,v in zip(temps,temps[1:],tuning,tuning[1:]) if (u-.5)*(v-.5)<0]
+            below=[v for v in widths if v<peak_temp]
+            above=[v for v in widths if v>peak_temp]
+            output["temperature_fwhm_k"]=min(above)-max(below) if above and below else None
+            if output["temperature_fwhm_k"] is not None:
+                output["temperature_bandwidth_k_mm"]=output["temperature_fwhm_k"]*length
+        return output
 
     solutions = []
     try:

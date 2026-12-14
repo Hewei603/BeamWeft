@@ -337,6 +337,9 @@ def _judge_cut_angle(item, pm_req: dict) -> dict:
     for pm_type in pm_types:
         result = run_phase_match({
             "crystal": material,
+            # Stock cut labels use the catalogue Sellmeier basis. Keep its axes
+            # in the match receipt, separate from temperature-tuning datasets.
+            "dispersion_basis": "catalogue",
             "lambda1_nm": pm_req["lambda1_nm"],
             "lambda2_nm": pm_req.get("lambda2_nm"),
             "pm_type": pm_type,
@@ -364,7 +367,7 @@ def _judge_cut_angle(item, pm_req: dict) -> dict:
                 best = {
                     "deviation_deg": round(deviation, 2),
                     "material": material,
-                    "required": {"plane": sol.get("plane"), "pm_type": pm_type,
+                    "required": {"plane": sol.get("plane"), "pm_type": pm_type, "dispersion_axes":sol.get("dispersion_axes"),
                                  "theta_deg": sol.get("theta_deg"), "phi_deg": sol.get("phi_deg"),
                                  "lambda3_nm": sol.get("lambda3_nm")},
                     "cut": {"theta_deg": theta, "phi_deg": phi},

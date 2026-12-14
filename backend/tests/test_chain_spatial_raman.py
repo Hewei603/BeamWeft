@@ -280,7 +280,10 @@ def test_raman_system_run_recomputes_hot_cavity_and_stores_the_receiver_grid(cli
     response = client.post(f"{root}/{response.json()['id']}/run", json={})
     assert response.status_code == 200, response.text
     result = response.json()
-    assert result["status"] == "completed", result
+    # These legacy layouts deliberately omit their independent launch widths.
+    # Their linked field can converge while the standalone layout is partial.
+    assert result["status"] == "partial", result
+    assert any(n.get("model_status") == "partial" for n in result["nodes"])
     spatial = result["spatial"]
     assert spatial["grid_convergence"]["passed"]
     assert spatial["field_record_id"] > 0

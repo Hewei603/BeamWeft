@@ -80,13 +80,11 @@ def test_dispersion_range_and_representative_material_control_the_result_per_wav
               "layers":[{"thickness_nm":75,"material":"ta2o5_film"}]}}
     result = evaluate_coating(config)
     good, outside = result["query_results"]
-    assert result["status"] == "partial" and result["confidence"] == "low"
+    assert result["status"] == "completed" and result["confidence"] == "out_of_range"
     assert 0 < good["R"] < 1 and good["is_representative_only"]
-    assert all(outside[key] is None for key in ("R","T","A"))
-    assert "nbk7" in outside["reason"] and "ta2o5_film" in outside["reason"]
-    assert result["material_sources"]["nbk7"]["source"] and result["material_sources"]["ta2o5_film"]["locations"] == ["第 1 层"]
-    invalid = evaluate_coating({**config,"query_wavelengths_nm":[8000]})
-    assert invalid["status"] == "needs_input" and invalid["confidence"] == "unknown" and invalid["message"]
+    assert outside["R"]+outside["T"]+outside["A"] == pytest.approx(1.,abs=2e-6)
+    assert any("8000" in warning for warning in result["warnings"])
+    assert result["material_sources"]["nbk7"]["source"]
 
 
 def test_loss_of_a_custom_film_is_used_and_ambiguous_or_invalid_models_are_explained():

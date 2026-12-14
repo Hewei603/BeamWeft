@@ -62,8 +62,8 @@ def test_live_state_is_case_scoped_read_only_and_resolved_like_an_archived_conne
     preview = client.post(f"{root}/preview/{name}", json=bound)
     assert preview.status_code == 200, preview.text
     assert 0 < preview.json()["throughput"] < 1
-    for invalid in [{**ref,"registration":""}, {**ref,"port":"throughput"}]:
-        assert client.post(f"{root}/preview/{name}",json={**receiver,"connections":{"input_field":invalid}}).status_code == 422
+    for reference, expected in [({**ref,"registration":""}, 200), ({**ref,"port":"throughput"}, 422)]:
+        assert client.post(f"{root}/preview/{name}",json={**receiver,"connections":{"input_field":reference}}).status_code == expected
     assert client.post(f"{other}/preview/{name}",json=bound).status_code == 422
     assert [row["id"] for row in client.get(root+"/runs").json()["items"]] == [producer]
     assert client.get(other+"/runs").json()["items"] == []

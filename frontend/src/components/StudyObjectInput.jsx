@@ -1,6 +1,7 @@
 import {inputWidget} from '../brand.js';
 import React, {useContext,useId, useRef, useState} from 'react';
 import {StudyInputContext} from './StudyInputContext';
+import {chainFieldKind} from './chainStudyChoices';
 import StudyFieldGroups from './StudyFieldGroups';
 import {channelChoices} from './studyScientificView';
 import {useUiText} from '../LanguageContext';
@@ -64,6 +65,12 @@ function ScalarArray({title,field,value,files,onChange}) {
 
 function RecordField({name, field, value, files, onChange}) {
   const ui=useUiText(),id = useId(), title = ui(field.title || name,englishInputTitle(name,field.title || name));
+  const context=useContext(StudyInputContext);
+  const objects=context.choices?.[chainFieldKind(name,field)];
+  if(objects?.length)return <label>{title}<select value={value??''} required={field.required} onChange={event=>onChange(event.target.value||undefined)}>
+    <option value="">{ui('请选择','Select')}</option>
+    {value&&!objects.some(o=>o.value===value)&&<option value={value}>{value}</option>}
+    {objects.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>;
   if(field.union)return <TaggedObject title={title} field={field} value={value} files={files} onChange={onChange}/>;
   if(field.objectConfig)return <NestedObject title={title} config={field.objectConfig} value={value}
     files={files} required={field.required} description={field.description} onChange={onChange}/>;

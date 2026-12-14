@@ -24,6 +24,10 @@ from .constants import C_LIGHT, EPSILON_0
 
 
 def wavelengths(p):
+    if p.process == "dfg":
+        if p.signal_nm <= p.pump_nm:
+            raise ValueError("差频信号波长须长于泵浦波长。")
+        return [p.pump_nm, p.signal_nm, p.signal_nm * p.pump_nm / (p.signal_nm - p.pump_nm)]
     if p.process == "shg":
         return [p.fundamental_nm, p.fundamental_nm / 2]
     if p.process == "sfg":
@@ -39,12 +43,20 @@ def coefficients(p):
         return {"coupling": p.gain_m_per_w / area / 1000, "ratio": wl[1] / wl[0],
                 "mismatch": 0., "loss": [p.pump_loss_per_mm, p.stokes_loss_per_mm]}
     d = p.d_eff_pm_per_v * 1e-12
-    omega = math.tau * C_LIGHT / (wl[0 if p.process == "shg" else 2] * 1e-9)
-    ns = [p.n_fundamental, p.n_fundamental, p.n_harmonic] if p.process == "shg" else [p.n_first, p.n_second, p.n_sum]
+    omega = math.tau * C_LIGHT / (wl[2 if p.process == "sfg" else 0] * 1e-9)
+    if p.process == "dfg":
+        ns = [p.n_pump, p.n_signal, p.n_idler]
+    elif p.process == "shg":
+        ns = [p.n_fundamental, p.n_fundamental, p.n_harmonic]
+    else:
+        ns = [p.n_first, p.n_second, p.n_sum]
     g = d * omega * math.sqrt(2 / (EPSILON_0 * C_LIGHT**3 * math.prod(ns) * area)) / 1000
     if p.process == "shg":
         dk = math.tau * 1e6 * (p.n_harmonic / wl[1] - 2 * p.n_fundamental / wl[0])
         losses = [p.fundamental_loss_per_mm, p.harmonic_loss_per_mm]
+    elif p.process == "dfg":
+        dk = math.tau * 1e6 * (ns[0] / wl[0] - ns[1] / wl[1] - ns[2] / wl[2])
+        losses = [p.pump_loss_per_mm, p.signal_loss_per_mm, p.idler_loss_per_mm]
     else:
         dk = math.tau * 1e6 * (p.n_sum / wl[2] - p.n_first / wl[0] - p.n_second / wl[1])
         losses = [p.first_loss_per_mm, p.second_loss_per_mm, p.sum_loss_per_mm]
@@ -108,9 +120,10 @@ def propagate(p, powers_w, phases_rad=None, *, axial_samples=101):
                 out[0] -= 1j * nonlinear * a[0].conjugate() * a[1] / phase
                 out[1] -= 1j * nonlinear * a[0]**2 * phase
             else:
-                out[0] -= 1j * nonlinear * (wl[2] / wl[0]) * a[1].conjugate() * a[2] / phase
-                out[1] -= 1j * nonlinear * (wl[2] / wl[1]) * a[0].conjugate() * a[2] / phase
-                out[2] -= 1j * nonlinear * a[0] * a[1] * phase
+                i, j, k = (1, 2, 0) if p.process == "dfg" else (0, 1, 2)
+                out[i] -= 1j * nonlinear * (wl[k] / wl[i]) * a[j].conjugate() * a[k] / phase
+                out[j] -= 1j * nonlinear * (wl[k] / wl[j]) * a[i].conjugate() * a[k] / phase
+                out[k] -= 1j * nonlinear * a[i] * a[j] * phase
         return out.ravel()
 
     runs = []
@@ -157,6 +170,9 @@ def single_pass(p):
     elif p.process == "sfg":
         powers, names = [p.first_w, p.second_w, p.sum_seed_w], ["first", "second", "sum"]
         phases = [p.first_phase_rad, p.second_phase_rad, p.sum_phase_rad]
+    elif p.process == "dfg":
+        powers, names = [p.pump_w, p.signal_w, p.idler_seed_w], ["pump", "signal", "idler"]
+        phases = [p.pump_phase_rad, p.signal_phase_rad, p.idler_phase_rad]
     else:
         powers, names = [p.pump_w, p.stokes_seed_w], ["pump", "stokes"]
         phases = [0., 0.]
@@ -190,6 +206,14 @@ def single_pass(p):
         result[f"{name}_wavelength_nm"] = solved["wavelengths_nm"][i]
         result["profile"][f"{name}_w"] = solved["powers_w"][i, 0].tolist()
     result["converted_wavelength_nm"] = solved["wavelengths_nm"][-1]
+    if p.process == "dfg":
+        result["signal_gain"] = float(final[1] / powers[1]) if powers[1] else None
+        result["pump_depletion_w"] = float(powers[0] - final[0])
+        delta = (final + solved["absorbed_by_channel_w"][:, 0, -1] - powers) * solved["wavelengths_nm"]
+        result["manley_rowe_relative_residual"] = float(max(abs(delta[0] + delta[1]), abs(delta[0] + delta[2])) / max(p.pump_nm * total, 1e-300))
+        mismatch = np.linspace(-2 * math.tau, 2 * math.tau, 121) / p.length_mm
+        result["small_signal_acceptance"] = {"mismatch_per_mm": mismatch.tolist(),
+            "normalized_efficiency": np.square(np.sinc(mismatch * p.length_mm / math.tau)).tolist()}
     if p.process == "raman":
         result["assumptions"].append("仅单阶受激Stokes；无自发散射、噪声种子、反Stokes、级联高阶或瞬态声子动力学。零种子不产生Stokes。")
     return result

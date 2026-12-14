@@ -11,9 +11,29 @@ import os
 import pytest
 
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("RUN_PGVECTOR_TESTS"),
+    not (os.environ.get("RUN_PGVECTOR_TESTS") or os.environ.get("PGVECTOR_TEST_DATABASE_URL")),
     reason="set RUN_PGVECTOR_TESTS=1 with a PostgreSQL/pgvector database",
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_postgres(monkeypatch):
+    """Scope the live database to this module when running alongside SQLite unit tests."""
+    url = os.environ.get("PGVECTOR_TEST_DATABASE_URL")
+    if not url:
+        yield
+        return
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.config import get_settings
+
+    engine = create_engine(url)
+    monkeypatch.setattr("app.database.SessionLocal", sessionmaker(bind=engine))
+    monkeypatch.setattr(get_settings(), "retrieval_backend", "pgvector")
+    try:
+        yield
+    finally:
+        engine.dispose()
 
 
 def _fake_pgvector_embedding(text: str) -> dict:
@@ -54,8 +74,7 @@ def test_pgvector_retrieval(tmp_path, monkeypatch):
 
 def test_pgvector_reranker_integration(tmp_path, monkeypatch):
     """Verify that enabling the reranker does not break pgvector retrieval."""
-    import os
-    os.environ.setdefault("RERANKER_PROVIDER", "none")
+    monkeypatch.setenv("RERANKER_PROVIDER", "none")
     monkeypatch.setenv("PGVECTOR_DIMENSION", "384")
     monkeypatch.setattr("app.knowledge.ingestion.embed_text", _fake_pgvector_embedding)
     monkeypatch.setattr("app.knowledge.retrieval.embed_text", _fake_pgvector_embedding)

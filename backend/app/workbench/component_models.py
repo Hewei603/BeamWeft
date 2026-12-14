@@ -243,12 +243,15 @@ def _capture_snapshot(project, args):
                                 p for p in network["boundary_ports"] if (p["component"], p["port"]) not in occupied])
         else:
             snapshot = network
+    source_waves = {}
     ordered_wave = snapshot["wavelength_nm"]
     for selected, wave in ((elements, ordered_wave), (nodes, snapshot.get("network_wavelength_nm", ordered_wave))):
-        if any(el.get("component_origin") and not _same_wave(el["component_origin"]["wavelength_nm"], wave)
-               and not (el.get("index_reference") and _portable_medium(el))
-               for el in selected) and not args.note.strip():
-            raise ValueError("所选元件的模型来源波长不同。请在适用条件中注明新波长下的参数依据或假设，再建立版本。")
+        for element in selected:
+            origin = element.get("component_origin")
+            if origin and not _same_wave(origin["wavelength_nm"], wave):
+                source_waves[element["uid"]] = origin["wavelength_nm"]
+    if source_waves:
+        snapshot["source_model_wavelengths_nm"] = source_waves
     snapshot.update(name=args.name.strip(), note=args.note.strip(), source_project_revision_id=args.project_revision_id,
                     source_element_uids=[el["uid"] for el in elements + nodes])
     return snapshot, nodes

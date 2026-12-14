@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import math
+import cmath
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -68,25 +69,41 @@ def resolve_material(name: str) -> str:
     return key
 
 
-def _n_real_from_model(entry: dict, lambda_um: float) -> float:
+def _n_real_from_model(entry: dict, lambda_um: float, temperature_c: float = 20.):
     model = entry["model"]
     l2 = lambda_um * lambda_um
+    sqrt = cmath.sqrt if isinstance(lambda_um, complex) else math.sqrt
+
+    if model == "gayer":
+        a1,a2,a3,a4,a5,a6 = entry["a"]
+        b1,b2,b3,b4 = entry["b"]
+        f = (temperature_c - 24.5) * (temperature_c + 570.82)
+        return sqrt(a1+b1*f + (a2+b2*f)/(l2-(a3+b3*f)**2) + (a4+b4*f)/(l2-a5*a5) - a6*l2)
+    if model == "pujol":
+        return entry["A"] + entry["B"]/(1-entry["C"]/l2) - entry["D"]*l2
+    if model == "general_sellmeier":
+        n2 = entry["offset"]
+        for strength, power, pole in entry["resonances"]:
+            n2 += strength * lambda_um**power / (l2 - pole)
+        return sqrt(n2 + sum(c * lambda_um**p for c,p in entry.get("polynomial", ())))
+    if model == "cauchy_series":
+        return sum(c * lambda_um**p for c,p in entry["terms"])
 
     if model == "constant":
         return float(entry["value"])
 
     if model == "cauchy":
-        return float(entry["A"] + entry["B"] / l2)
+        return entry["A"] + entry["B"] / l2
 
     if model == "sellmeier_b":
         n2 = 1.0
         for b, c in zip(entry["B"], entry["C"]):
             n2 += b * l2 / (l2 - c)
-        return math.sqrt(n2)
+        return sqrt(n2)
 
     if model == "sellmeier_yag":
         n2 = 1.0 + entry["B1"] * l2 / (l2 - entry["C1"]) + entry["B2"] * l2 / (l2 - entry["C2"])
-        return math.sqrt(n2)
+        return sqrt(n2)
 
     if model == "sellmeier_a":
         n2 = entry["A"] + entry["B"] / (l2 - entry["C"]) - entry["D"] * l2
@@ -94,18 +111,18 @@ def _n_real_from_model(entry: dict, lambda_um: float) -> float:
             n2 += entry["E"] * l2 * l2
         if "F" in entry:
             n2 += entry["F"] * l2 * l2 * l2
-        return math.sqrt(n2)
+        return sqrt(n2)
 
     if model == "sellmeier_a_plus":
         n2 = entry["A"]
         for b, c in entry["terms"]:
             n2 += b * l2 / (l2 - c)
-        return math.sqrt(n2)
+        return sqrt(n2)
 
     raise ValueError(f"Unsupported dispersion model '{model}'")
 
 
-def index_of(material: str, wavelength_nm: float) -> complex:
+def index_of(material: str, wavelength_nm: float, temperature_c: float = 20.) -> complex:
     """Complex refractive index ``n - i k`` of *material* at *wavelength_nm*.
 
     ``k`` is taken as the (currently constant) absorption index from the data
@@ -114,14 +131,55 @@ def index_of(material: str, wavelength_nm: float) -> complex:
     """
     entry = load_materials()[resolve_material(material)]
     lambda_um = wavelength_nm * 1e-3
-    n_real = _n_real_from_model(entry, lambda_um)
+    n_real = _n_real_from_model(entry, lambda_um, temperature_c)
+    n_real += _thermal_correction(entry, lambda_um, temperature_c)
     k = float(entry.get("k", 0.0))
     return complex(n_real, -k)
 
 
-def n_real(material: str, wavelength_nm: float) -> float:
+def _thermal_correction(entry, wavelength_um, temperature_c):
+    coefficients = entry.get("dn_dt_coefficients")
+    slope = (sum(c / wavelength_um**i for i,c in enumerate(coefficients)) if coefficients
+             else entry.get("thermo_mechanical", {}).get("dn_dt_per_k", 0.))
+    if "dn_dt_polynomial" in entry:
+        slope = sum(c*wavelength_um**i for i,c in enumerate(entry["dn_dt_polynomial"]))
+    return slope * (temperature_c - entry.get("reference_temperature_c", 20.))
+
+
+def n_real(material: str, wavelength_nm: float, temperature_c: float = 20.) -> float:
     """Real part of the refractive index (convenience wrapper)."""
-    return index_of(material, wavelength_nm).real
+    return index_of(material, wavelength_nm, temperature_c).real
+
+
+def dispersion_derivatives(material, wavelength_nm, temperature_c=20.):
+    """Cauchy derivatives of the analytic dispersion law, in powers of micrometres."""
+    entry = load_materials()[resolve_material(material)]
+    w = wavelength_nm / 1000
+    n = n_real(material, wavelength_nm, temperature_c)
+    radius = w * .006
+    samples = 24
+    values = []
+    for j in range(samples):
+        phase = cmath.exp(1j * math.tau * j / samples)
+        x = w + radius * phase
+        values.append((_n_real_from_model(entry, x, temperature_c) + _thermal_correction(entry, x, temperature_c) - n, phase))
+    return tuple(math.factorial(i)*math.fsum((v / z**i).real for v,z in values)/(samples*radius**i)
+                 for i in (1,2,3))
+
+
+def group_index(material, wavelength_nm, temperature_c=20.):
+    return n_real(material,wavelength_nm,temperature_c) - wavelength_nm/1000*dispersion_derivatives(material,wavelength_nm,temperature_c)[0]
+
+
+def gvd_fs2_per_mm(material, wavelength_nm, temperature_c=20.):
+    wavelength = wavelength_nm / 1000
+    return 1000*wavelength**3*dispersion_derivatives(material,wavelength_nm,temperature_c)[1]/(math.tau*.299792458**2)
+
+
+def tod_fs3_per_mm(material, wavelength_nm, temperature_c=20.):
+    wavelength = wavelength_nm / 1000
+    _, second, third = dispersion_derivatives(material,wavelength_nm,temperature_c)
+    return -1000*wavelength**4*(3*second+wavelength*third)/(math.tau**2*.299792458**3)
 
 
 @dataclass(frozen=True)
@@ -135,7 +193,7 @@ class IndexInfo:
     source: str
 
 
-def index_info(material: str, wavelength_nm: float) -> IndexInfo:
+def index_info(material: str, wavelength_nm: float, temperature_c: float = 20.) -> IndexInfo:
     """Return the index plus provenance / validity metadata for honest reporting.
 
     Never raises: the ``in_range`` flag is determined from the declared range
@@ -149,7 +207,7 @@ def index_info(material: str, wavelength_nm: float) -> IndexInfo:
     lo, hi = entry.get("valid_range_um", [0.0, math.inf])
     in_range = lo <= lambda_um <= hi
     try:
-        val = index_of(material, wavelength_nm)
+        val = index_of(material, wavelength_nm, temperature_c)
         n, k = val.real, -val.imag
     except (ValueError, ZeroDivisionError):
         n = k = float("nan")

@@ -107,15 +107,24 @@ def candidate_launch(values, pump):
     return radius, na
 
 
-def _model(design, candidate, *, output_gap_mm=None, thermal_f_mm=None, mode="cavity"):
+def _model(design, candidate, *, output_gap_mm=None, thermal_f_mm=None, thermal_focal_mm=None, mode="cavity"):
     v = _values(design)
     crystal = candidate["crystal"]
     front, total, n = crystal["position_mm"], crystal["thickness_mm"], crystal["n"]
+    # Archived calls supply the internal focal length. New callers can supply air-equivalent f.
+    if thermal_f_mm is not None and not 1 <= thermal_f_mm <= 1e7:
+        raise ValueError("晶体内热透镜焦距须为 1–10000000 mm。")
+    if thermal_focal_mm is not None and (not np.isfinite(thermal_focal_mm) or thermal_focal_mm <= 0):
+        raise ValueError("空气等效热焦距须为有限正值。")
+    if thermal_focal_mm is None:
+        thermal_focal_mm = thermal_f_mm / n if thermal_f_mm else None
+    else:
+        thermal_f_mm = n * thermal_focal_mm
     rear = front + total
     gap = candidate["length_mm"] - rear if output_gap_mm is None else output_gap_mm
     length = rear + gap
-    if not .001 <= gap <= 2000 or (thermal_f_mm is not None and not 1 <= thermal_f_mm <= 1e7):
-        raise ValueError("M2 间隙须为 0.001–2000 mm，热透镜焦距须为 1–10000000 mm。")
+    if not .001 <= gap <= 2000:
+        raise ValueError("M2 间隙须为 0.001–2000 mm。")
     active = next(p for p in candidate["positions"] if p["id"] == "active")
     cuts = [front, rear, active["z_mm"], active["end_z_mm"]]
     markers = [{"z_mm": 0, "label": "M1", "kind": "mirror"},
@@ -125,11 +134,12 @@ def _model(design, candidate, *, output_gap_mm=None, thermal_f_mm=None, mode="ca
                {"z_mm": rear, "label": "S2", "kind": "interface"}]
     common = {"output_gap_mm": gap, "length_mm": length, "crystal": crystal,
               "active_start_mm": active["z_mm"], "active_end_mm": active["end_z_mm"],
-              "thermal_f_mm": thermal_f_mm, "markers": markers, "mode": mode,
+              "thermal_f_mm": thermal_f_mm, "internal_focal_mm": thermal_f_mm, "thermal_focal_mm": thermal_focal_mm,
+              "thermal_power_dioptres": 1000 / thermal_focal_mm if thermal_focal_mm else 0., "markers": markers, "mode": mode,
               "planes": "T=S：当前正入射、轴对称标量模型；未模拟双折射走离或像散分离。"}
     if mode == "cavity":
         wavelength = v["laser_wavelength_nm"]
-        matrix = _round_trip_with_lens(length, mirror_radius(candidate.get("R1_mm")), mirror_radius(candidate["R2_mm"]), crystal, thermal_f_mm)
+        matrix = _round_trip_with_lens(length, mirror_radius(candidate.get("R1_mm")), mirror_radius(candidate["R2_mm"]), crystal, thermal_focal_mm)
         state = B.stability(matrix)
         common.update(wavelength_nm=wavelength, effective_wavelength_nm=wavelength, stability=state,
                       round_trip={"A": float(matrix[0, 0]), "B_mm": float(matrix[0, 1]), "C_per_mm": float(matrix[1, 0]),
@@ -164,7 +174,7 @@ def _model(design, candidate, *, output_gap_mm=None, thermal_f_mm=None, mode="ca
         effective = max(effective, wavelength)
         measured = pump.get("launch_basis") == "measured_second_moment"
         basis_note = "泵浦出射面为束腰，采用实测二阶矩半径及发散半角。" if measured else "此场景采用名义芯径与 NA 填满的近似。"
-        common.update(wavelength_nm=wavelength, effective_wavelength_nm=effective, thermal_f_mm=None,
+        common.update(wavelength_nm=wavelength, effective_wavelength_nm=effective, thermal_f_mm=None, internal_focal_mm=None, thermal_focal_mm=None, thermal_power_dioptres=0.,
                       stability=None, round_trip=None, estimated_M2=effective / wavelength,
                       launch_basis=pump.get("launch_basis") or "filled_fiber",
                       notes=pump.get("notes", []) + [basis_note + "传播采用等效 M² 的轴对称近轴模型，热透镜选择只作用于腔模分析。"])
@@ -219,6 +229,8 @@ def analyze_design(design, candidate, *, samples=900, scan_samples=600, **kwargs
             fs.append(common["thermal_f_mm"])
         gaps = sorted(set(float(g) for g in np.linspace(min(low, common["output_gap_mm"]), high, scan_samples)) | {common["output_gap_mm"]})
         common["scan"] = {"cold_upper_exclusive_mm": upper if r1 is None or roc is None else None, "series": [
-            {"f_mm": f, "points": [{"gap_mm": g, "m": _thermal_stability_m(front + total + g, roc, crystal, f, r1)} for g in gaps]} for f in fs],
+            {"f_mm": f, "internal_focal_mm": f, "thermal_focal_mm": f / n if f else None,
+             "thermal_power_dioptres": n * 1000 / f if f else 0.,
+             "points": [{"gap_mm": g, "m": _thermal_stability_m(front + total + g, roc, crystal, f / n if f else None, r1)} for g in gaps]} for f in fs],
             "range_mm": [gaps[0], gaps[-1]], "step_mm": (gaps[-1] - gaps[0]) / (scan_samples - 1)}
     return common

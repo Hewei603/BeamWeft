@@ -1,13 +1,15 @@
 """Self-consistent end-pumped rod resonator, usable from the study API and the workbench."""
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from ..physics.thermo_resonator import solve_operating_point, thermal_power, thermal_profile
 from ..physics.thermal_transverse_mode import resonant_m2
 from ..study_api import Port, RasterView, RowOutputs, StrictInput, Study
 from .project_outputs import OUTGOING_POWER, at_wavelength
 from .chain_ports import ABSORPTION_FRACTION, PUMP_RADIUS
+from .gain_medium import GainMedium
+from .passive_q import AbsorberConditions,PassiveQSwitch
 
 
 Positive = Annotated[float, Field(gt=0)]
@@ -18,6 +20,8 @@ class SideCooledRod(StrictInput):
     gain_length_mm: Positive = Field(default=8, title="晶体长度 / mm")
     crystal_index: float = Field(default=1.82, ge=1, title="晶体相折射率")
     rod_radius_mm: Positive = Field(default=1.5, title="圆棒外半径 / mm")
+    rod_edge_width_mm: float = Field(default=0., ge=0, title="棒边缘振幅透过由全开至零的径向宽度 / mm",
+                                     description="零宽度表示硬孔。非零宽度在外缘内侧按升余弦振幅模型过渡。")
     pump_radius_mm: Positive = Field(default=.32, title="高斯热源 1/e² 半径 / mm")
     conductivity_w_mk: Positive = Field(default=14, title="热导率 / W·m⁻¹·K⁻¹")
     cooling_w_m2k: Positive = Field(default=5000, title="侧壁换热系数 / W·m⁻²·K⁻¹")
@@ -26,22 +30,15 @@ class SideCooledRod(StrictInput):
     expansion_per_k: float = Field(default=7.8e-6, title="自由轴向线膨胀系数 / K⁻¹")
     stress_optic_per_k: float = Field(default=0., title="经标定的等效应力光学系数 / K⁻¹")
 
-    @model_validator(mode="after")
-    def unclipped_pump(self):
-        if self.rod_radius_mm < 2.5*self.pump_radius_mm:
-            raise ValueError("泵浦截断显著：本模型要求棒半径至少为泵浦半径的 2.5 倍。")
-        return self
 
 
 class HeatedCrystal(SideCooledRod):
     deposited_w: float = Field(ge=0,title="晶体内实际沉积的平均热功率 / W")
     probe_radius_mm: Positive = Field(title="探测光高斯半径 / mm")
-    basis: str = Field(min_length=1,title="晶体热物性、晶向和热源分布依据")
+    basis: str = Field(default="", title="晶体热物性、晶向和热源分布依据")
 
 
 def heat_response(p):
-    if p.rod_radius_mm < 2.5*p.probe_radius_mm:
-        raise ValueError("探测光截断显著，本模型要求棒半径至少为探测光束半径的 2.5 倍。")
     profile = thermal_profile(p,p.deposited_w)
     lens = thermal_power(p,p.deposited_w,p.probe_radius_mm)
     return {"status":"completed","profile":profile,"axis_k":profile["axis_k"],"surface_k":profile["surface_k"],
@@ -57,12 +54,18 @@ CRYSTAL_HEATING = Study("side_cooled_crystal_response","晶体沉积热与热透
     chart=("半径 / mm","温度 / K",[("晶体温度","profile.radius_mm","profile.temperature_k","lines")]))
 
 
-class CoupledLaserScan(SideCooledRod):
+class CoupledLaserScan(SideCooledRod, GainMedium):
+    ion_density_cm3: Positive = 1.38e20
+    _arms: dict | None = PrivateAttr(default=None)
+    _apertures: dict | None = PrivateAttr(default=None)
     pump_powers_w: list[Annotated[float, Field(ge=0, le=1e5)]] = Field(default_factory=lambda: [30.], min_length=1, max_length=81, title="入射泵浦各工况 / W")
-    operation: Literal["cw", "active_q"] = Field(default="active_q", title="运转方式")
+    _optical_length: float | None = PrivateAttr(default=None)
+    _cavity_passes: int = PrivateAttr(default=2)
+    operation: Literal["cw", "active_q", "passive_q"] = Field(default="active_q", title="运转方式")
+    absorber: AbsorberConditions = Field(default_factory=AbsorberConditions, title="可饱和吸收体工况")
     cavity_length_mm: Positive = Field(default=80, title="两镜间物理长度 / mm")
     input_radius_mm: float | None = Field(default=None, title="后镜曲率 / mm（朝腔内凹为正，留空为平面）")
-    output_radius_mm: float = Field(default=250, title="输出镜曲率 / mm（朝腔内凹为正）")
+    output_radius_mm: float | None = Field(default=250, title="输出镜曲率 / mm（朝腔内凹为正）")
     output_transmission: float = Field(default=.3, gt=0, lt=1, title="输出镜功率透过率")
     crystal_start_mm: float = Field(default=4, ge=0, title="平面后镜至晶体入口 / mm")
     group_index: float = Field(default=1.84, ge=1, title="信号群折射率（光子寿命）")
@@ -82,8 +85,8 @@ class CoupledLaserScan(SideCooledRod):
     q_hold_open_ns: Positive = Field(default=450, title="保持低损耗用时 / ns")
     q_closing_ns: Positive = Field(default=5, title="开关关闭用时 / ns")
     max_iterations: int = Field(default=18, ge=1, le=60, title="每个工况最大光热迭代次数")
-    relative_tolerance: float = Field(default=.0005, gt=0, le=.015, title="热光焦度自洽残差容限")
-    basis: str = Field(default="演示工况：Nd:YAG 室温材料常数与自由端面圆棒，吸收率、散热及荧光逸出比例为建模假设。", min_length=1, title="材料数据和冷却工况依据")
+    relative_tolerance: float = Field(default=1e-10, gt=0, le=.015, title="热光焦度自洽残差容限")
+    basis: str = Field(default="", title="材料数据和冷却工况依据")
 
     @model_validator(mode="after")
     def physical_domain(self):
@@ -101,13 +104,20 @@ def evaluate_rates(p, pump_w, area, fraction, refined=True):
     from ..physics.laser_dynamics import active_q_switch, saturated_cw, ideal_q_thermal_predictor
     from .laser_dynamics_studies import ActiveQSwitch, SaturatedCW
 
-    common = dict(pump_power_w=pump_w, area_mm2=area, pump_mode_fraction=fraction,
-                  cavity_optical_length_mm=p.cavity_length_mm+(p.group_index-1)*p.gain_length_mm,
+    common = dict(**{k:getattr(p,k) for k in GainMedium.model_fields}, ion_density_cm3=p.ion_density_cm3,
+                  pump_power_w=pump_w, area_mm2=area, pump_mode_fraction=fraction,
+                  cavity_optical_length_mm=p._optical_length or p.cavity_length_mm+(p.group_index-1)*p.gain_length_mm,
+                  cavity_passes=p._cavity_passes,
                   output_coupler_transmission=p.output_transmission,
                   **{k:getattr(p,k) for k in ("absorption_fraction","pump_yield","emission_cm2",
                      "lifetime_us","pump_nm","signal_nm","roundtrip_passive_loss","gain_length_mm","basis")})
     if p.operation == "cw":
         data = saturated_cw(SaturatedCW(**common))
+    elif p.operation == "passive_q":
+        from ..physics.passive_q import passive_q_switch
+        data = passive_q_switch(PassiveQSwitch(**common,**p.absorber.model_dump()))
+        data["rate_method"] = "passive_q_periodic_radau"
+        data["converged"] = data["status"]=="completed"
     else:
         switch = {k:getattr(p,k) for k in ("repetition_rate_hz","q_open_loss","q_closed_loss",
                                             "q_opening_ns","q_hold_open_ns","q_closing_ns")}
@@ -115,7 +125,7 @@ def evaluate_rates(p, pump_w, area, fraction, refined=True):
         gate_fraction = (p.q_opening_ns+p.q_hold_open_ns+p.q_closing_ns)*1e-9*p.repetition_rate_hz
         if refined:
             data = active_q_switch(parameters)
-        elif gate_fraction <= .02:
+        elif gate_fraction <= .02 and not (p.signal_absorption_cm2 or p.lower_level_thermal_fraction or p.pump_absorption_cm2):
             data = ideal_q_thermal_predictor(parameters)
         else:
             # A long low-Q duty window is not an instantaneous extraction event.
@@ -152,9 +162,9 @@ def run_coupled_scan(p):
         "右镜曲率朝腔内凹取正；稳定量为往返 ABCD 半迹，严格稳定区为 (-1,1)。",
         "稳态径向导热，沿长度平均，高斯泵浦，端面绝热、侧壁对流；各点单独从冷腔跟踪。",
         "自由端面局部轴向伸长，OPD 包含折射率、端面和输入的等效应力项。应力张量与约束安装须另行求解。",
-        "四能级均匀有效模体积；模内激发、受激提取和荧光逸出反馈到热源。默认材料及安装参数须按实物校准。",
+        "均匀有效模体积，按受激发射和基态重吸收截面计算净增益；模内激发、受激提取和荧光逸出反馈到热源。默认材料及安装参数须按实物校准。",
         "每行 crystal_energy_balance 对整根增益棒的吸收泵浦、受激辐射、逸出荧光和沉积热结算。energy_balance 仅描述参与激射的有效模体积；其中的模外吸收已纳入整棒账本。腔内其他器件吸收的热量须分别计入。",
-        "输出 M² 取圆对称腔内往返衍射算子的主本征场，在输出镜处计算二阶矩并增加径向基函数数目复核。假设横向增益呈高斯分布；调 Q 在脉冲峰值冻结增益，不含时间相关的多横模竞争。",
+        "切向与弧矢 ABCD 分别求解；径向 LG 本征场采用两轴等效束宽和 Gouy 相位，有限孔径按内接圆近似。输出 M² 取该圆对称往返衍射算子的主本征场，在输出镜处计算二阶矩并增加径向基函数数目复核。假设横向增益呈高斯分布；调 Q 在脉冲峰值冻结增益，不含时间相关的多横模竞争。",
         "热相位屏 M² 单独给出，用于核对理想基模一次通过热像差后的二阶矩。"]}
     if ok:
         # Show the last converged operating point; all profiles are available on their rows.

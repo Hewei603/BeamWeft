@@ -33,7 +33,7 @@ def _file_digest(path):
 def _application_source(root):
     """The process-start BeamWeft source tree. No .git, installation paths, settings or user files."""
     try:
-        files = sorted(p for p in root.rglob("*") if p.suffix in (".py", ".json") and "__pycache__" not in p.parts)
+        files = sorted(p for p in root.rglob("*") if p.suffix in (".py", ".json", ".pyd") and "__pycache__" not in p.parts)
         if not files or not (root / "study_api.py").is_file():
             return None
         return _digest([(p.relative_to(root).as_posix(), _file_digest(p)) for p in files])

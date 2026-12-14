@@ -19,14 +19,13 @@ from pydantic import Field, model_validator
 from scipy.fft import fft2, fftfreq, ifft2
 
 from ..physics import beam
+from ..physics.scalar_field import magnify_field
 from ..physics.apertures import aperture_mask
-from ..physics.design import _round_trip_with_lens
 from ..physics.scalar_field import GaussianAxis, edge_fraction, fresnel_transfer
-from ..physics.toolkit import _FLAT_ROC_MM
 from ..study_api import MissingStudyInput, Port, StrictInput
 from .forward_path import forward_path
 from .observation import FixedObservationPlane
-from .optics import QuadraticSurface, UniformSection, paraxial_sections
+from .optics import OpticalElement, QuadraticSurface, UniformSection, axis_geometry, paraxial_sections, trace_element
 
 
 MAX_CELLS = 512
@@ -142,8 +141,6 @@ def _coordinates(cells, spacing_mm):
 
 def registered_field(field, plane, *, medium_n=1., basis):
     """Move a field reference to a separately verified aligned, coincident plane."""
-    if not basis.strip():
-        raise ValueError("跨段横向光场必须给出重合参考面和轴向配准依据。")
     if not isinstance(plane, SampledPlane) or not 1 <= medium_n <= 5:
         raise ValueError("横向场需要有效的重合面及介质折射率。")
     return field.model_copy(update={"plane": plane, "medium_n": medium_n,
@@ -175,102 +172,67 @@ def _gaussian_field(t, s, wavelength_nm, power_w, cells, spacing_mm, plane, medi
                                    plane=plane, model_notes=model_notes)
 
 
-def _hot_cavity(layout, gain_uid, thermal_power_dioptres):
+def _hot_system(layout, gain_uid, thermal_power_dioptres):
     system = layout.system
-    optics = system.elements
-    if system.mode != "standing_wave" or len(optics) < 3 or optics[0].kind != "mirror" or optics[-1].kind != "mirror":
-        raise ValueError("热腔输出光场需要一个已求光热工况的平面双镜驻波腔。")
-    if any(e.aoi_deg for e in optics) or not math.isfinite(thermal_power_dioptres):
-        raise ValueError("热腔输出光场需要正入射端镜和有限的热光焦度。")
-    rod = next((e for e in optics[1:-1] if e.uid == gain_uid), None)
-    if not rod or rod.kind != "space" or rod.n is None or rod.n <= 1 or rod.length_mm <= 0:
-        raise ValueError("热腔输出光场找不到具备实体长度和本波长折射率的增益棒。")
-    identity = [1., 0., 0., 1.]
-    for elem in optics[1:-1]:
-        if elem is rod:
-            continue
-        if elem.clear_aperture is not None:
-            raise ValueError("热腔高斯模型不适用于其他腔内元件的硬孔径。")
-        if elem.kind == "space" and elem.n == 1 and not elem.medium_role:
-            continue
-        if elem.kind == "matrix" and elem.length_mm == 0 and elem.matrix_t == identity and elem.matrix_s in (None, identity):
-            continue
-        raise ValueError(f"「{elem.name}」超出热腔光场的双镜单棒模型。")
-    total = math.fsum(e.length_mm for e in optics)
-    pos = math.fsum(e.length_mm for e in optics[:optics.index(rod)])
-    crystal = {"position_mm": pos, "thickness_mm": rod.length_mm, "n": rod.n}
-    f_air = 1000 / thermal_power_dioptres if thermal_power_dioptres else None
-    f_rod = rod.n * f_air if f_air is not None else None
-    round_trip = _round_trip_with_lens(total, optics[0].radius_mm or _FLAT_ROC_MM,
-                                      optics[-1].radius_mm or _FLAT_ROC_MM, crystal, f_rod)
-    q_at_start = beam.cavity_mode_q(round_trip)
-    if q_at_start is None:
-        raise MissingStudyInput("该热工况没有稳定的谐振腔基模，不能发布出射光场。")
-    return q_at_start, f_air, rod, pos, total
+    if system.mode not in {"standing_wave", "ring"}:
+        raise MissingStudyInput("出射基模需要驻波或环形谐振腔。")
+    if not thermal_power_dioptres:
+        return system
+    rod = next((e for e in system.elements if e.uid == gain_uid), None)
+    if rod is None or rod.kind != "space" or not rod.length_mm:
+        raise MissingStudyInput("热透镜须绑定到有限长的增益介质。")
+    index = system.elements.index(rod)
+    half = rod.model_copy(update={"length_mm": rod.length_mm / 2})
+    lens = OpticalElement(kind="lens", name="中心热透镜", focal_mm=1000 / thermal_power_dioptres)
+    return system.model_copy(update={"elements": [*system.elements[:index], half, lens, half, *system.elements[index+1:]]})
+
+
+def _cavity_axis(system, plane, samples_per_segment=0):
+    matrix, _ = axis_geometry(system, plane)
+    q = beam.cavity_mode_q(matrix)
+    if q is None:
+        raise MissingStudyInput("当前热工况无稳定的谐振腔基模。")
+    # The transmitted forward wave is the one immediately before reflection at the OC.
+    train = system.elements[1:-1] if system.mode == "standing_wave" else system.elements
+    if system.mode == "ring" and train[-1].kind == "mirror":
+        train = train[:-1]
+    wavelength = system.wavelength_nm
+    z = 0.
+    samples = [(z, beam.w_from_q(q, wavelength))]
+    for element in train:
+        q, face, points, _, _ = trace_element(element, plane, q, z, wavelength, wavelength, samples_per_segment)
+        z = face["z_mm"]
+        samples.extend((point["z_mm"], point["radius_mm"]) for point in points)
+    return q, samples
 
 
 def cavity_output_field(layout, gain_uid, thermal_power_dioptres, power_w, *, cells, spacing_mm, layout_uid):
-    """Hot intracavity TEM00 immediately before reflection, transmitted at the OC."""
-    if not math.isfinite(power_w) or power_w <= 0:
-        raise MissingStudyInput("该工况没有可发布的正值输出功率。")
-    q_at_start, f_air, rod, pos, total = _hot_cavity(layout, gain_uid, thermal_power_dioptres)
-    front = pos + rod.length_mm / (2 * rod.n)
-    back = total - pos - rod.length_mm + rod.length_mm / (2 * rod.n)
-    q_before_screen = q_at_start + front
-    q_after_screen = beam.propagate_q(beam.thin_lens(f_air), q_before_screen) if f_air is not None else q_before_screen
-    q_at_output = q_after_screen + back
-    wavelength_nm = layout.system.wavelength_nm
-    waist = beam.w_from_q(q_at_output, wavelength_nm)
-    curvature = beam.radius_from_q(q_at_output)
-    axis = GaussianAxis(waist, curvature if math.isfinite(curvature) else None)
-    plane = SampledPlane(layout_uid=layout_uid, z_mm=total, element_uid=layout.system.elements[-1].uid, face="exit")
-    notes = (
-        "从同一工况热透镜和稳定往返 ABCD 解求输出镜反射前的前行基模。出射功率取已求解的透射功率。",
-        "输出镜按无基底光焦度的零厚模型透射。空间模型为热腔 TEM00，未计高阶模、残余热像差或脉冲内横模演变。",
-    )
-    # The rate-model output power already includes output-coupler transmission.
-    return _gaussian_field(axis, axis, wavelength_nm, power_w, cells, spacing_mm, plane, 1., notes)
+    system = _hot_system(layout, gain_uid, thermal_power_dioptres)
+    oc = system.elements[-1]
+    wavelength = system.wavelength_nm
+    axes = []
+    for plane_name in ("tangential", "sagittal"):
+        q, _ = _cavity_axis(system, plane_name)
+        substrate = getattr(oc, "substrate_n", None)
+        if oc.kind == "mirror" and substrate and substrate != 1 and oc.radius_mm:
+            q = beam.propagate_q(beam.thin_lens(-oc.radius_mm / (substrate - 1)), q)
+        curvature = beam.radius_from_q(q)
+        axes.append(GaussianAxis(beam.w_from_q(q, wavelength), curvature if math.isfinite(curvature) else None))
+    plane = SampledPlane(layout_uid=layout_uid, z_mm=math.fsum(e.length_mm for e in system.elements),
+                         element_uid=oc.uid, face="exit")
+    return _gaussian_field(*axes, wavelength, power_w, cells, spacing_mm, plane, 1.,
+                           ("由两轴往返矩阵求解输出耦合镜反射前的正向基模。",))
 
 
 def cavity_mode_profile(layout, gain_uid, thermal_power_dioptres, *, samples_per_segment=8):
-    """Sample the forward hot mode at physical cavity z, without inventing intracavity power."""
-    if not 1 <= samples_per_segment <= 32:
-        raise ValueError("每段横向测量采样数须在 1 至 32 之间。")
-    q, focal, rod, _, _ = _hot_cavity(layout, gain_uid, thermal_power_dioptres)
-    samples = []
-    z = 0.
-
-    def advance(length, n):
-        nonlocal q, z
-        for index in range(1, samples_per_segment + 1):
-            distance = length * index / samples_per_segment
-            sample(q + distance / n, z + distance)
-        q += length / n
-        z += length
-
-    def sample(value, coordinate):
-        radius = beam.w_from_q(value, layout.system.wavelength_nm)
-        samples.append({
-            "z_mm": coordinate,
-            "radii_mm": {"tangential": radius, "sagittal": radius},
-            "centers_mm": {"tangential": 0., "sagittal": 0.},
-            "width_basis": "gaussian",
-            "power_w": None,
-            "edge_fraction": None,
-        })
-
-    sample(q, z)
-    for element in layout.system.elements[1:-1]:
-        if not element.length_mm:
-            continue
-        if element is rod:
-            advance(rod.length_mm / 2, rod.n)
-            if focal is not None:
-                q = beam.propagate_q(beam.thin_lens(focal), q)
-            advance(rod.length_mm / 2, rod.n)
-        else:
-            advance(element.length_mm, 1.)
-    return samples
+    system = _hot_system(layout, gain_uid, thermal_power_dioptres)
+    axes = {plane: np.asarray(_cavity_axis(system, plane, samples_per_segment)[1])
+            for plane in ("tangential", "sagittal")}
+    positions = np.unique(np.concatenate([trace[:, 0] for trace in axes.values()]))
+    return [{"z_mm": float(z), "radii_mm": {plane: float(np.interp(z, trace[:, 0], trace[:, 1]))
+                                           for plane, trace in axes.items()},
+             "centers_mm": {"tangential": 0., "sagittal": 0.}, "width_basis": "gaussian",
+             "power_w": None, "edge_fraction": None} for z in positions]
 
 
 def _check_gaussian_window(cells, spacing_mm, radius_t, radius_s, center_t, center_s):
@@ -467,7 +429,8 @@ def propagate_sampled_field(
                     warnings.append("频谱占据了长距离传播的未解析频率。请扩大横向窗口或提高网格采样。")
                 for sample in range(1, samples_per_segment + 1):
                     distance = reduced * sample / samples_per_segment
-                    values = ifft2(spectrum * fresnel_transfer(frequency_squared, wavelength_mm, distance))
+                    effective_frequency = frequency_squared + (section.tangential_scale - 1) * fx**2
+                    values = ifft2(spectrum * fresnel_transfer(effective_frequency, wavelength_mm, distance))
                     save(z + section.length_mm * sample / samples_per_segment)
                 z += section.length_mm
                 used_medium = section.index
@@ -478,6 +441,7 @@ def propagate_sampled_field(
                 if float(density[high_slope].sum()) > 1e-3 * float(density.sum()):
                     warnings.append("二次相位超出受照区域的近轴或网格相位范围。")
                 values *= np.exp(1j * math.pi / wavelength_mm * (section.tangential * x ** 2 + section.sagittal * y ** 2))
+                values = magnify_field(values,coords,section.tangential_magnification)
                 save(z, "after_surface")
             else:
                 raise ValueError("光路包含未支持的横向复场传输算子。")

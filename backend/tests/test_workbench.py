@@ -466,7 +466,7 @@ def test_model_context_accepts_numeric_instrument_column_labels():
         "labels": {"1": "time_us", "2": "reading_mV"}}
 
 
-def test_crystal_thermal_lens_conventions_agree_after_conversion():
+def test_design_and_workbench_agree_on_air_equivalent_thermal_focal_length():
     from app.physics.design import _round_trip_with_lens
     n, f = 2.164872, 100
     crystal = {"n": n, "thickness_mm": 30, "position_mm": 3}
@@ -474,7 +474,7 @@ def test_crystal_thermal_lens_conventions_agree_after_conversion():
     system = {"mode": "standing_wave", "wavelength_nm": 1064, "elements": [
         {"name": "M1", "kind": "mirror"}, {"name": "front", "kind": "space", "length_mm": 3},
         {"name": "crystal half", "kind": "space", "length_mm": 15, "n": n},
-        {"name": "thermal", "kind": "lens", "focal_mm": f / n},
+        {"name": "thermal", "kind": "lens", "focal_mm": f},
         {"name": "crystal half", "kind": "space", "length_mm": 15, "n": n},
         {"name": "tail", "kind": "space", "length_mm": 7}, {"name": "M2", "kind": "mirror", "radius_mm": 200}]}
     result = analyze_system(system)

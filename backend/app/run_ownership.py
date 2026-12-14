@@ -13,6 +13,7 @@ import re
 import sqlite3
 from tempfile import gettempdir
 from time import sleep
+from threading import Lock
 from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -60,6 +61,7 @@ def _remove_witness(path):
 class RunLease:
     def __init__(self, bind):
         self.bind = bind
+        self._close_lock = Lock()
         directory = _folder()
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         token = uuid4().hex
@@ -78,7 +80,10 @@ class RunLease:
             raise
 
     def close(self, *, remove=False):
-        self.connection.close()
+        with self._close_lock:
+            if self.connection is not None:
+                self.connection.close()
+                self.connection = None
         if remove:
             _remove_witness(self.file)
 

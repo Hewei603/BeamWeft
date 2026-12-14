@@ -106,7 +106,7 @@ def search_laser_targets(p):
             quality_ok = solved.get("output_m2") is not None and solved["output_m2"] <= p.max_m2
             close = error is not None and error <= p.power_tolerance
             within = value is not None and (value >= target if p.target_kind == "minimum" else close)
-            passed = within and width_ok and quality_ok
+            passed = bool(within and width_ok and quality_ok)
             if passed and q_switched:
                 verified_waveforms[(index,pump)] = solved["power_waveform"]
             history.append({**data,"pump_w":pump,"target_relative_error":error,"meets_targets":passed})

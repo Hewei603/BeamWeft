@@ -78,10 +78,11 @@ def test_actual_power_matches_independent_weak_mixing_and_detuning_sinc(configur
     assert detuned["converted_power_w"]==pytest.approx(independent_small_signal(detuned_args,detuned),rel=1e-6)
 
 
-def test_inputs_and_scope_reject_unvalidated_temperature_wavelength_and_angle():
-    for changes in [{"temperature_c":21},{"first_nm":1030},{"second_nm":532},
-                    {"configuration":"lbo_1064_532_type_ii","second_nm":1064},
-                    {"angle_deg":91},{"angle_deg":-1},{"first_w":-1}]:
+def test_arbitrary_temperature_and_wavelength_keep_angle_and_power_validation():
+    result = directional_conversion(DirectionalCrystal(temperature_c=27.3, first_nm=1030, second_nm=1040))
+    assert abs(result["phase_mismatch_per_mm"]) < 1e-8
+    assert result["validity"]["temperature_c"] == [27.3,27.3]
+    for changes in [{"angle_deg":91},{"angle_deg":-1},{"first_w":-1}]:
         with pytest.raises(ValidationError):
             DirectionalCrystal(**changes)
     assert DirectionalCrystal(configuration="lbo_1064_532_type_ii").second_nm==532

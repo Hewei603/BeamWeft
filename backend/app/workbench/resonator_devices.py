@@ -94,13 +94,17 @@ def fiber_injection(p):
     vergence = p.incident_vergence_per_mm*1e-3
     c = complex(1/w**2 + 1/v**2, -k*vergence/2)
     curvature_offset = -w*w/(w*w+v*v)*vergence
-    gx = k*(p.tilt_x_mrad*1e-3+p.offset_x_um*curvature_offset)
-    gy = k*(p.tilt_y_mrad*1e-3+p.offset_y_um*curvature_offset)
-    displacement = p.offset_x_um**2 + p.offset_y_um**2
-    exponent = -2*displacement/(w*w+v*v) - (gx*gx+gy*gy)*(1/c).real/2
-    spatial = min(1., (2/(w*v*abs(c)))**2 * math.exp(exponent))
+    def coupling(x):
+        gx = k*(p.tilt_x_mrad*1e-3+x*curvature_offset)
+        gy = k*(p.tilt_y_mrad*1e-3+p.offset_y_um*curvature_offset)
+        displacement = x**2 + p.offset_y_um**2
+        exponent = -2*displacement/(w*w+v*v) - (gx*gx+gy*gy)*(1/c).real/2
+        return min(1., (2/(w*v*abs(c)))**2 * math.exp(exponent))
+    offsets = [p.offset_x_um + (i / 25 - 2) * max(w, v) for i in range(101)]
+    spatial = coupling(p.offset_x_um)
     fraction = spatial*p.polarization_overlap*p.facet_transmission
-    return {"wavelength_nm":p.wavelength_nm, "spatial_overlap":spatial, "efficiency":fraction,
+    return {"offset_um": offsets, "coupling": [coupling(x)*p.polarization_overlap*p.facet_transmission for x in offsets],
+            "wavelength_nm":p.wavelength_nm, "spatial_overlap":spatial, "efficiency":fraction,
             "guided_w":p.incident_w*fraction, "unguided_or_reflected_w":p.incident_w*(1-fraction)}
 
 
@@ -146,7 +150,7 @@ RESONATOR_DEVICES = (
           element_law=ElementLaw(representation="scattering", wavelength_input="wavelength_nm", output="transfer", ports=_PORTS)),
     Study("gaussian_fiber_injection", "单模光纤端面耦合", "1",
           "平端面圆对称高斯近似基模，与带偏移、倾斜和波前曲率的入射相干高斯场进行归一化投影。",
-          FiberInjection, fiber_injection, metrics={"guided_w":"耦入基模 / W","efficiency":"总耦合效率","spatial_overlap":"空间功率重叠"},
+          FiberInjection, fiber_injection, chart=("横向偏移 / µm", "耦合效率", [("效率", "offset_um", "coupling", "lines")]), metrics={"guided_w":"耦入基模 / W","efficiency":"总耦合效率","spatial_overlap":"空间功率重叠"},
           input_ports={"wavelength_nm":WAVELENGTH,"incident_w":at_wavelength(OUTGOING_POWER)},
           output_ports={"wavelength_nm":WAVELENGTH,"guided_w":at_wavelength(OUTGOING_POWER)}),
     Study("hermite_gaussian_cavity_mode", "谐振腔高阶横模", "1",

@@ -6,7 +6,7 @@ from pydantic import Field, model_validator
 
 from ..physics.nonlinear_power import propagate, single_pass, wavelengths
 from ..study_api import Port, RowOutputs, StrictInput, Study
-from .project_outputs import OUTGOING_POWER, at_wavelength
+from .project_outputs import LENGTH, OUTGOING_POWER, at_wavelength
 
 
 Positive = Annotated[float, Field(gt=0, le=1e18)]
@@ -18,9 +18,10 @@ Note = Annotated[str, Field(min_length=1, max_length=2400, pattern=r"\S")]
 
 class CrystalParameters(StrictInput):
     material: Note = Field(title="晶体/材料标识")
-    parameter_basis: Note = Field(title="材料参数来源与适用依据", description="给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。")
-    polarization_basis: Note = Field(title="偏振、切向与有效系数依据", description="注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。")
+    parameter_basis: str = Field(default="", title="材料参数来源与适用依据", description="给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。")
+    polarization_basis: str = Field(default="", title="偏振、切向与有效系数依据", description="注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。")
     length_mm: float = Field(gt=0, le=1e6, title="单程晶体长度 / mm")
+    walkoff_xy_mrad: list[tuple[float,float]] | None = Field(default=None,exclude_if=lambda v:v is None)
     effective_area_mm2: float = Field(ge=1e-12, le=1e12, title="恒定有效横截面积 / mm²", description="完全重叠均匀波的共同面积。非均匀光束需有可验证的有效面积近似；本模型不传播衍射/聚焦。")
     temperature_c: float = Field(gt=-273.15, le=1e4, title="本次晶体温度 / °C")
     valid_temperature_c: tuple[float, float] = Field(title="所填系数的有效温度下限/上限 / °C")
@@ -82,7 +83,30 @@ class SFGInput(SFGParameters):
     samples: int = Field(default=101, ge=21, le=2001, title="轴向输出点数")
 
 
+class DFGParameters(Chi2Parameters):
+    process: Literal["dfg"] = "dfg"
+    pump_nm: Positive
+    signal_nm: Positive
+    n_pump: Index
+    n_signal: Index
+    n_idler: Index
+    pump_loss_per_mm: Loss = 0
+    signal_loss_per_mm: Loss = 0
+    idler_loss_per_mm: Loss = 0
+
+
+class DFGInput(DFGParameters):
+    pump_w: Power
+    signal_w: Power
+    idler_seed_w: Power = 0
+    pump_phase_rad: float = 0
+    signal_phase_rad: float = 0
+    idler_phase_rad: float = 0
+    samples: int = Field(default=101, ge=21, le=2001)
+
+
 class RamanParameters(CrystalParameters):
+    dephasing_time_ps: Positive | None = None
     process: Literal["raman"] = "raman"
     pump_nm: Positive = Field(title="泵浦真空波长 / nm")
     raman_shift_cm1: Positive = Field(title="所选Stokes拉曼位移 / cm⁻¹")
@@ -130,7 +154,7 @@ class PowerWaveform(StrictInput):
         return self
 
 
-Parameters = Annotated[SHGParameters | SFGParameters | RamanParameters, Field(discriminator="process")]
+Parameters = Annotated[SHGParameters | SFGParameters | DFGParameters | RamanParameters, Field(discriminator="process")]
 
 
 class CascadeStage(StrictInput):
@@ -148,12 +172,17 @@ class CascadeStage(StrictInput):
 class NonlinearCascade(StrictInput):
     waveform: PowerWaveform = Field(title="上游多频功率波形", description="可直接连接上游研究的同类型波形输出。")
     stages: list[CascadeStage] = Field(min_length=1, max_length=12, title="依次传播的晶体")
-    quasi_cw_basis: Note = Field(title="准连续近似依据", description="确认包络变化时间远大于各晶体群速度走离与Raman响应时间，并给出依据。该模型不适用于飞秒或瞬态Raman脉冲。")
+    length_mm: Positive | None = Field(default=None,exclude_if=lambda v:v is None,title="单晶体绑定长度")
+    quasi_cw_basis: str = Field(default="", title="准连续近似依据", description="确认包络变化时间远大于各晶体群速度走离与Raman响应时间，并给出依据。该模型不适用于飞秒或瞬态Raman脉冲。")
     full_period_ns: Positive | None = Field(default=None, title="完整重复周期 / ns（可选）",
         description="仅当输入包含一个完整、重复的周期时填写；此时各晶体独立发布周期平均沉积热供后续热计算。")
 
     @model_validator(mode="after")
     def check_complete_period(self):
+        if self.length_mm is not None:
+            if len(self.stages) != 1:
+                raise ValueError("单个几何长度只可绑定一个晶体。")
+            self.stages[0].model = self.stages[0].model.model_copy(update={"length_mm":self.length_mm})
         span = self.waveform.time_ns[-1] - self.waveform.time_ns[0]
         if self.full_period_ns is not None and not math.isclose(span, self.full_period_ns, rel_tol=1e-8):
             raise ValueError("所填重复周期与输入时间窗口不符，请提供完整的单周期波形。")
@@ -287,6 +316,7 @@ WAVEFORM_PORT = Port(quantity="laser.power-waveform", label="多频功率波形"
                      registration_label="原时间网格、通道标识/偏振与晶体入口的对应关系")
 POWER_PORT = OUTGOING_POWER.model_copy(update={"label": "指定频率光功率"})
 SCOPES = {
+    "dfg": "共线耗尽三波差频与参量增益，给出闲频功率、光子通量收支和小信号相位失配容差。",
     "shg": "共线窄带单模式倍频；含基频耗尽、入口相位、折射率确定的失配、QPM及线性吸收。均匀有效面积，材料系数显式输入。",
     "sfg": "两个独立共线窄带模式的和频；含双输入耗尽、相位/失配、QPM和吸收，按频率比满足Manley–Rowe关系。",
     "raman": "共线窄带单阶受激Raman，显式种子和该工况gR；含泵浦耗尽、吸收和声子热。没有自发散射或瞬态声子模型。",
@@ -296,6 +326,7 @@ SCOPES = {
 def _study(name, title, cls, series):
     process = cls.model_fields["process"].default
     input_names = {"shg": {"fundamental_w": "fundamental_nm"},
+                   "dfg": {"pump_w": "pump_nm", "signal_w": "signal_nm"},
                    "sfg": {"first_w": "first_nm", "second_w": "second_nm"},
                    "raman": {"pump_w": "pump_nm"}}[process]
     return Study(name, title, "1", SCOPES[cls.model_fields["process"].default], cls, single_pass,
@@ -305,6 +336,8 @@ def _study(name, title, cls, series):
                   "energy_residual_w": "能量残差 / W",
                   "convergence.max_relative_refinement_change": "步长/容差复算相对变化"},
                  chart=("晶体内位置 / mm", "光功率 / W", [(label, "profile.z_mm", f"profile.{key}_w", "lines") for key, label in series]),
+                 plots={"小信号相位失配容差":("Δk / mm⁻¹","归一化效率",[("转换","small_signal_acceptance.mismatch_per_mm",
+                       "small_signal_acceptance.normalized_efficiency","lines")])} if process=="dfg" else {},
                  input_ports={key: at_wavelength(POWER_PORT, wl) for key, wl in input_names.items()},
                  output_ports={"converted_power_w": at_wavelength(POWER_PORT, "converted_wavelength_nm"),
                                "total_heat_w": Port(quantity="thermal.deposited-power", label="晶体沉积热功率", unit="W", scale=1),
@@ -318,6 +351,7 @@ NONLINEAR_POWER_STUDIES = (
           keywords=("KTP","Ba(NO3)2","KGW","拉曼","Raman","d_eff","晶体","material")),
     _study("single_pass_shg", "单程倍频功率与耗尽", SHGInput, [("fundamental", "基频"), ("harmonic", "倍频")]),
     _study("single_pass_sfg", "单程和频功率与耗尽", SFGInput, [("first", "第一模式"), ("second", "第二模式"), ("sum", "和频")]),
+    _study("single_pass_dfg_opa", "单程差频与参量放大", DFGInput, [("pump", "泵浦"), ("signal", "信号"), ("idler", "闲频")]),
     _study("single_pass_raman", "单程受激拉曼与声子热", RamanInput, [("pump", "泵浦"), ("stokes", "Stokes")]),
     Study("nonlinear_waveform_cascade", "晶体级联与脉冲能量", "1",
           "沿真实共享时间网格逐时刻传播SHG/SFG/受激Raman，传递各级耗尽后的功率与相位并积分能量。只适用有依据的准连续近似。",
@@ -325,7 +359,7 @@ NONLINEAR_POWER_STUDIES = (
           {"input_energy_j": "入射光能 / J", "output_energy_j": "出射光能 / J", "absorbed_energy_j": "吸收能量 / J",
            "phonon_heat_j": "声子热 / J", "total_heat_j": "输入时间窗口沉积热能 / J",
            "energy_residual_j": "总能量残差 / J", "converged": "各级轴向积分收敛"},
-          input_ports={"waveform": WAVEFORM_PORT}, output_ports={"waveform": WAVEFORM_PORT},
+          input_ports={"waveform": WAVEFORM_PORT,"length_mm":LENGTH}, output_ports={"waveform": WAVEFORM_PORT},
           row_outputs={"stages": RowOutputs(columns={"mean_deposited_heat_w": Port(quantity="thermal.deposited-power",
                        label="本级晶体周期平均沉积热", unit="W", scale=1)}, coordinates={"stage":"晶体级"},
                        identity_fields=("stage",))},

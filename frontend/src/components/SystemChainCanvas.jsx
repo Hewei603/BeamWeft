@@ -88,9 +88,10 @@ function LayoutPicture({node,box,selection,onSelect}) {
   </>;
 }
 
-export default function SystemChainCanvas({graph,selection,onSelect,run,calculationOnly=false}) {
+export default function SystemChainCanvas({graph,selection,onSelect,run,calculationOnly=false,onMoveNode}) {
   const ui=useUiText(),svg=useRef(null),section=useRef(null),pointer=usePointerGesture(false);
   const [size,setSize]=useState({width:900,height:530}),[cameraState,updateCamera]=useState(null);
+  const [drag,setDrag]=useState(null);
   const [viewChoice,setViewChoice]=useState({mode:'physical',selection:selection?.node}),[fullscreen,setFullscreen]=useState(false),[expanded,setExpanded]=useState(false);
   const selectionIsStudy=graph.nodes.some(node=>node.uid===selection?.node&&node.kind==='study');
   const physicalOnly=!calculationOnly&&graph.nodes.some(node=>node.kind==='layout')&&viewChoice.mode==='physical'&&!(selectionIsStudy&&selection.node!==viewChoice.selection);
@@ -98,7 +99,8 @@ export default function SystemChainCanvas({graph,selection,onSelect,run,calculat
   const setCamera=value=>updateCamera(previous=>({mode,camera:typeof value==='function'?value(previous?.mode===mode?previous.camera:null):value}));
   const visibleGraph=physicalOnly?{...graph,nodes:graph.nodes.filter(node=>node.kind==='layout'),
     edges:interLayoutTransfers(graph).map(transfer=>({...transfer,from_port:'data',to_input:transfer.from_node}))}:graph;
-  const boxes=chainBoxes(visibleGraph),bounds=boundingBox(boxes);
+  const originalBoxes=chainBoxes(visibleGraph),bounds=boundingBox(originalBoxes);
+  const boxes=drag ? originalBoxes.map(box=>box.uid===drag.uid?{...box,...drag.position}:box) : originalBoxes;
   const view=chainCamera(bounds,size,camera),selected=boxes.find(box=>box.uid===selection?.node);
   const runNodes=new Map((run?.nodes||[]).map(node=>[node.uid,node]));
   const planePoint=endpoint=>{
@@ -147,6 +149,20 @@ export default function SystemChainCanvas({graph,selection,onSelect,run,calculat
     else if(event.key==='-')setCamera(zoomChainCamera(view,.8));
     else if(event.key==='Home')setCamera(null);else return;event.preventDefault();
   };
+  function dragHeader(event,box){
+    if(!onMoveNode)return;
+    const inverse=svg.current.getScreenCTM()?.inverse();
+    if(!inverse)return;
+    const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(inverse);
+    const start=point(event);let position;
+    const accepted=pointer.beginDrag(event,svg.current,{
+      press:()=>onSelect({node:box.uid,kind:'stage'}),
+      move(e){const current=point(e);position={x:box.x+current.x-start.x,y:box.y+current.y-start.y};setDrag({uid:box.uid,position});},
+      finish(){if(position)onMoveNode(box.uid,position);setDrag(null);},
+      cancel(){setDrag(null);},
+    });
+    if(accepted){event.preventDefault();event.stopPropagation();}
+  }
   const toggleFullscreen=async()=>{
     if(expanded){setExpanded(false);return;}
     if(fullscreen){await document.exitFullscreen();return;}
@@ -180,15 +196,28 @@ export default function SystemChainCanvas({graph,selection,onSelect,run,calculat
       })}
       {visibleGraph.nodes.map(node=>{
         const box=boxes.find(item=>item.uid===node.uid),execution=runNodes.get(node.uid);
+        const statusText = execution ? statusLabel(execution.status, ui) : '';
+        const badgeW = statusText ? Math.max(54, statusText.length * 11 + 18) : 0;
+        const maxTitleChars = Math.max(12, Math.floor((box.width - badgeW - 44) / 10.5));
+        const rawTitle = (node.label || node.uid) + ' · ' + (node.kind === 'layout' ? ui('实体光路', 'Optical layout') : node.method);
+        const displayTitle = rawTitle.length > maxTitleChars ? rawTitle.slice(0, maxTitleChars - 1) + '…' : rawTitle;
+        const badgeState = execution?.status === 'completed' || execution?.status === 'converged' ? 'completed'
+          : execution?.status === 'failed' || execution?.status === 'blocked' ? 'failed' : 'warn';
         return <g key={node.uid} transform={`translate(${box.x} ${box.y})`}>
-          <rect className={'chain-stage '+(selection?.node===node.uid?'selected':'')} width={box.width} height={box.height} rx="8"/>
-          <g className="chain-stage-header" {...svgButton(()=>onSelect({node:node.uid,kind:'stage'}))} aria-label={ui('选择阶段 ','Select stage ')+node.label}>
-            <rect width={box.width} height="48" rx="8"/><text x="18" y="29">{short(node.label||node.uid)} · {node.kind==='layout'?ui('实体光路','Optical layout'):node.method}</text>
-            {execution && <text x={box.width-15} y="29" textAnchor="end" className="chain-status">{statusLabel(execution.status,ui)}</text>}
+          <rect className={'chain-stage '+(selection?.node===node.uid?'selected':'')} width={box.width} height={box.height} rx="10"/>
+          <g className="chain-stage-header" {...svgButton(()=>onSelect({node:node.uid,kind:'stage'}),Boolean(onMoveNode))}
+            onPointerDown={e=>dragHeader(e,box)} aria-label={ui('选择阶段 ','Select stage ')+node.label}>
+            <rect width={box.width} height="48" rx="10"/>
+            <title>{rawTitle}</title>
+            <text x="16" y="29">{displayTitle}</text>
+            {execution && <g className={'chain-status-pill ' + badgeState} transform={`translate(${box.width - badgeW - 12} 13)`}>
+              <rect width={badgeW} height="22" rx="11"/>
+              <text x={badgeW / 2} y="15" textAnchor="middle" className="chain-status">{statusText}</text>
+            </g>}
           </g>
           {node.kind==='layout'?<LayoutPicture node={node} box={box} selection={selection} onSelect={onSelect}/>:
-            <><text x="18" y="82">{ui('计算阶段','Calculation stage')} · {node.section?ui('关联光路 ','Layout ')+node.section:ui('未标注空间位置','No spatial placement specified')}</text>
-              <text x="18" y="110">{Object.keys(node.inputs||{}).length} {ui('个手填输入','manual inputs')} · {graph.edges.filter(edge=>edge.to_node===node.uid).length} {ui('个上游连接','upstream links')}</text></>}
+            <><text x="16" y="82">{ui('计算阶段','Calculation stage')} · {node.section?ui('关联光路 ','Layout ')+node.section:ui('未标注空间位置','No spatial placement specified')}</text>
+              <text x="16" y="110">{Object.keys(node.inputs||{}).length} {ui('个手填输入','manual inputs')} · {graph.edges.filter(edge=>edge.to_node===node.uid).length} {ui('个上游连接','upstream links')}</text></>}
         </g>;
       })}
       {(graph.physical_links||[]).map((link,index)=>{

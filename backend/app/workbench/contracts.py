@@ -36,7 +36,7 @@ class Question(StrictInput):
 
 class Fact(StrictInput):
     statement: str
-    source: str = Field(description="User message, attachment id, inventory id, or actual tool call id; never fabricated")
+    source: str = Field(default="", description="User message, attachment id, inventory id, or actual tool call id; never fabricated")
     kind: Literal["user_stated", "document", "calculated", "hypothesis"]
 
 
@@ -81,7 +81,7 @@ class HandoffAction(StrictInput):
 class FailureHandoff(StrictInput):
     category: str
     reason: str
-    basis: str
+    basis: str = ""
     progress: list[HandoffProgress]
     progress_summary: str
     diagnostics: list[HandoffRecord]
@@ -164,7 +164,7 @@ class PowerCurve(StrictInput):
     pump_w: list[float] = Field(title="泵浦功率 / W", min_length=3, max_length=3000)
     output_w: list[float] = Field(title="输出功率 / W", min_length=3, max_length=3000)
     pump_basis: Literal["incident", "absorbed", "diode_nominal"] = Field(title="泵浦功率口径", description="incident 指入射功率，absorbed 指吸收功率，diode_nominal 指二极管标称功率。")
-    data_source: str = Field(title="数据来源", min_length=1, description="填写测量来源。使用合成数据时请注明。")
+    data_source: str = Field(default="", title="数据来源", description="填写测量来源。使用合成数据时请注明。")
 
 
 class CausticPlaneRegistration(StrictInput):
@@ -172,7 +172,7 @@ class CausticPlaneRegistration(StrictInput):
     axis: Literal["tangential", "sagittal"] = Field(title="实测横轴对应的模型轴")
     width_basis: Literal["second_moment", "equivalent"] = Field(title="实测半径口径",
         description="second_moment 表示二阶矩半径 2σ；其他按等效高斯解释的宽度选 equivalent。")
-    note: str = Field(min_length=1, max_length=500, pattern=r"\S", title="坐标与介质依据",
+    note: str = Field(default="", max_length=500, title="坐标与介质依据",
         description="说明宽度口径、光束横轴、轴向正方向和到参考面为止的连续均匀介质。")
 
 
@@ -187,7 +187,7 @@ class CausticData(StrictInput):
         description="若多条记录来自同一次采集，依输入顺序填写对应标识。留出时同一次采集的记录一起分组。")
     wavelength_nm: float | None = Field(default=None, title="波长 / nm", gt=0, description="真空波长，用于换算 M²。")
     medium_n: float | None = Field(default=None, title="介质折射率", gt=0, description="求 M² 时填写该波长下的折射率。若本次按空气近似，填 1。")
-    data_source: str = Field(title="数据来源及宽度口径", min_length=1)
+    data_source: str = Field(default="", title="数据来源及宽度口径")
     register_plane: CausticPlaneRegistration | None = Field(default=None, title="用于后续传播的参考面",
         description="需要将这次实测用于后续光路时，登记一个同介质截面和测量方向。")
 
@@ -212,18 +212,69 @@ class ImportDesignProject(DesignSelection):
 
 
 class PhaseMatch(StrictInput):
-    crystal: Literal["bbo", "lbo", "ktp", "bibo"] = Field(title="非线性晶体")
+    dispersion_basis: Literal["catalogue"] | None = Field(default=None,title="对照库存切角采用目录色散数据")
+    crystal: str = Field(title="非线性晶体")
     lambda1_nm: float = Field(title="第一束波长 / nm", gt=0)
     lambda2_nm: float | None = Field(title="第二束波长 / nm", default=None, gt=0, description="倍频留空，和频填写第二束波长。")
     pm_type: Literal["I", "II"] = Field(default="I", title="匹配类型")
+    temperature_c: float = Field(default=20.,gt=-273.15)
+    temperature_range_c: tuple[float,float] | None = None
+    angle_deg: float | None = Field(default=None,ge=0,le=90)
+    phi_deg: float | None = Field(default=None,description="单轴晶体切向方位角")
+    plane: Literal["xy","yz","xz","qpm"] | None = None
+    length_mm: float = Field(default=10.,gt=0)
+    poling_period_um: float | None = Field(default=None,gt=0)
+    tensor: list[list[float]] | None = None
 
 
 class ComponentMatch(StrictInput):
     requirement: dict[str, Any] = Field(description="Inventory evaluator requirement: category, quantity, roc_mm ('flat' or signed mm), roc_tol_pct, min_diameter_mm, surfaces=[{wavelength_nm:1064, function:'HR', min_R_pct:99.8}]. Unknown properties remain unverified, not automatically matched.")
 
 
+class CoatingIndex(StrictInput):
+    n: float | str | None = None
+    k: float | None = None
+
+
+class CoatingLayer(CoatingIndex):
+    thickness_nm: float | None = None
+    material: str | None = None
+
+
+class CoatingStack(StrictInput):
+    incident: str | float | CoatingIndex | None = None
+    substrate: str | float | CoatingIndex | None = None
+    layers: list[CoatingLayer] | None = None
+
+
+class CoatingCurve(StrictInput):
+    wl_nm: list[float] = Field(default_factory=list)
+    R: list[float] | None = None
+    T: list[float] | None = None
+
+
+class CoatingArchetype(StrictInput):
+    design_wavelength_nm: float
+    function: str = "HR"
+    high: str = "ta2o5_film"
+    low: str = "sio2_film"
+    substrate: str = "fused_silica"
+    target_R: float = 0.995
+
+
+class CoatingConfig(StrictInput):
+    mode: Literal["auto", "exact_stack", "vendor_curve", "archetype"] = "auto"
+    query_wavelengths_nm: list[float] = Field(default_factory=list)
+    aoi_deg: float = 0
+    polarization: Literal["avg", "s", "p"] = "avg"
+    stack: CoatingStack | None = None
+    vendor_curve: CoatingCurve | None = None
+    archetype: CoatingArchetype | None = None
+    nominal: CoatingArchetype | None = None
+
+
 class Coating(StrictInput):
-    config: dict[str, Any] = Field(description="给出 query_wavelengths_nm 与研究输入。stack 需明确 incident、substrate（材料名或折射率）和 layers（裸界面填 []）。每层给 thickness_nm 以及 material 或 n。实测谱使用 vendor_curve 的 wl_nm 和 R/T 分数。")
+    config: CoatingConfig
 
 
 class LinearDesign(StrictInput):
@@ -239,6 +290,7 @@ class SavedAnalysis(StrictInput):
     candidate: int = Field(default=1, ge=1, le=5)
     mode: Literal["cavity", "pump"] = "cavity"
     output_gap_mm: float | None = Field(default=None, ge=.001, le=2000)
+    thermal_focal_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False, description="Air-equivalent thermal focal length in mm.")
     thermal_f_mm: float | None = Field(default=None, ge=1, le=1e7, description="Physical focal length inside crystal; general analyze_optical_system uses air-equivalent f=thermal_f_mm/n instead.")
     samples: int = Field(default=900, ge=100, le=5000)
 
@@ -264,7 +316,7 @@ class RadialHeating(StrictInput):
         description="与外半径逐项对应，填沿长度平均的单位体积热源相对值。例如空心环可填 0 和 1。求解器按环面积归一化。")
     side_conductance: Positive | None = Field(default=None, title="侧壁换热系数 / (W·m⁻²·K⁻¹)",
         description="已知时同时给出相对均温热沉的温升；留空仍可求出相对侧壁的温差。")
-    basis: str = Field(min_length=1,max_length=1600,title="工况与参数依据",
+    basis: str = Field(default="", max_length=1600,title="工况与参数依据",
         description="说明热转化比例、热源剖面、热导率和冷却条件的来源或试算假设。")
 
     @model_validator(mode="after")
@@ -277,6 +329,4 @@ class RadialHeating(StrictInput):
         if self.zone_edges_mm and (any(a >= b for a,b in zip(self.zone_edges_mm,self.zone_edges_mm[1:]))
                                    or self.radius_mm is not None and self.zone_edges_mm[-1] > self.radius_mm):
             raise ValueError("环区外半径须严格递增，且不能超过圆柱外半径。")
-        if not self.basis.strip():
-            raise ValueError("请说明热源与材料参数的依据。")
         return self

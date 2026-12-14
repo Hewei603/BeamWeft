@@ -5,7 +5,7 @@ import OriginalFileInput,{fileRef} from './OriginalFileInput';
 import {choiceLabel, objectInputSchema} from './studyObjectSchema';
 import {choiceValue} from './useLayoutStudyChoices';
 import {useUiText} from '../LanguageContext';
-import {englishInputTitle} from './studyEnglishLabels';
+import {chineseInputTitle, englishInputTitle} from './studyEnglishLabels';
 
 export function shape(field) {
   const options=field.anyOf?.filter(s=>s.type!=='null');
@@ -83,7 +83,7 @@ function OriginalList({title,refs,files,onChange,disabled,min,max,id}) {
   </fieldset>;
 }
 export function InputField({name,field:original,value,required,onChange,port,schema,files=[],disabled=false,markOptional=true,onBlur,inheritedTitle,choices}) {
-  const ui=useUiText(),field=shape(original), title=ui(original.title || name,englishInputTitle(name,original.title || name)), id=useId();
+  const ui=useUiText(),field=shape(original), title=ui(chineseInputTitle(name,original.title || name),englishInputTitle(name,original.title || name)), id=useId();
   const props={id,name,disabled,onBlur,value:value??'',required,onChange:e=>onChange(e.target.value)};
   let control;
   const originalKind=originalField(schema,original);

@@ -29,7 +29,7 @@ STATION_CENTROID = Port(
 class DetectorCentroid(StrictInput):
     x_mm: float = Field(title="本地横向质心 / mm")
     y_mm: float = Field(title="本地纵向质心 / mm")
-    basis: str = Field(min_length=1, max_length=4000, pattern=r"\S", title="采集及坐标标定依据")
+    basis: str = Field(default="", max_length=4000, title="采集及坐标标定依据")
     quality: Literal["unassessed", "usable", "conditional", "limited"] = "unassessed"
     window_coverage: Literal["unverified", "contains_beam", "truncated"] = "unverified"
     wavelength_nm: float | None = Field(default=None, gt=0)

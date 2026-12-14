@@ -73,6 +73,9 @@ rezonator2/
 # Local acceptance runs, credentials and temporary artifacts
 /tmp/
 /output/
+/release/
+*.beamlicense
+*-private.pem
 .agent-settings.json
 *.db-wal
 *.db-shm

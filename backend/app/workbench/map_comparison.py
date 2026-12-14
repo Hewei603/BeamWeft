@@ -20,10 +20,8 @@ class MapComparison(StrictInput):
     offset_y_mm: float | None = Field(default=None, exclude_if=lambda v:v is None, title="观测原点在参考纵轴的位置 / mm")
     rotation_deg: float | None = Field(default=None, exclude_if=lambda v:v is None, title="观测横轴相对参考横轴的转角 / °", description="正角从参考 +x 朝 +y。")
     flip_y: bool | None = Field(default=None, exclude_if=lambda v:v is None, title="旋转前反向观测纵轴", description="用实际坐标系的手性决定。图像的显示方向只影响绘图。")
-    registration_basis: str = Field(
-        min_length=1,
+    registration_basis: str = Field(default="",
         max_length=500,
-        pattern=r"\S",
         title="同一参考面与坐标配准依据",
         description="说明相机物方尺度、坐标如何映射、工况和面的位置。平移量是观测坐标 (0,0) 在参考图中的位置。",
     )
@@ -33,8 +31,8 @@ class MapComparison(StrictInput):
         title="每单位参考信号对应的观测信号",
         description="可选的独立绝对幅值标定。例如按相机响应、曝光时间及入射功率将模型结果换算为原件读数。",
     )
-    signal_calibration_basis: str | None = Field(
-        default=None, min_length=1, max_length=1000, pattern=r"\S", title="信号换算依据"
+    signal_calibration_basis: str | None = Field(default="",
+        max_length=1000, title="信号换算依据"
     )
 
     @model_validator(mode="after")
@@ -45,8 +43,6 @@ class MapComparison(StrictInput):
                 raise ValueError("请选择已存坐标配准，或完整填写观测原点、转角和纵轴朝向。")
             if self.registration is not None and value is not None and value != getattr(self.registration,key):
                 raise ValueError("单独填写的坐标与所选标定不同。请清除冲突的值，或采用另一份配准。")
-        if (self.observed_units_per_reference_unit is None) != (self.signal_calibration_basis is None):
-            raise ValueError("比较共有区域的绝对信号，需要同时填写独立换算系数及其标定依据。")
         return self
 
 

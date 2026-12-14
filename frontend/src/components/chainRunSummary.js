@@ -4,6 +4,8 @@
 const ENERGY = 'optics.time-window-energy';
 const AVERAGE = 'laser.time-averaged-output-power';
 const PEAK = 'laser.peak-power';
+const OPTICAL_POWER = 'optics.power';
+const OPTICAL_POWER_ALT = 'optics.optical-power';
 const WIDTH = 'laser.pulse-duration';
 const WAVELENGTH_KEYS = ['optics.vacuum-wavelength.nm', 'optics.vacuum-wavelength'];
 
@@ -17,12 +19,34 @@ function scalar(item) {
   return item && typeof item.value === 'number' && Number.isFinite(item.value) ? item.value : null;
 }
 
+function durationInSeconds(item) {
+  const v = scalar(item);
+  if (v === null) return null;
+  const u = item?.port?.unit || 's';
+  if (u === 'fs') return v * 1e-15;
+  if (u === 'ps') return v * 1e-12;
+  if (u === 'ns') return v * 1e-9;
+  if (u === 'us' || u === 'µs') return v * 1e-6;
+  if (u === 'ms') return v * 1e-3;
+  return v;
+}
+
 // Receivers are stages that publish a time-window energy. Their average power,
 // peak and width ports are reported alongside when present.
 export function runHighlights(run, graph) {
   if (!run?.nodes?.length) return {receivers: [], issues: [], status: run?.status || null};
   const labels = new Map((graph?.nodes || []).map(node => [node.uid, node.label]));
   const inputs = new Map((graph?.nodes || []).map(node => [node.uid, node.inputs || {}]));
+  // Track last published pulse duration (e.g. compressor output pulse_fwhm_fs) across the chain
+  let latestPulseWidthS = null;
+  for (const node of run.nodes) {
+    for (const [k, item] of Object.entries(node.outputs || {})) {
+      if (item?.port?.quantity === WIDTH || /pulse_fwhm|pulse_duration/i.test(k)) {
+        const s = durationInSeconds(item);
+        if (s !== null && s > 0) latestPulseWidthS = s;
+      }
+    }
+  }
   const receivers = [];
   for (const node of run.nodes) {
     const outputs = Object.values(node.outputs || {});
@@ -30,6 +54,8 @@ export function runHighlights(run, graph) {
     if (!energy) continue;
     const pick = quantity => outputs.find(item => item?.port?.quantity === quantity && scalar(item) !== null);
     const wavelength = wavelengthOf(energy) ?? (Number.isFinite(inputs.get(node.uid)?.wavelength_nm) ? inputs.get(node.uid).wavelength_nm : null);
+    const peak = scalar(pick(PEAK)) ?? scalar(pick(OPTICAL_POWER)) ?? scalar(pick(OPTICAL_POWER_ALT)) ?? scalar(node.outputs?.peak_power_w);
+    const width = durationInSeconds(pick(WIDTH)) ?? latestPulseWidthS;
     receivers.push({
       key: node.uid,
       nodeUid: node.uid,
@@ -38,8 +64,8 @@ export function runHighlights(run, graph) {
       wavelengthNm: wavelength,
       energyJ: scalar(energy),
       averagePowerW: scalar(pick(AVERAGE)),
-      peakPowerW: scalar(pick(PEAK)),
-      pulseWidthS: scalar(pick(WIDTH)),
+      peakPowerW: peak,
+      pulseWidthS: width,
       studyRunId: node.study_run_id || null,
       status: node.status,
     });

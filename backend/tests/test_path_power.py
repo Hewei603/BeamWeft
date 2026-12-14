@@ -156,8 +156,9 @@ def test_spectral_provenance_and_weak_absorption():
     law["alpha_per_mm"]=band(1e-18)
     b=solve(raw)["power_budgets"][0]
     assert b["rows"][1]["bulk_absorption"]["watts"][0]==pytest.approx(8*.9*2e-18,abs=1e-29)
-    for change in ({"internal_t":band(.8),"reference_mm":1},{"exit":band(1.01)},{"entry":band(.8,.4)},
-                   {"entry":{"low":.8,"basis":"measured"}}):
+    law["entry"] = {"low": .8, "basis": "measured"}
+    assert OpticalLayout.model_validate(raw).incident_paths[0].power_budget.stages[1].law.entry.source == ""
+    for change in ({"internal_t":band(.8),"reference_mm":1},{"exit":band(1.01)},{"entry":band(.8,.4)}):
         invalid=deepcopy(raw)
         invalid["incident_paths"][0]["power_budget"]["stages"][1]["law"].update(change)
         with pytest.raises(ValidationError):

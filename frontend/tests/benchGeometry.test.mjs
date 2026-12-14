@@ -3,7 +3,7 @@ import {removeOptic} from '../src/components/elementRemovalPlan.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
-import { appendOptic, instantiateOptic, savedPreview } from '../src/components/benchGeometry.js';
+import { appendOptic, insertNearOptic, instantiateOptic, savedPreview } from '../src/components/benchGeometry.js';
 import { emptyFieldMessage, profileSegments, profileSeries, wavefrontAtFace } from '../src/components/opticalProfile.js';
 import { initialScanAxes, scanAxis, scanFields, validScanPair } from '../src/components/scanAxes.js';
 import { networkInputReferences, orderedSelections, studyFieldSelections } from '../src/components/layoutSelections.js';
@@ -210,6 +210,24 @@ test('internal optics trade neighboring gaps without moving the endpoints', () =
   assert.equal(project.system.elements[1].length_mm, 50);
   assert.equal(moveAlongAxis(project, control, 120), project);
   assert.equal(moved.system.elements[2].uid, project.system.elements[2].uid);
+});
+
+test('insert before or after a selected component consumes its adjacent air and preserves the end mirrors',()=>{
+  const cavity=starterProject('standing_wave');
+  const lens={kind:'lens',name:'Focus',focal_mm:80};
+  const crystal={kind:'space',name:'Test slab',length_mm:4,n:1.5,medium_role:'medium'};
+  const base=insertNearOptic(cavity,0,lens,true);
+  for(const after of [false,true]){
+    const next=insertNearOptic(base,2,crystal,after);
+    const positions=benchPositions(next);
+    const slab=positions.find(row=>row.element.name==='Test slab');
+    const focus=positions.find(row=>row.element.name==='Focus');
+    assert.equal(slab.start<focus.start,!after);
+    assert.equal(positions.at(-1).end,100);
+    assert.equal(positions[0].element.uid,cavity.system.elements[0].uid);
+    assert.equal(positions.at(-1).element.uid,cavity.system.elements.at(-1).uid);
+  }
+  assert.equal(insertNearOptic(cavity,0,lens,false),cavity);
 });
 
 test('a dragged observation retains its chosen reference and never displaces an optic', () => {

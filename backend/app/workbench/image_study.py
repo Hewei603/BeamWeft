@@ -33,8 +33,8 @@ class ImageMoments(StrictInput):
     frame: int = Field(default=1, ge=1, title="信号帧号", description="多帧文件从 1 起算。")
     dark: ImageOriginal | None = Field(default=None, title="暗场原图")
     dark_frame: int = Field(default=1, ge=1, title="暗场帧号")
-    dark_units_note: str | None = Field(default=None, min_length=1, max_length=500, pattern=r"\S",
-        exclude_if=lambda value: value is None, title="暗场与信号读数单位的对应依据",
+    dark_units_note: str | None = Field(default="", max_length=500,
+        exclude_if=lambda value: not value, title="暗场与信号读数单位的对应依据",
         description="跨存储类型与 NPY 暗场配准时，请说明两次采集的相机增益、读数单位及同一像元阵列。两份读数应已处于同一标度。")
     background_level: float | None = Field(default=None, title="均匀背景读数", description="按原件读数单位填写，可单独使用均匀背景或配准的暗场。")
     window: tuple[int, int, int, int] | None = Field(default=None, title="像素选区", description="左列、上行、宽、高，零起算。留空取整帧。")
@@ -49,15 +49,15 @@ class ImageMoments(StrictInput):
         json_schema_extra={"x-enum-labels": {"unverified":"尚未核实", "linear":"已知线性响应", "assumed_linear":"本次暂按线性分析", "nonlinear":"已知非线性响应"}})
     wavelength_nm: float | None = Field(default=None, gt=0, title="已知真空波长 / nm", description="多波长或未知时留空。")
     plane: str | None = Field(default=None, min_length=1, max_length=500, pattern=r"\S", title="采集参考面", description="如已知，请填写探测器所在平面及定位基准。")
-    basis: str = Field(min_length=1, max_length=2000, pattern=r"\S", title="采集与标定依据",
+    basis: str = Field(default="", max_length=2000, title="采集与标定依据",
                        description="说明图像的线性响应、背景依据以及已知的成像倍率或物方像素尺度。未知项可以注明。")
 
     @model_validator(mode="after")
     def consistent_calibration(self):
         if self.dark is not None and self.background_level is not None:
             raise ValueError("请选择暗场或均匀背景，两者会重复扣除背景。")
-        if self.dark is None and (self.dark_frame != 1 or self.dark_units_note is not None):
-            raise ValueError("指定暗场帧号或配准依据需要选择暗场原件。")
+        if self.dark is None and self.dark_frame != 1:
+            raise ValueError("指定暗场帧号需要选择暗场原件。")
         return self
 
 

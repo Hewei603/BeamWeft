@@ -174,6 +174,8 @@ def findlay_clay(series: list[dict]) -> dict | None:
         "r_squared": round(r2, 4),
         "n_points": len(pts),
         "assumptions": "小损耗近似 (-ln R ≈ T);各曲线除输出镜外腔况一致",
+        "fit": {"x":[float(t.min()*100),float(t.max()*100)],
+                "y":[float(a*t.min()+b),float(a*t.max()+b)]},
     }
     if loss < -1e-12:
         result.update(applicable=False, note="拟合得到负被动损耗，模型不适用；请核对单位、测量条件及输出镜透过率。保留拟合值供诊断，未钳制为零。")
@@ -209,6 +211,9 @@ def caird(series: list[dict]) -> dict | None:
         "r_squared": round(r2, 4),
         "n_points": len(pts),
         "assumptions": "1/η = (1/η0)(1 + L/T);各曲线泵浦/模式匹配一致",
+        "reciprocal":{"x":inv_t.tolist(),"y":inv_eta.tolist()},
+        "fit":{"x":[float(inv_t.min()),float(inv_t.max())],
+               "y":[float(b0+b1*inv_t.min()),float(b0+b1*inv_t.max())]},
     }
     if b1 / b0 < -1e-12 or 1.0 / b0 > 1.0 + 1e-12:
         result.update(applicable=False, note="拟合得到负被动损耗或超过100%的本征斜率效率，模型不适用；请核对单位和测量条件。保留原拟合值供诊断。")

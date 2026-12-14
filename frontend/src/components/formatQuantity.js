@@ -15,13 +15,14 @@ export function significant(value, digits = 4) {
 // 2.4898784987e-5 J → "24.90 µJ"; 0.2489878 W → "249.0 mW"; 6.2348 W → "6.235 W".
 export function formatQuantity(value, unit = '', digits = 4) {
   if (!Number.isFinite(value)) return '—';
-  if (!unit || !prefixable.has(unit) || value === 0) return significant(value, digits) + (unit ? ' ' + unit : '');
+  const displayUnit = unit === '1' || unit === 'dimensionless' ? '' : unit;
+  if (!displayUnit || !prefixable.has(displayUnit) || value === 0) return significant(value, digits) + (displayUnit ? ' ' + displayUnit : '');
   const magnitude = Math.abs(value);
   const [scale, prefix] = prefixes.find(([factor]) => magnitude >= factor * 0.9995) || prefixes.at(-1);
   const scaled = value / scale;
   const text = Math.abs(scaled) >= 100 ? scaled.toFixed(Math.max(0, digits - 3))
     : Math.abs(scaled) >= 10 ? scaled.toFixed(Math.max(0, digits - 2)) : scaled.toFixed(Math.max(0, digits - 1));
-  return text + ' ' + prefix + unit;
+  return text + ' ' + prefix + displayUnit;
 }
 
 // Long binary-float tails in server-composed text (354.6666666666667) become 354.6667.

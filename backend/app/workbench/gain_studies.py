@@ -26,10 +26,15 @@ Note = Annotated[str, Field(min_length=1, max_length=2000, pattern=r"\S")]
 class GainConditions(StrictInput):
     pump_nm: Wavelength = Field(title="泵浦波长 / nm")
     signal_nm: Wavelength = Field(title="信号波长 / nm")
-    basis: Note = Field(title="增益工况与依据", description="注明空间模式、偏振、温度、有效范围和数据来源，区分实测与假设。")
+    basis: str = Field(default="", title="增益工况与依据", description="注明空间模式、偏振、温度、有效范围和数据来源，区分实测与假设。")
 
 
-class FourLevel(GainConditions):
+from .gain_medium import GainMedium
+
+
+class FourLevel(GainConditions, GainMedium):
+    ion_density_cm3: Positive = 1.38e20
+    gain_length_mm: Positive = 10.
     emission_cm2: Positive = Field(title="受激发射截面 / cm²", description="对应所选信号波长、偏振与温度。")
     lifetime_us: Positive = Field(title="有效上能级寿命 / µs")
     pump_yield: Share = Field(title="吸收光子至上能级的量子产额", description="每个已吸收泵浦光子产生的上能级激发数，此模型取 0–1。")
@@ -192,7 +197,7 @@ class Roundtrip(StrictInput):
         description="包含输出耦合及其他未计入所用增益曲线的损耗。指定单值或上下界。")
     operating_w: tuple[Nonnegative, Nonnegative] | None = Field(default=None, title="运行点吸收泵浦功率 / W",
         description="可引用工程中相应增益段实际吸收的泵浦功率。")
-    basis: Note = Field(title="往返路径与损耗依据", description="注明待判断的模式、通过方向、保留比例的来源，及增益曲线已经包含的损耗。")
+    basis: str = Field(default="", title="往返路径与损耗依据", description="注明待判断的模式、通过方向、保留比例的来源，及增益曲线已经包含的损耗。")
 
     @model_validator(mode="after")
     def common_mode(self):

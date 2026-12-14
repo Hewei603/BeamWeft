@@ -40,15 +40,21 @@ export function waveformRows(waveform,ui=chineseStudyText) {
 }
 
 const qFields=new Set(['repetition_rate_hz','q_open_loss','q_closed_loss','q_opening_ns','q_hold_open_ns','q_closing_ns']);
-const numerical=new Set(['max_periods','periodic_tolerance','rtol','relative_tolerance','max_step_ns','verify_numerics','max_iterations','tolerance','relaxation']);
+const numerical=new Set(['max_periods','periodic_tolerance','rtol','relative_tolerance','max_step_ns','verify_numerics','max_iterations','tolerance','relaxation','grid_points','steps','time_window_fs','window_fs','samples']);
+const ultrafastMixingFields=new Set(['second_nm','second_energy_j','delta_k_per_mm','coupling_per_sqrt_w_mm','beta1_mismatch_fs_per_mm','beta2_second_fs2_per_mm','beta2_output_fs2_per_mm','beta1_output_fs_per_mm','second_gvm_fs_per_mm','second_beta2_fs2_per_mm','gvm_fs_per_mm','harmonic_beta2_fs2_per_mm']);
 export function scientificFieldGroups(properties,values={},method='') {
-  const groups={primary:[],numerical:[],inactive:[]};
+  const groups={primary:[],numerical:[],inactive:[],modeOptional:[]};
   const recognized=/^(active_q_switch|coupled_laser_scan|scan_saved_thermal_cavity)$/.test(method);
+  const isUltrafast=method==='ultrafast_pulse_propagation';
   let operation=values.operation ?? properties.operation?.default;
   if(typeof operation==='string' && operation.startsWith('"'))try{operation=JSON.parse(operation);}catch{/* incomplete draft */}
+  let mode=values.mode ?? properties.mode?.default;
+  if(typeof mode==='string' && mode.startsWith('"'))try{mode=JSON.parse(mode);}catch{/* incomplete draft */}
   for(const entry of Object.entries(properties)) {
     const key=entry[0];
-    const group=recognized && operation==='cw' && qFields.has(key)?'inactive':recognized && numerical.has(key)?'numerical':'primary';
+    const group=recognized && operation==='cw' && qFields.has(key)?'inactive'
+      : isUltrafast && mode==='gnlse' && ultrafastMixingFields.has(key)?'modeOptional'
+      : (recognized || isUltrafast) && numerical.has(key)?'numerical':'primary';
     groups[group].push(entry);
   }
   return groups;

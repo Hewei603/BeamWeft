@@ -16,6 +16,20 @@ function Home() {
   const {hash,pathname,search} = useLocation();
   const navigate=useNavigate();
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [creating,setCreating]=useState(false);
+  async function createInstantProject() {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const stamp = new Date().toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const title = lang === 'zh' ? `光学实验 ${stamp}` : `Optical Bench ${stamp}`;
+      const created = await casesApi.create({ title });
+      navigate(`/cases/${created.id}`);
+    } catch (err) {
+      setRecentError(err.message || (lang === 'zh' ? '创建失败' : 'Failed to create project'));
+      setCreating(false);
+    }
+  }
   useEffect(() => {
     const controller = new AbortController();
     casesApi.library({limit:4,order:'activity'}, controller.signal).then(data => {
@@ -30,8 +44,7 @@ function Home() {
           <h1 id="home-title">{t('home.title')}</h1>
           <p>{t('home.casesDesc')}</p>
           <div className="home-actions">
-            <Link to="/cases/new" className="home-create"><span aria-hidden="true">＋</span>{t('home.newCase')}</Link>
-            <Link to="/cases" className="home-projects">{t('home.viewCases')} <span aria-hidden="true">↗</span></Link>
+            <button type="button" className="home-create" disabled={creating} onClick={createInstantProject}><span aria-hidden="true">＋</span>{creating ? t('common.loading') : t('home.newCase')}</button>
             <OpenProjectFile/>
           </div>
         </div>
@@ -44,11 +57,20 @@ function Home() {
           }}>{t('library.retry')}</button></p> : recent?.length ? <nav className="home-recent" aria-labelledby="home-project-heading">
             {recent.map(item => {
               const revision = item.opening_revision_id ?? item.revision_id;
+              const chainId = item.opening_chain_id ?? item.chain_id;
+              const isWholeSystem = Boolean(chainId ?? item.has_system_chain);
               const created = item.created_at && (/[zZ]|[+-]\d\d:\d\d$/.test(item.created_at) ? item.created_at : item.created_at + 'Z');
+              const dateText = created ? new Date(created).toLocaleDateString(lang) : '';
+              const badgeId = isWholeSystem ? (lang === 'zh' ? '整机 #' : 'System #') + chainId
+                : revision ? t('library.model') + ' #' + revision : '#' + item.id;
               return <div key={item.id} className="home-recent-item"><Link to={caseWorkspaceUrl(item)} aria-label={item.title}>
-                <i className="home-optic-icon" aria-hidden="true"/><span>{item.title}</span>
-                <small>{revision ? t('library.model')+' #'+revision : created ? new Date(created).toLocaleDateString(lang) : '#'+item.id}</small>
-                <b aria-hidden="true">↗</b></Link><CaseActivity item={item} compact/></div>;
+                <i className="home-optic-icon" aria-hidden="true"/>
+                <span className="home-recent-title">{item.title}</span>
+                <span className={'home-mode-tag' + (isWholeSystem ? ' whole' : '')}>
+                  {isWholeSystem ? (lang === 'zh' ? '全链路整机' : 'System Chain') : (lang === 'zh' ? '单段光路' : 'Optical Path')}
+                </span>
+                <small>{[badgeId, dateText].filter(Boolean).join(' · ')}</small>
+                <b aria-hidden="true">→</b></Link><CaseActivity item={item} compact/></div>;
             })}
           </nav> : <p className="home-empty" role="status">{recent ? t('home.empty') : t('common.loading')}</p>}
         </section>
@@ -60,7 +82,7 @@ function Home() {
               ['/lab-documents','home.labDocsTitle','home.labDocsDesc'],
               ['/literature','home.literatureTitle','home.literatureDesc'],
             ].map(([url,key,desc])=>
-              <Link key={url} to={url}><div><strong>{t(key)}</strong><small>{t(desc)}</small></div><span aria-hidden="true">↗</span></Link>)}
+              <Link key={url} to={url}><div><strong>{t(key)}</strong><small>{t(desc)}</small></div><span aria-hidden="true">→</span></Link>)}
           </nav>
         </section><section className="home-model-settings"><h2>{t('agentSettings.title')}</h2>
           <p>{t('agentSettings.newTaskScope')}</p><button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={()=>setSettingsOpen(true)}>{t('agentSettings.open')}</button>

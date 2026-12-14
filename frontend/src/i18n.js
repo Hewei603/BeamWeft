@@ -25,7 +25,7 @@ export const translations = {
       recentProjects: '最近活动的工程', empty: '新建第一个工程后，可以从这里继续。', lab: '实验室',
       subtitle: '搭建光路，观察光束，把模型预测和实验测量放在一起比较。',
       casesMgmt: '实验工程',
-      casesDesc: '每个工程保存自己的光路版本、实验原件和计算记录。可以手动操作，也可以让 Agent 接着做。',
+      casesDesc: '每个工程保存自己的光路版本、实验元件和计算记录。可以手动操作，也可以让 Agent 接着做。',
       viewCases: '查看工程', newCase: '新建工程',
       agentTitle: 'Agent 工作台', agentDesc: '与 BeamWeft Agent 对话，生成实验制品',
       labDocsTitle: '实验室文档', labDocsDesc: '上传实验室守则、元件大全等全局知识',

@@ -1,4 +1,5 @@
 """Task workbench: submit, inspect, stop and continue through ordinary replies."""
+import asyncio
 import json
 from hashlib import sha256
 from threading import Lock
@@ -20,9 +21,12 @@ from ..models import AgentChatMessage, AgentChatSession, AgentTask, AgentToolCal
 from ..study_api import ResultReference
 from ..workbench.component_models import CaptureModel, LibraryConflict, LibraryQuery, PlacementPreview, capture_model, library, place_model
 from ..workbench import chain_graph
+from ..workbench.chain_builder import StageSpec, append_chain_stage, compile_laser_chain
+from ..workbench.project_outputs import static_layout_outputs
+from ..workbench.studies import static_study_outputs
 from ..workbench.chain_agent import system_basis
 from ..workbench.study_inputs import WorkingDraft, SaveVariant, ChooseStudyInput, basis, capture_snapshot, adopt_snapshot, save_variant
-from ..workbench import service
+from ..workbench import service, run_progress
 from ..workbench.context import ContextRefs, InputRefs, validate_context_refs, workspace_view
 from ..workbench.tools import DIRECTORY, STUDIES, STUDY_ISSUES, capability_title
 from ..workbench.discovery import BrowserSearch
@@ -47,7 +51,7 @@ from ..workbench.projects import PreviewReplacement, ReplacementCandidates
 from ..workbench.component_selection import stock_candidates
 from ..workbench.measurement_view import InspectMeasurement, inspect_measurement
 from ..workbench.projects import OpticalProject, ProjectRevisionConflict, ReplaceComponent, ReplaceCrystal, SaveProject, read_project, replace_component, revision_summaries, model_version_index, save_project
-from ..workbench.optics import OpticalScan2D, OpticalSystem, analyze_system, element_catalog
+from ..workbench.optics import OpticalScan, OpticalScan2D, OpticalSystem, analyze_system, element_catalog, scan_system, scan_system_2d
 from ..workbench.observation import OpticalLayout
 from ..workbench.authoring import EditableLayout, analyze_editable
 from ..workbench.layout_prefix import LayoutPrefixes, select_prefix_endpoint
@@ -95,6 +99,50 @@ def chain_layout_ports(case_id: int, project: OpticalProject, db: Session = Depe
         return chain_graph.preview_layout_ports(db, project)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+class AppendStage(BaseModel):
+    chain: chain_graph.SystemChain | None = None
+    stage: StageSpec
+
+
+@router.post("/{case_id}/system-chains/append-stage")
+def append_stage(case_id: int, request: AppendStage, db: Session = Depends(get_db),
+                 principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    try:
+        graph = append_chain_stage(request.chain,request.stage)
+        return {"chain":graph.model_dump(mode="json",by_alias=True)}
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(422,str(exc)) from exc
+
+
+class PromoteOptics(BaseModel):
+    project: OpticalProject
+
+
+@router.post("/{case_id}/optical-project/promote-to-chain")
+def promote_optics(case_id: int, request: PromoteOptics, db: Session = Depends(get_db),
+                   principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    project = request.project.model_dump(mode="json")
+    try:
+        graph = compile_laser_chain({"title":project["title"],"stages":[{"type":"cw_or_q_oscillator","project":project}]})
+        record = chain_graph.save_chain(db,case_id,chain_graph.ChainSubmission(graph=graph),STUDIES)
+        return {**record,"chain":record["graph"]}
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+
+
+@router.post("/{case_id}/system-chains/ports")
+def static_chain_ports(case_id: int, node: chain_graph.LayoutNode | chain_graph.StudyNode,
+                       db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    if isinstance(node,chain_graph.LayoutNode):
+        return {"outputs":static_layout_outputs(node.project)}
+    if node.method not in STUDIES:
+        raise HTTPException(404,"计算方法未安装。")
+    return {"outputs":static_study_outputs(STUDIES[node.method][0],node.inputs)}
 
 
 @router.get("/{case_id}/chains/{chain_id}")
@@ -163,6 +211,33 @@ def study_definition(case_id: int, name: str, db: Session = Depends(get_db),
         raise HTTPException(404, "这个计算未安装。仍可查看已存的结果。")
     study, provider = STUDIES[name]
     return study.describe(provider)
+
+
+@router.post("/{case_id}/studies/catalog/{name}/example")
+def load_study_example(case_id: int, name: str, db: Session = Depends(get_db),
+                       principal: Principal = Depends(get_current_principal)):
+    from uuid import NAMESPACE_URL, uuid5
+    from fastapi import UploadFile
+    from .attachments import upload_attachment
+    from ..workbench.study_examples import example_inputs, gaussian_image
+
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    if name not in STUDIES:
+        raise HTTPException(404, "计算方法未安装")
+
+    def image_reference():
+        with gaussian_image() as pixels:
+            filename = "beamweft-example-gaussian.png"
+            attachment = upload_attachment(case_id, UploadFile(pixels, filename=filename), filename,
+                                           uuid5(NAMESPACE_URL, "beamweft/examples/gaussian-image/v1"),
+                                           None, db, principal)
+            return {"attachment_id": attachment.id, "sha256": attachment.content_hash}
+
+    study, provider = STUDIES[name]
+    try:
+        return {"inputs": example_inputs(study, provider, image_reference)}
+    except ValueError as exc:
+        raise HTTPException(422, "此方法尚无可用示例") from exc
 
 
 @router.get("/{case_id}/studies/project-outputs")
@@ -879,6 +954,17 @@ def replace_project_crystal(case_id: int, request: ReplaceCrystal, db: Session =
     return replace_project_component(case_id, ReplaceComponent(**request.model_dump(), target_role="crystal"), db, principal)
 
 
+@router.post("/{case_id}/optical-project/scan-preview")
+def preview_scan(case_id: int, request: OpticalScan | OpticalScan2D, http: Request,
+                 db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    solve = scan_system_2d if isinstance(request, OpticalScan2D) else scan_system
+    try:
+        return scientific_json(http, lambda: solve(request))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/{case_id}/optical-project/{revision_id}/scan-2d")
 async def scan_project(case_id: int, revision_id: int, request: OpticalScan2D, db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
     case = get_case_or_404(case_id, db)
@@ -894,6 +980,7 @@ class RunRequest(BaseModel):
     attachment_ids: list[int] = Field(default_factory=list, max_length=8)
     context_refs: InputRefs = Field(default_factory=InputRefs)
     working_draft: WorkingDraft | None = None
+    context_chain_id: int | None = Field(default=None, gt=0)
     viewed_empty_project: bool = False
 
 
@@ -1031,6 +1118,34 @@ def get_run(case_id: int, task_id: int, request: Request, db: Session = Depends(
     return scientific_json(request, task_json(task, ownership=owners.get(task_id), model_outputs=outputs.get(task_id)))
 
 
+@router.get("/{case_id}/workbench/runs/{task_id}/stream")
+async def stream_run(case_id: int, task_id: int, request: Request, db: Session = Depends(get_db),
+                     principal: Principal = Depends(get_current_principal)):
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    task = db.get(AgentTask, task_id)
+    if task is None or task.case_id != case_id or task.mode != "workbench":
+        raise HTTPException(404, "任务不存在")
+    progress = run_progress.current(task_id)
+    state = task.status
+    async def events():
+        cursor = 0
+        if progress is None:
+            # An archived run is terminal. Clients attached to another worker can poll.
+            kind = "done" if state not in {"pending", "running"} else "poll"
+            yield "data: " + json.dumps({"type": kind, "status": state}) + "\n\n"
+            return
+        while not await request.is_disconnected():
+            items = await asyncio.to_thread(progress.after, cursor)
+            for cursor, payload in items:
+                yield f"id: {cursor}\ndata: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+                if payload["type"] == "done":
+                    return
+            if not items:
+                yield ": heartbeat\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.post("/{case_id}/workbench/runs", status_code=202)
 def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTasks,
               db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
@@ -1038,6 +1153,11 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
     assert_case_edit(db, case, principal)
     if not request.message.strip():
         raise HTTPException(422, "请描述目标、现有信息或回复 Agent 的问题。")
+    if request.context_chain_id is not None:
+        try:
+            chain_graph.read_chain(db, case_id, request.context_chain_id)
+        except chain_graph.ChainMissing as exc:
+            raise HTTPException(404, str(exc)) from exc
     refs = request.context_refs.model_dump()
     draft_selection = bool(request.working_draft and request.context_refs.selects_objects() and refs["project_revision_id"] is None)
     if not draft_selection:
@@ -1091,7 +1211,7 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
                                                "context_refs": refs}))
         lease = RunLease(db.get_bind())
         db.add(AgentToolCall(task_id=task.id, tool_name="workbench_request", input_json={"session_id": session.id, "model_basis":model_basis,
-                            "execution_owner":lease.stamp,
+                            "execution_owner":lease.stamp, "context_chain_id":request.context_chain_id,
                             "attachment_ids": request.attachment_ids, "context_refs": refs,
                             "principal": {"actor": principal.actor, "role": principal.role, "user_id": principal.user_id}}, output_json={}))
         service.ACTIVE_RUNS.add(task.id)
@@ -1101,6 +1221,7 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
             service.ACTIVE_RUNS.discard(task.id)
             lease.close(remove=True)
             raise
+        run_progress.register(task.id, lease)
         background_tasks.add_task(lease.execute, service.execute_run, task.id)
         return {"task_id": task.id, "status": task.status, "model_basis":model_basis}
 
@@ -1116,4 +1237,8 @@ def stop_run(case_id: int, task_id: int, db: Session = Depends(get_db), principa
                                AgentTask.status.in_(["pending", "running"])).update(
         {AgentTask.status:"cancelled"}, synchronize_session=False)
     db.commit()
+    db.refresh(task)
+    if task.status == "cancelled" and (progress := run_progress.current(task_id)):
+        progress.stop()
+        service.ACTIVE_RUNS.discard(task_id)
     return {"task_id": task.id, "status": task.status}

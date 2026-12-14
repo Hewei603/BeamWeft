@@ -26,7 +26,8 @@ from .policy_records import policy_selection
 from .projects import current_project_input, read_project_inputs
 from .study_inputs import basis
 from .context import attachment_page, selected_context
-from .chain_agent import system_basis
+from .chain_agent import inspect_chain, system_basis
+from . import run_progress
 
 logger = logging.getLogger(__name__)
 PROCESS_STARTED = datetime.now(timezone.utc).timestamp()
@@ -317,27 +318,33 @@ def _save_result(db, case, task, request, result, usage, elapsed, working=None, 
 async def execute_run(task_id):
     db = SessionLocal()
     started = perf_counter()
+    progress = run_progress.current(task_id)
     usage = {"input_tokens": 0, "output_tokens": 0}
     result = None
     working = None
     system_result = None
     last_checkpoint = None
     try:
-        task = db.get(AgentTask, task_id)
-        if not task or task.status != "pending":
+        claimed = db.query(AgentTask).filter_by(id=task_id, status="pending").update(
+            {AgentTask.status: "running"}, synchronize_session=False)
+        db.commit()
+        if not claimed:
             return
+        task = db.get(AgentTask, task_id)
         request_call = db.query(AgentToolCall).filter_by(task_id=task.id, tool_name="workbench_request").one()
         request = request_call.input_json
         case = db.get(ExperimentCase, task.case_id)
-        task.status = "running"
-        db.commit()
         provider = get_ai_provider()
+        if progress:
+            progress.bind_client(getattr(provider, "client", None))
         if getattr(provider, "agent_profile", None):
             request = {**request, "agent_profile": provider.agent_profile}
             request_call.input_json = request
             db.commit()
         context = context_for_case(db, case, request["session_id"], request["attachment_ids"])
         context["selected_references"] = selected_context(db, case.id, request.get("context_refs"))
+        if request.get("context_chain_id") is not None:
+            context["related_system_chain"] = inspect_chain(db, case.id, request["context_chain_id"])
         working = request.get("model_basis")
         system_attached = bool(working and working.get("kind") == "system_chain")
         current_system_id = working["chain_id"] if system_attached else None
@@ -379,6 +386,8 @@ async def execute_run(task_id):
                              rationale="根据目标、已有证据与上一轮结果选择下一步。")
             db.add(step)
             db.commit()
+            if progress:
+                progress.send("round", round=round_index + 1, step_id=step.id)
             checkpoint = continuation.checkpoint(round_index,call_count)
             final_mode = bool(checkpoint and checkpoint["decision"] == "handoff")
             if checkpoint:
@@ -392,7 +401,8 @@ async def execute_run(task_id):
                 available = schemas(["finish"])
             else:
                 available = schemas([*STARTING_TOOLS, *discovered])
-            turn = await provider.agent_turn(INSTRUCTIONS, messages, available)
+            operation = provider.agent_turn(INSTRUCTIONS, messages, available)
+            turn = await progress.watch(operation) if progress else await operation
             used = turn.get("_usage", {})
             for key in ("provider", "model"):
                 if used.get(key):
@@ -427,6 +437,8 @@ async def execute_run(task_id):
                     step.title = f"{name}"[:255]
                     step.rationale = (purpose.strip()[:2000] or None) if isinstance(purpose, str) else None
                     db.commit()
+                    if progress:
+                        progress.send("tool_start", step_id=step.id, tool=name, tool_call_id=trace.id)
                     if name not in REGISTRY or ((final_mode or call_count >= continuation.call_end) and name != "finish"):
                         raise ValueError("Unknown or exhausted tool; use an available tool or finish with partial results")
                     args = validate_finish(raw, recorded) if name == "finish" else REGISTRY[name][0].model_validate(raw)
@@ -453,9 +465,10 @@ async def execute_run(task_id):
                         if name == "run_system_chain" and getattr(args,"chain_id",None) in continuation.attempted_chains:
                             previous=continuation.attempted_chains[args.chain_id]
                             raise ValueError(f"This immutable chain was already attempted in tool call #{previous}. Read that result; correct the graph and save a new revision before another execution. Do not repeat a blocked plan.")
-                        output = await execute(name, args, db=db, case=case, task=task, provider=provider,
+                        operation = execute(name, args, db=db, case=case, task=task, provider=provider,
                                                session_id=request["session_id"], attachment_ids=request["attachment_ids"], working=working,
                                                **({"system_binding":current_system_id} if system_attached else {}))
+                        output = await progress.watch(operation) if progress else await operation
                         found = []
                         if name == "search_capabilities":
                             found = [item["name"] for item in output["items"]]
@@ -527,10 +540,19 @@ async def execute_run(task_id):
                 except Exception as exc:
                     output = {"status": "failed", "error": f"工具执行失败 ({type(exc).__name__})", "recovery": "Try an alternative or report the missing capability; earlier outputs remain saved."}
                     trace.status, trace.error_message, trace.output_json = "failed", output["error"], output
+                db.refresh(task)
+                if task.status == "cancelled":
+                    db.rollback()
+                    result = None
+                    break
                 if name != "finish":
                     recorded[trace.id] = trace.status
                 trace.latency_ms = int((perf_counter() - tick) * 1000)
                 db.commit()
+                if progress:
+                    progress.send("tool_complete", tool=name, tool_call_id=trace.id, status=trace.status)
+                    if name in MODEL_WRITE_TOOLS or name in {"save_system_chain", "update_system_chain_layout"}:
+                        progress.send("revision", revision_id=output.get("revision_id"), chain_id=output.get("id"))
                 if name != "finish":
                     # The committed trace is the minimum durable evidence. Discovery
                     # alone cannot earn another execution window.
@@ -570,10 +592,10 @@ async def execute_run(task_id):
             message = cause.reason + cause.action
             for step in task.steps:
                 if step.status == "running":
-                    step.status, step.result_summary = "failed", message
+                    step.status, step.result_summary = task.status, message
             for call in task.tool_calls:
                 if call.status == "running":
-                    call.status, call.error_message = "failed", message
+                    call.status, call.error_message = task.status, message
             request_call = next((call for call in task.tool_calls if call.tool_name == "workbench_request"), None)
             if request_call and task.case:
                 result = interrupted_result(task, cause)
@@ -583,4 +605,5 @@ async def execute_run(task_id):
                 db.commit()
     finally:
         ACTIVE_RUNS.discard(task_id)
+        run_progress.finish(task_id)
         db.close()

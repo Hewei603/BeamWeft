@@ -116,6 +116,47 @@ def test_stop_keeps_live_owner_visible_and_prevents_overlapping_restart(client,d
     assert stopped["result"]["status"]=="cancelled"
 
 
+def test_local_stop_releases_provider_lease_and_streams_terminal_event(client, db, monkeypatch):
+    from threading import Event
+    from time import perf_counter
+    from types import SimpleNamespace
+    from app.workbench import run_progress
+
+    case_id = client.post("/api/cases", json={"title":"Local streaming run"}).json()["id"]
+    lease = RunLease(db.get_bind())
+    task = add_run(db, case_id, stamp=lease.stamp)
+    db.commit()
+    run_progress.register(task.id, lease)
+    progress = run_progress.current(task.id)
+    closed = Event()
+    progress.bind_client(SimpleNamespace(close=closed.set))
+    for event in ("round", "tool_start", "tool_complete", "revision"):
+        progress.send(event)
+    root = f"/api/cases/{case_id}/workbench/runs"
+    try:
+        start = perf_counter()
+        response = client.post(f"{root}/{task.id}/stop")
+        assert response.json()["status"] == "cancelled"
+        assert closed.wait(.5)
+        assert owner_state(db.get_bind(), lease.stamp) == "released"
+        assert perf_counter() - start < 1
+        stream = client.get(f"{root}/{task.id}/stream")
+        assert stream.headers["content-type"].startswith("text/event-stream")
+        import json
+        events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith("data: ")]
+        assert [event["type"] for event in events] == ["round", "tool_start", "tool_complete", "revision", "done"]
+        assert events[-1]["status"] == "cancelled"
+        async def finish_next(task_id):
+            run_progress.finish(task_id)
+            service.ACTIVE_RUNS.discard(task_id)
+
+        monkeypatch.setattr(service, "execute_run", finish_next)
+        assert client.post(root, json={"message":"继续"}).status_code == 202
+    finally:
+        run_progress.finish(task.id)
+        lease.close()
+
+
 def test_viewer_cannot_stop_or_restart_another_case(client,db):
     from app.auth.security import Principal,get_current_principal
     cid=client.post("/api/cases",json={"title":"只读工程"}).json()["id"]

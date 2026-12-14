@@ -1,6 +1,7 @@
 import apiClient from './client';
 
 export const workbenchApi = {
+  scanPreview: async (id, body, signal) => (await apiClient.post(`/api/cases/${id}/optical-project/scan-preview`, body, {signal})).data,
   compareProjectInputs: async (id, request, signal) => (await apiClient.post(`/api/cases/${id}/optical-project/input-comparison`,request,{signal})).data,
   recheckProject: async (id, revision, signal) => (await apiClient.post(`/api/cases/${id}/optical-project/${revision}/recheck`,{}, {signal})).data,
   previewStudy: async (id, {name,version,provider,inputs,prefix,connections}, signal) => (await apiClient.post(
@@ -22,6 +23,7 @@ export const workbenchApi = {
   studyCatalog: async id => (await apiClient.get(`/api/cases/${id}/studies/catalog`)).data,
   searchCapabilities: async (id, request, signal) => (await apiClient.post(`/api/cases/${id}/capabilities/search`,request,{signal})).data,
   studyDefinition: async (id, name, signal) => (await apiClient.get(`/api/cases/${id}/studies/catalog/${encodeURIComponent(name)}`,{signal})).data,
+  studyExample: async (id,name) => (await apiClient.post(`/api/cases/${id}/studies/catalog/${encodeURIComponent(name)}/example`)).data,
   studyRuns: async (id, before, filters, signal) => (await apiClient.get(`/api/cases/${id}/studies/runs`, {params:{...filters,before_id:before},signal})).data,
   studyRun: async (id, run, signal) => (await apiClient.get(`/api/cases/${id}/studies/runs/${run}`, {signal})).data,
   openStudyInput: async (id, run, inputKey) => (await apiClient.post(`/api/cases/${id}/studies/runs/${run}/project`, {input_key:inputKey})).data,

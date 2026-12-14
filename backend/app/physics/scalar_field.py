@@ -15,6 +15,18 @@ def fresnel_transfer(freq2, wavelength_mm, reduced_distance_mm):
     return np.exp(-1j * np.pi * wavelength_mm * reduced_distance_mm * freq2)
 
 
+def magnify_field(values, coordinates, magnification):
+    """Apply a tangential ray-height magnification with power-flux normalization."""
+    if magnification == 1:
+        return values
+    from scipy.interpolate import CubicSpline
+    local = coordinates/magnification
+    valid = (local>=coordinates[0]) & (local<=coordinates[-1])
+    result = np.zeros_like(values)
+    result[:,valid] = CubicSpline(coordinates,values,axis=1)(local[valid])/math.sqrt(magnification)
+    return result
+
+
 def edge_fraction(density):
     margin = max(1, len(density)//16)
     outer = density[:margin].sum() + density[-margin:].sum()
@@ -93,7 +105,7 @@ class FieldGrid:
         self.phase_risk = max(self.phase_risk, ratio)
         self.field *= np.exp(1j * np.pi / self.wavelength * (c_t * x * x + c_s * y * y))
 
-    def propagate(self, length, n):
+    def propagate(self, length, n, tangential_scale=1.):
         if not length:
             return
         reduced_distance = length / n
@@ -105,7 +117,8 @@ class FieldGrid:
         self.wrap_risk = max(self.wrap_risk, float(energy[alias].sum()) / total)
         high_angle = self.wavelength * np.sqrt(self.freq2) / n >= 0.15
         self.phase_risk = max(self.phase_risk, float(energy[high_angle].sum()) / total)
-        transfer = fresnel_transfer(self.freq2, self.wavelength, reduced_distance)
+        frequency_squared = self.freq2 + (tangential_scale - 1) * self.frequency[None, :]**2
+        transfer = fresnel_transfer(frequency_squared, self.wavelength, reduced_distance)
         self.field = ifft2(spectrum * transfer)
         self.check_edges()
 
@@ -136,7 +149,9 @@ class FieldEstimate:
 
 
 def quadrature_offsets(finite_pupil):
-    return ((-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)) if finite_pupil else ((0.0, 0.0),)
+    if finite_pupil:
+        return ((-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25))
+    return ((0.0, 0.0),)
 
 
 def integrate_cells(solve, finite_pupil):
@@ -182,7 +197,7 @@ def centered_dark_ring(intensity, dx, view_width):
     # Require a dark annulus on all sampled rays and resolve the central lobe.
     if radii[i] < 4 or max(spokes[:,i]) > .04*profile[0] or np.ptp(spokes[:,i//2]) > .1*profile[0]:
         return None
-    left,bottom,right = profile[i-1:i+2]
+    left, bottom, right = profile[i - 1], profile[i], profile[i + 1]
     curvature = left-2*bottom+right
     offset = .25*(left-right)/curvature if curvature > 0 else 0
     return (radii[i]+offset)*dx

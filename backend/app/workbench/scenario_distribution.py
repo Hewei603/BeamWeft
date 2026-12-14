@@ -22,7 +22,7 @@ class ScenarioWeight(StrictInput):
 
 class ScenarioDistribution(StrictInput):
     basis: Literal["observed", "assumed"]
-    source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+    source: str = ""
     originals: list[OriginalFile] = Field(default_factory=list, max_length=32, description=(
         "Optional archived files supporting the stated weights. The host checks identity and pins the bytes. "
         "The source description explains how those files support the values."))

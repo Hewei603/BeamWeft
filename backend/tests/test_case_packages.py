@@ -384,3 +384,42 @@ def test_legacy_case_and_redistribution_keep_provenance(client, tmp_path, archiv
         engine.dispose()
     _, forwarded = open_package(second, tmp_path / "forwarded")
     assert forwarded["legacy"]
+
+
+def test_windows_launcher_reopens_in_place_save_into_the_selected_record(client, db, tmp_path):
+    import subprocess
+    import sys
+    from app.native_document import NativeDocument
+    from app.api.cases import write_case_snapshot
+    from app.auth.security import Principal
+    from app.models import GeneratedContent
+
+    cid = client.post("/api/cases", json={"title": "Open saved view"}).json()["id"]
+    rows = [GeneratedContent(case_id=cid, content_type=kind, content=data) for kind, data in
+            (("optical_project", {"project": {}}), ("system_chain", {"graph": {}}),
+             ("scientific_study", {"definition": {"name": "test"}}))]
+    db.add_all(rows)
+    db.commit()
+    package = tmp_path / "current.beamweft"
+    root = tmp_path / "opened"
+    root.mkdir()
+    package.write_bytes(client.get(f"/api/cases/{cid}/project-file", params={"revision_id": rows[0].id}).content)
+    command = Path(__file__).resolve().parents[1] / "scripts/open_case_bundle.py"
+
+    def launch():
+        run = subprocess.run([sys.executable, "-X", "utf8", str(command), str(package), "--root",
+                              str(root), "--extract-only"], check=True, capture_output=True, encoding="utf8")
+        return json.loads(run.stdout.strip().splitlines()[-1])
+
+    initial = launch()
+    assert initial["opening_revision_id"] == rows[0].id
+    doc = NativeDocument(package, root)
+    with doc.locked() as registry:
+        doc.workspace(registry, initial["sha256"])
+    for field, row in (("chain_id", rows[1]), ("study_id", rows[2])):
+        doc.save(lambda path: write_case_snapshot(db.get_bind(), cid, Principal(actor="desktop", role="user"),
+                                                 path, **{field:row.id}))
+        marker = launch()
+        assert marker["directory"] == initial["directory"]
+        assert {key: value for key, value in marker.items() if key.startswith("opening_") and value is not None} == {
+            "opening_"+field: row.id}

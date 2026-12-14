@@ -85,13 +85,11 @@ def test_explicit_absorber_is_not_silently_run_as_continuous_wave(updates):
     original = facts(**updates)
     before = deepcopy(original)
     result = solve_design(original, [])
-    assert result["status"] == "unsupported"
-    assert result["candidates"] == []
+    assert result["status"] == "needs_input"
+    assert result["passive_q"]["study"] == "passive_q_switch"
+    assert "initial_transmission" in {q["key"] for q in result["questions"]}
     assert "threshold_scan" not in result
-    assert "optimization" not in result
     assert result["power_prediction"]["output_w"] is None
-    assert "analyze_optical_system" in " ".join(result["next_steps"])
-    assert "动力学" in result["summary"]
     assert original == before
 
 
@@ -99,7 +97,8 @@ def test_bound_absorber_segment_blocks_even_if_scalar_material_omits_cr():
     item = crystal(absorber=True)
     original = facts(crystal_inventory_id=12, crystal_length_mm=20, rear_cap_mm=6)
     result = solve_design(original, [item])
-    assert result["status"] == "unsupported"
+    assert result["status"] == "needs_input"
+    assert result["passive_q"]["study"] == "passive_q_switch"
     assert not result["candidates"]
     assert result["facts"]["rear_cap_mm"]["value"] == 6
     assert item["crystal_spec"]["segments"][-1]["role"] == "saturable_absorber"

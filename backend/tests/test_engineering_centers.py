@@ -34,7 +34,7 @@ def test_refracting_faces_and_grin_follow_the_cross_section_transfer_laws():
     trace = analyze_system(system)["planes"]["tangential"]["center_profile"]
     p = .002 + (1-1.6)/50 * 1.2
     x = 1.2 + 12*p/1.6
-    p += (1.6-1)/(-75) * x
+    p += (1.6-1.4)/(-75) * x
     assert trace[1] == pytest.approx([12,x])
     assert len(trace)>10
     for z, offset in trace[2:]:

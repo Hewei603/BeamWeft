@@ -26,6 +26,35 @@ REVISION_CONDITION = Condition(path="revision", label="工程版本", value_type
 SITE_CONDITION = Condition(path="site", label="泵浦支路与样品段", value_type="text")
 
 
+def layout_port_schema():
+    templates = {
+        "v1/layout": LAYOUT, "v1/<path_uid>/wavelength": WAVELENGTH,
+        "v1/<path_uid>/element/<element_uid>/length": LENGTH,
+        "v1/<path_uid>/<scope>/<element_uid>/incoming": FORWARD,
+        "v1/<path_uid>/<scope>/<element_uid>/outgoing": FORWARD,
+        "v1/<path_uid>/<scope>/<element_uid>/bulk_absorption": ABSORBED,
+        "v1/<path_uid>/<scope>/<element_uid>/pump_budget": PUMP_BUDGET,
+        "network-v1/wavelength": WAVELENGTH,
+        "network-v1/component/<element_uid>/<port>/outgoing": OUTGOING_POWER,
+        "station-v2/<plane_uid>/<path_uid>/beam": PARAXIAL_BEAM,
+        "station-v3/<plane_uid>/<path_uid>/beam": MEDIUM_BEAM,
+        "station-center-v1/<plane_uid>/<path_uid>/center": STATION_CENTROID,
+        "layout-prefix-v1/<plane_uid>/<path_uid>/layout": LAYOUT,
+    }
+    return {name: port.model_dump(mode="json") for name, port in templates.items()}
+
+
+def static_layout_outputs(project):
+    outputs = {"v1/layout": {"port": LAYOUT.model_dump()}, "v1/primary/wavelength": {"port": WAVELENGTH.model_dump()}}
+    for uid, path in [("primary", project.system), *((p.uid, p) for p in project.incident_paths)]:
+        key = f"v1/{quote(uid, safe='')}"
+        outputs[f"{key}/wavelength"] = {"port": WAVELENGTH.model_dump()}
+        for element in path.elements:
+            if element.uid and element.length_mm:
+                outputs[f"{key}/element/{quote(element.uid, safe='')}/length"] = {"port": LENGTH.model_dump()}
+    return outputs
+
+
 def sampling_site(path, scope, element):
     return "/".join(quote(str(value), safe="") for value in (path, scope, element))
 

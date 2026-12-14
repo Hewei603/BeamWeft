@@ -86,6 +86,9 @@ def main():
     p.add_argument("--makensis",required=True,type=Path)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--sign",type=Path,help="Path of signtool.exe; uses the available code signing certificate")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--compile-core", dest="compile_core", action="store_true", default=True)
+    mode.add_argument("--pure-python", dest="compile_core", action="store_false", help="Local debug builds only")
     args=p.parse_args()
     if digest(args.webview_sdk)!="5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa":
         raise ValueError("Unexpected Microsoft.Web.WebView2 SDK package")
@@ -107,6 +110,9 @@ def main():
         shutil.copy2(REPO/"backend/scripts/native_library.py",stage/"backend/scripts")
         subprocess.run([sys.executable,str(REPO/"backend/scripts/license_issuer.py"),"stage","--public-key",str(args.public_key.resolve()),
                         "--output",str(stage/"backend/app/license_edition.py")],check=True)
+        if args.compile_core:
+            subprocess.run([sys.executable, str(REPO / "backend/scripts/compile_core.py"),
+                            str(stage / "backend"), str(Path(tmp) / "native-build")], check=True)
         # Vite resolves the config's plugins through the parent frontend/node_modules.
         with tempfile.TemporaryDirectory(prefix=".commercial-ui-",dir=REPO/"frontend") as ui:
             build_interface(Path(ui),stage/"frontend/dist")

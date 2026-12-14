@@ -124,6 +124,70 @@
   .power-chart .fit-line { stroke: #000 !important; }
   .power-chart .data-point { fill: #000 !important; }
 
+  /* Modern obsidian workbench print overrides (Single-Segment Bench, Full-Chain, Wiring & Studies) */
+  .optical-bench,
+  .bench-diagram,
+  .bench-plot-scroll,
+  .system-chain-workbench,
+  .chain-optical-frame,
+  .system-chain-canvas > svg,
+  .scientific-studies,
+  .wb-results,
+  .chain-kpi-card,
+  .chain-run-node {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #111827 !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+  .bench-toolbar,
+  .bench-viewport,
+  .bench-inspector,
+  .draft-scan-controls,
+  .chain-document-bar,
+  .chain-optical-toolbar,
+  .chain-view-tools,
+  .chain-dock-resize,
+  .chain-dock-tabs,
+  .chain-side-panel,
+  .wb-conversation,
+  .wb-primary-actions,
+  .export-hub,
+  .provider-pill {
+    display: none !important;
+  }
+  .bench-svg text,
+  .chain-optical-plot svg text,
+  .system-chain-canvas svg text {
+    fill: #111827 !important;
+    stroke: none !important;
+  }
+  .bench-grid,
+  .chain-optical-plot .chain-optical-grid {
+    stroke: #cbd5e1 !important;
+    stroke-opacity: 0.7 !important;
+  }
+  .bench-axis,
+  .chain-optical-plot .chain-optical-axis,
+  .chain-optical-plot .bench-glyph {
+    stroke: #334155 !important;
+  }
+  .bench-tangential path,
+  .chain-optical-plot .chain-optical-trace > path {
+    stroke: #0f766e !important;
+  }
+  .bench-sagittal path {
+    stroke: #b45309 !important;
+  }
+  .chain-kpi-strip,
+  .chain-kpi,
+  .chain-kpi-state {
+    background: #f8fafc !important;
+    color: #111827 !important;
+    border-color: #94a3b8 !important;
+  }
+
   /* Citations are evidence: a printed plan that cites a source should show
      which one, not just an underline. */
   a[href]::after {

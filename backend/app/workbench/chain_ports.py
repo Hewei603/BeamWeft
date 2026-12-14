@@ -45,7 +45,7 @@ class PumpOperatingPoints(StrictInput):
     pump_powers_w: list[Power] = Field(min_length=1,max_length=81)
     absorption_fraction: Fraction
     pump_radius_mm: float | None = Field(default=None,gt=0)
-    radius_basis: str | None = None
+    radius_basis: str | None = ""
     assumptions: list[str]
 
 

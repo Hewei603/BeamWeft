@@ -14,13 +14,16 @@ from scipy.optimize import brentq, minimize_scalar
 from scipy.signal import find_peaks
 
 from .constants import H_PLANCK, C_LIGHT
+from .gain_medium import signal_absorption, pump_bleaching
 
 
 def _parameters(args, q_loss=0.):
-    rt = 2 * args.cavity_optical_length_mm * 1e-3 / C_LIGHT
-    sigma = args.emission_cm2 * 1e-4
+    passes = getattr(args,"cavity_passes",2)
+    rt = passes * args.cavity_optical_length_mm * 1e-3 / C_LIGHT
+    absorption = signal_absorption(args)
+    sigma = (args.emission_cm2 + absorption) * 1e-4
     area = args.area_mm2 * 1e-6
-    k = 2 * sigma / (area * rt)
+    k = passes * sigma / (area * rt)
     out = -math.log1p(-args.output_coupler_transmission) / rt
     passive = -math.log1p(-args.roundtrip_passive_loss) / rt
     switch = -math.log1p(-q_loss) / rt
@@ -31,14 +34,17 @@ def _parameters(args, q_loss=0.):
     absorbed = args.pump_power_w * args.absorption_fraction
     matched = absorbed * args.pump_mode_fraction
     rate = matched * args.pump_yield / ep
-    nth = gamma / k
-    threshold_matched = nth * ep / (tau * args.pump_yield) if args.pump_yield else None
+    total_ions = args.ion_density_cm3 * args.area_mm2 * args.gain_length_mm * 1e-3
+    transparency = absorption / (args.emission_cm2 + absorption) * total_ions
+    nth = gamma / k + transparency
+    bleach = pump_bleaching(args) / total_ions
+    at_threshold = args.pump_yield * (1 - bleach*nth)
+    threshold_matched = nth * ep / (tau * at_threshold) if at_threshold > 0 else None
     fraction = args.absorption_fraction * args.pump_mode_fraction
     threshold_incident = threshold_matched / fraction if fraction and threshold_matched is not None else None
-    total_ions = args.ion_density_cm3 * args.area_mm2 * args.gain_length_mm * 1e-3
     return dict(rt=rt, k=k, gamma_out=out, gamma_passive=passive, gamma_open=gamma,
                 tau=tau, ep=ep, el=el, absorbed=absorbed, matched=matched, pump_rate=rate,
-                nth=nth, scale_j=nth*el, threshold_matched=threshold_matched,
+                nth=nth, transparency=transparency, bleach=bleach, scale_j=nth*el, threshold_matched=threshold_matched,
                 threshold_incident=threshold_incident, total_ions=total_ions)
 
 
@@ -52,11 +58,13 @@ def _common(args, p):
         "roundtrip_time_ns": p["rt"]*1e9,
         "photon_lifetime_open_ns": 1e9/p["gamma_open"],
         "threshold_inversion_count": p["nth"],
+        "transparency_inversion_count": p["transparency"],
+        "transparency_density_cm3": p["transparency"]/(args.area_mm2*args.gain_length_mm*1e-3),
         "basis": args.basis,
         "assumptions": [
-            "均匀四能级、单个有效横模、快速下能级弛豫；泵浦量子产额及发射截面在给定工况内恒定。",
-            "area_mm2 是均匀有效体积横截面积；泵浦在该体积均匀沉积，忽略纵向空间烧孔、再吸收、上转换和多模竞争。",
-            "cavity_optical_length_mm 为单程光程；往返两次经过增益，所有损耗均为往返功率损耗。",
+            "均匀有效横模与快速下能级弛豫；温度和截面决定透明反转及净增益。",
+            "area_mm2 是均匀有效体积横截面积；泵浦在该体积均匀沉积，忽略纵向空间烧孔、上转换和多模竞争。",
+            f"cavity_optical_length_mm 为一次通过增益的腔段总光程，每往返通过增益 {args.cavity_passes} 次，损耗按往返功率计。",
             "泵浦模式份额之外的吸收另列为未建模吸收；不把它自动认作热。荧光与无源损耗的沉积位置也不能由此模型决定。",
             "能量账本按激光光子等效上能级储能计量；量子亏损包括快速能级弛豫，不解析荧光谱或瞬态晶格升温。",
             "未求解横向模竞争、M²、光谱/变换极限或实际损伤；它们不能由脉冲功率推定。",
@@ -67,14 +75,17 @@ def _common(args, p):
 def saturated_cw(args):
     """Analytic saturated steady state of the same four-level equations (beta=0)."""
     p = _parameters(args)
-    n = min(p["pump_rate"]*p["tau"], p["nth"])
-    s = max(0., (p["pump_rate"]-p["nth"]/p["tau"])/p["gamma_open"])
+    n = min(p["pump_rate"]/(1/p["tau"]+p["bleach"]*p["pump_rate"]), p["nth"])
+    net_rate = p["pump_rate"]*(1 - p["bleach"]*n)
+    s = max(0., (net_rate-p["nth"]/p["tau"])/p["gamma_open"])
     if n > p["total_ions"]:
         raise ValueError("所需上能级粒子数超过增益体积内可用离子数；请核对掺杂、面积、长度或采用泵浦饱和模型。")
     power = p["el"]*p["gamma_out"]*s
     fluorescence = p["el"]*n/p["tau"]
     passive = p["el"]*p["gamma_passive"]*s
-    excitation = p["pump_rate"]*p["el"]
+    excitation = net_rate*p["el"]
+    cold_matched = p["matched"]
+    p["matched"] *= (1 - p["bleach"]*n)
     quantum_defect = p["matched"]-excitation
     residual = p["matched"]-quantum_defect-fluorescence-passive-power
     result = {**_common(args,p), "status":"completed", "converged":True,
@@ -83,18 +94,17 @@ def saturated_cw(args):
         "inversion_count":n, "cavity_photon_count":s,
         "upper_state_fraction":n/p["total_ions"],
         "slope_efficiency": args.absorption_fraction*args.pump_mode_fraction*args.pump_yield
-                            *args.pump_nm/args.signal_nm*p["gamma_out"]/p["gamma_open"],
+                            *args.pump_nm/args.signal_nm*p["gamma_out"]/p["gamma_open"]*max(0.,1-p["bleach"]*p["nth"]),
         "energy_balance":{
             "matched_absorbed_power_w":p["matched"], "excitation_power_w":excitation,
             "quantum_defect_power_w":quantum_defect, "stimulated_optical_power_w":power+passive,
             "output_power_w":power, "passive_loss_power_w":passive, "q_switch_loss_power_w":0.,
-            "fluorescence_power_w":fluorescence, "unmodeled_absorbed_power_w":p["absorbed"]-p["matched"],
-            "stored_energy_change_j":0., "residual_w":residual,
+            "fluorescence_power_w":fluorescence, "unmodeled_absorbed_power_w":p["absorbed"]-cold_matched,
+            "bleached_transmitted_w":cold_matched-p["matched"],"stored_energy_change_j":0., "residual_w":residual,
             "relative_residual":abs(residual)/max(p["matched"],1e-30)},
-        "warnings":[], "summary":"四能级饱和稳态输出；阈上反转被钳制在往返增益等于损耗的位置。"}
+        "warnings":[], "summary":"饱和稳态输出，阈上反转钳制在往返净增益等于损耗的位置。"}
     if n/p["total_ions"] > .1:
         result["warnings"].append("上能级占比超过 10%；恒定吸收与弱泵浦饱和近似需要实验核对。")
-        result["status"]="partial"
     return result
 
 
@@ -161,8 +171,9 @@ def _one_period(args, p, start, *, refine=False):
     gh = -math.log1p(-args.q_closed_loss)/p["rt"]
     gl = -math.log1p(-args.q_open_loss)/p["rt"]
     r = p["pump_rate"]/p["nth"]
-    predicted = r*p["tau"]+(start[0]-r*p["tau"])*math.exp(-closed/p["tau"])
-    if max(start[0],predicted)*p["gamma_open"] >= p["gamma_out"]+p["gamma_passive"]+gh:
+    recovery = 1/p["tau"] + p["pump_rate"]*p["bleach"]
+    predicted = r/recovery+(start[0]-r/recovery)*math.exp(-closed*recovery)
+    if (max(start[0],predicted)*p["nth"]-p["transparency"])*p["k"] >= p["gamma_out"]+p["gamma_passive"]+gh:
         raise ValueError("闭态 Q 开关损耗不足以压住储能期增益，存在预激光/关断失败；请提高闭态损耗或降低泵浦。")
     gamma_base = p["gamma_out"]+p["gamma_passive"]
     edges=[0.,closed,closed+rise,closed+rise+hold,period]
@@ -186,9 +197,9 @@ def _one_period(args, p, start, *, refine=False):
         def rhs(t,z):
             n,s=max(0.,z[0]),max(0.,z[1])
             spontaneous=n/p["tau"]
-            stimulated=p["gamma_open"]*n*s
+            stimulated=p["k"]*(p["nth"]*n-p["transparency"])*s
             qloss=loss(t,i)
-            return [r-spontaneous-stimulated,
+            return [r*(1-p["bleach"]*p["nth"]*n)-spontaneous-stimulated,
                     stimulated-(gamma_base+qloss)*s+args.spontaneous_beta*spontaneous,
                     p["gamma_out"]*s,p["gamma_passive"]*s,qloss*s,
                     (1-args.spontaneous_beta)*spontaneous,stimulated]
@@ -246,16 +257,19 @@ def _one_period(args, p, start, *, refine=False):
     eout=float(y[2]*p["scale_j"])
     delta=float((y[0]+y[1]-start[0]-start[1])*p["scale_j"])
     seed=args.seed_photons*p["el"]
-    excitation=p["pump_rate"]*p["el"]
+    mean_count = float(y[5])*p["nth"]*p["tau"]/((1-args.spontaneous_beta)*period) if args.spontaneous_beta < 1 else float(np.trapezoid(states[0], times))*p["nth"]/period
+    excitation=p["pump_rate"]*(1-p["bleach"]*mean_count)*p["el"]
     losses=[float(x*p["scale_j"]) for x in y[2:6]]
     residual=excitation*period+seed-delta-sum(losses)
     balance_scale=max(excitation*period+seed,abs(delta),sum(losses),1e-30)
-    balance={"matched_absorbed_power_w":p["matched"],"excitation_power_w":excitation,
-        "quantum_defect_power_w":p["matched"]-excitation,
+    matched = p["matched"]*(1-p["bleach"]*mean_count)
+    balance={"matched_absorbed_power_w":matched,"excitation_power_w":excitation,
+        "quantum_defect_power_w":matched-excitation,
         "stimulated_optical_power_w":float(y[6]*p["scale_j"]/period),
         "output_power_w":losses[0]/period,"passive_loss_power_w":losses[1]/period,
         "q_switch_loss_power_w":losses[2]/period,"fluorescence_power_w":losses[3]/period,
         "unmodeled_absorbed_power_w":p["absorbed"]-p["matched"],
+        "bleached_transmitted_w":p["matched"]-matched,
         "seed_energy_j":seed,"stored_energy_change_j":delta,"residual_j":residual,
         "normalization_energy_j":balance_scale,"relative_residual":abs(residual)/balance_scale}
     return dict(end=y[:2],cycle_output_energy_j=eout,average_power_w=eout/period,
@@ -273,13 +287,14 @@ def active_q_switch(args):
     if args.spontaneous_beta==0 and args.seed_photons==0:
         # S(0)=0 is an invariant manifold of dS=(kN-gamma)S. An exponential
         # intensity pulse must never be manufactured from this zero solution.
-        inversion=p["pump_rate"]*p["tau"]
+        inversion=p["pump_rate"]/(1/p["tau"]+p["bleach"]*p["pump_rate"])
         if inversion>p["total_ions"]:
             raise ValueError("零光子储能稳态超过可用离子数，需包含泵浦饱和或提供真实启动源。")
         duration=1e9/args.repetition_rate_hz
         start=duration-args.q_opening_ns-args.q_hold_open_ns-args.q_closing_ns
         times=[-start,0.,args.q_opening_ns,args.q_opening_ns+args.q_hold_open_ns,duration-start]
-        excitation=p["pump_rate"]*p["el"]
+        p["matched"] *= 1-p["bleach"]*inversion
+        excitation=inversion/p["tau"]*p["el"]
         loss_open=1-math.exp(-p["gamma_open"]*p["rt"])
         loss_closed=1-(1-args.output_coupler_transmission)*(1-args.roundtrip_passive_loss)*(1-args.q_closed_loss)
         return {**_common(args,p),"status":"partial","operating_state":"no_start","converged":True,"periods":0,
@@ -361,13 +376,14 @@ def active_q_switch(args):
         state="single_pulse"
     if last["fwhm_ns"] is not None and last["fwhm_ns"]<3*p["rt"]*1e9:
         warnings.append("脉宽小于三个往返时间，均场速率方程精度不足，需行波/场传播模型验证。")
+    incomplete = bool(warnings)
     if last["upper_state_fraction"]>.1:
         warnings.append("上能级占比超过 10%；恒定吸收与忽略泵浦饱和的近似需要核验。")
     final={k:v for k,v in last.items() if k not in ("end","nfev")}
     width=max(100.,4*(last["fwhm_ns"] or 0.))
     selection=[i for i,t in enumerate(last["waveform"]["time_ns"]) if abs(t-last["peak_time_ns"])<=width]
     pulse_view={key:[values[i] for i in selection] for key,values in last["waveform"].items()}
-    return {**_common(args,p),**final,"status":"partial" if warnings else "completed",
+    return {**_common(args,p),**final,"status":"partial" if incomplete else "completed",
         "operating_state":state,"converged":converged,"periods":period,"convergence_log":log,
         "numerical_convergence":numerical,"output_power_w":last["average_power_w"],
         "pulse_energy_j":last["cycle_output_energy_j"] if state=="single_pulse" else None,

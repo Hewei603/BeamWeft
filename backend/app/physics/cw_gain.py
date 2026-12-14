@@ -4,6 +4,7 @@ import math
 
 from .beam import gaussian_product_density
 from .constants import C_LIGHT, H_PLANCK
+from .gain_medium import signal_absorption
 
 
 def weighted_gaussian_area(length, optical_depth, axes):
@@ -54,16 +55,18 @@ def four_level_gain(args):
     # Effective area includes overlap throughout the pumped volume. Length is already integrated.
     try:
         photon_j = H_PLANCK * C_LIGHT / (args.pump_nm * 1e-9)
-        slope = (args.emission_cm2 / args.area_mm2) * 100 * (args.lifetime_us * 1e-6) * args.pump_yield / photon_j
-        endpoint = slope * args.max_absorbed_w
+        absorption = signal_absorption(args)
+        baseline = -absorption * args.ion_density_cm3 * args.gain_length_mm / 10
+        slope = ((args.emission_cm2+absorption) / args.area_mm2) * 100 * (args.lifetime_us * 1e-6) * args.pump_yield / photon_j
+        endpoint = baseline + slope * args.max_absorbed_w
     except (ZeroDivisionError, OverflowError) as exc:
         raise ValueError("四能级模型参数超出数值范围，请核对单位。") from exc
-    if not math.isfinite(endpoint) or (args.pump_yield > 0 and endpoint == 0):
+    if not math.isfinite(endpoint):
         raise ValueError("增益超出数值范围，请核对截面、有效面积和泵浦功率。")
     return {"status": "completed", "log_gain_per_w": slope, "curve": _curve(
-        args, [0., args.max_absorbed_w], [0., endpoint], "ideal_four_level"),
+        args, [0., args.max_absorbed_w], [baseline, endpoint], "quasi_three_level" if absorption else "ideal_four_level"),
         "summary": "给定工况内的单程小信号模增益。曲线纵轴为功率增益的自然对数。",
-        "assumptions": ["采用稳态四能级近似。受激耗尽及再吸收忽略，模式、泵浦沉积分布、截面及寿命在给定范围内固定。"]}
+        "assumptions": ["采用无探针耗尽的小信号近似，净增益包含指定温度下的重吸收。模式、泵浦沉积分布、截面及寿命在给定范围内固定。"]}
 
 
 def measured_gain(args):

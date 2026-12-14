@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {useLanguage} from '../LanguageContext';
+import {useTheme} from '../ThemeContext';
 import {productName} from '../brand';
 import {nativeFileId, nativeRequiresSaveAs} from '../api/client';
 import AgentSettings from './AgentSettings';
@@ -12,7 +13,7 @@ import './AppMenu.css';
 const copy = {
   zh: {
     file:'文件', edit:'编辑', resources:'资源', settings:'设置', help:'帮助',
-    undo:'撤销光路修改', redo:'重做光路修改', editProject:'编辑工程资料…', library:'工程库',
+    undo:'撤销光路修改', redo:'重做光路修改', editProject:'编辑工程资料…', library:'工程库', printView:'打印当前视图 / 另存 PDF',
     start:'快速入门', keys:'键盘快捷键', close:'关闭',
     guide:['在「文件」中新建工程，只需输入名称。也可以打开已保存的 .beamweft 工程文件。',
       '在光路图选中元件，可以拖动或输入位置。选择「保存新版本并复算」，即可查看该版本的计算结果。',
@@ -21,7 +22,7 @@ const copy = {
   },
   en: {
     file:'File', edit:'Edit', resources:'Resources', settings:'Settings', help:'Help',
-    undo:'Undo optical edit', redo:'Redo optical edit', editProject:'Edit project details…', library:'Project library',
+    undo:'Undo optical edit', redo:'Redo optical edit', editProject:'Edit project details…', library:'Project library', printView:'Print current view / Save PDF',
     start:'Getting started', keys:'Keyboard shortcuts', close:'Close',
     guide:['Choose File and create a project with a name, or open an existing .beamweft project.',
       'Select an element on the optical diagram. Drag it or enter a position, then save and recalculate to see the result for that revision.',
@@ -34,6 +35,7 @@ const availableItems = 'a[href],button:not(:disabled)';
 
 export default function AppMenu({statusSlot = null}) {
   const {lang, setLang, t} = useLanguage();
+  const {theme, toggleTheme} = useTheme();
   const {pathname} = useLocation();
   const projectId = /^\/cases\/(\d+)\/?$/.exec(pathname)?.[1];
   const words = copy[lang];
@@ -90,13 +92,15 @@ export default function AppMenu({statusSlot = null}) {
   const contents = {
     file:<><Link to="/cases/new">{t('nav.newCase')}</Link><OpenProjectFile/><Link to="/cases">{words.library}</Link>
       <hr/><button disabled={!save} onClick={()=>command(save)}>{t(nativeRequiresSaveAs && projectId === nativeFileId ? 'caseDetail.fileCopy' : 'caseDetail.fileSave')}</button>
-      {saveAs && <button onClick={()=>command(saveAs)}>{t('caseDetail.fileCopy')}</button>}</>,
+      {saveAs && <button onClick={()=>command(saveAs)}>{t('caseDetail.fileCopy')}</button>}
+      <hr/><button onClick={()=>command(()=>window.print())}>{words.printView}</button></>,
     edit:<><button disabled={!undo} onClick={()=>command(undo)}>{words.undo}</button>
       <button disabled={!redo} onClick={()=>command(redo)}>{words.redo}</button><hr/>
       {projectId ? <Link to={'/cases/'+projectId+'/edit'}>{words.editProject}</Link> : <button disabled>{words.editProject}</button>}</>,
     resources:<><Link to="/inventory">{t('nav.inventory')}</Link><Link to="/lab-documents">{t('nav.labDocs')}</Link>
       <Link to="/literature">{t('nav.literature')}</Link></>,
     settings:<>{license?.edition==='commercial' && <button onClick={()=>showDialog('license')}>{lang==='zh'?'桌面版授权…':'Desktop license…'}</button>}<button onClick={()=>showDialog('settings')}>{t('agentSettings.open')}</button>
+      <button onClick={()=>command(toggleTheme)}>{theme === 'dark' ? (lang === 'zh' ? '☀ 切换陶瓷白亮色' : '☀ Switch to Light theme') : (lang === 'zh' ? '☾ 切换曜石黑暗色' : '☾ Switch to Dark theme')}</button>
       <button onClick={()=>command(()=>setLang(lang === 'zh' ? 'en' : 'zh'))}>{lang === 'zh' ? 'English' : '简体中文'}</button></>,
     help:<><button onClick={()=>showDialog('start')}>{words.start}</button>
       <button onClick={()=>showDialog('keys')}>{words.keys}</button></>
@@ -115,6 +119,13 @@ export default function AppMenu({statusSlot = null}) {
       </div>)}</div>
       <div className="app-menu-trailing">
         {statusSlot}
+        <button type="button" className="app-menu-theme"
+          aria-label={theme === 'dark' ? (lang === 'zh' ? '切换为亮色模式' : 'Switch to light theme') : (lang === 'zh' ? '切换为暗色模式' : 'Switch to dark theme')}
+          title={theme === 'dark' ? (lang === 'zh' ? '切换为陶瓷白亮色主题' : 'Switch to Ceramic Light theme') : (lang === 'zh' ? '切换为曜石黑暗色主题' : 'Switch to Obsidian Dark theme')}
+          onClick={toggleTheme}>
+          <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
+          <span>{theme === 'dark' ? (lang === 'zh' ? '亮色' : 'Light') : (lang === 'zh' ? '暗色' : 'Dark')}</span>
+        </button>
         <button type="button" className="app-menu-lang" title={lang === 'zh' ? 'Switch to English' : '切换为简体中文'}
           onClick={()=>setLang(lang === 'zh' ? 'en' : 'zh')}>{lang === 'zh' ? 'EN' : '中文'}</button>
       </div>

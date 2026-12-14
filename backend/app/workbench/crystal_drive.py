@@ -28,7 +28,7 @@ class CrystalDrive(StrictInput):
     waveform: PowerWaveform = Field(title="上游波形")
     projection: LinearPolarization | None = Field(default=None, title="已知线偏振在晶轴上的投影")
     seeds: list[ContinuousSeed] = Field(default_factory=list, max_length=15, title="共线连续种子")
-    basis: Note = Field(title="入射偏振、种子及空间重叠依据")
+    basis: str = Field(default="", title="入射偏振、种子及空间重叠依据")
 
     @model_validator(mode="after")
     def require_transform(self):

@@ -97,6 +97,7 @@ def solve_RT(
     pol: str,
     n_incident: complex,
     n_substrate: complex,
+    *, amplitudes: bool = False,
 ) -> tuple[float, float, float]:
     """Core single-wavelength single-polarization solve.
 
@@ -117,7 +118,9 @@ def solve_RT(
     ns = complex(n_substrate)
     theta0 = math.radians(aoi_deg)
     if abs(math.cos(theta0)) < 1e-12:
-        return 1.0, 0.0, 0.0  # grazing incidence: total reflection in the paraxial limit
+        if amplitudes:
+            return 1., 0., 0., -1.+0j, 0j
+        return 1., 0., 0.
     n0_sin0 = n0 * math.sin(theta0)
 
     cos0 = _cos_theta(n0, n0_sin0)
@@ -173,6 +176,8 @@ def solve_RT(
     exit_flux = (exit_e.conjugate() * exit_h).real
     T = 4.0 * eta0.real * exit_flux * math.exp(-2 * log_scale) / abs(denom) ** 2
     A = 1.0 - R - T
+    if amplitudes:
+        return R,T,A,r,2*eta0*exit_e*math.exp(-log_scale)/denom
     return R, T, A
 
 
@@ -196,8 +201,8 @@ def solve_stack(stack: Stack, wavelength_nm: float, aoi_deg: float = 0.0, pol: s
         return solve_RT(layers_n, layers_d, wavelength_nm, aoi_deg, p, n0, ns)
 
     if pol in ("s", "p"):
-        R, T, A = one(pol)
-        return {"R": R, "T": T, "A": A, "pol": pol}
+        R,T,A,r,t = solve_RT(layers_n,layers_d,wavelength_nm,aoi_deg,pol,n0,ns,amplitudes=True)
+        return {"R":R,"T":T,"A":A,"pol":pol,"r":r,"t":t,"phase_r_rad":cmath.phase(r) if r else None}
     if pol == "avg":
         rs, ts, as_ = one("s")
         rp, tp, ap = one("p")
@@ -214,6 +219,62 @@ def solve_stack(stack: Stack, wavelength_nm: float, aoi_deg: float = 0.0, pol: s
     raise ValueError("pol must be 's', 'p' or 'avg'")
 
 
+def phase_dispersion(stack, wavelength_nm, aoi_deg=0., pol="s"):
+    """Seven-point local phase derivatives with respect to omega in rad/fs."""
+    omega = math.tau * 299.792458 / wavelength_nm
+    optical_time = sum(abs(layer.index_at(wavelength_nm))*layer.thickness_nm for layer in stack.layers)/299.792458
+    step = min(omega*.001,.005/max(optical_time,1.))
+    center = solve_stack(stack,wavelength_nm,aoi_deg,pol)
+    result = {}
+    previous = {}
+    best = {}
+    active = {ch for ch in ("r","t") if abs(center[ch])>=1e-14}
+    for channel in ("r","t"):
+        result.update({f"phase_{channel}_rad":cmath.phase(center[channel]) if channel in active else None,
+                       f"gd_{channel}_fs":None,f"gdd_{channel}_fs2":None,f"tod_{channel}_fs3":None})
+    for _ in range(22):
+        if not active or omega+step==omega:
+            break
+        points = [solve_stack(stack, math.tau*299.792458/(omega+j*step),aoi_deg,pol)
+                  if j else center for j in range(-3,4)]
+        for ch in active.copy():
+            # The transfer numerator and denominator are smooth even when their
+            # quotient changes phase over an extremely narrow cavity linewidth.
+            # Recover them up to a common constant from t and r/t. This includes
+            # the dispersive entrance/exit admittances in the differentiated data.
+            amplitudes=np.array([row[ch] for row in points])
+            transmission=np.array([row["t"] for row in points])
+            if np.min(abs(transmission))>1e-120:
+                scaled=transmission[3]/transmission
+                factors=[(amplitudes/center[ch]*scaled,1),(scaled,-1)]
+            else:
+                factors=[(amplitudes/center[ch],1)]
+            values=np.zeros(3)
+            for factor,sign in factors:
+                change=factor-1
+                first=np.dot([-1,9,-45,0,45,-9,1],change)/(60*step)
+                second=np.dot([2,-27,270,-490,270,-27,2],change)/(180*step**2)
+                third=np.dot([1,-8,13,0,-13,8,-1],change)/(8*step**3)
+                values+=sign*np.imag([first,second-first**2,third-3*second*first+2*first**3])
+            # Compare adjacent resolutions; near a resonance the linewidth can
+            # be much narrower than the inverse physical optical thickness.
+            if ch in previous:
+                scale=np.maximum(abs(values),np.maximum(1., optical_time**np.arange(1,4)))
+                roundoff=64*np.finfo(float).eps/step**np.arange(1,4)
+                error=float(max(abs(values-previous[ch])/(1e-7*scale+roundoff)))
+                if ch not in best or error < best[ch][0]:
+                    best[ch]=(error,values)
+                if error<1:
+                    active.remove(ch)
+            previous[ch]=values
+        step*=.5
+    for ch,(error,values) in best.items():
+        if error<=1:
+            for label,value in zip((f"gd_{ch}_fs",f"gdd_{ch}_fs2",f"tod_{ch}_fs3"),values):
+                result[label]=float(-value)
+    return result
+
+
 def spectrum(
     stack: Stack,
     wl_grid_nm: np.ndarray,
@@ -228,4 +289,12 @@ def spectrum(
     for i, w in enumerate(wl):
         res = solve_stack(stack, float(w), aoi_deg=aoi_deg, pol=pol)
         R[i], T[i], A[i] = res["R"], res["T"], res["A"]
-    return {"wl_nm": wl, "R": R, "T": T, "A": A}
+    result = {"wl_nm": wl, "R": R, "T": T, "A": A}
+    polarizations = ("s","p") if pol == "avg" else (pol,)
+    for p in polarizations:
+        rows = [phase_dispersion(stack,float(w),aoi_deg,p) for w in wl]
+        for key in rows[0] if rows else ():
+            result[key if p == pol else key+"_"+p] = np.array([row[key] for row in rows],dtype=float)
+        for key in ("r","t"):
+            result[key if p == pol else key+"_"+p] = np.array([solve_stack(stack,float(w),aoi_deg,p)[key] for w in wl])
+    return result

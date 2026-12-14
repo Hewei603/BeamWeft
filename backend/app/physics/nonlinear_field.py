@@ -28,8 +28,8 @@ def _crystal(model, refractive_indices):
     if isinstance(model, Mapping):
         model = SimpleNamespace(**model)
     process = getattr(model, "process", None)
-    if process not in {"shg", "sfg", "raman"}:
-        raise ValueError("横向非线性场支持倍频、和频和有种子的准连续受激拉曼。")
+    if process not in {"shg", "sfg", "dfg", "raman"}:
+        raise ValueError("未知的非线性过程。")
     try:
         wl = np.asarray(wavelengths(model), dtype=float)
         length = float(model.length_mm)
@@ -43,6 +43,8 @@ def _crystal(model, refractive_indices):
             model_n = [model.n_fundamental, model.n_harmonic]
         elif process == "sfg":
             model_n = [model.n_first, model.n_second, model.n_sum]
+        elif process == "dfg":
+            model_n = [model.n_pump, model.n_signal, model.n_idler]
         else:
             model_n = None
     except (AttributeError, TypeError, ArithmeticError) as exc:
@@ -147,9 +149,12 @@ def propagate_field(model, fields, dx_mm, *, walkoff_xy_mrad=None, refractive_in
         if process == "shg":
             x, harmonic = a
             return -1j * coupling * np.stack((x.conj() * harmonic * phase.conjugate(), x*x*phase))
-        x, y, output = a
-        return -1j * coupling * np.stack(((wl[2] / wl[0]) * y.conj() * output * phase.conjugate(),
-                                         (wl[2] / wl[1]) * x.conj() * output * phase.conjugate(), x*y*phase))
+        i, j, k = (1, 2, 0) if process == "dfg" else (0, 1, 2)
+        rhs = np.empty_like(a)
+        rhs[i] = wl[k] / wl[i] * a[j].conj() * a[k] * phase.conjugate()
+        rhs[j] = wl[k] / wl[j] * a[i].conj() * a[k] * phase.conjugate()
+        rhs[k] = a[i] * a[j] * phase
+        return -1j * coupling * rhs
 
     def solve(count, requested_samples=0):
         step = length / count
@@ -216,9 +221,10 @@ def propagate_field(model, fields, dx_mm, *, walkoff_xy_mrad=None, refractive_in
     refinement = float(np.max(difference / denominator))
     residual = float(total - final_w.sum() - absorbed.sum() - heat)
     energy_error = abs(residual) / scale
-    if process == "sfg":
-        flux_change = (final_w + absorbed - initial_w) * wl / wl[-1]
-        photon_error = float(max(abs(flux_change[0]+flux_change[-1]), abs(flux_change[1]+flux_change[-1]))) / scale
+    if process in ("sfg", "dfg"):
+        i, j, k = (1, 2, 0) if process == "dfg" else (0, 1, 2)
+        flux_change = (final_w + absorbed - initial_w) * wl / wl[k]
+        photon_error = float(max(abs(flux_change[i]+flux_change[k]), abs(flux_change[j]+flux_change[k]))) / scale
     elif process == "raman":
         change = final_w + absorbed - initial_w
         photon_error = float(abs(change[0] + ratio*change[1])) / scale

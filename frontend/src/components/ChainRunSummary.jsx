@@ -27,7 +27,9 @@ export function ChainRunStrip({run,graph,outputStates=[],stale=false,running=fal
       <Wave nm={output.wavelength_nm}/> {ui('出耦','Output')} <strong>{formatQuantity(output.averagePowerW,'W')}</strong> <small>{ui('平均','avg')}</small></button>)}
     {receivers.map(item=><button type="button" key={item.key} className="chain-kpi" onClick={()=>onOpen?.('receivers')} title={item.label}>
       <Wave nm={item.wavelengthNm}/> {ui('接收','Receiver')} <strong>{formatQuantity(item.energyJ,'J')}</strong>
-      {Number.isFinite(item.averagePowerW)&&<small>{formatQuantity(item.averagePowerW,'W')} {ui('平均','avg')}</small>}</button>)}
+      {Number.isFinite(item.averagePowerW)&&<small>{formatQuantity(item.averagePowerW,'W')} {ui('平均','avg')}</small>}
+      {Number.isFinite(item.pulseWidthS)&&<small>· {formatQuantity(item.pulseWidthS,'s')}</small>}
+      {Number.isFinite(item.peakPowerW)&&<small>· {formatQuantity(item.peakPowerW,'W')} {ui('峰值','peak')}</small>}</button>)}
     {issues.map(item=><button type="button" key={'issue-'+item.key} className={'chain-kpi warn '+item.status} onClick={()=>onOpen?.('results')} title={item.label}>
       ⚠ {item.label} · {stateWord(item.status,ui)}</button>)}
     {stale&&<span className="chain-kpi-muted">{ui('当前改动待复算','Current edits await a run')}</span>}

@@ -82,7 +82,7 @@ def test_zero_input_cannot_create_pulse_and_long_dark_tail_is_audited():
     assert 0<cropped["energy_balance"]["omitted_tail_j"]<1e-8*cropped["input_energy_j"]
 
 
-@pytest.mark.parametrize("change",[{"pump_during_pulse_w":1},{"repetition_rate_hz":10000},
+@pytest.mark.parametrize("change",[{"pump_during_pulse_w":1},
                                     {"gain_wavelength_nm":532},{"small_signal_power_gain":.5},
                                     {"area_mm2":float("nan")}])
 def test_unsupported_pumping_repetition_and_invalid_contracts_are_rejected(change):
@@ -136,3 +136,12 @@ def test_real_saved_q_switch_to_amplifier_to_crystal_chain(client):
     from app.workbench.nonlinear_power import PowerWaveform
     assert saved["inputs"]["waveform"]==PowerWaveform(**pulse["power_waveform"]).model_dump()
     assert saved["output"]["waveform"]==amp["waveform"]
+
+
+def test_interpulse_recovery_matches_population_relaxation():
+    p=FrantzNodvik(waveform=waveform(),repetition_rate_hz=10000)
+    out=amplify_pulse(p)
+    equilibrium=math.log(p.small_signal_power_gain)
+    final=math.log(out["remaining_small_signal_gain"])
+    decay=math.exp(-out["recovery_time_ns"]/(p.lifetime_us*1000))
+    assert math.log(out["next_small_signal_gain"]) == pytest.approx(equilibrium+(final-equilibrium)*decay)

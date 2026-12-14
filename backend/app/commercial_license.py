@@ -3,6 +3,9 @@ import base64
 from datetime import date, datetime, timezone
 from functools import lru_cache
 import hashlib
+import hmac
+import secrets
+from .local_secrets import protect, unprotect
 import json
 import os
 from pathlib import Path
@@ -70,7 +73,39 @@ def utc_today():
     return datetime.now(timezone.utc).date()
 
 
-def checked_payload(text, product):
+def _observe_clock():
+    """Atomically advance the device's authenticated UTC high-water mark."""
+    now = datetime.now(timezone.utc)
+    directory = license_dir()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(directory / "entitlements.sqlite", timeout=15)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS guard_key (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS clock_guard (id INTEGER PRIMARY KEY CHECK(id=1), max_seen_utc TEXT NOT NULL, mac TEXT NOT NULL)")
+        key = db.execute("SELECT value FROM guard_key WHERE id=1").fetchone()
+        row = db.execute("SELECT max_seen_utc, mac FROM clock_guard WHERE id=1").fetchone()
+        if key is None:
+            if row is not None:
+                raise LicenseError("clock_guard", "本机授权时钟记录校验失败。")
+            secret = secrets.token_hex(32)
+            db.execute("INSERT INTO guard_key VALUES(1,?)", (protect(secret) if os.name == "nt" else secret,))
+        else:
+            secret = unprotect(key[0]) if os.name == "nt" else key[0]
+        def mac(stamp):
+            return hmac.new(secret.encode(), (device_request() + "/" + stamp).encode(), "sha256").hexdigest()
+        if row is not None:
+            if not hmac.compare_digest(mac(row[0]), row[1]):
+                raise LicenseError("clock_guard", "本机授权时钟记录校验失败。")
+            last = datetime.fromisoformat(row[0])
+            if (last - now).total_seconds() > 86400:
+                raise LicenseError("clock_rollback", "系统时间比已记录时间提前超过 24 小时。请校准系统时间。")
+            if now <= last:
+                return
+        stamp = now.isoformat()
+        db.execute("INSERT OR REPLACE INTO clock_guard VALUES (1,?,?)", (stamp, mac(stamp)))
+
+
+def checked_payload(text, product, *, observe_clock=True):
     if product not in PRODUCTS:
         raise ValueError("Unknown BeamWeft product")
     if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_LICENSE_SIZE:
@@ -99,6 +134,8 @@ def checked_payload(text, product):
         raise LicenseError("wrong_product", "此许可证没有所选产品的权益，请核对订单中的桌面版或 AI 工具箱。")
     if data["device"] != device_request():
         raise LicenseError("wrong_device", "许可证属于另一台设备。请使用本机设备码申请相应席位。")
+    if observe_clock:
+        _observe_clock()
     if utc_today() < valid_from:
         raise LicenseError("not_started", "许可证尚未生效。请核对系统日期与授权开始日期 " + valid_from.isoformat() + "（UTC）。")
     if utc_today() > expires:
@@ -152,7 +189,7 @@ def install_license(text, product):
             row = db.execute("SELECT certificate FROM licenses WHERE product=?", (included,)).fetchone()
             if row:
                 try:
-                    existing = checked_payload(row[0], included)
+                    existing = checked_payload(row[0], included, observe_clock=False)
                     if existing["valid_until"] > data["valid_until"]:
                         continue
                 except LicenseError:

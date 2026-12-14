@@ -1,0 +1,1329 @@
+{
+  "analyze_cavity_misalignment": {
+    "system": {
+      "mode": "standing_wave",
+      "wavelength_nm": 1030,
+      "elements": [
+        {"uid":"M1", "name":"Input mirror", "kind":"mirror", "radius_mm":400},
+        {"uid":"gap1", "name":"Air", "kind":"space", "length_mm":60},
+        {"uid":"L1", "name":"Lens", "kind":"lens", "focal_mm":750},
+        {"uid":"gap2", "name":"Air", "kind":"space", "length_mm":60},
+        {"uid":"M2", "name":"Output mirror", "kind":"mirror", "radius_mm":300}
+      ]
+    },
+    "errors": [{"uid":"M1","tilt_t_urad":12}],
+    "output_uid": "M2"
+  },
+  "findlay_clay_analysis": {
+    "series": [
+      {"output_coupler_T_pct":2,"threshold_pump":1.2},
+      {"output_coupler_T_pct":4,"threshold_pump":2.0},
+      {"output_coupler_T_pct":8,"threshold_pump":3.6}
+    ]
+  },
+  "caird_analysis": {
+    "series": [
+      {"output_coupler_T_pct":2,"slope_efficiency":0.30},
+      {"output_coupler_T_pct":4,"slope_efficiency":0.36},
+      {"output_coupler_T_pct":8,"slope_efficiency":0.40}
+    ]
+  },
+  "absorbed_mode_area": {
+    "layout": {
+      "system": {
+        "mode": "single_pass",
+        "wavelength_nm": 1050.0,
+        "elements": [
+          {
+            "uid": "sample",
+            "name": "样品",
+            "kind": "space",
+            "length_mm": 20.0,
+            "n": 1.55
+          }
+        ],
+        "input_radius_mm": 0.09
+      },
+      "incident_paths": [
+        {
+          "tangential": {
+            "radius_mm": 0.035,
+            "wavefront": "waist",
+            "m2": 1.0
+          },
+          "sagittal": {
+            "radius_mm": 0.08,
+            "wavefront": "waist",
+            "m2": 1.0
+          },
+          "launch_ray": {
+            "t_offset_mm": 0.022,
+            "s_angle_mrad": 1.4
+          },
+          "uid": "pump",
+          "name": "离轴测试束",
+          "target_uid": "sample",
+          "wavelength_nm": 815.0,
+          "target_n": 1.7,
+          "shared_index_wavelength_nm": 815.0,
+          "power_budget": {
+            "wavelength_nm": 815.0,
+            "stages": [
+              {
+                "scope": "host",
+                "element_uid": "sample",
+                "law": {
+                  "mode": "bulk",
+                  "entry": {
+                    "low": 1.0
+                  },
+                  "exit": {
+                    "low": 1.0
+                  },
+                  "alpha_per_mm": {
+                    "low": 0.09
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "active_q_gate_transmission": {
+    "time_ns": 0.0
+  },
+  "active_q_switch": {},
+  "aligned_lens_power": {
+    "wavelength_nm": 632.8,
+    "tangential_dpt": 4.0,
+    "sagittal_dpt": 2.0
+  },
+  "analyze_observation_planes": {
+    "system": {
+      "mode": "single_pass",
+      "wavelength_nm": 780.0,
+      "elements": [
+        {
+          "uid": "gap",
+          "kind": "space",
+          "name": "Air gap",
+          "length_mm": 35
+        }
+      ],
+      "input_radius_mm": 0.25
+    },
+    "observation_planes": [
+      {
+        "uid": "screen",
+        "name": "Detector",
+        "target_uid": "gap",
+        "depth_mm": 20
+      }
+    ]
+  },
+  "analyze_optical_system": {
+    "mode": "single_pass",
+    "wavelength_nm": 780.0,
+    "elements": [
+      {
+        "name": "Propagation",
+        "kind": "space",
+        "length_mm": 35.0
+      }
+    ],
+    "input_radius_mm": 0.25
+  },
+  "assemble_ray_bundle": {
+    "plane": "entrance",
+    "basis": "Forward T/S axes in a homogeneous window",
+    "medium_n": 1.5,
+    "x_mm": [
+      1.0,
+      2.0
+    ],
+    "y_mm": [
+      3.0,
+      4.0
+    ],
+    "directions": "slopes",
+    "direction_x": [
+      0.03,
+      -0.01
+    ],
+    "direction_y": [
+      -0.04,
+      0.02
+    ],
+    "weighting": "equal_flux"
+  },
+  "compare_intensity_maps": {
+    "reference": {
+      "x_edges_mm": [
+        0.0,
+        1.0,
+        2.0
+      ],
+      "y_edges_mm": [
+        0.0,
+        1.0,
+        2.0
+      ],
+      "values": [
+        [
+          1.0,
+          2.0
+        ],
+        [
+          3.0,
+          4.0
+        ]
+      ],
+      "signal_unit": "ADU",
+      "x_label": "column",
+      "y_label": "row",
+      "basis": "Synthetic integral in each detector bin."
+    },
+    "observed": {
+      "x_edges_mm": [
+        0.0,
+        1.0,
+        2.0
+      ],
+      "y_edges_mm": [
+        0.0,
+        1.0,
+        2.0
+      ],
+      "values": [
+        [
+          -1.0,
+          5.0
+        ],
+        [
+          2.0,
+          4.0
+        ]
+      ],
+      "signal_unit": "ADU",
+      "x_label": "column",
+      "y_label": "row",
+      "basis": "Synthetic integral in each detector bin."
+    },
+    "offset_x_mm": 0.0,
+    "offset_y_mm": 0.0,
+    "rotation_deg": 90.0,
+    "flip_y": true,
+    "registration_basis": "Independent bench fiducials at the same sample plane."
+  },
+  "compare_pulse_surface_load": {
+    "waveform": {
+      "time_ns": [
+        0.0,
+        10.0,
+        20.0
+      ],
+      "channels": [
+        {
+          "uid": "signal",
+          "wavelength_nm": 1064.0,
+          "power_w": [
+            0.0,
+            100000.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    "operating": {
+      "optic": "sample A, coating B",
+      "profile": "gaussian_1e2",
+      "radius_x_mm": 0.5,
+      "radius_y_mm": 0.25,
+      "repetition_hz": 10000.0,
+      "pulses_per_site": 100,
+      "incidence_deg": 0.0,
+      "polarization": "linear x"
+    },
+    "threshold": {
+      "optic": "sample A, coating B",
+      "profile": "gaussian_1e2",
+      "radius_x_mm": 0.5,
+      "radius_y_mm": 0.25,
+      "repetition_hz": 10000.0,
+      "pulses_per_site": 100,
+      "incidence_deg": 0.0,
+      "polarization": "linear x",
+      "source": "synthetic regression threshold",
+      "wavelength_nm": 1064.0,
+      "fwhm_ns": [
+        9.0,
+        11.0
+      ],
+      "peak_fluence_j_cm2": 0.1
+    },
+    "registration_basis": "synthetic comparison; radii measured in the incidence plane"
+  },
+  "compare_section_modes": {
+    "plane_uid": "front",
+    "second_beam_uid": "probe",
+    "layout": {
+      "system": {
+        "mode": "single_pass",
+        "wavelength_nm": 1064.0,
+        "elements": [
+          {
+            "uid": "cell",
+            "name": "介质",
+            "kind": "space",
+            "length_mm": 120.0,
+            "n": 1.65
+          }
+        ],
+        "input_radius_mm": 0.25
+      },
+      "incident_paths": [
+        {
+          "tangential": {
+            "radius_mm": 0.25,
+            "wavefront": "waist",
+            "m2": 1.0
+          },
+          "launch_ray": {},
+          "uid": "probe",
+          "name": "参考束",
+          "target_uid": "cell",
+          "wavelength_nm": 1064,
+          "target_n": 1.65
+        }
+      ],
+      "observation_planes": [
+        {
+          "uid": "front",
+          "name": "入口",
+          "target_uid": "cell",
+          "depth_mm": 0.0
+        },
+        {
+          "uid": "inside",
+          "name": "内截面",
+          "target_uid": "cell",
+          "depth_mm": 75.0
+        }
+      ]
+    }
+  },
+  "compare_transverse_centers": {
+    "observed": {
+      "x_mm": 1.0,
+      "y_mm": 2.0,
+      "basis": "贯通物方坐标",
+      "quality": "usable",
+      "window_coverage": "contains_beam",
+      "wavelength_nm": 532.0
+    },
+    "reference": {
+      "plane_uid": "site",
+      "beam_uid": "probe",
+      "wavelength_nm": 532.0,
+      "t_mm": 1.0,
+      "s_mm": 2.0,
+      "launch_basis": "specified"
+    },
+    "registration": {
+      "offset_x_mm": 0.0,
+      "offset_y_mm": 0.0,
+      "rotation_deg": 0.0,
+      "flip_y": false,
+      "basis": "重复读数",
+      "fit_evidence": {
+        "fit_count": 3,
+        "fit_rms_mm": 0.0,
+        "fit_max_mm": 0.0,
+        "check_count": 2
+      }
+    }
+  },
+  "compute_coating": {
+    "config": {
+      "query_wavelengths_nm": [
+        560.0,
+        610.0,
+        660.0
+      ],
+      "stack": {
+        "incident": "air",
+        "substrate": "fused_silica",
+        "layers": [
+          {
+            "n": 1.3,
+            "thickness_nm": 110.0
+          }
+        ]
+      }
+    }
+  },
+  "compute_phase_match": {
+    "crystal": "bbo",
+    "lambda1_nm": 1064.0
+  },
+  "continuous_power_waveform": {
+    "power_w": 1.0,
+    "wavelength_nm": 1030.0
+  },
+  "coupled_laser_scan": {
+    "pump_radius_mm": 0.45,
+    "pump_powers_w": [
+      0.0,
+      10.0,
+      30.0
+    ],
+    "operation": "cw",
+    "cavity_length_mm": 45.0,
+    "output_radius_mm": 500.0
+  },
+  "crystal_directional_conversion": {
+    "second_nm": 1064.0
+  },
+  "cw_roundtrip_balance": {
+    "curve": {
+      "pump_nm": 808.0,
+      "signal_nm": 1064.0,
+      "basis": "同一横向均匀泵浦和信号，自定试算参数",
+      "absorbed_w": [
+        0.0,
+        12.0
+      ],
+      "log_gain": [
+        -0.0,
+        1.4432375640556212
+      ],
+      "method": "ideal_four_level"
+    },
+    "signal_nm": 1064.0,
+    "traversals": 1,
+    "survival": [
+      0.8,
+      0.8
+    ],
+    "basis": "探针损耗已扣除"
+  },
+  "cw_saturated_output": {
+    "area_mm2": 0.1
+  },
+  "cw_traveling_amplifier": {
+    "waveform": {
+      "time_ns": [
+        0.0,
+        1.0
+      ],
+      "channels": [
+        {
+          "uid": "signal",
+          "wavelength_nm": 1030.0,
+          "power_w": [
+            1.0,
+            1.0
+          ]
+        }
+      ]
+    }
+  },
+  "faraday_isolator": {
+    "transmission": 0.9
+  },
+  "fit_beam_caustic": {
+    "z_mm": [
+      25.0,
+      -60.0,
+      0.0,
+      60.0,
+      -25.0
+    ],
+    "radius_mm": [
+      0.2692582403567252,
+      0.6082762530298219,
+      0.1,
+      0.6082762530298219,
+      0.2692582403567252
+    ],
+    "wavelength_nm": 800.0,
+    "medium_n": 1.5,
+    "data_source": "second moment, same homogeneous rail",
+    "register_plane": {
+      "z_mm": 0,
+      "axis": "tangential",
+      "width_basis": "second_moment",
+      "note": "Synthetic second-moment radii in a homogeneous medium, +z along propagation."
+    }
+  },
+  "fit_power_curve": {
+    "pump_w": [
+      0.0,
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      7.0
+    ],
+    "output_w": [
+      0.0,
+      0.0,
+      0.0,
+      0.4,
+      0.8,
+      1.2,
+      1.6,
+      2.0
+    ],
+    "pump_basis": "absorbed",
+    "data_source": "Synthetic power sweep"
+  },
+  "fit_transverse_registration": {
+    "observed_x_mm": [
+      0.0,
+      2.0,
+      0.0,
+      1.0
+    ],
+    "observed_y_mm": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+    ],
+    "reference_x_mm": [
+      0.2,
+      0.2,
+      1.2,
+      1.2
+    ],
+    "reference_y_mm": [
+      -3.0,
+      -1.0,
+      -3.0,
+      -2.0
+    ],
+    "check_rows": [
+      4
+    ],
+    "max_error_mm": 0.001,
+    "basis": "独立参考标记"
+  },
+  "four_level_modal_gain": {
+    "pump_nm": 808.0,
+    "signal_nm": 1064.0,
+    "basis": "同一横向均匀泵浦和信号，自定试算参数",
+    "emission_cm2": 2.8e-19,
+    "lifetime_us": 220.0,
+    "pump_yield": 0.0,
+    "area_mm2": 0.15,
+    "max_absorbed_w": 12.0
+  },
+  "frantz_nodvik_amplifier": {
+    "waveform": {
+      "time_ns": [
+        0.0,
+        10.0,
+        20.0
+      ],
+      "channels": [
+        {
+          "uid": "fundamental",
+          "wavelength_nm": 1064.0,
+          "power_w": [
+            0.0,
+            100000.0,
+            0.0
+          ]
+        }
+      ]
+    }
+  },
+  "gaussian_fiber_injection": {
+    "incident_w": 2.0,
+    "incident_radius_um": 4.2,
+    "mode_field_diameter_um": 9.5,
+    "incident_vergence_per_mm": 5.0,
+    "offset_x_um": 2.4,
+    "offset_y_um": -1.8,
+    "tilt_x_mrad": 7.5,
+    "tilt_y_mrad": -19.0
+  },
+  "hermite_gaussian_cavity_mode": {
+    "layout": {
+      "system": {
+        "mode": "standing_wave",
+        "wavelength_nm": 1064.0,
+        "elements": [
+          {
+            "name": "HR",
+            "kind": "mirror"
+          },
+          {
+            "name": "air",
+            "kind": "space",
+            "length_mm": 200.0
+          },
+          {
+            "name": "OC",
+            "kind": "mirror",
+            "radius_mm": 500.0
+          }
+        ]
+      }
+    }
+  },
+  "lookup_nonlinear_crystal": {
+    "reference": "ktp_1064_type_ii"
+  },
+  "measured_modal_gain": {
+    "pump_nm": 808.0,
+    "signal_nm": 1064.0,
+    "basis": "同一弱探针与参考面",
+    "absorbed_w": [
+      0.0,
+      1.0,
+      2.0,
+      3.0,
+      4.0
+    ],
+    "power_ratio": [
+      1.0,
+      2.0,
+      2.0,
+      4.0,
+      1.0
+    ]
+  },
+  "nonlinear_waveform_cascade": {
+    "waveform": {
+      "time_ns": [
+        0,
+        5,
+        10
+      ],
+      "channels": [
+        {
+          "uid": "infrared",
+          "wavelength_nm": 1064,
+          "power_w": [
+            0,
+            20,
+            0
+          ]
+        }
+      ]
+    },
+    "stages": [
+      {
+        "model": {
+          "material": "Synthetic uniform medium",
+          "parameter_basis": "Synthetic coefficients",
+          "polarization_basis": "Collinear eigenpolarizations",
+          "length_mm": 2.0,
+          "effective_area_mm2": 0.03,
+          "temperature_c": 20.0,
+          "valid_temperature_c": [
+            10.0,
+            40.0
+          ],
+          "valid_wavelength_nm": [
+            300.0,
+            4000.0
+          ],
+          "d_eff_pm_per_v": 2.0,
+          "fundamental_nm": 1064.0,
+          "n_fundamental": 1.7,
+          "n_harmonic": 1.7,
+          "process": "shg"
+        },
+        "ports": [
+          "infrared",
+          "harmonic"
+        ]
+      }
+    ],
+    "quasi_cw_basis": "10 ns synthetic pulse"
+  },
+  "passive_q_switch": {},
+  "predict_caustic_widths": {
+    "geometry": {
+      "waist_radius_mm": 0.09999999999999983,
+      "waist_z_mm": -4.278984574076126e-16,
+      "divergence_half_angle_rad": 0.009999999999999998,
+      "sampled_range_mm": [
+        -60.0,
+        60.0
+      ],
+      "measurement_basis": "second moment, same homogeneous rail"
+    },
+    "positions_mm": [
+      -20.0,
+      0.0,
+      20.0
+    ]
+  },
+  "prepare_crystal_drive": {
+    "waveform": {
+      "time_ns": [
+        0.0,
+        6.0,
+        18.0
+      ],
+      "channels": [
+        {
+          "uid": "laser",
+          "wavelength_nm": 1064.0,
+          "power_w": [
+            1.0,
+            50000.0,
+            2.0
+          ],
+          "phase_rad": [
+            0.1,
+            0.2,
+            0.3
+          ]
+        }
+      ]
+    },
+    "seeds": [
+      {
+        "uid": "trial",
+        "wavelength_nm": 1176.8172314357082,
+        "power_w": 10.0,
+        "phase_rad": 0.11
+      }
+    ],
+    "basis": "Continuous Stokes in the declared arm"
+  },
+  "principal_axis_transmission": {
+    "wavelength_nm": 1000.0,
+    "angle_deg": 45.0,
+    "second_transmission": 1.0,
+    "delay_nm": 500.0
+  },
+  "propagate_coherent_field": {
+    "layout": {
+      "system": {
+        "mode": "single_pass",
+        "wavelength_nm": 850.0,
+        "elements": [
+          {
+            "uid": "launch",
+            "name": "launch",
+            "kind": "space"
+          }
+        ],
+        "input_radius_mm": 0.34
+      }
+    },
+    "samples": 128
+  },
+  "propagate_paraxial_sections": {
+    "input_beam": {
+      "tangential": {
+        "radius_mm": 0.1601620314416454,
+        "wavefront": "curved",
+        "curvature_mm": 3461.3702308529073,
+        "m2": 1.0,
+        "second_moment_radius": true
+      },
+      "sagittal": {
+        "radius_mm": 0.1601620314416454,
+        "wavefront": "curved",
+        "curvature_mm": 3461.3702308529073,
+        "m2": 1.0,
+        "second_moment_radius": true
+      },
+      "frame": "medium.aligned-forward-ts.v3",
+      "wavelength_nm": 812.0,
+      "medium_n": 1.57
+    },
+    "sections": [
+      {
+        "length_mm": 15.0,
+        "next_medium_n": 1.0
+      }
+    ]
+  },
+  "propagate_ray_bundle": {
+    "layout": {
+      "system": {
+        "mode": "single_pass",
+        "wavelength_nm": 780.0,
+        "elements": [
+          {
+            "uid": "other",
+            "name": "other",
+            "kind": "space",
+            "length_mm": 6.0,
+            "n": 2.0
+          }
+        ]
+      }
+    },
+    "input_bundle": {
+      "plane": "embedded",
+      "basis": "registered detector",
+      "medium_n": 2.0,
+      "wavelength_nm": 780.0,
+      "rays": [
+        [
+          0.04,
+          0.8,
+          0.02,
+          0.0,
+          0.25
+        ],
+        [
+          0.0,
+          -0.88,
+          0.0,
+          0.01,
+          0.5
+        ]
+      ],
+      "quality": "documented",
+      "replicate_split": 1
+    }
+  },
+  "pump_budget_operating_points": {
+    "budget": {
+      "revision": "synthetic",
+      "path_uid": "pump",
+      "scope": "host",
+      "element_uid": "rod",
+      "wavelength_nm": 808.0,
+      "length_mm": 8.0,
+      "incident_w": [
+        20.0,
+        20.0
+      ],
+      "absorbed_w": [
+        0.0,
+        0.0
+      ],
+      "local_absorbed_fraction": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "radial_heat_balance": {
+    "absorbed_w": [
+      4.0,
+      8.0
+    ],
+    "heat_fraction": [
+      0.25,
+      0.5
+    ],
+    "length_mm": 10.0,
+    "radius_mm": 2.0,
+    "conductivity": 10.0,
+    "zone_edges_mm": [
+      2.0
+    ],
+    "relative_density": [
+      1.0
+    ],
+    "side_conductance": 2000.0,
+    "basis": "test assumptions"
+  },
+  "resolved_crystal_pulse": {
+    "waveform": {
+      "time_ns": [
+        0.0,
+        10.0,
+        20.0
+      ],
+      "channels": [
+        {
+          "uid": "laser_x",
+          "wavelength_nm": 1064.0,
+          "power_w": [
+            0.0,
+            20.0,
+            0.0
+          ]
+        },
+        {
+          "uid": "laser_y",
+          "wavelength_nm": 1064.0,
+          "power_w": [
+            0.0,
+            20.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    "resolved_model": {
+      "material": "KTP / EKSMA2022 source-conditioned orientation",
+      "parameter_basis": "EKSMA Rev.20220510 p2，来源 https://cdn.eksmaoptics.com/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MjcyNSwicHVyIjoiYmxvYl9pZCJ9fQ==--713b68f3248a243c2ce167adbc79c0ab6f3c2feb/EKSMA_Optics_KTP_Crystals.pdf；色散数据集 ktp_eksma2022。目录室温公式按材料热光系数修正至指定温度。吸收系数为本次输入，默认0是理想化假设。",
+      "polarization_basis": "KTP xy平面；θ=90°，φ=23.4398207364°；o，沿 z + e，xy 平面本征偏振 → e，xy 平面本征偏振；d15 sin²φ + d24 cos²φ；目录给出|d15|=1.95、|d24|=3.9 pm/V；采用同号正值的显式轴约定假设，未将符号当作本批晶体实测。",
+      "length_mm": 10.0,
+      "effective_area_mm2": 0.7853981633974483,
+      "temperature_c": 20.0,
+      "valid_temperature_c": [
+        20.0,
+        20.0
+      ],
+      "valid_wavelength_nm": [
+        532.0,
+        1064.0
+      ],
+      "d_eff_pm_per_v": 3.5914448448780245,
+      "first_nm": 1064.0,
+      "second_nm": 1064.0,
+      "n_first": 1.8296341117461141,
+      "n_second": 1.7466594889910867,
+      "n_sum": 1.7881468003686007
+    },
+    "ports": [
+      "laser_x",
+      "laser_y",
+      "green"
+    ]
+  },
+  "sample_coherent_intensity_map": {
+    "field": {
+      "schema_version": 1,
+      "wavelength_nm": 780.0,
+      "tangential": {
+        "radius_mm": 0.28,
+        "curvature_mm": null,
+        "center_mm": 0.0,
+        "reduced_slope": 0.0
+      },
+      "sagittal": {
+        "radius_mm": 0.28,
+        "curvature_mm": null,
+        "center_mm": 0.0,
+        "reduced_slope": 0.0
+      },
+      "operations": [
+        {
+          "name": "camera",
+          "uid": "p",
+          "length_mm": 20.0,
+          "sections": [
+            {
+              "kind": "medium",
+              "length_mm": 20.0,
+              "index": 1.0
+            }
+          ]
+        }
+      ],
+      "plane": {
+        "beam_uid": "primary",
+        "plane_uid": null,
+        "name": "camera出射面",
+        "z_mm": 20.0
+      },
+      "distance_mm": 20.0,
+      "model_notes": []
+    },
+    "window_mm": 2.0
+  },
+  "sample_phase_space_source": {
+    "plane": "emitting face",
+    "basis": "measured mechanical aperture and manufacturer NA",
+    "medium_n": 1.33,
+    "position_shape": "ellipse",
+    "width_t_mm": 0.4,
+    "angular_shape": "ellipse",
+    "na_t": 0.25,
+    "na_s": 0.04,
+    "offset_t_mm": 0.12,
+    "fill": "uniform_radiance",
+    "samples": 8192
+  },
+  "scan_bound_thermal_cavity": {
+    "layout": {
+      "system": {
+        "mode": "standing_wave",
+        "wavelength_nm": 1064.0,
+        "elements": [
+          {
+            "uid": "rear",
+            "name": "HR",
+            "kind": "mirror"
+          },
+          {
+            "uid": "a",
+            "name": "air",
+            "kind": "space",
+            "length_mm": 2.0
+          },
+          {
+            "uid": "rod",
+            "medium_role": "gain",
+            "name": "rod",
+            "kind": "space",
+            "length_mm": 8.0,
+            "n": 1.82
+          },
+          {
+            "uid": "gap",
+            "name": "air",
+            "kind": "space",
+            "length_mm": 40.0
+          },
+          {
+            "uid": "out",
+            "name": "OC",
+            "kind": "mirror",
+            "radius_mm": 250.0
+          }
+        ]
+      }
+    },
+    "gain_uid": "rod",
+    "pump": {
+      "revision": "synthetic",
+      "path_uid": "pump",
+      "scope": "host",
+      "element_uid": "rod",
+      "length_mm": 8.0,
+      "pump_nm": 808.0,
+      "pump_power_w": 20.0,
+      "pump_powers_w": [
+        20.0
+      ],
+      "absorption_fraction": 0.8,
+      "pump_radius_mm": 0.4,
+      "radius_basis": null,
+      "assumptions": [
+        "入射功率口径为增益段外侧入面；体吸收份额包括已登记的入面保留率，不包括未归因损耗。"
+      ]
+    },
+    "conditions": {
+      "operation": "cw"
+    }
+  },
+  "scan_saved_thermal_cavity": {
+    "layout": {
+      "system": {
+        "mode": "standing_wave",
+        "wavelength_nm": 1064.0,
+        "elements": [
+          {
+            "uid": "rear",
+            "name": "HR",
+            "kind": "mirror"
+          },
+          {
+            "uid": "a",
+            "name": "air",
+            "kind": "space",
+            "length_mm": 2.0
+          },
+          {
+            "uid": "rod",
+            "medium_role": "gain",
+            "name": "rod",
+            "kind": "space",
+            "length_mm": 8.0,
+            "n": 1.82
+          },
+          {
+            "uid": "gap",
+            "name": "air",
+            "kind": "space",
+            "length_mm": 40.0
+          },
+          {
+            "uid": "out",
+            "name": "OC",
+            "kind": "mirror",
+            "radius_mm": 250.0
+          }
+        ]
+      }
+    },
+    "gain_uid": "rod",
+    "conditions": {
+      "pump_powers_w": [
+        20.0
+      ],
+      "operation": "cw"
+    }
+  },
+  "search_coupled_laser_targets": {
+    "design": {
+      "rod_radius_mm": 2.0,
+      "pump_radius_mm": 0.57,
+      "operation": "cw",
+      "cavity_length_mm": 150.0,
+      "output_radius_mm": 350.0,
+      "crystal_start_mm": 2.0,
+      "pump_nm": 885.0,
+      "pump_yield": 0.99,
+      "fluorescence_escape_fraction": 0.95,
+      "basis": "起始设计假设：室温 885 nm 端泵 Nd:YAG，侧冷圆棒；泵吸收 0.90、激发产额 0.99、荧光逸出 0.95，需在所用掺杂、偏振及泵浦谱宽下实测。"
+    }
+  },
+  "side_cooled_crystal_response": {
+    "deposited_w": 1.115618,
+    "probe_radius_mm": 0.3,
+    "basis": "explicit rod thermal conditions"
+  },
+  "single_pass_dfg_opa": {
+    "material": "Synthetic uniform medium",
+    "parameter_basis": "Synthetic coefficients",
+    "polarization_basis": "Collinear eigenpolarizations",
+    "length_mm": 2.0,
+    "effective_area_mm2": 0.03,
+    "temperature_c": 20.0,
+    "valid_temperature_c": [
+      10.0,
+      40.0
+    ],
+    "valid_wavelength_nm": [
+      300.0,
+      4000.0
+    ],
+    "d_eff_pm_per_v": 2.0,
+    "pump_nm": 532.0,
+    "signal_nm": 1064.0,
+    "n_pump": 1.7,
+    "n_signal": 1.7,
+    "n_idler": 1.7,
+    "pump_w": 4.0,
+    "signal_w": 0.1
+  },
+  "single_pass_raman": {
+    "material": "Synthetic constant-index validation medium",
+    "parameter_basis": "Explicit synthetic oracle parameters, not vendor data",
+    "polarization_basis": "Specified scalar tensor projection; distinct modes for SFG",
+    "length_mm": 100.0,
+    "effective_area_mm2": 0.01,
+    "temperature_c": 20.0,
+    "valid_temperature_c": [
+      15.0,
+      25.0
+    ],
+    "valid_wavelength_nm": [
+      300.0,
+      2000.0
+    ],
+    "pump_nm": 1064.0,
+    "raman_shift_cm1": 901.0,
+    "gain_m_per_w": 1e-10,
+    "pump_w": 10000.0,
+    "stokes_seed_w": 0.0
+  },
+  "single_pass_sfg": {
+    "material": "Synthetic uniform medium",
+    "parameter_basis": "Synthetic coefficients",
+    "polarization_basis": "Collinear eigenpolarizations",
+    "length_mm": 2.0,
+    "effective_area_mm2": 0.03,
+    "temperature_c": 20.0,
+    "valid_temperature_c": [
+      10.0,
+      40.0
+    ],
+    "valid_wavelength_nm": [
+      300.0,
+      4000.0
+    ],
+    "d_eff_pm_per_v": 2.0,
+    "first_nm": 1064.0,
+    "second_nm": 800.0,
+    "n_first": 1.7,
+    "n_second": 1.7,
+    "n_sum": 1.7,
+    "first_w": 20.0,
+    "second_w": 3.0
+  },
+  "single_pass_shg": {
+    "material": "Synthetic uniform medium",
+    "parameter_basis": "Synthetic coefficients",
+    "polarization_basis": "Collinear eigenpolarizations",
+    "length_mm": 2.0,
+    "effective_area_mm2": 0.03,
+    "temperature_c": 20.0,
+    "valid_temperature_c": [
+      10.0,
+      40.0
+    ],
+    "valid_wavelength_nm": [
+      300.0,
+      4000.0
+    ],
+    "d_eff_pm_per_v": 2.0,
+    "fundamental_nm": 1064.0,
+    "n_fundamental": 1.7,
+    "n_harmonic": 1.7,
+    "fundamental_w": 20.0
+  },
+  "solve_port_network": {
+    "wavelength_nm": 800.0,
+    "components": [
+      {
+        "uid": "splitter",
+        "name": "Splitter",
+        "model": {
+          "kind": "coupler",
+          "through_fraction": 0.5
+        }
+      }
+    ],
+    "drives": [
+      {
+        "at": {
+          "component": "splitter",
+          "port": "1"
+        },
+        "power_w": 1.0
+      }
+    ]
+  },
+  "spatial_port_field": {
+    "layout": {
+      "system": {
+        "mode": "single_pass",
+        "wavelength_nm": 1000.0,
+        "elements": []
+      },
+      "network": {
+        "components": [
+          {
+            "uid": "bs",
+            "name": "BS",
+            "model": {
+              "kind": "coupler",
+              "through_fraction": 0.5
+            }
+          }
+        ],
+        "drives": [
+          {
+            "at": {
+              "component": "bs",
+              "port": "1"
+            },
+            "power_w": 2.0,
+            "profile": {
+              "tangential": {
+                "radius_mm": 0.5,
+                "wavefront": "waist",
+                "m2": 1.0
+              },
+              "kind": "gaussian"
+            }
+          }
+        ]
+      }
+    },
+    "detector": {
+      "component": "bs",
+      "port": "3"
+    },
+    "window_mm": 3.0,
+    "samples": 64
+  },
+  "transform_limited_input": {
+    "wavelength_nm": 800.0,
+    "energy_j": 1e-09,
+    "fwhm_fs": 90.0
+  },
+  "waveform_receiver_readout": {
+    "waveform": {
+      "time_ns": [
+        0.0,
+        5.0,
+        10.0
+      ],
+      "channels": [
+        {
+          "uid": "selected",
+          "wavelength_nm": 780.0,
+          "power_w": [
+            0.0,
+            20.0,
+            0.0
+          ]
+        },
+        {
+          "uid": "orthogonal",
+          "wavelength_nm": 780.0,
+          "power_w": [
+            50.0,
+            50.0,
+            50.0
+          ]
+        },
+        {
+          "uid": "other_frequency",
+          "wavelength_nm": 1064.0,
+          "power_w": [
+            100.0,
+            100.0,
+            100.0
+          ]
+        }
+      ]
+    },
+    "channel_uid": "selected",
+    "wavelength_nm": 780.0,
+    "layout": {
+      "system": {
+        "mode": "single_pass",
+        "wavelength_nm": 780.0,
+        "elements": [
+          {
+            "uid": "slab",
+            "name": "receiver medium",
+            "kind": "space",
+            "length_mm": 10.0,
+            "n": 1.5
+          }
+        ]
+      },
+      "single_pass_power": {
+        "wavelength_nm": 780.0,
+        "input_w": {
+          "low": 99.0
+        },
+        "stages": [
+          {
+            "scope": "host",
+            "element_uid": "slab",
+            "law": {
+              "mode": "bulk",
+              "entry": {
+                "low": 1.0
+              },
+              "exit": {
+                "low": 1.0
+              },
+              "alpha_per_mm": {
+                "low": 0.0
+              }
+            }
+          }
+        ]
+      },
+      "observation_planes": [
+        {
+          "uid": "meter",
+          "name": "measurement face",
+          "target_uid": "slab",
+          "depth_mm": 5.0
+        }
+      ]
+    },
+    "plane_uid": "meter",
+    "registration": "Explicit registered lossless path",
+    "transfer": "passive_path"
+  }
+}

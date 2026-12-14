@@ -1,13 +1,13 @@
-.chain-optical-plot{min-width:0;margin:0;display:flex;flex-direction:column;gap:.4rem;height:100%;color:var(--ui-text,#dce5ef);--bench-beam-primary:#76dcd2;--bench-beam-sagittal:#eebc80;--bench-beam-incident:#edb489}
-.chain-optical-frame{position:relative;flex:1 1 auto;min-height:320px;border:1px solid var(--ui-border,#49616a);border-radius:var(--radius-lg,10px);overflow:hidden;background:radial-gradient(ellipse at 45% 30%,#15292f,#0d1920 75%)}
-.chain-optical-hud{position:absolute;z-index:2;left:.5rem;right:.5rem;display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;pointer-events:none}
+.chain-optical-plot{min-width:0;margin:0;display:flex;flex-direction:column;gap:.4rem;height:100%;color:var(--ui-text);--bench-beam-primary:#5eead4;--bench-beam-sagittal:#d8b98a;--bench-beam-incident:#edb489}
+.chain-optical-frame{position:relative;flex:1 1 auto;min-height:360px;border:1px solid var(--ui-border-subtle);border-radius:var(--radius-lg);overflow:hidden;background:radial-gradient(ellipse 72% 55% at 48% 28%, rgba(20,122,112,0.11), #060b10 78%)}
+.chain-optical-hud{position:absolute;z-index:2;left:.55rem;right:.55rem;display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;pointer-events:none}
 .chain-optical-hud>*{pointer-events:auto}
-.chain-optical-toolbar{top:.5rem;font-size:var(--text-sm,.8rem)}
-.chain-optical-toolbar button,.chain-optical-toolbar label{min-height:30px;padding:.25rem .55rem;border:1px solid #ffffff1c;border-radius:var(--radius-sm,6px);color:#d9eee7;background:#0f1d24d9;backdrop-filter:blur(6px);font:inherit;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px #00000030}
-.chain-optical-toolbar button:hover:not(:disabled){background:#1f3a3fe6;border-color:#8bc7b8}.chain-optical-toolbar button:disabled{opacity:.45;cursor:default}
-.chain-optical-zoom{display:inline-flex;align-items:center;border:1px solid #ffffff1c;border-radius:var(--radius-sm,6px);background:#0f1d24d9;backdrop-filter:blur(6px);box-shadow:0 2px 8px #00000030}
-.chain-optical-zoom button{border:0!important;background:transparent!important;box-shadow:none!important;min-width:30px}
-.chain-optical-zoom output{min-width:3.4em;text-align:center;font-variant-numeric:tabular-nums;color:#b9d2d0}
+.chain-optical-toolbar{top:.5rem;font-size:var(--text-xs)}
+.chain-optical-toolbar button,.chain-optical-toolbar label{min-height:28px;padding:.2rem .52rem;border:1px solid var(--ui-border);border-radius:var(--radius-sm);color:#e2f2f5;background:rgba(10,17,24,0.82);backdrop-filter:blur(10px);font:inherit;white-space:nowrap;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.35)}
+.chain-optical-toolbar button:hover:not(:disabled){background:rgba(24,42,54,0.92);border-color:rgba(94,234,212,0.48)}.chain-optical-toolbar button:disabled{opacity:.42;cursor:not-allowed}
+.chain-optical-zoom{display:inline-flex;align-items:center;border:1px solid var(--ui-border);border-radius:var(--radius-sm);background:rgba(10,17,24,0.82);backdrop-filter:blur(10px);box-shadow:0 4px 12px rgba(0,0,0,0.35)}
+.chain-optical-zoom button{border:0!important;background:transparent!important;box-shadow:none!important;min-width:28px}
+.chain-optical-zoom output{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums;color:var(--ui-champagne);font-weight:600}
 .chain-optical-toolbar label{display:inline-flex!important;flex-direction:row!important;flex-shrink:0;align-items:center;gap:.35rem;margin:0!important;cursor:default}
 .chain-optical-toolbar label select{padding:.1rem .3rem;min-width:58px;color:#d9eee7;background:#16282e;border:1px solid #ffffff22;border-radius:4px}
 .chain-optical-fullscreen{margin-inline-start:auto}
@@ -35,6 +35,7 @@
 .chain-optical-plot .chain-optical-wavelength>path{stroke:var(--chain-wavelength-color,#e8d9ad);stroke-opacity:.4;stroke-width:.8;fill:none}
 .chain-optical-legend{bottom:.45rem;gap:.4rem .9rem;font-size:var(--text-xs,.75rem);color:var(--ui-muted,#b9cbd1)}
 .chain-optical-legend>span{padding:.1rem .4rem;border-radius:4px;background:#0d1a20b0}
+.chain-optical-legend .chain-optical-cavity-key{color:#e7f2f4}
 .chain-optical-legend .chain-optical-hint{margin-inline-start:auto;color:#9fb6bc}
 .chain-optical-loading{position:absolute;z-index:3;top:3rem;left:50%;transform:translateX(-50%);padding:.25rem .7rem;border:1px solid #76dcd255;border-radius:999px;background:#0f1d24e6;color:#bfeee5;font-size:var(--text-xs,.75rem);pointer-events:none}
 .chain-optical-note{font-size:var(--text-xs,.75rem);line-height:1.5;color:var(--ui-muted,#b9cbd1);margin:0}

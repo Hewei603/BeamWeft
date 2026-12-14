@@ -37,8 +37,9 @@ def test_saved_geometry_uses_revision_and_changes_with_real_spacing(client):
     assert observations[0]!=pytest.approx(observations[1])
 
 
-def test_unrepresented_powered_lens_is_rejected():
+def test_intracavity_lens_changes_true_arm_transfer():
     project=project_model()
     project["system"]["elements"].insert(3,{"uid":"new","kind":"lens","name":"lens","focal_mm":100})
-    with pytest.raises(ValueError,match="超出"):
-        resolve_cavity(SavedCavityStudy(layout=project,gain_uid="rod"))
+    conditions=resolve_cavity(SavedCavityStudy(layout=project,gain_uid="rod"))
+    cold=resolve_cavity(SavedCavityStudy(layout=project_model(),gain_uid="rod"))
+    assert (conditions._arms["tangential"][1] != cold._arms["tangential"][1]).any()

@@ -52,8 +52,7 @@ def test_pump_nominal_relative_scan_absorption_and_no_implicit_radius():
         adapt_pump_budget(PumpBudgetAdapter(budget=budget((10,30)),nominal_power_w=31,nominal_basis="outside"))
     with pytest.raises(ValueError,match="体吸收"):
         adapt_pump_budget(PumpBudgetAdapter(budget=budget(absorption=(.7,.9))))
-    with pytest.raises(ValidationError,match="保持不变"):
-        PumpBudgetAdapter(budget=budget(),relative_factors=[1,2])
+    assert adapt_pump_budget(PumpBudgetAdapter(budget=budget(), relative_factors=[1,2]))["pump_powers_w"] == [20,40]
 
 
 def test_absorption_uses_entry_and_bulk_not_net_or_exit_loss():

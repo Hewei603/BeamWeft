@@ -48,7 +48,7 @@ class LensFocalIntensity(StrictInput):
         description="1 保留原生频率格，补零可细分焦面采样。需补充孔面数据才能恢复未取到的空间频率。")
     pupil_power_w: float | None = Field(default=None, gt=0, title="该入瞳采样范围的独立功率标定 / W",
         description="有独立测量时可将全部入瞳样本的积分归一至此值。留空保留原始场标度。")
-    basis: str = Field(min_length=1, max_length=2000, pattern=r"\S", title="入瞳、采样与相位标定依据",
+    basis: str = Field(default="", max_length=2000, title="入瞳、采样与相位标定依据",
         description="记录照明、入瞳参考面、波长、像元物方尺度和方向。多份网格须来自同一坐标系和采样位置。")
 
     @model_validator(mode="after")

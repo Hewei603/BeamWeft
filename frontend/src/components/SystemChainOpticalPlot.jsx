@@ -17,7 +17,7 @@ import './SystemChainOpticalPlot.css';
 const finite=Number.isFinite;
 const number=value=>finite(value)?Number(value.toPrecision(5)).toString():'—';
 const short=value=>String(value??'').length>29?String(value).slice(0,27)+'…':String(value??'');
-const laneHeight=300,beamHeight=64;
+const laneHeight=236,beamHeight=56;
 const waveText=(nm,ui)=>finite(nm)&&nm>0?number(nm)+' nm':ui('波长待确认','Wavelength unknown');
 
 function outcouplingLabel(output,ui) {
@@ -49,14 +49,18 @@ function LaneLabels({trains,mid,x,onSelect,receivers=[]}){
   }).concat(receivers).sort((a,b)=>a.at-b.at);
   const ends=[-Infinity,-Infinity,-Infinity];
   const labels=items.map(item=>{
-    const width=Math.max(36,Math.min(110,item.label.length*7+8));let lane=ends.findIndex(end=>end+7<=item.at-width/2);
-    if(lane<0)lane=ends.indexOf(Math.min(...ends));const center=Math.max(item.at,ends[lane]+7+width/2);ends[lane]=center+width/2;
+    const width=Math.max(42,Math.min(130,textWidth(item.label,{wide:12,narrow:7,pad:12})));
+    const preferred = Math.max(item.at, 126 + width / 2);
+    let lane=ends.findIndex(end=>end+10<=preferred-width/2);
+    if(lane<0)lane=ends.indexOf(Math.min(...ends));
+    const center=Math.max(preferred,ends[lane]+10+width/2);
+    ends[lane]=center+width/2;
     return {...item,width,lane,center};
   });
   return labels.map(item=>{
-    const y=mid-94+item.lane*17;
+    const y=mid-82+item.lane*16;
     return <g key={item.key} className="chain-optical-label" {...svgButton(()=>onSelect?.(item.select))} aria-label={ui('选择 ','Select ')+item.title}>
-      <title>{item.title}</title><path d={`M${item.at} ${mid-55}L${item.center} ${y+4}`}/><text className="chain-optical-element-name" x={item.center} y={y} textAnchor="middle">{item.label}</text>
+      <title>{item.title}</title><path d={`M${item.at} ${mid-50}L${item.center} ${y+4}`}/><text className="chain-optical-element-name" x={item.center} y={y} textAnchor="middle">{item.label}</text>
     </g>;
   });
 }
@@ -120,7 +124,7 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
   const active=(kind,uid)=>selection?.node===section.uid&&selection.kind===kind&&selection.uid===uid&&(selection.path||'primary')===path;
   const source=branch?route.sourceZ:section.offset_mm;
   const deferredField=section.deferredFields?.some(item=>item.pathUid===path);
-  const referenceInput=registeredInput||deferredField||(branch?!rows.length:project.system.mode==='standing_wave');
+  const referenceInput=registeredInput||deferredField||(branch?!rows.length:project.system.mode==='standing_wave'||!rows.length);
   const inputLabel=deferredField?ui('空间场接口 · 尚无上游横向场','Field interface · upstream transverse field unavailable'):ui('输入参考面','Input reference plane');
   return <>
     {finite(source)&&<g className={'chain-optical-source'+(referenceInput?' reference':'')+(active('source',path)?' selected':'')}
@@ -146,15 +150,22 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
         const point=inverse?new DOMPoint(event.clientX,event.clientY).matrixTransform(inverse).x:(a+b)/2;
         onPlace({node:section.uid,path,kind:'element',uid:element.uid},start+(end-start)*(point-a)/(b-a));
       };
+      const isDispersionAir = air && /展宽|压缩|光栅|棱镜|色散|stretch|compress|grating|prism|chirp/i.test(`${section.label || ''} ${element.name || ''}`);
       return <g key={element.uid||i} className={'chain-optical-element'+(chosen?' selected':'')+(air?' air-gap':'')+(movable?' movable':'')}
         data-chain-node={section.uid} data-path-uid={path} data-element-uid={element.uid} data-start-mm={start} data-end-mm={end}
         {...svgButton(activate,Boolean(movable))} onPointerDown={movable?event=>onDrag(event,movable,activate):undefined}
         aria-label={ui('编辑 ','Edit ')+section.label+' / '+element.name} aria-pressed={chosen}>
         <title>{element.name} · {number(start)}–{number(end)} mm{movable?ui(' · 拖动调整位置',' · Drag to move'):radiusRange?ui(' · 器件外形为示意',' · Schematic outline'):''}</title>
         {air?<>
-          <path className="chain-optical-distance" d={`M${a} ${mid+79}v7m0 -3H${b}m0 -4v7`}/>
-          {b-a>55&&<text className="chain-optical-gap-label" x={(a+b)/2} y={mid+74} textAnchor="middle">{number(end-start)} mm</text>}
-          <rect className="chain-optical-hit" x={a} y={mid+65} width={Math.max(14,b-a)} height="27"/>
+          {isDispersionAir && (b - a >= 18) && <g className="chain-optical-grating" pointerEvents="none">
+            <rect x={a + 2} y={mid - 42} width={Math.max(14, b - a - 4)} height="84" rx="4" fill="rgba(216,185,138,0.06)" stroke="rgba(216,185,138,0.34)" strokeDasharray="3 3"/>
+            <path d={`M${a + (b - a) * 0.28 - 4} ${mid - 26}L${a + (b - a) * 0.28 + 4} ${mid + 26} M${a + (b - a) * 0.72 - 4} ${mid - 26}L${a + (b - a) * 0.72 + 4} ${mid + 26}`} stroke="#d8b98a" strokeWidth="2.2"/>
+            <path d={`M${a + (b - a) * 0.28 - 8} ${mid - 16}l4 2 M${a + (b - a) * 0.28 - 6} ${mid}l4 2 M${a + (b - a) * 0.28 - 4} ${mid + 16}l4 2 M${a + (b - a) * 0.72 + 4} ${mid - 16}l4 -2 M${a + (b - a) * 0.72 + 6} ${mid}l4 -2 M${a + (b - a) * 0.72 + 8} ${mid + 16}l4 -2`} stroke="#d8b98a" strokeWidth="1.2" opacity="0.75"/>
+            <text x={(a + b) / 2} y={mid - 48} textAnchor="middle" fill="#e6cfa5" fontSize="10" fontWeight="600">{short(section.label || element.name).slice(0, 12)}</text>
+          </g>}
+          <path className="chain-optical-distance" d={`M${a} ${mid+72}v7m0 -3H${b}m0 -4v7`}/>
+          {b-a>55&&<text className="chain-optical-gap-label" x={(a+b)/2} y={mid+68} textAnchor="middle">{number(end-start)} mm</text>}
+          <rect className="chain-optical-hit" x={a} y={mid+58} width={Math.max(14,b-a)} height="27"/>
           {onPlace&&b>a&&<rect className="chain-optical-drop-zone" role="button" tabIndex="0"
             onClick={event=>{event.stopPropagation();place(event);}} onKeyDown={event=>{
               if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();event.stopPropagation();place();
@@ -189,11 +200,11 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
   const lanes=useMemo(()=>preparedLanes(sections),[sections]);
   const zMin=dragFrame?.min??(finite(scene?.bounds?.x_min_mm)?scene.bounds.x_min_mm:0);
   const zMax=dragFrame?.max??(finite(scene?.bounds?.x_max_mm)?scene.bounds.x_max_mm:100);
-  const xScale=900/Math.max(100,zMax-zMin),x=z=>(z-zMin)*xScale+90,mid=lane=>125+lane.index*laneHeight;
+  const xScale=900/Math.max(100,zMax-zMin),x=z=>(z-zMin)*xScale+90,mid=lane=>112+lane.index*laneHeight;
   const frameKey=lanes.map(lane=>lane.key).join('|'),camera=cameraState?.key===frameKey?cameraState.camera:null;
   const setCamera=value=>setCameraState(previous=>({key:frameKey,camera:typeof value==='function'?value(previous?.key===frameKey?previous.camera:null):value}));
   // Extra space above and below the drawing keeps the floating toolbar and legend off the optics.
-  const bounds={x:0,y:-66,width:Math.max(1050,x(zMax)+80),height:Math.max(340,lanes.length*laneHeight+60)+66+34};
+  const bounds={x:0,y:-90,width:Math.max(1020,x(zMax)+70),height:Math.max(300,lanes.length*laneHeight+42)+90+34};
   const view=chainCamera(bounds,size,camera);
   const visibleZ={start:(view.x-90)/xScale+zMin,end:(view.x+view.width-90)/xScale+zMin};
   const radii=sections.flatMap(section=>visibleTraces(section).flatMap(trace=>(trace.segments||[]).flatMap(part=>profileInView(part,[],visibleZ).flatMap(segment=>segment.map(point=>point[1]).filter(value=>finite(value)&&value>=0)))));
@@ -298,7 +309,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
   const displayWavelengths=[...new Set(calloutItems.map(label=>label.at.y))].flatMap(laneY=>layoutCallouts(
     calloutItems.filter(label=>label.at.y===laneY),
     {left:Math.max(20,view.x+12),right:Math.min(bounds.width-20,view.x+view.width-12),gap:14,rows:3}))
-    .map(label=>({...label,labelX:label.x,labelY:label.at.y+144+label.row*17}));
+    .map(label=>({...label,labelX:label.x,labelY:label.at.y+116+label.row*16}));
   const toggleFullscreen=async()=>{
     if(expanded){setExpanded(false);return;}try{setViewError('');if(fullscreen)await document.exitFullscreen();else await shell.current.requestFullscreen();}catch{setExpanded(true);}
   };
@@ -331,18 +342,25 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
           const center=mid(lane),traces=traceList(lane),first=lane.branch?lane.route.sourceZ:Math.min(...lane.sections.map(section=>section.x0_mm));
           const last=lane.branch?lane.route.endZ:Math.max(...lane.sections.map(section=>section.x1_mm));
           const localLength=lane.local?lane.route.local_rows.at(-1)?.end||0:0;
-          const laneX=lane.local?z=>90+z*900/Math.max(100,localLength):x;
-          const laneTicks=lane.local?axisTicks({start:0,end:Math.max(100,localLength)},6).ticks:ticks;
+          const independentLane = !lane.branch && (scene?.components?.length || 0) > 1;
+          const laneZMin = lane.local ? 0 : independentLane && finite(first) ? first : zMin;
+          const laneZMax = lane.local ? Math.max(100, localLength) : independentLane && finite(last) ? Math.max(last, (finite(first) ? first : 0) + 5) : zMax;
+          const laneX = lane.local ? z => 90 + z * 900 / Math.max(100, localLength) : x;
+          const laneTicks = lane.local
+            ? axisTicks({start:0,end:Math.max(100,localLength)},6).ticks
+            : independentLane
+              ? axisTicks({start:laneZMin,end:laneZMax}, Math.max(2, Math.min(6, Math.round((x(laneZMax) - x(laneZMin)) / 110) + 1))).ticks
+              : ticks;
           const localRoute=lane.local?{...lane.route,rows:lane.route.local_rows,sourceZ:0,endZ:localLength}:lane.route;
           const title=lane.branch?lane.route.path.name:lane.sections.map(section=>section.label).join(' → ');
           const wholePath=!lane.branch&&lane.sections.length>1&&lane.sections.every(section=>section.registered);
           return <g key={lane.key} data-optical-lane={lane.key} className={lane.branch?'chain-optical-lane branch':'chain-optical-lane'}>
-            <text className="chain-optical-lane-title" x="16" y={center-113}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{!lane.branch&&(scene?.components?.length||0)>1?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
-            <text className="chain-optical-scale-label" x="16" y={center-88}>{traces.length?ui('光束半径 / μm','Beam radius / μm'):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
-            {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-70}V${center+62}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+112} textAnchor="middle">{tick.label}</text></g>)}
-            {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${x(zMin)} ${center-sign*beamHeight}H${x(zMax)}`}/>
+            <text className="chain-optical-lane-title" x="16" y={center-98}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{independentLane?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
+            <text className="chain-optical-scale-label" x="16" y={center-78}>{traces.length?ui('光束半径 / μm','Beam radius / μm'):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
+            {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-62}V${center+56}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+94} textAnchor="middle">{tick.label}</text></g>)}
+            {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${laneX(laneZMin)} ${center-sign*beamHeight}H${laneX(laneZMax)}`}/>
               <text className="chain-optical-tick" x="56" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*radiusRange*1000):sign?'—':'0'}</text></g>)}
-            <text className="chain-optical-axis-label" x={lane.local?1000:x(zMax)+12} y={center+112}>{lane.local?'z local / mm':'z / mm'}</text>
+            <text className="chain-optical-axis-label" x={lane.local?1000:laneX(laneZMax)+12} y={center+94}>{lane.local?'z local / mm':'z / mm'}</text>
             {finite(first)&&finite(last)&&<path className="chain-optical-axis-extent" d={`M${x(first)} ${center}H${x(last)}`}/>}
             {lane.sections.map(section=><OpticalTrain key={section.uid} section={section} route={lane.branch?localRoute:null} mid={center} x={laneX} selection={selection} onSelect={onSelect}
               radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+(localRoute?.path.uid||'primary'))}/>)}
@@ -372,7 +390,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
         {displayWavelengths.map(({key,at,labelX,labelY,wavelengthNm,markers,text,color,output})=><g key={key} className="chain-optical-wavelength"
           data-wavelength-label={wavelengthNm} data-outcoupling-state={output?.state} style={{'--chain-wavelength-color':color}}>
           {(!output||output.state==='emitting')&&<circle cx={at.x} cy={at.y} r="3"/>}
-          <path d={`M${at.x} ${at.y+120}L${labelX} ${labelY-12}`}/>
+          <path d={`M${at.x} ${at.y+100}L${labelX} ${labelY-12}`}/>
           <text x={labelX} y={labelY} textAnchor="middle">{text}</text>
           <title>{text}{markers?.length?' · '+ui('归档波形','Archived waveform')+' · '+markers.map(marker=>marker.channelUid+' #'+marker.studyRunId).join(', '):''}
             {finite(output?.averagePowerW)?' · '+ui('平均功率','Average power')+' '+number(output.averagePowerW)+' W':''}</title>
@@ -382,13 +400,13 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
     </svg>
     <div className="chain-optical-legend chain-optical-hud bottom" aria-label={ui('图例','Legend')}>
       <span>━ T {ui('切向','tangential')}</span><span>┄ S {ui('弧矢','sagittal')}</span><span>┄ {ui('波形传递','waveform transfer')}</span>
-      <span style={{color:cavityModeColor}}>━ {ui('白线 · 腔模预览','White · cavity mode preview')}</span>
+      <span className="chain-optical-cavity-key">━ {ui('白线 · 腔模预览','Cavity mode preview')}</span>
+      <span className="chain-optical-info" title={ui('包络来自指定光源传播、腔模或已求解的横向场。彩点和虚线标记已计算的波长通道；颜色表示波长，不代表功率。','Envelopes show propagated sources, cavity modes, or solved transverse fields. Colored markers and dashed links identify computed wavelength channels; color encodes wavelength, not power.')}>ⓘ</span>
       <span className="chain-optical-hint">{hint}</span>
     </div>
     {busy&&<span className="chain-optical-loading" role="status">{ui('正在更新光束包络…','Updating beam envelopes…')}</span>}
     </div>
-    <p className="chain-optical-note">{ui('包络来自指定光源传播、腔模或已求解的横向场。彩点和虚线标记已计算的波长通道；颜色表示波长，不代表功率。','Envelopes show propagated sources, cavity modes, or solved transverse fields. Colored markers and dashed links identify computed wavelength channels; color encodes wavelength, not power.')}
-      {sections.some(section=>section.deferredFields?.length>0)&&<> {ui('部分接口尚无上游横向场，因此没有绘制对应的光束包络。','Some interfaces have no upstream transverse field, so their beam envelopes are unavailable.')}</>}</p>
+    {sections.some(section=>section.deferredFields?.length>0)&&<p className="chain-optical-note">{ui('部分接口尚无上游横向场，因此没有绘制对应的光束包络。','Some interfaces have no upstream transverse field, so their beam envelopes are unavailable.')}</p>}
     {spatial&&<details className="chain-optical-issues">
       <summary>{ui('横向场复算','Transverse-field calculation')} · {spatial.status==='completed'?ui('已完成','Completed'):
         spatial.status==='partial'?ui('部分完成','Partial'):ui('受阻','Blocked')}</summary>

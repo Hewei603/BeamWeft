@@ -70,8 +70,8 @@ class MeterCorrection(StrictInput):
         gt=0,
         description="Multiplier converting the offset-corrected meter reading into full beam power at this position.",
     )
-    source: str = Field(
-        min_length=1, max_length=500, pattern=r"\S", description="Calibration record, or an explicit model assumption."
+    source: str = Field(default="",
+        max_length=500, description="Calibration record, or an explicit model assumption."
     )
 
 

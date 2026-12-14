@@ -280,6 +280,24 @@ export function appendOptic(project, preset) {
   return {...project, system: {...project.system, elements}, parts};
 }
 
+export function insertNearOptic(project, index, preset, after) {
+  const range = objectRange(project, index);
+  const boundary = after ? range.last + 1 : range.first;
+  const elements = project.system.elements;
+  if (!preset || elements.length >= 80 || (hasEndMirrors(project.system) &&
+      (boundary === 0 || boundary === elements.length))) return project;
+  const gap = adjustableGap(project, index) ? index : after ? boundary : boundary - 1;
+  if (gap >= 0 && gap < elements.length && adjustableGap(project, gap) &&
+      elements[gap].length_mm >= (preset.length_mm || 0) && elements[gap].length_mm > 0 && elements.length <= 78) {
+    const depth=gap===index ? (after ? elements[gap].length_mm-(preset.length_mm||0) : 0) : undefined;
+    return insertOptic(project, gap, preset,depth);
+  }
+  const ordered = [...elements];
+  ordered.splice(boundary, 0, instantiateOptic(preset));
+  return {...project, system:{...project.system,elements:ordered},
+    parts:project.parts.map(part=>part.element_index >= boundary ? {...part,element_index:part.element_index+1} : part)};
+}
+
 export function insertOptic(project, index, model, entranceDepthMm) {
   if (!model || !adjustableGap(project, index) || project.system.elements.length > 78) return project;
   const gap = project.system.elements[index];
@@ -325,7 +343,7 @@ export function insertOptic(project, index, model, entranceDepthMm) {
 }
 
 export function emptyProject() {
-  return {title:'光学工程',system:{mode:'single_pass',wavelength_nm:null,source:unspecifiedSource(),elements:[]},
+  return {title:'光学工程',system:{mode:'single_pass',wavelength_nm:1064,source:unspecifiedSource(),elements:[]},
     parts:[],assemblies:[],assumptions:[],notes:''};
 }
 

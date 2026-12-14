@@ -458,8 +458,6 @@ def grid_evaluator(db, case_id, args, registry, task_id=None, *, on_run=None):
             ref = links[root]
             if "revision_id" not in ref or study.input_ports[root].quantity != LAYOUT.quantity:
                 raise ValueError(f"{root} 引用了已存的数值或测量。要改变来源，请使用换来源复算。")
-            if not args.registration.strip():
-                raise ValueError("请说明试算光路沿用的参考面、轴向及实验工况。")
     if len({v.row["revision_id"] for v in varied_layouts.values()}) < len(varied_layouts):
         raise ValueError("同一工程从多个输入进入了本计算。请只在一个输入中定义对它的修改。")
 

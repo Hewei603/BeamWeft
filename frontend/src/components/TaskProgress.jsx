@@ -2,7 +2,7 @@ import React, {useEffect,useState} from 'react';
 import {elapsedSeconds} from './taskControl';
 import {useUiText} from '../LanguageContext';
 
-export default function TaskProgress({task}) {
+export default function TaskProgress({task,event}) {
   const ui=useUiText();
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
@@ -15,5 +15,7 @@ export default function TaskProgress({task}) {
       `已根据新增计算记录自动续跑，仍是同一个任务（第 ${checkpoint.extension+1} 段）。`,
       `Continuing phase ${checkpoint.extension+1} of the same task using newly saved evidence.`
     )}</small>}
-    <small style={{display:'block'}}>{ui('当前调用的内部工况进度未上报；时间持续更新不代表计算已收敛。','The current call does not report internal case progress. An advancing timer does not indicate convergence.')}</small></p>;
+    {event && <output style={{display:'block'}}>{event.message || event.tool || event.name || ({
+      round:ui('推理轮次','Agent round'),tool_start:ui('开始计算','Calculating'),tool_complete:ui('计算完成','Step complete'),
+      revision:ui('更新画布','Canvas updated'),done:ui('任务完成','Run complete')})[event.type]}</output>}</p>;
 }

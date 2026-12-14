@@ -33,7 +33,7 @@ class IntensityMap(StrictInput):
     signal_unit: Caption = Field(title="单元积分信号单位")
     x_label: Caption = Field(title="横轴名称")
     y_label: Caption = Field(title="纵轴名称")
-    basis: str = Field(min_length=1, max_length=4000, pattern=r"\S", title="测量或计算依据")
+    basis: str = Field(default="", max_length=4000, title="测量或计算依据")
     y_down: bool = Field(default=False, title="绘图时纵轴向下")
     plane: str | None = Field(default=None, max_length=500, title="参考面")
     wavelength_nm: float | None = Field(default=None, gt=0, title="已知真空波长 / nm")

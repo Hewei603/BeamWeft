@@ -1,0 +1,124 @@
+{
+  "Nd:YAG": {
+    "pump_nm": 808,
+    "signal_nm": 1064,
+    "pump_absorption_cm2": 6.7e-20,
+    "emission_cm2": 3e-19,
+    "lifetime_us": 250,
+    "k_w_mk": 13,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=38"
+    ],
+    "basis": "cubic"
+  },
+  "Nd:YVO4": {
+    "pump_nm": 808,
+    "signal_nm": 1064,
+    "pump_absorption_cm2": 5.8e-19,
+    "emission_cm2": 1.14e-18,
+    "lifetime_us": 90,
+    "k_w_mk": 5,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=41"
+    ],
+    "basis": "catalog effective cross sections"
+  },
+  "Nd:YLF": {
+    "pump_nm": 792,
+    "signal_nm": 1047,
+    "pump_absorption_cm2": 1.2e-19,
+    "emission_cm2": 1.5e-19,
+    "lifetime_us": 485,
+    "k_w_mk": 6,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=40",
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC7830701/"
+    ],
+    "basis": "π"
+  },
+  "Yb:YAG": {
+    "pump_nm": 942,
+    "signal_nm": 1030,
+    "pump_absorption_cm2": 7.7e-21,
+    "emission_cm2": 2.1e-20,
+    "lifetime_us": 950,
+    "k_w_mk": 13,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=45"
+    ],
+    "basis": "cubic"
+  },
+  "Yb:KGW": {
+    "pump_nm": 980,
+    "signal_nm": 1030,
+    "pump_absorption_cm2": 1.4e-19,
+    "emission_cm2": 2.5e-20,
+    "lifetime_us": 230,
+    "k_w_mk": 3.3,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=44"
+    ],
+    "basis": "E parallel Nm"
+  },
+  "Yb:CALGO": {
+    "pump_nm": 979.1,
+    "signal_nm": 1032,
+    "pump_absorption_cm2": 2.64e-20,
+    "emission_cm2": 1.05e-20,
+    "lifetime_us": 420,
+    "k_w_mk": 6.7,
+    "sources": [
+      "https://www.researchgate.net/publication/314018981_Highly-efficient_multi-watt_YbCaLnAlO4_microchip_lasers",
+      "https://www.crytur.com/materials/yb-calgo/"
+    ],
+    "basis": "π pump; σ emission"
+  },
+  "Ti:Sapphire": {
+    "pump_nm": 500,
+    "signal_nm": 790,
+    "pump_absorption_cm2": 3.8e-19,
+    "emission_cm2": 4.1e-19,
+    "lifetime_us": 3.2,
+    "k_w_mk": 33,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=31"
+    ],
+    "basis": "catalog peak cross sections"
+  },
+  "Er:Yb:Glass": {
+    "pump_nm": 970,
+    "signal_nm": 1534,
+    "pump_absorption_cm2": 1.7e-20,
+    "emission_cm2": 8e-21,
+    "lifetime_us": 7900,
+    "k_w_mk": 0.85,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=54"
+    ],
+    "basis": "Yb pump absorption and Er emission"
+  },
+  "Tm:YLF": {
+    "pump_nm": 792,
+    "signal_nm": 1900,
+    "pump_absorption_cm2": 5.5e-21,
+    "emission_cm2": 4e-21,
+    "lifetime_us": 16000,
+    "k_w_mk": 6,
+    "sources": [
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=57"
+    ],
+    "basis": "single-photon quantum defect; cross relaxation is a separate process"
+  },
+  "Ho:YAG": {
+    "pump_nm": 1908,
+    "signal_nm": 2090,
+    "pump_absorption_cm2": 1.09e-20,
+    "emission_cm2": 1.14e-20,
+    "lifetime_us": 7000,
+    "k_w_mk": 14,
+    "sources": [
+      "https://www.crylink.com/wp-content/uploads/Laser-crystal-Ho-YAG-CRYLINK.pdf"
+    ],
+    "basis": "cubic"
+  }
+}

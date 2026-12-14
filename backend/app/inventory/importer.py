@@ -296,6 +296,14 @@ def _mounted_inventory_ids(db, candidates):
                 found.update(p["inventory_id"] for p in parts if p.get("inventory_id") in candidates)
             if found == candidates:
                 break
+    if candidates - found:
+        from ..case_package import _refs
+        chains = db.query(GeneratedContent).filter_by(content_type="system_chain").yield_per(16)
+        for chain in chains:
+            inventory, _ = _refs([chain])
+            found.update(candidates.intersection(inventory))
+            if found == candidates:
+                break
     return found
 
 
