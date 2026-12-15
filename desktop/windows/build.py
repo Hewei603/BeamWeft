@@ -80,7 +80,7 @@ def stage_runtime(dest):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--public-key",required=True,type=Path)
+    p.add_argument("--public-key",type=Path,default=None,help="Optional Ed25519 public verification key for commercial builds; omit for open-source unlocked build")
     p.add_argument("--webview-sdk",type=Path,required=True,help="Microsoft.Web.WebView2 1.0.3537.50 NUPKG")
     p.add_argument("--webview-offline",type=Path,required=True,help="Microsoft-signed Evergreen Standalone x64 installer")
     p.add_argument("--makensis",required=True,type=Path)
@@ -108,8 +108,9 @@ def main():
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(source,target)
         shutil.copy2(REPO/"backend/scripts/native_library.py",stage/"backend/scripts")
-        subprocess.run([sys.executable,str(REPO/"backend/scripts/license_issuer.py"),"stage","--public-key",str(args.public_key.resolve()),
-                        "--output",str(stage/"backend/app/license_edition.py")],check=True)
+        if args.public_key:
+            subprocess.run([sys.executable,str(REPO/"backend/scripts/license_issuer.py"),"stage","--public-key",str(args.public_key.resolve()),
+                            "--output",str(stage/"backend/app/license_edition.py")],check=True)
         if args.compile_core:
             subprocess.run([sys.executable, str(REPO / "backend/scripts/compile_core.py"),
                             str(stage / "backend"), str(Path(tmp) / "native-build")], check=True)

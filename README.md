@@ -1,41 +1,68 @@
-# BeamWeft 1.9
+# BeamWeft
 
 **English** · [简体中文](READMEcn.md)
 
-**Product goal: general-purpose agentic laser and optical simulation.** Routine changes to components, layouts, parameters and experimental goals belong in project data and tool calls. New physics capabilities require independent model contracts; a single case must not dictate the entire application.
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-beamweft.com-0ea5e9.svg)](https://beamweft.com/)
+[![Benchmarks](https://img.shields.io/badge/Benchmarks-beamweft--benchmarks-10b981.svg)](https://github.com/Hewei603/beamweft-benchmarks)
 
-In **1.9.1**, BeamWeft unifies single-section and full-chain (`SystemChain`) optical editing with **51 deterministic physics solvers**, a dark-canvas optical workbench, native Windows WebView2 packaging (`desktop/windows/`), offline Ed25519 commercial licensing, and auditable activity/review receipts. Layouts saved by the Agent open in the exact same editor you use by hand — edit a component, inspect the recomputed beam, and compare historical revisions side by side.
+**Open-source deterministic laser & optical system simulation workbench and AI Agent physics engine (Apache-2.0).**
 
-> **Two product modes, one shared deterministic physics kernel & `.beamweft` project format:**
-> - **Desktop / Full-Stack Workbench** (this repository): interactive optical canvas, full-chain `SystemChain` editor, case library, inventory/literature review, RAG, and native Windows desktop shell.
-> - **Agent Toolkit** ([Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit)): packages the exact same 51 deterministic solvers, built-in publication SVG/PNG visualizer, and `.beamweft` exporter as a standard **MCP + Skill + CLI** toolkit for Antigravity, Codex, Claude Code, WorkBuddy, TRAE, and DeepSeek Harness.
+BeamWeft unifies a **Free Optical Bench** (single-pass, standing-wave, and coplanar ring resonators with a 6-category 27-optic visual palette, dual-mode scrubbable parameter bars, 1-click bypass & pump coupler, reusable custom modules, and balanced Obsidian Dark / Ceramic Light themes) and a multi-stage **`SystemChain`** full-chain simulator on top of **64 deterministic double-precision physics solvers** and editable `.beamweft` project bundles.
 
-**A task-led AI Agent for laser experiment design, simulation and measurement analysis.** Start a project with a name, build its optical layout or add measured data, and save an editable `.beamweft` file for another workstation. The Agent chooses tools, checks real numerical results, saves editable optical projects and asks actionable measurement questions when information is missing.
+> **Completely free & open-source — two interoperable ways to run the exact same engine:**
+> - **Desktop / Web Workbench** (this repo, `Apache-2.0`): interactive Free Optical Bench, multi-stage `SystemChain` editor, 64 physics solvers, publication-grade Paper Light / Slide Dark SVG & 2× PNG export, lab inventory & literature verification, and optional local/API AI Agent. Pre-compiled Windows x64 installer requires zero Python/Node setup and zero license activation.
+> - **Agent Toolkit** ([Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit), `Apache-2.0`): exposes the exact same 64 deterministic solvers, built-in SVG/PNG visualizer, and `.beamweft` project exporter as **13 symmetric MCP + CLI tools** for Antigravity, Codex, Claude Code, WorkBuddy, TRAE, and DeepSeek Harness.
+> - **Independent Verification Benchmarks** ([Hewei603/beamweft-benchmarks](https://github.com/Hewei603/beamweft-benchmarks)): reproducible scripts checking accuracy against reZonator 2, Manley–Rowe conservation, passive Q-switch balance, GNLSE solitons, and measured HeNe caustic data.
 
-[Download for Windows](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.1/BeamWeft-1.9.1-Windows.zip) · [Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit) · [User guide](docs/GUIDE_V2.md) · [Desktop shell](desktop/windows/README.md) · [Commercial licensing](docs/COMMERCIAL-LICENSE.md) · [Codex exec setup](docs/CODEX_EXEC.md) · [Agent tools and model scope](docs/WORKBENCH.md) · [1.9 release notes](CHANGELOG.md)
+[Official Website & Online Calculators](https://beamweft.com/) · [Download Free Windows x64 Installer](https://github.com/Hewei603/BeamWeft/releases/latest) · [Agent Toolkit (MCP/CLI)](https://github.com/Hewei603/BeamWeft-toolkit) · [Verification Benchmarks](https://github.com/Hewei603/beamweft-benchmarks) · [User Guide](docs/GUIDE_V2.md) · [Physics Scope & Boundaries](docs/WORKBENCH.md) · [Changelog](CHANGELOG.md)
+
+## Independent Numerical Verification
+
+| Benchmark | Result |
+| --- | --- |
+| Paraxial ABCD cavities vs. reZonator 2 | Normalized deviation `<= 8 × 10⁻¹⁶` |
+| DFG / OPA Manley–Rowe photon-flux conservation | Max relative residual `5.06 × 10⁻¹⁶` |
+| Passive Q-switching single-cycle energy balance | Relative residual `1.44 × 10⁻⁹` |
+| 1st-order GNLSE soliton over one dispersion length | Max normalized profile error `7.27 × 10⁻⁷` |
+| 38 W end-pumped thermo-optical fixed point (3 cavity geometries) | LG transverse-mode `M²` grid refinement `< 0.5%` |
+| Measured 12-station HeNe caustic holdout (4 held-out stations) | RMS radius error `7.12 µm` (T) / `8.51 µm` (S) |
+| Automated test suite (`pytest` + frontend `node --test`) | `1,763` backend/physics + `274` frontend tests |
+
+## Quick Start
+
+### Option 1: Pre-compiled Free Windows x64 Desktop App (No Setup)
+Download `BeamWeft-Setup-x64.exe` from [GitHub Releases](https://github.com/Hewei603/BeamWeft/releases/latest) or [beamweft.com](https://beamweft.com/#downloads), double-click to install, and launch directly. All 64 solvers run 100% locally offline with no license or account required.
+
+### Option 2: Run from Source
+```powershell
+# Backend (Python 3.11+)
+cd backend
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements-desktop.txt
+.\.venv\Scripts\python -m pytest -q   # Run physics & backend test suite
+
+# Frontend (Node 20+)
+cd ..\frontend
+npm install
+npm run build
+npm test                              # Run 274 frontend unit tests
+```
+Or simply run `Launch-BeamWeft.bat` on Windows after installing dependencies.
 
 | 1064 nm resonator on the canvas | Inspecting the concave mirror |
 | --- | --- |
-| ![BeamWeft 1.9 showing a plane mirror, free propagation and a concave mirror with the computed mode envelope](docs/images/beamweft-1.9-cavity.jpg) | ![The selected concave mirror with its observation plane at 54.25 mm and a computed mode radius of 193.89 µm on both axes](docs/images/beamweft-1.9-mirror.jpg) |
+| ![BeamWeft showing a plane mirror, free propagation and a concave mirror with the computed mode envelope](docs/images/beamweft-1.9-cavity.jpg) | ![The selected concave mirror with its observation plane at 54.25 mm and a computed mode radius of 193.89 µm on both axes](docs/images/beamweft-1.9-mirror.jpg) |
 
-These two screenshots show the same example. Selecting a mirror reveals the beam radius at its surface and opens the component's editable parameters.
+## Current Capabilities
 
-## Current capabilities
+- **Unified Free Optical Bench & Dual Themes**: 6-category 27-optic visual palette, 5 ready-to-run system templates, reusable custom modules, dual-mode scrubbable numeric bars (drag/slider/input), M1 first-mirror spacing control, 1-click element bypass & pump coupler, and balanced Obsidian Dark / Ceramic Light themes.
+- **Full-Chain (`SystemChain`) & 64 Deterministic Solvers**: connects multi-section optical layouts, nonlinear/gain/coating/diffraction `StudyNode`s, `ChainEdge`s, and `PhysicalLink` handoffs with 2D spatial field & receiver intensity snapshots. Covers paraxial ABCD cavities (single-pass, standing-wave, coplanar ring), coupled thermo-optical hot cavities, active & passive Q-switching, Frantz–Nodvik pulse amplification, uniaxial/biaxial crystal phase matching (including monoclinic BiBO), SHG/THG/SFG/DFG/OPO/stimulated Raman with 2D spatial walkoff & diffraction, ultrafast grating CPA & GNLSE, thin-film TMM coatings, 2D scalar Fresnel diffraction, ray ensembles, and caustic/power/image-moment fitting.
+- **Honest Physics Boundaries**: paraxial cold-cavity stability (`|m| < 1`) does not imply lasing threshold or thermal stability; dichroic fold mirrors on the geometric bench model geometry only (coatings are evaluated via the dedicated TMM thin-film solver and power budget); hard-aperture truncated cavities explicitly report unconverged `M²` states instead of hiding sensitivity.
+- **Optional AI Agent & Lab Governance**: works 100% manually without configuring any LLM; optionally connect OpenAI-compatible APIs (OpenAI, DeepSeek, Qwen, GLM, Kimi), Anthropic, or local Codex CLI to inspect lab inventory, attachments, literature (OpenAlex + arXiv), and co-edit `.beamweft` projects.
+- **Native Windows Packaging (`desktop/windows/`)**: WebView2 + NSIS open-source build pipeline with optional 42-module Cython native acceleration (`--compile-core`).
 
-- **API Key or Codex exec** on the homepage. Codex exec uses the backend host's official CLI and ChatGPT subscription sign-in, defaults to `gpt-6.1-sol`, and includes status and a real connection test. API credentials retain show/hide controls and survive mode changes.
-- **An iterative, tool-using Agent** that reads inventory, attachments and previous results, constructs models, scans parameters, compares scenarios and saves editable projects. Missing inputs become questions with acquisition methods and units.
-- **General paraxial optical projects** for single-pass propagation, standing-wave cavities and coplanar rings, with T/S planes, thin/thick lenses, GRIN, real ABCD elements, measured-caustic fitting and two-parameter stability maps. Owned hardware constraints and revision history are retained.
-- **Continue propagation from a saved plane.** An interior crystal plane can feed another paraxial calculation with its local index, wavefront and chief-ray angle. A single-pass scalar diffraction study can hand its coherent field to a second layout after an aperture. Each downstream result retains the upstream reference and its numerical assumptions. [Workbench guide](docs/GUIDE_V2.md#从光路上的一个量继续计算)
-- **Full-chain (`SystemChain`) optical editing & 51 deterministic solvers**: connect multi-section layouts, nonlinear/gain/coating/diffraction studies (`StudyNode`), `ChainEdge`, and `PhysicalLink` handoffs with 2D spatial field & receiver intensity snapshots, docked run summaries, and collision-free callout geometry. Covers ABCD cavities (verified to double precision against reZonator 2), thermal lensing & coupled hot cavities, active Q-switching, Frantz–Nodvik pulse amplification, SHG/SFG/Raman & crystal phase matching, thin-film TMM coatings, Fresnel scalar diffraction, ray ensembles, and caustic/power/image-moment fitting.
-- **Native Windows desktop shell & offline commercial licensing**: WebView2 native desktop launcher + NSIS installer (`desktop/windows/`) and Ed25519 offline entitlement ledger (`docs/COMMERCIAL-LICENSE.md`) shared seamlessly with the companion [BeamWeft Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit).
-- **Readable optical visualization & case activity receipts**: dark-canvas optical bench with spectral-colored beam envelopes, physical coordinates, active/crystal boundaries, radius/diameter and unit controls, 2D Gaussian cross sections, CSV/SVG/PNG exports, case activity feeds, and auditable inventory/literature import review receipts.
-- **Consistent current results**: plans and reports use the latest project while preserving historical designs, raw tool traces, partial results and failures. Inventory refresh preserves identities, loans and manual condition records.
-
-**Model scope.** Cold-cavity and Gaussian beam calculations use BeamWeft's Python/NumPy ABCD solver. The single-pass coherent field calculation uses scalar Fresnel propagation with FFTs. Rezonator serves as an external reference for cold-cavity checks. Predicting actual lasing, output power or maximum efficiency requires gain and loss models and measurements beyond geometric stability and assumed thermal-lens scans. Modeling gain saturation, spatially varying thermal fields or compound cavities formed by uncoated faces requires additional inputs and validation. The acceptance case reports its layout together with those conditions.
-
-BeamWeft is a local-first optical workbench. You can build a layout and run its physics tools by hand, compare predictions with measurements, and ask the Agent to work in the same project.
-
-> Safety note: BeamWeft does not control lasers, power supplies, translation stages, interlocks, optical tables, detectors, or any other lab hardware. Generated content is advisory draft material and must be reviewed by qualified personnel.
+> Safety note: BeamWeft does not control lasers, power supplies, translation stages, interlocks, optical tables, detectors, or any other lab hardware. All simulation and AI outputs must be reviewed by qualified personnel before laboratory use.
 
 ![BeamWeft optical workbench showing a two-mirror cavity and its calculated beam radius](docs/images/beamweft-workbench.png)
 

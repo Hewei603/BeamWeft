@@ -59,6 +59,7 @@ Section
   FileWrite $0 "BeamWeft Windows payload"
   FileClose $0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  Delete "$SMPROGRAMS\BeamWeft.lnk"
   CreateShortCut "$SMPROGRAMS\BeamWeft.lnk" "${APPDIR}\BeamWeft.exe"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "BeamWeft"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${PRODUCT_VERSION}"

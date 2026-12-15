@@ -1,43 +1,68 @@
-# BeamWeft 1.9
+# BeamWeft
 
 [English](README.md) · **简体中文**
 
-**产品目标：通用的 Agentic 激光光学仿真软件。** 从实验人员的目标、器件、资料、测量与工作流程出发；常规换件、改布局、改参数和换目标通过工程数据与工具调用完成。能力不足时扩展独立物理模型与契约，不能用单个案例的隐藏假设代替通用能力。
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-beamweft.com-0ea5e9.svg)](https://beamweft.com/)
+[![Benchmarks](https://img.shields.io/badge/Benchmarks-beamweft--benchmarks-10b981.svg)](https://github.com/Hewei603/beamweft-benchmarks)
 
-在 **1.9.1** 中，BeamWeft 将单段光路与全链路（`SystemChain`）光学编辑、**51 项确定性物理求解器**、暗色光学画布工作台、Windows 原生 WebView2 桌面打包（`desktop/windows/`）、Ed25519 离线商业授权以及可审计的案例活动与复核回执整合到同一套工程体系中。Agent 保存的光路可以直接在工程画布上继续编辑：手工改元件、看光束复算，或让 Agent 读取当前草稿，多个历史方案均可随时对照。
+**开源确定性激光与光学系统全链路仿真工作台及 AI Agent 物理引擎（Apache-2.0）。**
 
-> **双模式产品形态，共享同一确定性物理内核与 `.beamweft` 工程格式：**
-> - **桌面 / 全栈工作台**（本仓库）：交互式光学画布、多段 `SystemChain` 编辑器、工程库、元件与文献复核、两层 RAG 与 Windows 原生桌面客户端。
-> - **Agent Toolkit**（[Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit)）：将同一套 51 项确定性求解器、内置出版级 SVG/PNG 可视化模块与 `.beamweft` 导出器封装为标准 **MCP + Skill + CLI** 工具包，一键接入 Antigravity、Codex、Claude Code、WorkBuddy、TRAE、DeepSeek Harness 等任意宿主 Agent。
+BeamWeft 将交互式**自由实验台**（单程、驻波腔、共面环形腔，配备 6 大类 27 种商用光学器件可视化面板、双模式连续滑拖参数条、一键旁路/泵浦耦合、可复用自定义组合与曜石暗/陶瓷亮双主题）和多段**全链路整机（`SystemChain`）**统一在 **64 项确定性双精度物理求解器** 与可编辑 `.beamweft` 工程文件之上。
 
-**用任务驱动的 AI Agent 组织激光实验设计、仿真和数据分析。** 新建工程只需名称，可直接搭建光路或放入测量原件。实验目标、器件资料和约束都可以稍后补充。Agent 读取信息、选择工具、检查真实计算结果、保存工程，并在需要时给出有单位和获取方法的补测问题。
+> **完全免费开源，提供两种互通形态（共享同一物理引擎与 `.beamweft` 工程）：**
+> - **桌面 / 全栈工作台**（本仓库，`Apache-2.0`）：交互式自由实验台、多级整机链编辑器、64 项物理求解器、论文白底/暗底 SVG 与 2× PNG 导出中心、器件库存与文献检索，以及完全可选的 AI Agent。官网与 Release 提供预编译的 Windows x64 安装包，**无需配置 Python/Node，无需激活码或账号，双击安装即可离线使用全部功能**。
+> - **AI 工具箱（Agent Toolkit）**（[Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit)，`Apache-2.0`）：将同一套 64 项确定性求解器、内置出版级 SVG/PNG 可视化与 `.beamweft` 导出器封装为 **13 项对称 MCP + CLI 工具**，免费一键接入 Antigravity、Codex、Claude Code、WorkBuddy、TRAE 与 DeepSeek Harness。
+> - **独立数值验证基准**（[Hewei603/beamweft-benchmarks](https://github.com/Hewei603/beamweft-benchmarks)）：公开可复现的精度验证脚本（对标 reZonator 2、Manley–Rowe 守恒、调 Q 能量平衡、GNLSE 孤子与实测 HeNe 光束留出验证）。
 
-[下载 Windows 版](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.1/BeamWeft-1.9.1-Windows.zip) · [Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit) · [使用指南](docs/GUIDE_V2.md) · [Windows 桌面打包](desktop/windows/README.md) · [商业授权说明](docs/COMMERCIAL-LICENSE.md) · [Codex exec 配置](docs/CODEX_EXEC.md) · [Agent 与物理工具边界](docs/WORKBENCH.md) · [1.9 更新说明](CHANGELOG.md)
+[官网与免费在线计算器](https://beamweft.com/) · [下载免费 Windows x64 安装包](https://github.com/Hewei603/BeamWeft/releases/latest) · [AI 工具箱 (MCP/CLI)](https://github.com/Hewei603/BeamWeft-toolkit) · [独立数值基准](https://github.com/Hewei603/beamweft-benchmarks) · [使用指南](docs/GUIDE_V2.md) · [物理模型与边界说明](docs/WORKBENCH.md) · [更新日志](CHANGELOG.md)
+
+## 独立数值基准验证
+
+| 验证项 | 实测数值结果 |
+| --- | --- |
+| 近轴 ABCD 谐振腔对标 reZonator 2 | 归一化偏差 `<= 8 × 10⁻¹⁶` |
+| DFG / OPA 参量过程 Manley–Rowe 光子数守恒 | 最大相对残差 `5.06 × 10⁻¹⁶` |
+| 被动调 Q 单周期能量守恒 | 相对残差 `1.44 × 10⁻⁹` |
+| GNLSE 一阶光孤子传播一个色散长度 | 最大归一化脉形误差 `7.27 × 10⁻⁷` |
+| 38 W 端泵光热固定点（平凹 / 凹平 / V 型折叠腔） | LG 横模基阶加密 `M²` 变化 `< 0.5%` |
+| 公开 12 站位 HeNe 实测光束留出验证（4 留出站位） | 均方根半径误差 `7.12 µm` (T) / `8.51 µm` (S) |
+| 自动化回归测试（后端 `pytest` + 前端 `node --test`） | 后端/物理 `1,763` 项 + 前端 `274` 项 |
+
+## 快速开始
+
+### 方式 1：直接下载免费预编译 Windows x64 客户端（免配环境）
+前往 [GitHub Releases](https://github.com/Hewei603/BeamWeft/releases/latest) 或 [beamweft.com](https://beamweft.com/#downloads) 下载 `BeamWeft-Setup-x64.exe`，双击安装即可本地离线使用全部 64 项求解器，无需许可证或登录。
+
+### 方式 2：从源码运行与复现测试
+```powershell
+# 后端与物理内核（Python 3.11+）
+cd backend
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements-desktop.txt
+.\.venv\Scripts\python -m pytest -q   # 运行物理与后端测试
+
+# 前端界面（Node 20+）
+cd ..\frontend
+npm install
+npm run build
+npm test                              # 运行 274 项前端单测
+```
+依赖安装完成后，在 Windows 上直接运行 `Launch-BeamWeft.bat` 即可启动本地工作台。
 
 | 画布上的 1064 nm 谐振腔 | 选中凹面镜查看参数 |
 | --- | --- |
-| ![BeamWeft 1.9 显示平面镜、自由传播段、凹面镜和计算所得的腔模包络](docs/images/beamweft-1.9-cavity.jpg) | ![凹面镜位于 54.25 mm 处，该位置的切向和弧矢方向腔模半径均为 193.89 µm](docs/images/beamweft-1.9-mirror.jpg) |
+| ![BeamWeft 显示平面镜、自由传播段、凹面镜和计算所得的腔模包络](docs/images/beamweft-1.9-cavity.jpg) | ![凹面镜位于 54.25 mm 处，该位置的切向和弧矢方向腔模半径均为 193.89 µm](docs/images/beamweft-1.9-mirror.jpg) |
 
-两张实拍截自同一个示例工程。点选凹面镜，既能读出镜面处的光斑半径，也能直接编辑这个元件。
+## 核心能力与诚实物理边界
 
-## 当前能力
+- **自由实验台与亮/暗双主题**：6 大类 27 种商用光学器件可视化面板、5 套开箱系统模板、可复用自定义组合、双模式连续滑拖参数条（拖拽/细滑轨/输入）、首镜间距独立调节、一键旁路移出与一键泵浦耦合，以及平衡校准的曜石暗 / 陶瓷亮双主题。
+- **全链路（`SystemChain`）与 64 项确定性物理求解器**：串联多段光路布局、非线性/增益/镀膜/衍射求解节点（`StudyNode`）、`ChainEdge` 与 `PhysicalLink`，支持二维空间场与接收面光强快照。覆盖近轴 ABCD（单程/驻波/共面环形）、光热耦合热腔、主被动调 Q、Frantz–Nodvik 脉冲放大、单轴/双轴晶体相位匹配（含单斜晶系 BiBO）、SHG/THG/SFG/DFG/OPO/受激拉曼（含二维走离与衍射）、飞秒光栅 CPA 与 GNLSE、薄膜 TMM 镀膜、二维标量菲涅耳衍射、光线束追迹与实验焦散/功率/图像二阶矩拟合。
+- **物理边界说明**：冷腔近轴稳定（`|m| < 1`）不代表实际起振或热稳定；光路画布中的「二向色折转镜（几何）」仅描述几何折转，具体膜系反射/透射谱由独立 TMM 薄膜求解器与功率收支模型分别计算；强截断硬孔热腔在 `M²` 未收敛时会明确保留未收敛状态与加密历史。
+- **可选的 AI Agent 协作**：不配置任何大模型也可 100% 离线手工完成全部仿真；需要时可自由接入 OpenAI 兼容 API（OpenAI / DeepSeek / 通义千问 / 智谱 / Kimi）、Anthropic 或本地 Codex CLI。
+- **Windows 原生打包链路（`desktop/windows/`）**：WebView2 + NSIS 开源构建脚本，支持 42 个 Cython 原生编译加速模块（`--compile-core`）。
 
-- **两种模型接入**：首页选择 API Key 或 Codex exec。Codex exec 使用后端电脑上官方 CLI 的 ChatGPT 登录与订阅额度，默认模型 `gpt-6.1-sol`；提供登录状态和真实连接测试。API Key 支持隐藏和显示，切换模式保留已保存配置。
-- **按需调用工具的 Agent**：查询元件库、读取附件和历史结果，构造光学模型、扫描参数、比较场景、保存可编辑工程；缺数据时明确说明问题、获取方法和回复格式。
-- **通用近轴光学工程**：单程、驻波腔及共面环形腔；T/S 两轴、平面介质、薄／厚透镜、GRIN、自定义 ABCD、实测焦散拟合和二维稳定图。已有元件的角色和参数可锁定，修改保存为新版本。
-- **从保存的截面接着算**。可以在晶体内部取出带当地折射率、波前和指向的光束，也可以在孔径后把相干衍射场交给另一段单程光路。手工和 Agent 都能引用同一结果，并核对上下游参考面与采样条件。[工作台操作说明](docs/GUIDE_V2.md#从光路上的一个量继续计算)
-- **全链路（`SystemChain`）光学编辑与 51 项确定性求解器**：串联多段光路布局、非线性/增益/镀膜/衍射求解节点（`StudyNode`）、`ChainEdge` 与 `PhysicalLink`，支持二维空间场与接收面光强快照、停靠式结果摘要与防碰撞标注排布。覆盖近轴 ABCD 谐振腔（与 reZonator 2 双精度对拍）、热透镜与耦合热腔扫描、主动调 Q 与 Frantz–Nodvik 脉冲放大、SHG/SFG/拉曼与晶体相位匹配、薄膜 TMM 镀膜、标量菲涅耳衍射、光线束追迹及焦散/功率/光斑图像拟合。
-- **Windows 原生桌面客户端与离线商业授权**：内置 WebView2 原生启动窗与 NSIS 安装包构建链路（`desktop/windows/`），以及基于 Ed25519 公钥验签的离线本地授权账本（[docs/COMMERCIAL-LICENSE.md](docs/COMMERCIAL-LICENSE.md)），与 [BeamWeft Agent Toolkit](https://github.com/Hewei603/BeamWeft-toolkit) 无缝共享授权。
-- **可读的光场可视化与可审计复核回执**：暗色画布光学平台、真实光谱波长/冷腔光束包络、物理坐标与晶体边界、半径／直径与单位切换、二维截面高斯光斑、CSV／SVG／PNG 导出，以及案例活动时间线与元件导入/文献存档复核回执。
-- **数据与结论保持一致**：计划和报告使用最新工程，保留旧版本、工具输入输出、失败记录和未完成项。库存刷新保留借还、人工状态和器件身份。
-
-**模型范围。** 冷腔和高斯光束由 BeamWeft 的 Python/NumPy ABCD 内核计算，单程相干光场由基于傅里叶变换的标量菲涅耳传播方法计算。Rezonator 用作冷腔计算的外部对照。判断实际起振、输出功率或效率最优，还需要相应的增益、损耗和实验数据。增益饱和、空间热场和无膜端面形成的复合腔各自需要进一步建模和验证。验收案例中的 26 mm 腔长是在给定条件下得到的参考布局。
-
-BeamWeft 是一款可在本地使用的光学实验工作台。你可以亲手搭建光路、运行物理计算、用测量数据检验预测，也可以把同一份工程交给 Agent 继续分析。
-
-在单程光路里，展开 **主光束参数** 即可登记光源。椭圆或像散光束可以分开填写切向 T 和弧矢 S 的半径、波前及 M²。若只测了某一方向的源面半径，保留“波前尚未确定”即可。工作台会显示该面已知的宽度，并继续计算另一方向。选中观察面可查看当地束心与光斑半径。[光路操作说明](docs/WORKBENCH.md#following-a-beam-from-its-source)
-
-> 安全说明：BeamWeft 不控制激光器、电源、位移台、联锁、光学平台、探测器或任何实验室硬件。AI 生成内容只作为辅助草稿，必须由具备资质的人员复核后才能用于真实实验。
+> 安全说明：BeamWeft 不控制真实激光器、电源、位移台、联锁、探测器或任何实验室硬件。所有仿真与 AI 辅助结论均须由具备资质的人员复核后方可指导实验。
 
 ![BeamWeft 光路工作台中的两镜谐振腔与计算得到的光束半径](docs/images/beamweft-workbench.png)
 
