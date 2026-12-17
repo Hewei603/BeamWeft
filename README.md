@@ -4,18 +4,24 @@
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-beamweft.com-0ea5e9.svg)](https://beamweft.com/)
+[![Agent Toolkit](https://img.shields.io/badge/AI_Agent_Toolkit-MCP_%2F_CLI_%E2%86%97-8b5cf6.svg)](https://github.com/Hewei603/BeamWeft-toolkit)
 [![Benchmarks](https://img.shields.io/badge/Benchmarks-beamweft--benchmarks-10b981.svg)](https://github.com/Hewei603/beamweft-benchmarks)
 
 **Open-source deterministic laser & optical system simulation workbench and AI Agent physics engine (Apache-2.0).**
 
+### BeamWeft Ecosystem — Direct Links
+
+| Component | What It Is | Direct Access |
+| --- | --- | --- |
+| **Desktop / Web Workbench** | Free Optical Bench, multi-stage `SystemChain`, 64 physics solvers, dark/light themes (this repo) | [Download Windows x64 Installer (Free)](https://github.com/Hewei603/BeamWeft/releases/latest) · [Online Website](https://beamweft.com/) |
+| **AI Agent Toolkit (MCP + CLI + Skill)** | Same 64 solvers & publication SVG/PNG plotter packaged as **13 MCP/CLI tools** for Antigravity, Codex, Claude Code, WorkBuddy, TRAE & DeepSeek | **[Open `BeamWeft-toolkit` Repo →](https://github.com/Hewei603/BeamWeft-toolkit)** · [Download `.pyz` (Free)](https://github.com/Hewei603/BeamWeft/releases/latest) · [Setup Guide](https://beamweft.com/skills/beamweft-agent-toolkit/) |
+| **Independent Benchmarks** | Reproducible verification scripts vs. reZonator 2, Manley–Rowe, passive Q-switch, GNLSE soliton & measured HeNe data | [Open `beamweft-benchmarks` Repo →](https://github.com/Hewei603/beamweft-benchmarks) |
+
+> **Tip:** You can also click the [`toolkit`](https://github.com/Hewei603/BeamWeft-toolkit) submodule directly in the file tree above to jump straight to the AI Agent Toolkit repository, or clone both together with `git clone --recursive https://github.com/Hewei603/BeamWeft.git`.
+
 BeamWeft unifies a **Free Optical Bench** (single-pass, standing-wave, and coplanar ring resonators with a 6-category 27-optic visual palette, dual-mode scrubbable parameter bars, 1-click bypass & pump coupler, reusable custom modules, and balanced Obsidian Dark / Ceramic Light themes) and a multi-stage **`SystemChain`** full-chain simulator on top of **64 deterministic double-precision physics solvers** and editable `.beamweft` project bundles.
 
-> **Completely free & open-source — two interoperable ways to run the exact same engine:**
-> - **Desktop / Web Workbench** (this repo, `Apache-2.0`): interactive Free Optical Bench, multi-stage `SystemChain` editor, 64 physics solvers, publication-grade Paper Light / Slide Dark SVG & 2× PNG export, lab inventory & literature verification, and optional local/API AI Agent. Pre-compiled Windows x64 installer requires zero Python/Node setup and zero license activation.
-> - **Agent Toolkit** ([Hewei603/BeamWeft-toolkit](https://github.com/Hewei603/BeamWeft-toolkit), `Apache-2.0`): exposes the exact same 64 deterministic solvers, built-in SVG/PNG visualizer, and `.beamweft` project exporter as **13 symmetric MCP + CLI tools** for Antigravity, Codex, Claude Code, WorkBuddy, TRAE, and DeepSeek Harness.
-> - **Independent Verification Benchmarks** ([Hewei603/beamweft-benchmarks](https://github.com/Hewei603/beamweft-benchmarks)): reproducible scripts checking accuracy against reZonator 2, Manley–Rowe conservation, passive Q-switch balance, GNLSE solitons, and measured HeNe caustic data.
-
-[Official Website & Online Calculators](https://beamweft.com/) · [Download Free Windows x64 Installer](https://github.com/Hewei603/BeamWeft/releases/latest) · [Agent Toolkit (MCP/CLI)](https://github.com/Hewei603/BeamWeft-toolkit) · [Verification Benchmarks](https://github.com/Hewei603/beamweft-benchmarks) · [User Guide](docs/GUIDE_V2.md) · [Physics Scope & Boundaries](docs/WORKBENCH.md) · [Changelog](CHANGELOG.md)
+[Official Website & Online Calculators](https://beamweft.com/) · [Download Free Windows x64 Installer](https://github.com/Hewei603/BeamWeft/releases/latest) · [**AI Agent Toolkit Repo (MCP/CLI) ↗**](https://github.com/Hewei603/BeamWeft-toolkit) · [Verification Benchmarks](https://github.com/Hewei603/beamweft-benchmarks) · [User Guide](docs/GUIDE_V2.md) · [Physics Scope & Boundaries](docs/WORKBENCH.md) · [Changelog](CHANGELOG.md)
 
 ## Independent Numerical Verification
 
@@ -34,7 +40,15 @@ BeamWeft unifies a **Free Optical Bench** (single-pass, standing-wave, and copla
 ### Option 1: Pre-compiled Free Windows x64 Desktop App (No Setup)
 Download `BeamWeft-Setup-x64.exe` from [GitHub Releases](https://github.com/Hewei603/BeamWeft/releases/latest) or [beamweft.com](https://beamweft.com/#downloads), double-click to install, and launch directly. All 64 solvers run 100% locally offline with no license or account required.
 
-### Option 2: Run from Source
+### Option 2: Free AI Agent Toolkit (MCP + CLI + Skill)
+Give Antigravity, Codex, Claude Code, WorkBuddy, TRAE, or DeepSeek direct access to all 64 physics solvers & publication plotting:
+- Browse source & docs: **[github.com/Hewei603/BeamWeft-toolkit ↗](https://github.com/Hewei603/BeamWeft-toolkit)**
+- One-command setup after downloading `BeamWeft-Agent.pyz` from [Releases](https://github.com/Hewei603/BeamWeft/releases/latest):
+  ```powershell
+  py -3 .\BeamWeft-Agent.pyz --agent antigravity   # or: codex | claude | workbuddy | trae | deepseek | other
+  ```
+
+### Option 3: Run Workbench from Source
 ```powershell
 # Backend (Python 3.11+)
 cd backend

@@ -5,6 +5,7 @@ extend-exclude = [
     "backend/.venv",
     "backend/uploads",
     "backend/vector_store",
+    "toolkit",
 ]
 
 [tool.ruff.lint]
