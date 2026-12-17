@@ -499,7 +499,7 @@ py scripts\tune_retrieval_thresholds.py --dataset ..\docs\evals\private\rag_eval
 |   |-- Dockerfile
 |   |-- Dockerfile.dev
 |   `-- package.json
-|-- docs/                   # 使用指南、验收矩阵、COMMERCIAL-LICENSE.md
+|-- docs/                   # 使用指南、架构说明、物理边界、验收矩阵
 |-- docker-compose.yml
 |-- docker-compose.dev.yml
 |-- pyproject.toml

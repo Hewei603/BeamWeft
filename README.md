@@ -509,7 +509,7 @@ Core endpoints:
 |   |-- Dockerfile
 |   |-- Dockerfile.dev
 |   `-- package.json
-|-- docs/                   # guides, acceptance matrix, COMMERCIAL-LICENSE.md
+|-- docs/                   # user guides, architecture, physics scope, acceptance matrix
 |-- docker-compose.yml
 |-- docker-compose.dev.yml
 |-- pyproject.toml
