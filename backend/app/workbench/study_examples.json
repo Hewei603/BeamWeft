@@ -1325,5 +1325,18 @@
     "plane_uid": "meter",
     "registration": "Explicit registered lossless path",
     "transfer": "passive_path"
+  },
+  "fiber_pump_imaging": {
+    "pump_wavelength_nm": 808.0,
+    "core_diameter_um": 400.0,
+    "fiber_na": 0.22,
+    "source_z_mm": 0.0,
+    "collimator_z_mm": 30.0,
+    "collimator_f_mm": 30.0,
+    "focus_lens_z_mm": 100.0,
+    "focus_f_mm": 50.0,
+    "crystal_front_mm": 148.0,
+    "crystal_length_mm": 10.0,
+    "pump_index": 2.18
   }
 }

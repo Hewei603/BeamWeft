@@ -2,6 +2,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
+from ..study_api import OriginalFile
 from .optics import StrictInput
 from ..inventory.crystals import ManualItemCreate, ManualItemPatch
 
@@ -160,11 +161,39 @@ class LiteratureQuery(StrictInput):
     sort: Literal["relevance", "citations", "year"] = "relevance"
 
 
+class CsvTableFile(OriginalFile):
+    """Archived delimited CSV/TSV table with an explicit header row."""
+
+    @classmethod
+    def recognizes(cls, prefix: bytes, *, complete: bool) -> bool | None:
+        # Desktop /capabilities/search routes CSV/TSV files to column-mapped studies via table_columns;
+        # standalone toolkit local_files / data_file binds CsvTableFile directly at run time.
+        return False
+
+
 class PowerCurve(StrictInput):
-    pump_w: list[float] = Field(title="泵浦功率 / W", min_length=3, max_length=3000)
-    output_w: list[float] = Field(title="输出功率 / W", min_length=3, max_length=3000)
+    pump_w: list[float] | None = Field(default=None, title="泵浦功率 / W", min_length=3, max_length=3000)
+    output_w: list[float] | None = Field(default=None, title="输出功率 / W", min_length=3, max_length=3000)
+    data_file: CsvTableFile | None = Field(
+        default=None,
+        title="本地 CSV/TSV 测量文件",
+        description="可通过 local_files={'data_file': PATH} 或直接传本地路径字符串读取，按表头列名读取并忽略 index 列。",
+    )
+    pump_column: str | None = Field(default=None, title="泵浦功率列名（可选，表头有歧义时必填）")
+    output_column: str | None = Field(default=None, title="输出功率列名（可选，表头有歧义时必填）")
+    pump_unit: Literal["W", "mW", "uW", "µW", "μW", "kW"] | None = Field(default=None, title="泵浦功率单位（留空按表头后缀如 _W/_mW 识别）")
+    output_unit: Literal["W", "mW", "uW", "µW", "μW", "kW"] | None = Field(default=None, title="输出功率单位（留空按表头后缀如 _W/_mW 识别）")
     pump_basis: Literal["incident", "absorbed", "diode_nominal"] = Field(title="泵浦功率口径", description="incident 指入射功率，absorbed 指吸收功率，diode_nominal 指二极管标称功率。")
     data_source: str = Field(default="", title="数据来源", description="填写测量来源。使用合成数据时请注明。")
+
+    @model_validator(mode="after")
+    def require_series_or_file(self):
+        has_arrays = self.pump_w is not None or self.output_w is not None
+        if self.data_file is not None and has_arrays:
+            raise ValueError("请提供内联数组 (pump_w/output_w) 或 CSV 文件 (data_file)，不要同时提供。")
+        if self.data_file is None and (self.pump_w is None or self.output_w is None):
+            raise ValueError("请提供 pump_w 与 output_w 数组，或提供带表头的 CSV 文件 data_file。")
+        return self
 
 
 class CausticPlaneRegistration(StrictInput):
@@ -178,8 +207,18 @@ class CausticPlaneRegistration(StrictInput):
 
 class CausticData(StrictInput):
     loss: Literal["radius", "squared_radius"] = Field(default="radius", title="拟合误差口径", description="radius 按半径差拟合，各位置等权。squared_radius 按半径平方差拟合，可用于复核采用该口径的旧分析。")
-    z_mm: list[float] = Field(title="轴向位置 / mm", min_length=1, max_length=3000)
-    radius_mm: list[float] = Field(title="光束半径 / mm", min_length=1, max_length=3000)
+    z_mm: list[float] | None = Field(default=None, title="轴向位置 / mm", min_length=1, max_length=3000)
+    radius_mm: list[float] | None = Field(default=None, title="光束半径 / mm", min_length=1, max_length=3000)
+    data_file: CsvTableFile | None = Field(
+        default=None,
+        title="本地 CSV/TSV 焦散文件",
+        description="按表头列名读取位置与半径/直径列，自动换算单位到 mm。",
+    )
+    z_column: str | None = Field(default=None, title="轴向位置列名")
+    radius_column: str | None = Field(default=None, title="光束半径/直径列名")
+    z_unit: Literal["m", "cm", "mm", "um", "µm", "μm", "nm"] | None = Field(default=None, title="z 列单位")
+    radius_unit: Literal["m", "cm", "mm", "um", "µm", "μm", "nm"] | None = Field(default=None, title="光束宽度列单位")
+    width_kind: Literal["radius", "diameter"] = Field(default="radius", title="测量列是半径还是直径（diameter 自动除以 2）")
     holdout_positions_mm: list[float] | None = Field(default=None, min_length=1, max_length=3000,
         title="留作检验的位置 / mm", description="这些测点只用来检查预测误差。相同位置的重复读数一起留出。")
     acquisition_ids: list[Annotated[str, Field(min_length=1, max_length=500)]] | None = Field(
@@ -193,10 +232,16 @@ class CausticData(StrictInput):
 
     @model_validator(mode="after")
     def paired_observations(self):
-        if len(self.z_mm) != len(self.radius_mm) or (self.acquisition_ids is not None and len(self.acquisition_ids) != len(self.z_mm)):
-            raise ValueError("轴向位置、半径以及已填写的采集标识须逐条对应。")
-        if any(radius <= 0 for radius in self.radius_mm):
-            raise ValueError("每条半径都须大于零，请核对输入以及直径到半径的换算。")
+        has_arrays = self.z_mm is not None or self.radius_mm is not None
+        if self.data_file is not None and has_arrays:
+            raise ValueError("请提供内联数组 (z_mm/radius_mm) 或 CSV 文件 (data_file)，不要同时提供。")
+        if self.data_file is None:
+            if self.z_mm is None or self.radius_mm is None:
+                raise ValueError("请提供 z_mm 与 radius_mm 数组，或提供带表头的 CSV 文件 data_file。")
+            if len(self.z_mm) != len(self.radius_mm) or (self.acquisition_ids is not None and len(self.acquisition_ids) != len(self.z_mm)):
+                raise ValueError("轴向位置、半径以及已填写的采集标识须逐条对应。")
+            if any(radius <= 0 for radius in self.radius_mm):
+                raise ValueError("每条半径都须大于零，请核对输入以及直径到半径的换算。")
         return self
 
 

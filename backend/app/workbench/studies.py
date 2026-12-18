@@ -21,7 +21,7 @@ from ..study_api import Condition, MissingStudyInput, OriginalFile, Port, Publis
 from ..physics.caustic import UnresolvedCaustic, fit_caustic
 from .beam_holdout import HoldoutStations, assess_holdout, partition_stations
 from ..physics.laser_metrics import fit_power_curve
-from ..physics.measurement_data import LENGTH_UNITS, POWER_SCALE
+from ..physics.measurement_data import LENGTH_UNITS, POWER_SCALE, read_named_csv_columns
 from ..physics.radial_heat import HEAT_REQUIREMENTS, radial_heating
 from ..physics.toolkit import run_coating_tmm, run_phase_match
 from .contracts import RadialHeating, CausticData, Coating, PhaseMatch, PowerCurve
@@ -57,6 +57,7 @@ from .optics import ParaxialField, PropagationStudySystem, analyze_system
 from .beam_source import PARAXIAL_BEAM, medium_beam_output, transport_beam
 from .medium_beam import MEDIUM_STUDY, register_fitted_plane
 from .thermo_laser_study import COUPLED_LASER, CRYSTAL_HEATING
+from .pump_imaging_study import FIBER_PUMP_IMAGING
 from .saved_thermal_cavity import SAVED_THERMAL_CAVITY
 from .chain_adapters import CHAIN_ADAPTER_STUDIES
 from .stage_waveforms import STAGE_WAVEFORMS
@@ -204,19 +205,60 @@ END_RADII = {
 
 
 def _power(args):
-    if len(args.pump_w) != len(args.output_w) or min(args.pump_w + args.output_w) < 0 or len(set(args.pump_w)) < 3:
+    csv_meta = None
+    if args.data_file is not None:
+        pump_w, output_w, csv_meta = read_named_csv_columns(
+            args.data_file.stream,
+            x_column=args.pump_column,
+            y_column=args.output_column,
+            x_unit=args.pump_unit,
+            y_unit=args.output_unit,
+            x_kind="power",
+            y_kind="power",
+            role="power",
+        )
+        csv_meta["file"] = args.data_file.relative_path or csv_meta["file"]
+    else:
+        pump_w, output_w = args.pump_w, args.output_w
+    if len(pump_w) != len(output_w) or min(pump_w + output_w) < 0 or len(set(pump_w)) < 3:
         raise ValueError("功率数组必须等长、非负且至少包含三个不同泵浦功率。")
-    fit = fit_power_curve(args.pump_w, args.output_w)
-    data = {"pump_w": args.pump_w, "output_w": args.output_w}
+    fit = fit_power_curve(pump_w, output_w)
+    data = {"pump_w": pump_w, "output_w": output_w}
     if line := fit.get("fit_line"):
-        low, high = min(args.pump_w), max(args.pump_w)
+        low, high = min(pump_w), max(pump_w)
         data["fit_pump_w"] = sorted({low, high, max(low, min(high, fit["threshold_pump"]))})
         data["fit_output_w"] = [max(0.0, line["a"] * p + line["b"]) for p in data["fit_pump_w"]]
-    return {**fit, "pump_basis": args.pump_basis, "data_source": args.data_source, "data": data}
+    out = {**fit, "pump_basis": args.pump_basis, "data_source": args.data_source or (csv_meta["file"] if csv_meta else ""), "data": data}
+    if csv_meta is not None:
+        out["csv_ingestion"] = csv_meta
+    return out
 
 
 def _caustic(args):
-    z, radius = args.z_mm, args.radius_mm
+    csv_meta = None
+    if args.data_file is not None:
+        z, radius, csv_meta = read_named_csv_columns(
+            args.data_file.stream,
+            x_column=args.z_column,
+            y_column=args.radius_column,
+            x_unit=args.z_unit,
+            y_unit=args.radius_unit,
+            x_kind="length",
+            y_kind="length",
+            role="caustic",
+        )
+        if args.width_kind == "diameter":
+            radius = [r / 2.0 for r in radius]
+            csv_meta["width_kind"] = "diameter (divided by 2 to radius)"
+        else:
+            csv_meta["width_kind"] = "radius"
+        csv_meta["file"] = args.data_file.relative_path or csv_meta["file"]
+        if any(r <= 0 for r in radius):
+            raise ValueError("CSV 中的每条光束半径都须大于零。")
+        if args.acquisition_ids is not None and len(args.acquisition_ids) != len(z):
+            raise ValueError("采集标识长度须与 CSV 数据行数一致。")
+    else:
+        z, radius = args.z_mm, args.radius_mm
     held = None
     if args.holdout_positions_mm:
         readings = [{"input_index": i+1, "z_mm": at, "radius_mm": width, "raw_width": width}
@@ -247,8 +289,11 @@ def _caustic(args):
     if held:
         assumptions.extend([held["grouping_note"], held["uncertainty_note"]])
     register_fitted_plane(fit, geometry.sampled_range_mm, args)
-    return {**fit, "status": fit["quality"], "source": args.data_source, "geometry":geometry.model_dump(),
+    out = {**fit, "status": fit["quality"], "source": args.data_source or (csv_meta["file"] if csv_meta else ""), "geometry":geometry.model_dump(),
             "warnings":fit["fit_warnings"], "assumptions":assumptions}
+    if csv_meta is not None:
+        out["csv_ingestion"] = csv_meta
+    return out
 
 
 def _sections(args):
@@ -381,6 +426,7 @@ BUILTINS = (
                             "beams.*.wavelength_nm": "波长 / nm", "beams.*.radii_mm.tangential": "T 半径 / mm",
                             "beams.*.radii_mm.sagittal": "S 半径 / mm", "beams.*.notes.tangential": "T 待补条件",
                             "beams.*.notes.sagittal": "S 待补条件", "message": "定位说明"})),
+    FIBER_PUMP_IMAGING,
 )
 
 
@@ -445,7 +491,11 @@ def _assess_outputs(study, output, inputs):
         raise ValueError("计算结果中的适用限制须指向本方法声明的输出。")
     assessments = {}
     for path, fields in study.output_requirements.items():
-        missing = [key for key in fields if inputs.get(key) is None]
+        has_csv = inputs.get("data_file") is not None
+        missing = [
+            key for key in fields
+            if inputs.get(key) is None and not (has_csv and key in ("z_mm", "radius_mm", "pump_w", "output_w"))
+        ]
         value = _output_value(output, path)
         if missing:
             names = [study.inputs.model_fields[key].title or key for key in missing]

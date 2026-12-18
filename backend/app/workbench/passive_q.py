@@ -1,7 +1,11 @@
 from pydantic import Field, model_validator
 from ..physics.passive_q import passive_q_switch
 from ..study_api import StrictInput, Study
-from .laser_dynamics_studies import SaturatedCW, LASER_DYNAMICS_STUDIES
+from .laser_dynamics_studies import SaturatedCW, LASER_DYNAMICS_STUDIES, _attach_default_audit
+
+
+def run_passive_q_switch(args):
+    return _attach_default_audit(args, passive_q_switch(args))
 
 
 class AbsorberConditions(StrictInput):
@@ -28,7 +32,7 @@ class PassiveQSwitch(SaturatedCW,AbsorberConditions):
 
 PASSIVE_Q = Study("passive_q_switch","被动调Q周期","1",
     "耦合增益反转、腔内光子与可饱和吸收体，积分至相邻周期能量和间隔收敛。",
-    PassiveQSwitch,passive_q_switch,input_ports=LASER_DYNAMICS_STUDIES[-1].input_ports,
+    PassiveQSwitch,run_passive_q_switch,input_ports=LASER_DYNAMICS_STUDIES[-1].input_ports,
     output_ports=LASER_DYNAMICS_STUDIES[-1].output_ports,
     metrics={"repetition_rate_hz":"脉冲重复率 / Hz","pulse_energy_j":"单脉冲能量 / J","fwhm_ns":"脉宽 / ns"},
     chart=("时间 / ns","功率 / W",[("输出","profile.time_ns","profile.power_w","lines")]))

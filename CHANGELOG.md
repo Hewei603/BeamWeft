@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-18 — Zero-Glue Agent Toolkit & Cheap-Model Eval Freeze (Waves 0–3)
+
+- **Objective 8-Task Cheap-Model Eval Suite (`toolkit/evals/`)**: Added deterministic `tasks.json`, independent analytical reference generator (`build_reference.py`), and transcript-auditing grader (`grade.py`) targeting lightweight models (`flash_lite`, budget ≤ 3 discovery + ≤ 3 compute calls, 0 glue scripts, 0 unit slips).
+  - **Before (Wave 0 Baseline)**: `0/8` fully passed (`2/8` numerically right, `110` discovery calls, `36` compute calls, `187` hand-written Python glue scripts / `2,036` lines).
+  - **After (Waves 1–3 Freeze)**: **`8/8` fully passed** (`8/8` numerically right, `10` total discovery calls `-90.9%`, `9` total compute calls `-75.0%`, **`0` glue scripts / `0` lines `-100%`**, `0` unit slips).
+- **Wave 1 — Interface Slimming & Self-Healing Contracts (`toolkit/runtime/schema_helpers.py`, `beamweft.py`, `SKILL.md`)**:
+  - Removed duplicated `input_summary_spec` and added compact default `beamweft_schema` view (`scan_bound_thermal_cavity`: `84.8 KB → 8.3 KB`, `-90.2%`; `system_chain`: `46.7 KB → 4.7 KB`, `-89.9%`) plus verified runnable `minimal_example`s for all 65 registered studies and builtins (`system_chain_simple`, `study_matrix`, `render`).
+  - Added self-healing Pydantic validation errors (`difflib` closest valid field + unit/fraction hints + runnable minimal example), silent-default audit (`defaults_used` + explicit warnings for omitted `operation='active_q'` and Nd:YAG defaults), non-blocking µm-in-mm unit warnings, compact stdout summaries (`summary_outputs` / trimmed `spatial`), and removed legacy commercial license MCP tools from open-source builds.
+- **Wave 2 — Probes, Calibrated Media Presets, Fiber Imaging & Direct CSV Ingestion**:
+  - Added hot-cavity `probe_positions_mm` to `coupled_laser_scan` and `scan_saved_thermal_cavity` outputting exact converged `w_t/w_s`, one-way & two-way circulating powers, peak irradiance, and `d90` (verified `< 1e-10` vs independent ABCD).
+  - Enriched `laser_media.json` with literature-sourced anisotropic thermo-optic cards (`Nd:YVO4 (a-cut, 1 at%, π/σ)`, `Nd:YAG`, `Nd:YLF`, `Yb:YAG`, `Yb:KGW`, `Ti:Sapphire`, etc.) and wired `medium_preset` into thermal, CW, active-Q, and passive-Q studies (explicit user values always override presets).
+  - Registered `fiber_pump_imaging` wrapping desktop `design/assessment.py::pump_prediction` (bit-exact parity).
+  - Added strict named-header CSV ingestion (`data_file`, auto-skipping `index` columns and converting `_mW`/`_um` units, refusing ambiguous headers) to `fit_power_curve` and `fit_beam_caustic`.
+- **Wave 3 — Batch Matrix, Overlay Rendering & Thermal Misalignment**:
+  - Added `beamweft_matrix` (`toolkit/runtime/batch_tools.py`) for generic 1D/2D parameter sweeps over any registered study (JSON matrices, Markdown tables, publication SVG/PNG comparison charts).
+  - Added `beamweft_render --kind overlay --measured-csv` for multi-curve simulation + measured CSV scatter overlays with exact `RMSE`, `MAE`, `R²`, and `mean_ratio` (`overlay.png` + `overlay.svg`).
+  - Extended `analyze_cavity_misalignment` to accept `thermal_cavity`, `from_thermal_run`, `thermal_focal_mm`, `tilt_t_mrad`, and arbitrary `probe_positions_mm`, and documented the verified `clear_aperture` thermal-loss boundary in `physics-boundaries.md`.
+- **Field-Test Polish & Intracavity Hard-Aperture Diffraction Mode Selection**:
+  - **Unambiguous Probe Diameters**: `intracavity_probes` now outputs `d90_encircled_um` ($\sqrt{2\ln 10}\,w$, 90% encircled energy, alias `d90_um`), `d_90pct_peak_um` ($\sqrt{-2\ln 0.90}\,w$, width at 90% peak irradiance, SP2 convention), `d_fwhm_um`, and `d_1e2_um`.
+  - **Material Provenance Write-Back**: `coupled_laser_scan`, `scan_saved_thermal_cavity`, `cw_saturated_output`, `active_q_switch`, and `passive_q_switch` now record top-level `medium_preset`, full `resolved_material.constants_used`, and `medium_preset_applied.constants_used` in `result.json`.
+  - **Ergonomic Render & Overlay**: `beamweft_render` and `from_thermal_run` auto-descend into unique `study-*`/`run-*`/`scan-*`/`chain-*`/`matrix-*` child folders; `overlay` unifies direct `result.json` paths and shorthand `sim_x="pump_w", sim_y="output_w"`.
+  - **Multi-Metric Matrix Charts & Publication `intensity.png` + Thermal Layouts**: `beamweft_matrix` now maps JSON paths to friendly physical axis labels (plus optional `x_label`/`y_label`/`y_labels`) and renders combined multi-panel + individual per-metric SVG/PNG charts; `intensity.png` now masks non-finite rod exterior pixels properly and renders with matplotlib title, physical axes, ticks, and colorbar; `coupled_laser_scan`, `scan_saved_thermal_cavity`, and `fiber_pump_imaging` now export hot-cavity layouts (`layout.svg` + editable `OpticalProject` in `project.beamweft`) and support `beamweft_render(kind="layout"|"profile"|"overview")`.
+  - **Intracavity Hard-Aperture Diffraction Mode Selection**: Added `intracavity_apertures: [{z_mm, diameter_mm, name}]` (plus optional `apply_aperture_loss_to_power`) to `CoupledLaserScan`/`RodLaserConditions` with an exact orthonormal generalized Laguerre–Gaussian ($\ell=0,1$) Fox–Li round-trip eigenmode solver (`aperture_diffraction_discrimination`), cross-checked to `< 3e-4` against the exact Slepian (1964) circular confocal Hankel integral equation.
+
 ## 2026-12-13 — Free Optical Bench, Commercial Palette & Dual-Theme Overhaul
 
 - **Unified Free Optical Bench (`自由实验台`) & Multi-Stage Launchpad (`多级整机`)**: Simplified navigation, added 1-click `+ 泵浦耦合` front 808 nm pump arm attachment directly on any bench, replaced empty multi-stage canvas with a clean launchpad (zero phantom pump node, 1-click import from Free Bench as Stage 1), and made `＋ 新建工程` open immediately with inline title renaming.

@@ -3,6 +3,12 @@ from typing import Annotated, Literal
 
 from pydantic import Field, PrivateAttr, model_validator
 
+from ..physics.gain_medium import (
+    PRESET_TO_THERMAL_FIELDS,
+    apply_medium_preset_to_input,
+    build_resolved_material,
+    resolve_medium_preset,
+)
 from ..physics.thermo_resonator import solve_operating_point, thermal_power, thermal_profile
 from ..physics.thermal_transverse_mode import resonant_m2
 from ..study_api import Port, RasterView, RowOutputs, StrictInput, Study
@@ -54,10 +60,52 @@ CRYSTAL_HEATING = Study("side_cooled_crystal_response","晶体沉积热与热透
     chart=("半径 / mm","温度 / K",[("晶体温度","profile.radius_mm","profile.temperature_k","lines")]))
 
 
+TRACKED_DEFAULT_FIELDS = (
+    "operation", "conductivity_w_mk", "dn_dt_per_k", "expansion_per_k",
+    "crystal_index", "group_index", "emission_cm2", "lifetime_us", "ion_density_cm3",
+    "rod_radius_mm", "cooling_w_m2k", "pump_radius_mm", "output_transmission",
+    "roundtrip_passive_loss", "absorption_fraction", "pump_yield",
+    "fluorescence_escape_fraction", "cavity_length_mm", "crystal_start_mm",
+    "gain_length_mm", "input_radius_mm", "output_radius_mm",
+)
+MATERIAL_DEFAULT_FIELDS = (
+    "conductivity_w_mk", "dn_dt_per_k", "expansion_per_k", "crystal_index",
+    "emission_cm2", "lifetime_us", "ion_density_cm3",
+)
+
+
+class IntracavityAperture(StrictInput):
+    z_mm: float = Field(ge=0, title="圆形硬光阑轴向位置（距后镜 / mm）")
+    diameter_mm: Positive = Field(title="圆形硬光阑内径 ID / mm")
+    name: str = Field(default="aperture", min_length=1, max_length=64, title="光阑名称")
+
+
 class CoupledLaserScan(SideCooledRod, GainMedium):
     ion_density_cm3: Positive = 1.38e20
+    medium_preset: str | None = Field(
+        default=None,
+        title="内置增益介质预设（如 'Nd:YVO4 (a-cut, 1 at%, π)'、'Nd:YAG'；显式填写的常数优先）",
+    )
+    probe_positions_mm: list[Annotated[float, Field(ge=0)]] = Field(
+        default_factory=list,
+        max_length=64,
+        title="腔内探针轴向位置列表（距后镜 / mm）",
+        description="热腔收敛后在指定 z 处输出切向/弧矢光斑半径、单向/双向循环功率、峰值光强、d90_encircled_um 与 d_90pct_peak_um。",
+    )
+    intracavity_apertures: list[IntracavityAperture] = Field(
+        default_factory=list,
+        max_length=16,
+        title="腔内圆形硬选模光阑列表（可选；计算 TEM00 / TEM01* / TEM10 往返衍射损耗与模式鉴别力）",
+    )
+    apply_aperture_loss_to_power: bool = Field(
+        default=False,
+        title="是否将主模 TEM00 硬光阑往返衍射损耗叠加进热光功率闭环的腔损耗（默认 False，仅输出诊断指标）",
+    )
     _arms: dict | None = PrivateAttr(default=None)
     _apertures: dict | None = PrivateAttr(default=None)
+    _layout_elements: tuple | None = PrivateAttr(default=None)
+    _explicit_fields: set[str] | None = PrivateAttr(default=None)
+    _preset_meta: dict | None = PrivateAttr(default=None)
     pump_powers_w: list[Annotated[float, Field(ge=0, le=1e5)]] = Field(default_factory=lambda: [30.], min_length=1, max_length=81, title="入射泵浦各工况 / W")
     _optical_length: float | None = PrivateAttr(default=None)
     _cavity_passes: int = PrivateAttr(default=2)
@@ -88,10 +136,32 @@ class CoupledLaserScan(SideCooledRod, GainMedium):
     relative_tolerance: float = Field(default=1e-10, gt=0, le=.015, title="热光焦度自洽残差容限")
     basis: str = Field(default="", title="材料数据和冷却工况依据")
 
+    @model_validator(mode="wrap")
+    @classmethod
+    def _apply_preset(cls, data, handler):
+        if isinstance(data, dict) and data.get("medium_preset"):
+            updated, meta = apply_medium_preset_to_input(data, PRESET_TO_THERMAL_FIELDS, set(cls.model_fields))
+            obj = handler(updated)
+            obj._preset_meta = meta
+            return obj
+        return handler(data)
+
     @model_validator(mode="after")
     def physical_domain(self):
+        if self.medium_preset and self._preset_meta is None:
+            canonical, card = resolve_medium_preset(self.medium_preset)
+            self._preset_meta = {
+                "requested": self.medium_preset,
+                "preset": canonical,
+                "basis": card.get("basis", ""),
+                "sources": list(card.get("sources") or []),
+            }
         if self.crystal_start_mm + self.gain_length_mm > self.cavity_length_mm:
             raise ValueError("晶体超出两镜之间的空间。")
+        if any(z > self.cavity_length_mm + 1e-9 for z in self.probe_positions_mm):
+            raise ValueError(f"探针位置 probe_positions_mm 须落在 [0, {self.cavity_length_mm:g}] mm 腔内区间。")
+        if any(ap.z_mm > self.cavity_length_mm + 1e-9 for ap in self.intracavity_apertures):
+            raise ValueError(f"腔内光阑 intracavity_apertures.z_mm 须落在 [0, {self.cavity_length_mm:g}] mm 腔内区间。")
         if self.input_radius_mm == 0 or self.output_radius_mm == 0 or self.signal_nm <= self.pump_nm:
             raise ValueError("镜曲率半径须非零，四能级斯托克斯模型要求信号波长大于泵浦波长。")
         if self.operation == "active_q" and (self.q_open_loss >= self.q_closed_loss or
@@ -154,9 +224,28 @@ def run_coupled_scan(p):
         rows.append(row)
     ok = [r for r in rows if r["status"] == "ok"]
     modal_missing = [r for r in ok if r.get("publishable") and r["output_w"] > 0 and r.get("output_m2") is None]
+    explicit = p._explicit_fields if p._explicit_fields is not None else set(p.model_fields_set)
+    defaults_used = [k for k in TRACKED_DEFAULT_FIELDS if k not in explicit]
+    warnings = [f"{r['pump_w']:g} W 主横模二阶矩随径向基函数加密尚未收敛，查看该行 transverse_mode.history。" for r in modal_missing]
+    if "operation" not in explicit:
+        warnings.append(
+            "Default warning: 'operation' was omitted and defaulted to 'active_q' (Q-switched). "
+            "Set operation='cw' explicitly for continuous-wave lasers."
+        )
+    defaulted_material = [k for k in MATERIAL_DEFAULT_FIELDS if k not in explicit]
+    if defaulted_material and not p.medium_preset:
+        warnings.append(
+            "Default warning: omitted material fields used built-in Nd:YAG (1 at%) defaults "
+            f"({', '.join(defaulted_material)}). Supply explicit crystal constants or medium_preset (e.g. 'Nd:YVO4 (a-cut, 1 at%, π)') for other gain media."
+        )
+    canonical_preset, resolved_material, preset_applied = build_resolved_material(p, p._preset_meta)
     result = {"status": "completed" if len(ok) == len(rows) and all(r["publishable"] for r in ok) and not modal_missing else "partial",
-              "rows": rows, "basis": p.basis, "wavelength_nm":p.signal_nm,
-              "warnings":[f"{r['pump_w']:g} W 主横模二阶矩随径向基函数加密尚未收敛，查看该行 transverse_mode.history。" for r in modal_missing],
+              "rows": rows, "basis": p.basis, "wavelength_nm": p.signal_nm,
+              "medium_preset": canonical_preset,
+              "resolved_material": resolved_material,
+              "defaults_used": defaults_used,
+              **({"medium_preset_applied": preset_applied} if preset_applied else {}),
+              "warnings": warnings,
               "attempted": len(rows), "converged_points": len(ok), "assumptions": [
         "调Q热根的中间迭代采用瞬时脉冲周期反转映射作预测，并在日志标注；最终重新积分有限开关完整周期、减半步长，再以真实受激提取量复核热平衡，预测波形不发布。",
         "右镜曲率朝腔内凹取正；稳定量为往返 ABCD 半迹，严格稳定区为 (-1,1)。",

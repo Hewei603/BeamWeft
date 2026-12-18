@@ -35,8 +35,8 @@ class StageSpec(StrictInput):
     seeds: list[dict] = Field(default_factory=list)
     projection: dict | None = None
     drive_basis: str = ""
-    channel_uid: str | None = None
-    second_channel: str | None = None
+    channel_uid: str | None = Field(default=None, title="本级输出光通道名（振荡器默认输出通道为 'fundamental'）")
+    second_channel: str | None = Field(default=None, title="和频/差频第二束光通道名（上游基频填 'fundamental'；有 seeds 时默认自动取首个 seed 的 uid）")
     second_nm: float | None = Field(default=None, gt=0)
     input_radius_mm: float = Field(default=.3, gt=0)
     gain_uid: str | None = None
@@ -107,15 +107,16 @@ def _crystal_parameters(s, incident, wavelength, length, area):
         model["d_eff_pm_per_v"] = orientation["d_eff_pm_per_v"]
         if plane == "qpm":
             model["qpm_wavevector_per_mm"] = orientation["qpm_wavevector_per_mm"]
+        default_second = (s.seeds[0].get("uid") if s.seeds and isinstance(s.seeds[0], dict) and s.seeds[0].get("uid") else "seed")
         if process == "shg":
             model.update(fundamental_nm=wavelength,n_fundamental=ns[0],n_harmonic=ns[2])
             names, out_nm, indices = [incident,s.channel_uid or "harmonic"],wavelength/2,[ns[0],ns[2]]
         elif process == "sfg":
             model.update(first_nm=low1,second_nm=low2,n_first=ns[0],n_second=ns[1],n_sum=ns[2])
-            names, out_nm, indices = [incident,s.second_channel or "seed",s.channel_uid or "sum"],1/(1/low1+1/low2),ns
+            names, out_nm, indices = [incident,s.second_channel or default_second,s.channel_uid or "sum"],1/(1/low1+1/low2),ns
         else:
             model.update(pump_nm=wavelength,signal_nm=second,n_pump=ns[2],n_signal=ns[0],n_idler=ns[1])
-            names, out_nm, indices = [incident,s.second_channel or "seed",s.channel_uid or "idler"],low2,[ns[2],ns[0],ns[1]]
+            names, out_nm, indices = [incident,s.second_channel or default_second,s.channel_uid or "idler"],low2,[ns[2],ns[0],ns[1]]
         walkoff = orientation.get("walkoff_xy_mrad")
         if walkoff is not None:
             sequence = {"shg":(0,2),"dfg":(2,0,1),"sfg":(0,1,2)}[process]

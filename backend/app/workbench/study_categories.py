@@ -6,6 +6,7 @@ STUDY_CATEGORIES = {
         "propagate_paraxial_sections", "gaussian_fiber_injection", "solve_port_network",
         "spatial_port_field", "compare_section_modes", "compare_transverse_centers",
         "aligned_lens_power", "faraday_isolator", "principal_axis_transmission", "active_q_gate_transmission",
+        "fiber_pump_imaging",
     },
     "thermo_and_laser_dynamics": {
         "radial_heat_balance", "side_cooled_crystal_response", "coupled_laser_scan", "lookup_laser_medium", "passive_q_switch",

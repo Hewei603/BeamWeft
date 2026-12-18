@@ -5,8 +5,9 @@ import numpy as np
 from ..physics import beam
 from .optics import _matrix
 
-from pydantic import Field, create_model
+from pydantic import Field, create_model, model_validator
 
+from ..physics.gain_medium import PRESET_TO_THERMAL_FIELDS, apply_medium_preset_to_input
 from ..study_api import StrictInput
 from .observation import OpticalLayout
 from .project_outputs import LAYOUT
@@ -16,9 +17,21 @@ GEOMETRY_FIELDS = {"cavity_length_mm", "input_radius_mm", "output_radius_mm", "c
                    "gain_length_mm", "crystal_index", "signal_nm"}
 # Use the same units, constraints and defaults as the standalone study. Geometry
 # appears only in the revision input, so stale manually entered dimensions cannot override edits.
-RodLaserConditions = create_model("RodLaserConditions", __base__=StrictInput, **{
-    k:(field.annotation,field) for k,field in CoupledLaserScan.model_fields.items() if k not in GEOMETRY_FIELDS
-})
+def _apply_rod_preset(cls, data):
+    if isinstance(data, dict) and data.get("medium_preset"):
+        updated, _meta = apply_medium_preset_to_input(
+            data, PRESET_TO_THERMAL_FIELDS, set(cls.model_fields) - GEOMETRY_FIELDS
+        )
+        return updated
+    return data
+
+
+RodLaserConditions = create_model(
+    "RodLaserConditions",
+    __base__=StrictInput,
+    __validators__={"_apply_rod_preset": model_validator(mode="before")(classmethod(_apply_rod_preset))},
+    **{k: (field.annotation, field) for k, field in CoupledLaserScan.model_fields.items() if k not in GEOMETRY_FIELDS},
+)
 
 
 class SavedCavityStudy(StrictInput):
@@ -44,6 +57,8 @@ def resolve_cavity(params):
     config = CoupledLaserScan(**params.conditions.model_dump(),signal_nm=system.wavelength_nm,
         cavity_length_mm=sum(e.length_mm for e in elements),crystal_start_mm=sum(e.length_mm for e in elements[:gain_index]),
         gain_length_mm=rod.length_mm,crystal_index=rod.n,input_radius_mm=first.radius_mm,output_radius_mm=last.radius_mm)
+    config._explicit_fields = set(params.conditions.model_fields_set) | GEOMETRY_FIELDS
+    config._layout_elements = (elements, gain_index)
     config._arms = {}
     config._apertures = {}
     config._cavity_passes = 1 if ring else 2

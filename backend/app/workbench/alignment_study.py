@@ -1,9 +1,10 @@
-from typing import Literal
-from pydantic import Field
+from typing import Annotated, Literal
+from pydantic import Field, model_validator
 from ..physics.misalignment import cavity_misalignment
 from ..physics.laser_metrics import findlay_clay,caird
 from ..study_api import StrictInput,Study
 from .optics import OpticalSystem
+from .thermo_laser_study import CoupledLaserScan
 
 
 class Cavity(OpticalSystem):
@@ -11,17 +12,36 @@ class Cavity(OpticalSystem):
 
 
 class Perturbation(StrictInput):
-    uid: str
-    tilt_t_urad: float = 0.
-    tilt_s_urad: float = 0.
-    decenter_t_um: float = 0.
-    decenter_s_um: float = 0.
+    uid: str = Field(title="失调元件 uid（使用 thermal_cavity 时后镜为 'hr'、输出镜为 'oc'、热透镜为 'thermal_lens'）")
+    tilt_t_urad: float = Field(default=0., title="切向倾斜 / µrad")
+    tilt_s_urad: float = Field(default=0., title="弧矢倾斜 / µrad")
+    tilt_t_mrad: float = Field(default=0., title="切向倾斜 / mrad（与 tilt_t_urad 叠加）")
+    tilt_s_mrad: float = Field(default=0., title="弧矢倾斜 / mrad（与 tilt_s_urad 叠加）")
+    decenter_t_um: float = Field(default=0., title="切向偏心 / µm")
+    decenter_s_um: float = Field(default=0., title="弧矢偏心 / µm")
 
 
 class Alignment(StrictInput):
-    system: Cavity
-    errors: list[Perturbation] = Field(default_factory=list)
-    output_uid: str | None = None
+    system: Cavity | None = Field(default=None, title="谐振腔光路模型（提供 thermal_cavity 时可留空）")
+    thermal_cavity: CoupledLaserScan | None = Field(
+        default=None,
+        title="可选热腔工况（自动求解收敛热透镜，并在晶体中点插入热透镜后算热态失调；元件 uid 为 'hr'、'oc'、'thermal_lens'）",
+    )
+    thermal_pump_index: int = Field(default=0, ge=0, title="采用 thermal_cavity 中第几个泵浦工况（默认 0）")
+    thermal_focal_mm: float | None = Field(default=None, title="可选：在 system 增益晶体中点注入的热透镜空气等效焦距 / mm")
+    gain_uid: str | None = Field(default=None, title="配合 thermal_focal_mm 使用的增益晶体元件 uid")
+    errors: list[Perturbation] = Field(default_factory=list, title="失调扰动列表")
+    probe_positions_mm: list[Annotated[float, Field(ge=0)]] = Field(
+        default_factory=list, max_length=64,
+        title="任意轴向探针位置列表（距后镜 / mm），直接输出光轴横向偏移量（mm 与 µm）",
+    )
+    output_uid: str | None = Field(default=None, title="灵敏度输出参考元件 uid（默认末元件）")
+
+    @model_validator(mode="after")
+    def require_system_or_thermal(self):
+        if self.system is None and self.thermal_cavity is None:
+            raise ValueError("请提供谐振腔光路 system，或提供热腔工况 thermal_cavity。")
+        return self
 
 
 class ThresholdPoint(StrictInput):

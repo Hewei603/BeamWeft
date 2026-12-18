@@ -1,8 +1,14 @@
 """Discoverable deterministic four-level laser studies, shared by UI and Agent."""
 import math
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 from typing import Literal
 from ..study_api import Port, StrictInput, Study
+from ..physics.gain_medium import (
+    PRESET_TO_RATE_FIELDS,
+    apply_medium_preset_to_input,
+    build_resolved_material,
+    resolve_medium_preset,
+)
 from ..physics.laser_dynamics import active_q_switch, saturated_cw
 from .project_outputs import OUTGOING_POWER, WAVELENGTH, at_wavelength
 from .chain_ports import ABSORPTION_FRACTION
@@ -10,6 +16,8 @@ from .gain_medium import GainMedium
 
 
 class SaturatedCW(GainMedium):
+    medium_preset: str | None = Field(default=None, title="内置增益介质预设（如 'Nd:YVO4 (a-cut, 1 at%, π)'、'Nd:YAG'；显式参数优先）")
+    _preset_meta: dict | None = PrivateAttr(default=None)
     cavity_passes: Literal[1,2] = Field(default=2,title="每往返通过增益介质的次数")
     pump_power_w: float = Field(default=30,ge=0,le=1e5,title="入射连续泵浦功率 / W")
     absorption_fraction: float = Field(default=.8,ge=0,le=1,title="泵浦吸收份额")
@@ -27,8 +35,26 @@ class SaturatedCW(GainMedium):
     roundtrip_passive_loss: float = Field(default=.02,ge=0,lt=1,title="其他往返功率损耗")
     basis: str = Field(default="", max_length=3000,title="工况、来源与默认假设")
 
+    @model_validator(mode="wrap")
+    @classmethod
+    def _apply_preset(cls, data, handler):
+        if isinstance(data, dict) and data.get("medium_preset"):
+            updated, meta = apply_medium_preset_to_input(data, PRESET_TO_RATE_FIELDS, set(cls.model_fields))
+            obj = handler(updated)
+            obj._preset_meta = meta
+            return obj
+        return handler(data)
+
     @model_validator(mode="after")
     def valid_physics(self):
+        if self.medium_preset and self._preset_meta is None:
+            canonical, card = resolve_medium_preset(self.medium_preset)
+            self._preset_meta = {
+                "requested": self.medium_preset,
+                "preset": canonical,
+                "basis": card.get("basis", ""),
+                "sources": list(card.get("sources") or []),
+            }
         if self.signal_nm < self.pump_nm:
             raise ValueError("此单泵浦光子四能级模型要求激光波长不短于泵浦波长；不包含上转换。")
         if self.gain_length_mm > self.cavity_optical_length_mm:
@@ -63,12 +89,46 @@ class ActiveQSwitch(SaturatedCW):
         return self
 
 
+CW_MATERIAL_FIELDS = ("emission_cm2", "lifetime_us", "ion_density_cm3", "pump_nm", "signal_nm")
+CW_TRACKED_DEFAULTS = (
+    "emission_cm2", "lifetime_us", "ion_density_cm3", "pump_nm", "signal_nm",
+    "absorption_fraction", "pump_mode_fraction", "pump_yield", "area_mm2",
+    "gain_length_mm", "cavity_optical_length_mm", "output_coupler_transmission",
+    "roundtrip_passive_loss",
+)
+
+
+def _attach_default_audit(args, result):
+    explicit = set(args.model_fields_set)
+    defaults_used = [k for k in CW_TRACKED_DEFAULTS if k in type(args).model_fields and k not in explicit]
+    canonical_preset, resolved_material, preset_applied = build_resolved_material(args, getattr(args, "_preset_meta", None))
+    out = dict(result)
+    out["medium_preset"] = canonical_preset
+    out["resolved_material"] = resolved_material
+    out["defaults_used"] = defaults_used
+    if preset_applied:
+        out["medium_preset_applied"] = preset_applied
+    defaulted_mat = [k for k in ("emission_cm2", "lifetime_us", "ion_density_cm3") if k not in explicit]
+    if defaulted_mat and not getattr(args, "medium_preset", None):
+        warnings = list(out.get("warnings") or [])
+        warnings.append(
+            "Default warning: omitted material fields used built-in Nd:YAG defaults "
+            f"({', '.join(defaulted_mat)}). Pass explicit constants or medium_preset for other gain media."
+        )
+        out["warnings"] = warnings
+    return out
+
+
 def cw_power_curve(args):
     result = saturated_cw(args)
     # Keep the same material, temperature and cavity through the entire sweep.
     pump = [i * args.pump_power_w / 32 for i in range(33)]
     powers = [saturated_cw(args.model_copy(update={"pump_power_w": value}))["output_power_w"] for value in pump]
-    return {**result, "power_curve": {"pump_w": pump, "output_w": powers}}
+    return _attach_default_audit(args, {**result, "power_curve": {"pump_w": pump, "output_w": powers}})
+
+
+def run_active_q_switch(args):
+    return _attach_default_audit(args, active_q_switch(args))
 
 
 CW_POWER=at_wavelength(OUTGOING_POWER.model_copy(update={"label":"连续波模型输出功率"}),"signal_nm")
@@ -84,7 +144,7 @@ LASER_DYNAMICS_STUDIES=(
           output_ports={"output_power_w":CW_POWER,"signal_nm":WAVELENGTH},keywords=("CW","连续","Nd:YAG","gain","saturation","饱和","输出功率","阈值")),
     Study("active_q_switch","四能级主动调 Q 周期动力学","1",
           "积分反转与腔内光子速率方程，求真实周期波形、峰值、FWHM 和脉冲能量；检查周期稳态、步长独立性与能量守恒。",
-          ActiveQSwitch,active_q_switch,
+          ActiveQSwitch,run_active_q_switch,
           {"average_power_w":"平均输出 / W","pulse_energy_j":"单脉冲能量 / J","peak_power_w":"峰值功率 / W",
            "fwhm_ns":"脉宽 FWHM / ns","threshold_pump_w":"低损耗态泵浦阈值 / W","periods":"周期数"},
           chart=("相对 Q 开启时刻 / ns","输出功率 / W",[("脉冲局部波形","pulse_waveform.time_ns","pulse_waveform.power_w","lines")]),

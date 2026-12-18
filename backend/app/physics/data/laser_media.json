@@ -2,71 +2,162 @@
   "Nd:YAG": {
     "pump_nm": 808,
     "signal_nm": 1064,
+    "crystal_index": 1.82,
+    "group_index": 1.84,
     "pump_absorption_cm2": 6.7e-20,
-    "emission_cm2": 3e-19,
-    "lifetime_us": 250,
-    "k_w_mk": 13,
+    "emission_cm2": 2.8e-19,
+    "lifetime_us": 230,
+    "k_w_mk": 14.0,
+    "dn_dt_per_k": 7.3e-6,
+    "expansion_per_k": 7.8e-6,
+    "ion_density_cm3": 1.38e20,
+    "aliases": ["Nd:YAG (1 at%)", "Nd:YAG_1pct", "Nd:YAG 1%", "YAG"],
     "sources": [
+      "W. Koechner, Solid-State Laser Engineering, 6th ed., Table 2.3 (1 at% Nd:YAG at 300 K)",
       "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=38"
     ],
-    "basis": "cubic"
+    "basis": "cubic, 1 at% Nd, 1064 nm, 300 K"
   },
-  "Nd:YVO4": {
+  "Nd:YVO4 (a-cut, 1 at%, π)": {
     "pump_nm": 808,
     "signal_nm": 1064,
+    "crystal_index": 2.165,
+    "group_index": 2.21,
     "pump_absorption_cm2": 5.8e-19,
-    "emission_cm2": 1.14e-18,
+    "emission_cm2": 2.5e-18,
     "lifetime_us": 90,
-    "k_w_mk": 5,
-    "sources": [
-      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=41"
+    "k_w_mk": 5.23,
+    "dn_dt_per_k": 3.0e-6,
+    "expansion_per_k": 4.43e-6,
+    "ion_density_cm3": 1.26e20,
+    "aliases": [
+      "Nd:YVO4 (a-cut, π)",
+      "Nd:YVO4 a-cut pi",
+      "Nd:YVO4_a_cut_pi",
+      "Nd:YVO4 pi",
+      "Nd:YVO4_pi",
+      "Nd:YVO4 a-cut 1 at% pi",
+      "Nd:YVO4 a-cut 1% pi",
+      "Nd:YVO4"
     ],
-    "basis": "catalog effective cross sections"
+    "sources": [
+      "Castech / United Crystals / Shalom EO Nd:YVO4 crystal datasheets (a-cut, 1 at%, E||c pi-polarization: n_e=2.165, k||c=5.23 W/m·K, dn_e/dT=3.0e-6 /K, alpha_a=4.43e-6 /K, sigma_pi=2.5e-18 cm^2, tau=90 us)",
+      "W. Koechner, Solid-State Laser Engineering, 6th ed., Ch. 2 (1 at% Nd in YVO4 -> 1.26e20 cm^-3)"
+    ],
+    "basis": "a-cut, 1 at% Nd, π polarization (E ∥ c), 1064 nm, 300 K"
+  },
+  "Nd:YVO4 (a-cut, 1 at%, σ)": {
+    "pump_nm": 808,
+    "signal_nm": 1064,
+    "crystal_index": 1.957,
+    "group_index": 1.99,
+    "pump_absorption_cm2": 1.5e-19,
+    "emission_cm2": 6.5e-19,
+    "lifetime_us": 90,
+    "k_w_mk": 5.10,
+    "dn_dt_per_k": 8.5e-6,
+    "expansion_per_k": 4.43e-6,
+    "ion_density_cm3": 1.26e20,
+    "aliases": [
+      "Nd:YVO4 (a-cut, σ)",
+      "Nd:YVO4 a-cut sigma",
+      "Nd:YVO4_a_cut_sigma",
+      "Nd:YVO4 sigma",
+      "Nd:YVO4_sigma"
+    ],
+    "sources": [
+      "Castech / United Crystals Nd:YVO4 datasheets (a-cut, 1 at%, E⊥c sigma-polarization: n_o=1.957, k⊥c=5.10 W/m·K, dn_o/dT=8.5e-6 /K, sigma_sigma=6.5e-19 cm^2)"
+    ],
+    "basis": "a-cut, 1 at% Nd, σ polarization (E ⊥ c), 1064 nm, 300 K"
   },
   "Nd:YLF": {
     "pump_nm": 792,
     "signal_nm": 1047,
+    "crystal_index": 1.470,
+    "group_index": 1.48,
     "pump_absorption_cm2": 1.2e-19,
-    "emission_cm2": 1.5e-19,
+    "emission_cm2": 1.8e-19,
     "lifetime_us": 485,
-    "k_w_mk": 6,
+    "k_w_mk": 6.0,
+    "dn_dt_per_k": -4.3e-6,
+    "expansion_per_k": 8.0e-6,
+    "ion_density_cm3": 1.40e20,
+    "aliases": ["Nd:YLF (π)", "Nd:YLF pi", "Nd:YLF_pi", "Nd:YLF 1047"],
     "sources": [
       "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=40",
-      "https://pmc.ncbi.nlm.nih.gov/articles/PMC7830701/"
+      "W. Koechner, Solid-State Laser Engineering, 6th ed., Table 2.5 (Nd:YLF π-pol 1047 nm, dn_e/dT=-4.3e-6 /K)"
     ],
-    "basis": "π"
+    "basis": "a-cut, π polarization (1047 nm), negative dn/dT"
+  },
+  "Nd:YLF (σ, 1053 nm)": {
+    "pump_nm": 792,
+    "signal_nm": 1053,
+    "crystal_index": 1.448,
+    "group_index": 1.46,
+    "pump_absorption_cm2": 1.2e-19,
+    "emission_cm2": 1.2e-19,
+    "lifetime_us": 485,
+    "k_w_mk": 6.0,
+    "dn_dt_per_k": -2.0e-6,
+    "expansion_per_k": 13.0e-6,
+    "ion_density_cm3": 1.40e20,
+    "aliases": ["Nd:YLF sigma", "Nd:YLF_sigma", "Nd:YLF 1053"],
+    "sources": [
+      "W. Koechner, Solid-State Laser Engineering, 6th ed., Table 2.5 (Nd:YLF σ-pol 1053 nm, dn_o/dT=-2.0e-6 /K)"
+    ],
+    "basis": "a-cut, σ polarization (1053 nm), negative dn/dT"
   },
   "Yb:YAG": {
-    "pump_nm": 942,
+    "pump_nm": 941,
     "signal_nm": 1030,
+    "crystal_index": 1.816,
+    "group_index": 1.84,
     "pump_absorption_cm2": 7.7e-21,
     "emission_cm2": 2.1e-20,
     "lifetime_us": 950,
-    "k_w_mk": 13,
+    "k_w_mk": 10.7,
+    "dn_dt_per_k": 7.3e-6,
+    "expansion_per_k": 7.8e-6,
+    "ion_density_cm3": 6.9e20,
+    "aliases": ["Yb:YAG (5 at%)", "Yb:YAG_5pct"],
     "sources": [
-      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=45"
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=45",
+      "T. Y. Fan, IEEE J. Quantum Electron. (Yb:YAG 5 at% room temperature, quasi-three-level; note lower-level reabsorption)"
     ],
-    "basis": "cubic"
+    "basis": "cubic, 5 at% Yb, 1030 nm (quasi-three-level; set lower_level_thermal_fraction/signal_absorption_cm2 for full reabsorption)"
   },
   "Yb:KGW": {
     "pump_nm": 980,
     "signal_nm": 1030,
+    "crystal_index": 2.01,
+    "group_index": 2.06,
     "pump_absorption_cm2": 1.4e-19,
     "emission_cm2": 2.5e-20,
     "lifetime_us": 230,
     "k_w_mk": 3.3,
+    "dn_dt_per_k": 0.4e-6,
+    "expansion_per_k": 4.0e-6,
+    "ion_density_cm3": 3.2e20,
+    "aliases": ["Yb:KGW (E||Nm)", "Yb:KGW Nm"],
     "sources": [
-      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=44"
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=44",
+      "EKSMA / Optogama Yb:KGW datasheet (E||Nm, 5 at%)"
     ],
-    "basis": "E parallel Nm"
+    "basis": "E parallel Nm, 5 at% Yb"
   },
   "Yb:CALGO": {
     "pump_nm": 979.1,
     "signal_nm": 1032,
+    "crystal_index": 1.92,
+    "group_index": 1.96,
     "pump_absorption_cm2": 2.64e-20,
     "emission_cm2": 1.05e-20,
     "lifetime_us": 420,
     "k_w_mk": 6.7,
+    "dn_dt_per_k": -7.6e-6,
+    "expansion_per_k": 10.1e-6,
+    "ion_density_cm3": 2.5e20,
+    "aliases": ["Yb:CaGdAlO4"],
     "sources": [
       "https://www.researchgate.net/publication/314018981_Highly-efficient_multi-watt_YbCaLnAlO4_microchip_lasers",
       "https://www.crytur.com/materials/yb-calgo/"
@@ -74,36 +165,55 @@
     "basis": "π pump; σ emission"
   },
   "Ti:Sapphire": {
-    "pump_nm": 500,
-    "signal_nm": 790,
+    "pump_nm": 532,
+    "signal_nm": 800,
+    "crystal_index": 1.76,
+    "group_index": 1.78,
     "pump_absorption_cm2": 3.8e-19,
     "emission_cm2": 4.1e-19,
     "lifetime_us": 3.2,
-    "k_w_mk": 33,
+    "k_w_mk": 33.0,
+    "dn_dt_per_k": 12.8e-6,
+    "expansion_per_k": 5.0e-6,
+    "ion_density_cm3": 4.5e19,
+    "aliases": ["Ti:Al2O3", "TiSa"],
     "sources": [
-      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=31"
+      "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=31",
+      "P. F. Moulton, J. Opt. Soc. Am. B 3, 125 (1986)"
     ],
-    "basis": "catalog peak cross sections"
+    "basis": "π polarization peak cross sections, 800 nm, 300 K"
   },
   "Er:Yb:Glass": {
     "pump_nm": 970,
     "signal_nm": 1534,
+    "crystal_index": 1.53,
+    "group_index": 1.55,
     "pump_absorption_cm2": 1.7e-20,
     "emission_cm2": 8e-21,
     "lifetime_us": 7900,
     "k_w_mk": 0.85,
+    "dn_dt_per_k": -6.3e-6,
+    "expansion_per_k": 11.4e-6,
+    "ion_density_cm3": 1.0e20,
+    "aliases": ["Er:Glass"],
     "sources": [
       "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=54"
     ],
-    "basis": "Yb pump absorption and Er emission"
+    "basis": "Yb pump absorption and Er emission (phosphate glass)"
   },
   "Tm:YLF": {
     "pump_nm": 792,
     "signal_nm": 1900,
+    "crystal_index": 1.44,
+    "group_index": 1.45,
     "pump_absorption_cm2": 5.5e-21,
     "emission_cm2": 4e-21,
     "lifetime_us": 16000,
-    "k_w_mk": 6,
+    "k_w_mk": 6.0,
+    "dn_dt_per_k": -2.0e-6,
+    "expansion_per_k": 13.0e-6,
+    "ion_density_cm3": 4.2e20,
+    "aliases": [],
     "sources": [
       "https://www.optogama.com/storage/app/media/Catalog%202025/OPTOGAMA_4Lasers_Product_Catalog_2025.pdf#page=57"
     ],
@@ -112,10 +222,16 @@
   "Ho:YAG": {
     "pump_nm": 1908,
     "signal_nm": 2090,
+    "crystal_index": 1.80,
+    "group_index": 1.82,
     "pump_absorption_cm2": 1.09e-20,
     "emission_cm2": 1.14e-20,
     "lifetime_us": 7000,
-    "k_w_mk": 14,
+    "k_w_mk": 14.0,
+    "dn_dt_per_k": 7.3e-6,
+    "expansion_per_k": 7.8e-6,
+    "ion_density_cm3": 1.38e20,
+    "aliases": [],
     "sources": [
       "https://www.crylink.com/wp-content/uploads/Laser-crystal-Ho-YAG-CRYLINK.pdf"
     ],
