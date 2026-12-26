@@ -5,6 +5,7 @@ import {
   PALETTE_ITEMS,
   SYSTEM_TEMPLATES,
   deleteCustomGroup,
+  filterPaletteItems,
   loadSavedGroups,
   saveCustomGroup,
 } from './benchPresets';
@@ -81,15 +82,10 @@ export default function OpticCatalogPalette({
   const [savedGroups, setSavedGroups] = useState(() => loadSavedGroups());
   const [groupName, setGroupName] = useState('');
 
-  const items = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return PALETTE_ITEMS.filter(item => {
-      if (mode === 'chain' && !item.chainCompatible) return false;
-      if (category !== 'all' && item.category !== category) return false;
-      if (!q) return true;
-      return `${item.zh} ${item.en} ${item.descZh} ${item.descEn}`.toLowerCase().includes(q);
-    });
-  }, [category, query, mode]);
+  const items = useMemo(
+    () => filterPaletteItems(PALETTE_ITEMS, { category, query, mode }),
+    [category, query, mode]
+  );
 
   function handleSaveCurrent() {
     if (!groupName.trim() || !currentElements.length) return;
@@ -102,16 +98,16 @@ export default function OpticCatalogPalette({
     <div className={`optic-palette${compact ? ' is-compact' : ''}`}>
       {mode === 'bench' && (
         <div className="optic-palette-tabs" role="tablist" aria-label={ui('元件库视图', 'Catalog view')}>
-          <button type="button" role="tab" aria-selected={tab === 'optics'} onClick={() => setTab('optics')}>
+          <button type="button" role="tab" aria-selected={tab === 'optics'} className={tab === 'optics' ? 'is-active' : undefined} onClick={() => setTab('optics')}>
             {ui('光学器件', 'Optics')}
           </button>
           {onApplyTemplate && (
-            <button type="button" role="tab" aria-selected={tab === 'templates'} onClick={() => setTab('templates')}>
+            <button type="button" role="tab" aria-selected={tab === 'templates'} className={tab === 'templates' ? 'is-active' : undefined} onClick={() => setTab('templates')}>
               {ui('整机模板', 'Templates')} <span className="palette-count">{SYSTEM_TEMPLATES.length}</span>
             </button>
           )}
           {onInsertCustomGroup && (
-            <button type="button" role="tab" aria-selected={tab === 'saved'} onClick={() => setTab('saved')}>
+            <button type="button" role="tab" aria-selected={tab === 'saved'} className={tab === 'saved' ? 'is-active' : undefined} onClick={() => setTab('saved')}>
               {ui('我的组合', 'My Modules')} <span className="palette-count">{savedGroups.length}</span>
             </button>
           )}

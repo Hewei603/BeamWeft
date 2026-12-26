@@ -19,6 +19,7 @@ def axis(index, parameter, start, stop, count):
     (-3,-1,3,("needs_input",0,3)), (-10,110,13,("partial",11,2)), (100,120,3,("completed",3,0))])
 def test_scan_distinguishes_invalid_geometry_from_valid_unstable_cavities(start, stop, count, expected):
     result = scan_system({"system":cavity(), **axis(1,"length_mm",start,stop,count)})
+    assert result["element_index"] == 1
     assert (result["status"], result["valid_count"], result["invalid_count"]) == expected
     assert result["partial_count"] == 0 and result["completed_count"] == result["valid_count"]
     for row in result["points"]:

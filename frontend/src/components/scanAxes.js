@@ -58,3 +58,20 @@ export function validScanPair(x, y) {
     Number.isInteger(a.count) && a.count >= 2 && a.count <= 101) &&
     (x.element_index !== y.element_index || x.parameter !== y.parameter);
 }
+
+export function reconcileScanAxes(catalog, project, currentAxes) {
+  const elements = project?.system?.elements || [];
+  if (!elements.length) return [null, null];
+  const fallback = initialScanAxes(catalog, project);
+  return [0, 1].map(slot => {
+    const axis = currentAxes?.[slot];
+    if (!axis || !Number.isInteger(axis.element_index) || !elements[axis.element_index]) {
+      return fallback[slot];
+    }
+    const fields = scanFields(catalog, elements[axis.element_index]);
+    const keys = Object.keys(fields);
+    if (!keys.length) return fallback[slot];
+    if (Object.hasOwn(fields, axis.parameter)) return axis;
+    return scanAxis(catalog, elements, axis.element_index, keys[0], axis.count);
+  });
+}

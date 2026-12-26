@@ -208,14 +208,16 @@
 .scientific-studies .study-continuation { min-width:0; }
 .scientific-studies .study-continuation>label { flex:1 1 20rem; }
 .scientific-studies .study-continuation>small { flex-basis:100%; }
-.study-output .study-result-warning, .study-output .study-plot-validity { border-inline-start:3px solid #cda35d; background:#352d20; padding:.6rem .8rem; color:#f2d7a8; }
+.study-warnings, .study-output .study-warnings, .study-output .study-result-warning, .study-output .study-plot-validity { margin:.5rem 0; border:1px solid rgba(212,154,58,0.42); border-inline-start:3px solid #d49a3a; border-radius:0 var(--radius-sm,6px) var(--radius-sm,6px) 0; background:#2e2414; padding:.6rem .8rem; color:#fde3b0; }
+.study-warnings ul, .study-output .study-warnings ul { margin:.25rem 0 0; padding-inline-start:1.25rem; color:inherit; }
+.study-warnings li, .study-output .study-warnings li { margin:.2rem 0; color:inherit; }
 .study-output :is(.study-value-unconverged,.study-value-unavailable) { color:#f2c4a4; }
 .study-output .study-value-not_applicable { color:#a9bac6; }
 .study-output td small { display:block; max-width:24rem; min-width:9rem; font-size:.78rem; line-height:1.5; }
 .study-output .study-value-unconverged details, .study-output .study-value-unavailable details { font-size:.8rem; margin-top:.35rem; }
-.scientific-studies .study-binding-summary { margin:.8rem 0; padding:.65rem .8rem; border-inline-start:3px solid #75b5af; background:#182831; }
+.scientific-studies .study-binding-summary { margin:.8rem 0; padding:.65rem .8rem; border-inline-start:3px solid #75b5af; background:#182831; border-radius:0 var(--radius-sm,6px) var(--radius-sm,6px) 0; }
 .scientific-studies .study-binding-summary p { margin:.35rem 0 0; font-size:.88rem; line-height:1.6; }
-.scientific-studies .study-binding-summary ul { margin:.4rem 0; padding-inline-start:1.3rem; }
+.scientific-studies .study-binding-summary ul { margin:.4rem 0; padding-inline-start:1.3rem; color:inherit; }
 .study-output .study-cascade-ledger { margin:1rem 0; }
 .study-output .study-cascade-ledger h5 { margin:.5rem 0; font-size:1rem; }
 .study-output .study-cascade-ledger small { display:block; margin:.5rem 0; }

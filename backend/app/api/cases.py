@@ -1,6 +1,7 @@
 """Experiment case API routes."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 from hashlib import sha256
@@ -31,6 +32,16 @@ from ..storage_paths import PROJECT_SUFFIX, library_data_root
 from .desktop_documents import browser_upload_available, launch_document, local_browser_origin
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+def _safe_upsert_case_source(db: Session, case: ExperimentCase) -> None:
+    try:
+        upsert_case_source(db, case)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning("Knowledge indexing skipped for case %s", case.id, exc_info=True)
 
 
 class CaseDetail(ExperimentCaseResponse):
@@ -75,9 +86,10 @@ def create_case(
     case = ExperimentCase(**payload)
     db.add(case)
     db.flush()
-    upsert_case_source(db, case)
     record_audit(db, action="case.create", resource_type="case", resource_id=str(case.id))
     db.commit()
+    db.refresh(case)
+    _safe_upsert_case_source(db, case)
     db.refresh(case)
     return case
 
@@ -199,9 +211,10 @@ def update_case(
         raise HTTPException(422, "请填写工程名称。")
     for field, value in payload.items():
         setattr(case, field, value)
-    upsert_case_source(db, case)
     record_audit(db, action="case.update", resource_type="case", resource_id=str(case.id))
     db.commit()
+    db.refresh(case)
+    _safe_upsert_case_source(db, case)
     db.refresh(case)
     return case
 

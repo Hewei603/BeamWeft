@@ -1,7 +1,7 @@
 // Publication-grade SVG/2x-PNG, Optical BOM CSV, and standalone HTML/Print-PDF export engine.
-import {downloadBlob} from './downloadFile';
-import {formatQuantity, significant} from './formatQuantity';
-import {benchPositions} from './benchGeometry';
+import {downloadBlob} from './downloadFile.js';
+import {formatQuantity, significant} from './formatQuantity.js';
+import {benchPositions} from './benchGeometry.js';
 
 const STYLE_PROPS = [
   'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray',
@@ -169,15 +169,44 @@ export async function exportSvgCanvas(svgElement, filenameBase, { format = 'svg'
   }
 }
 
+function formatElementRadius(el) {
+  if (Number.isFinite(el.radius_mm)) return el.radius_mm;
+  if (el.kind === 'thick_lens') {
+    const r1 = Number.isFinite(el.front_radius_mm) ? el.front_radius_mm : '∞';
+    const r2 = Number.isFinite(el.back_radius_mm) ? el.back_radius_mm : '∞';
+    return `${r1} / ${r2}`;
+  }
+  return el.kind === 'mirror' ? '∞' : '';
+}
+
+function formatElementFocal(el) {
+  if (Number.isFinite(el.focal_mm)) return el.focal_mm;
+  if (el.prescription?.study === 'aligned_lens_power' && el.prescription.parameters) {
+    const { tangential_dpt, sagittal_dpt } = el.prescription.parameters;
+    const toFocal = dpt => (Number.isFinite(dpt) && dpt !== 0 ? Number((1000 / dpt).toPrecision(5)) : '∞');
+    return `${toFocal(tangential_dpt)} / ${toFocal(sagittal_dpt)} (${tangential_dpt ?? 0}/${sagittal_dpt ?? 0} dpt)`;
+  }
+  if (Number.isFinite(el.focal_t_mm)) return `${el.focal_t_mm}/${el.focal_s_mm}`;
+  return '';
+}
+
 export function buildOpticalBomRows(project, analysis) {
   const elements = project?.system?.elements || [];
   const positions = benchPositions({ system: { elements } });
-  const tList = analysis?.planes?.tangential?.elements || [];
-  const sList = analysis?.planes?.sagittal?.elements || [];
+  const tPlane = analysis?.planes?.tangential;
+  const sPlane = analysis?.planes?.sagittal;
+  const tList = tPlane?.elements || [];
+  const sList = sPlane?.elements || [];
+  const tRadii = tPlane?.radii_mm || [];
+  const sRadii = sPlane?.radii_mm || [];
+  const materialReadings = analysis?.material_indices || [];
   return positions.map((row, idx) => {
     const el = row.element || {};
-    const tEl = tList[idx];
-    const sEl = sList[idx];
+    const tRadiusMm = Number.isFinite(tList[idx]?.radius_mm) ? tList[idx].radius_mm : tRadii[idx];
+    const sRadiusMm = Number.isFinite(sList[idx]?.radius_mm) ? sList[idx].radius_mm : sRadii[idx];
+    const resolvedN = Number.isFinite(el.n)
+      ? el.n
+      : materialReadings.find(m => m.path_uid === 'primary' && m.element_uid === el.uid && Number.isFinite(m.n))?.n;
     return {
       stage: project?.title || 'Main path',
       index: idx + 1,
@@ -185,12 +214,12 @@ export function buildOpticalBomRows(project, analysis) {
       kind: el.kind || '',
       z_start_mm: Number.isFinite(row.start) ? Number(row.start.toFixed(4)) : '',
       length_mm: Number.isFinite(el.length_mm) ? Number(el.length_mm.toFixed(4)) : 0,
-      radius_mm: Number.isFinite(el.radius_mm) ? el.radius_mm : (el.kind === 'mirror' ? '∞' : ''),
-      focal_mm: Number.isFinite(el.focal_mm) ? el.focal_mm : (Number.isFinite(el.focal_t_mm) ? `${el.focal_t_mm}/${el.focal_s_mm}` : ''),
-      n: Number.isFinite(el.n) ? el.n : '',
+      radius_mm: formatElementRadius(el),
+      focal_mm: formatElementFocal(el),
+      n: Number.isFinite(resolvedN) ? Number(resolvedN.toPrecision(6)) : '',
       aoi_deg: Number.isFinite(el.aoi_deg) ? el.aoi_deg : '',
-      w_t_um: Number.isFinite(tEl?.radius_mm) ? Number((tEl.radius_mm * 1000).toFixed(3)) : '',
-      w_s_um: Number.isFinite(sEl?.radius_mm) ? Number((sEl.radius_mm * 1000).toFixed(3)) : '',
+      w_t_um: Number.isFinite(tRadiusMm) ? Number((tRadiusMm * 1000).toFixed(3)) : '',
+      w_s_um: Number.isFinite(sRadiusMm) ? Number((sRadiusMm * 1000).toFixed(3)) : '',
     };
   });
 }
@@ -210,8 +239,8 @@ export function buildChainBomRows(graph) {
         kind: el.kind || '',
         z_start_mm: Number.isFinite(row.start) ? Number(row.start.toFixed(4)) : '',
         length_mm: Number.isFinite(el.length_mm) ? Number(el.length_mm.toFixed(4)) : 0,
-        radius_mm: Number.isFinite(el.radius_mm) ? el.radius_mm : (el.kind === 'mirror' ? '∞' : ''),
-        focal_mm: Number.isFinite(el.focal_mm) ? el.focal_mm : '',
+        radius_mm: formatElementRadius(el),
+        focal_mm: formatElementFocal(el),
         n: Number.isFinite(el.n) ? el.n : '',
         aoi_deg: Number.isFinite(el.aoi_deg) ? el.aoi_deg : '',
         w_t_um: '',

@@ -10,7 +10,7 @@ from scipy.optimize import brentq
 from .laser_dynamics import _parameters
 
 
-def passive_q_switch(args):
+def passive_q_switch(args, *, rtol=2e-8, atol=1e-12, periodic_tolerance=None, max_periods=None):
     p = _parameters(args)
     rt = p["rt"]
     cold_loss = -args.cavity_passes*math.log(args.initial_transmission)/rt
@@ -66,8 +66,10 @@ def passive_q_switch(args):
     previous = None
     log = []
     t = 0.
-    for iteration in range(args.max_periods):
-        sol = solve_ivp(rhs, (t,t+chunk),y,method="Radau",jac=jacobian,rtol=2e-8,atol=1e-12,
+    tol_periodic = args.periodic_tolerance if periodic_tolerance is None else periodic_tolerance
+    period_limit = args.max_periods if max_periods is None else max_periods
+    for iteration in range(period_limit):
+        sol = solve_ivp(rhs, (t,t+chunk),y,method="Radau",jac=jacobian,rtol=rtol,atol=atol,
                         max_step=chunk/30,dense_output=True,events=peak_event)
         if not sol.success:
             return {**result,"status":"partial","warnings":[sol.message],"convergence_log":log}
@@ -80,8 +82,8 @@ def passive_q_switch(args):
                 delta = yi[0]-prev_y[0]+math.exp(yi[1])-math.exp(prev_y[1])
                 residual = energies[-1]-sum(energies[:-1])-delta*nref*p["el"]
                 error = abs(residual)/max(energies[-1],1e-300)
-                settled = (len(log)>0 and abs(period/log[-1]["period_us"]-1)<args.periodic_tolerance
-                           and abs(energies[0]/log[-1]["energy_j"]-1)<args.periodic_tolerance)
+                settled = (len(log)>0 and abs(period/log[-1]["period_us"]-1)<tol_periodic
+                           and abs(energies[0]/log[-1]["energy_j"]-1)<tol_periodic)
                 log.append({"period_us":period,"energy_j":float(energies[0]),"relative_residual":error})
                 if settled:
                     times = np.unique(np.r_[prev_t,prev_sol.t[(prev_sol.t>prev_t)&(prev_sol.t<ti)],

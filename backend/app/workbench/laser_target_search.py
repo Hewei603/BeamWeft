@@ -9,7 +9,7 @@ from .project_outputs import OUTGOING_POWER, at_wavelength
 
 class CavityCandidate(StrictInput):
     cavity_length_mm: float = Field(gt=0,title="腔长 / mm")
-    output_radius_mm: float = Field(title="输出镜曲率 / mm（凹为正）")
+    output_radius_mm: float | None = Field(default=None,title="输出镜曲率 / mm（凹为正，留空为平面）")
     output_transmission: float = Field(gt=0,lt=1,title="输出镜透过率")
     pump_radius_mm: float = Field(gt=0,title="泵浦半径 / mm")
 
@@ -55,7 +55,7 @@ def design_candidates(p):
     # Search around the user's editable design in all four variables. Length and
     # curvature vary together to retain roughly comparable cold stability.
     return [CavityCandidate(cavity_length_mm=design.cavity_length_mm*length,
-                output_radius_mm=design.output_radius_mm*roc,
+                output_radius_mm=design.output_radius_mm*roc if design.output_radius_mm is not None else None,
                 output_transmission=1-(1-design.output_transmission)**loss,
                 pump_radius_mm=design.pump_radius_mm*spot)
             for length,roc,loss,spot in [(1,1,1,1),(.85,1.15,.9,.92),(1.12,.92,1.12,1.05)]]
@@ -66,7 +66,7 @@ def search_laser_targets(p):
             "stability_half_trace","residual","iterations","message","rate_warnings")
     rows, records = [], []
     verified_waveforms = {}
-    q_switched = p.design.operation == "active_q"
+    q_switched = p.design.operation in ("active_q", "passive_q")
     target = p.target_energy_mj if q_switched else p.target_output_w
     quantity = "pulse_energy_mj" if q_switched else "output_w"
     for index, candidate in enumerate(design_candidates(p), 1):
@@ -107,7 +107,7 @@ def search_laser_targets(p):
             close = error is not None and error <= p.power_tolerance
             within = value is not None and (value >= target if p.target_kind == "minimum" else close)
             passed = bool(within and width_ok and quality_ok)
-            if passed and q_switched:
+            if passed and q_switched and solved.get("power_waveform") is not None:
                 verified_waveforms[(index,pump)] = solved["power_waveform"]
             history.append({**data,"pump_w":pump,"target_relative_error":error,"meets_targets":passed})
             tried[pump] = value

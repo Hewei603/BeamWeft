@@ -42,17 +42,17 @@ function sourceBasis(axis) {
 
 // All profiles are in registered unfolded millimetres, including a branch's
 // private path upstream. Missing coverage at z must not borrow the other beam.
-export function cursorBeamReadings(analysis, mode, path, z) {
+export function cursorBeamReadings(analysis, mode, path, z, ui = zh => zh) {
   const directions=['tangential','sagittal'];
   const row=(uid,name,axes,basis)=>({uid,name,
     radii:directions.map(axis=>radiusAtZ(axes?.[axis],z)),
     bases:directions.map(axis=>axes?.[axis]?.width_basis ?? basis(axis)),
   });
   const single=mode==='single_pass';
-  const rows=[row('primary',single?'主光束':'腔模',analysis?.planes,()=>single ? null : 'gaussian')];
+  const rows=[row('primary',single?ui('主光束','Main beam'):ui('腔模','Cavity mode'),analysis?.planes,()=>single ? null : 'gaussian')];
   if (path) {
     const trace=analysis?.sections?.paths?.find(p=>p.uid===path.uid);
-    rows.push({...row(path.uid,path.name || '入射光束',trace?.axes,
+    rows.push({...row(path.uid,path.name || ui('入射光束','Incident beam'),trace?.axes,
       axis=>sourceBasis(path[axis] ?? path.tangential)),
       beforeJoin:Number.isFinite(trace?.entrance_z_mm) && z<trace.entrance_z_mm});
   }

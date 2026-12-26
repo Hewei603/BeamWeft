@@ -83,3 +83,31 @@ export function scalarPorts(ports) {
     .map(([key, item]) => ({key, label: item.location || item.port?.label || key, quantityLabel: item.port?.label || '',
       unit: item.port?.unit || '', value: item.value, wavelengthNm: wavelengthOf(item)}));
 }
+
+export function chainRunNotice(confirmed) {
+  const id = confirmed?.id ?? '';
+  const failedNodes = (confirmed?.nodes || []).filter(
+    n => n.status === 'failed' || n.status === 'blocked'
+  );
+  const zhCount = failedNodes.length ? `（${failedNodes.length} 个节点失败/受阻）` : '';
+  const enCount = failedNodes.length ? ` (${failedNodes.length} failed/blocked)` : '';
+  if (confirmed?.status === 'completed') {
+    return {
+      notice: ['全链路计算完成 #' + id, 'System simulation complete #' + id],
+      tone: 'completed',
+      role: 'status',
+    };
+  }
+  if (confirmed?.status === 'failed') {
+    return {
+      notice: ['全链路计算失败 #' + id + zhCount, 'System simulation failed #' + id + enCount],
+      tone: 'failed',
+      role: 'alert',
+    };
+  }
+  return {
+    notice: ['全链路部分完成 #' + id + zhCount, 'System simulation partially completed #' + id + enCount],
+    tone: 'partial',
+    role: 'status',
+  };
+}

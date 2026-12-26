@@ -179,6 +179,15 @@ export const casesApi = {
   bundleUrl: (id) => `${API_BASE_URL}/api/cases/${id}/bundle`,
   projectFileUrl: (id, revision) => `${API_BASE_URL}/api/cases/${id}/project-file` +
     (revision == null ? '' : '?revision_id=' + encodeURIComponent(revision)),
+  downloadProjectFile: async (id, { revision = null, legacy = false } = {}) => {
+    const path = legacy ? `/api/cases/${id}/bundle` : `/api/cases/${id}/project-file`;
+    const params = !legacy && revision != null ? { revision_id: revision } : undefined;
+    const response = await apiClient.get(path, { params, responseType: 'blob' });
+    return {
+      blob: response.data,
+      contentDisposition: response.headers?.['content-disposition'] || '',
+    };
+  },
   chooseSaveLocation: async () => (await apiClient.post('/api/document/save-location')).data.selection,
   saveOpenedFile: async (revision, selection) =>
     (await apiClient.post('/api/document/save', null, {params:{revision_id:revision, selection}})).data,

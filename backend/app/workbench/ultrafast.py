@@ -12,7 +12,7 @@ class DispersionElement(StrictInput):
     length_mm: float = Field(default=0.,ge=0)
     insertion_mm: float = Field(default=0.,ge=0)
     separation_mm: float = Field(default=10.,ge=0)
-    aoi_deg: float = 30.
+    aoi_deg: float = Field(default=30., gt=-90., lt=90.)
     line_density_per_mm: float = Field(default=1200.,gt=0)
     order: int = 1
     passes: int = Field(default=1,ge=1)

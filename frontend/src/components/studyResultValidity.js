@@ -35,7 +35,43 @@ export function assessedCurveTraces(series, output, inputs={}, ui=chineseStudyTe
   });
 }
 
+export function hasDistinctAssessmentReason(assessment) {
+  return Boolean(
+    assessment &&
+    assessment.state !== 'available' &&
+    assessment.state !== 'missing' &&
+    assessment.reason
+  );
+}
+
+export function extractStudyWarnings(output = {}) {
+  const raw = [
+    ...(Array.isArray(output?.warnings) ? output.warnings : []),
+    ...(Array.isArray(output?.model_warnings) ? output.model_warnings : []),
+  ];
+  return [...new Set(raw.filter(v => typeof v === 'string' && v.trim()))];
+}
+
 export function resultContext(output,tablePath,rowIndex) {
   const rows=propertyValue(output,tablePath);
   return Array.isArray(rows)?rows[rowIndex] || {}:{};
+}
+
+const NON_TABULAR_EXT_RE = /\.(png|jpe?g|gif|bmp|webp|tiff?|svg|ico|heic|heif|pgm|ppm|pbm|fits?|npy|npz|pdf|zip|gz|tar|7z|beamweft|mp4|webm|mp3|wav)$/i;
+const TABULAR_EXT_RE = /\.(csv|tsv|txt|dat|xlsx?|ods|tab)$/i;
+
+export function isTabularAttachment(file) {
+  if (!file || typeof file !== 'object') return false;
+  const mime = String(file.mime_type || file.content_type || '').toLowerCase();
+  if (mime.startsWith('image/') || mime.startsWith('audio/') || mime.startsWith('video/') ||
+      mime === 'application/pdf' || mime === 'application/zip') {
+    return false;
+  }
+  const name = String(file.filename || file.relative_path || '').trim();
+  if (NON_TABULAR_EXT_RE.test(name)) return false;
+  if (TABULAR_EXT_RE.test(name)) return true;
+  if (mime.startsWith('text/') || mime.includes('csv') || mime.includes('spreadsheet') || mime.includes('excel')) {
+    return true;
+  }
+  return false;
 }

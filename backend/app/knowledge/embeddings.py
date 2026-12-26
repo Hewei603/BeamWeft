@@ -9,9 +9,13 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from functools import lru_cache
+import logging
 from typing import Any
 
 from ..config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 ASCII_TOKEN_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_./+@%>=:-]*", re.UNICODE)
@@ -99,25 +103,63 @@ def _openai_dense_embedding(text: str) -> dict[str, Any]:
     }
 
 
-def _sentence_transformer_dense_embedding(text: str) -> dict[str, Any]:
-    settings = get_settings()
+@lru_cache(maxsize=2)
+def _load_sentence_transformer(model_name: str):
+    """Load a SentenceTransformer strictly from local cache first; return None on offline/load failure."""
     try:
         from sentence_transformers import SentenceTransformer
-    except ImportError as exc:
-        raise RuntimeError(
-            "EMBEDDING_PROVIDER=sentence_transformers requires sentence-transformers. "
-            "Install it in the backend environment and set EMBEDDING_MODEL, for example BAAI/bge-m3."
-        ) from exc
+    except ImportError:
+        logger.warning(
+            "sentence-transformers is not installed; falling back to local sparse embeddings for %s",
+            model_name,
+        )
+        return None
+    try:
+        return SentenceTransformer(model_name, local_files_only=True)
+    except Exception as exc:
+        logger.warning(
+            "Could not load local SentenceTransformer '%s' (local_files_only=True): %s; "
+            "falling back to local sparse embeddings",
+            model_name,
+            exc,
+        )
+        return None
 
-    model = SentenceTransformer(settings.embedding_model)
-    vector = model.encode(text, normalize_embeddings=True).tolist()
-    return {
-        "kind": "dense",
-        "provider": "sentence_transformers",
-        "model": settings.embedding_model,
-        "dimensions": len(vector),
-        "values": vector,
-    }
+
+def _sentence_transformer_dense_embeddings(texts: list[str]) -> list[dict[str, Any]]:
+    if not texts:
+        return []
+    settings = get_settings()
+    model = _load_sentence_transformer(settings.embedding_model)
+    if model is None:
+        return [_local_sparse_embedding(text) for text in texts]
+    vectors = model.encode(texts, normalize_embeddings=True)
+    return [
+        {
+            "kind": "dense",
+            "provider": "sentence_transformers",
+            "model": settings.embedding_model,
+            "dimensions": len(vec),
+            "values": vec.tolist() if hasattr(vec, "tolist") else list(vec),
+        }
+        for vec in vectors
+    ]
+
+
+def _sentence_transformer_dense_embedding(text: str) -> dict[str, Any]:
+    return _sentence_transformer_dense_embeddings([text])[0]
+
+
+def embed_texts(texts: list[str]) -> list[dict[str, Any]]:
+    if not texts:
+        return []
+    settings = get_settings()
+    provider = settings.embedding_provider.lower()
+    if provider == "openai":
+        return [_openai_dense_embedding(text) for text in texts]
+    if provider in {"sentence_transformers", "sentence-transformers", "local_dense"}:
+        return _sentence_transformer_dense_embeddings(texts)
+    return [_local_sparse_embedding(text) for text in texts]
 
 
 def embed_text(text: str) -> dict[str, Any]:

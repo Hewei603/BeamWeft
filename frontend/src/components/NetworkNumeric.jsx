@@ -12,17 +12,17 @@ const ignoreNotice = () => {};
 function defaultScrubForField(field, value) {
   if (Number.isFinite(value)) return value;
   if (field === 'focal_mm') return 100;
-  if (field === 'radius_mm' || field === 'r1_mm' || field === 'r2_mm') return 200;
+  if (field === 'radius_mm' || field === 'front_radius_mm' || field === 'back_radius_mm' || field === 'r1_mm' || field === 'r2_mm') return 200;
   if (field === 'length_mm') return 50;
   if (field === 'thickness_mm') return 5;
   if (field === 'n') return 1.5;
-  if (field === 'angle_deg' || field === 'aoi_deg') return 0;
+  if (field === 'aoi_deg' || field === 'angle_deg') return 0;
   return 10;
 }
 
 function scrubStepForField(field, value) {
   if (field === 'n') return 0.005;
-  if (field === 'angle_deg' || field === 'aoi_deg') return 0.2;
+  if (field === 'aoi_deg' || field === 'angle_deg') return 0.2;
   if (field === 'gradient_per_mm') return 0.002;
   const mag = Math.abs(Number.isFinite(value) ? value : 10);
   if (mag < 1) return 0.02;

@@ -296,6 +296,19 @@
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
+:root[data-theme="light"] .wb-workspace-context {
+  background: #eef5f4;
+  border-color: rgba(11, 111, 102, 0.28);
+  color: #1f3645;
+}
+:root[data-theme="light"] .wb-workspace-context button {
+  color: #095c54;
+  box-shadow: none;
+}
+:root[data-theme="light"] .wb-workspace-context button:hover:not(:disabled) {
+  color: #053d38;
+  text-decoration: underline;
+}
 :root[data-theme="light"] .wb-answer,
 :root[data-theme="light"] .wb-pending,
 :root[data-theme="light"] .wb-next,
@@ -889,7 +902,6 @@
   color: #85551a;
 }
 :root[data-theme="light"] .study-origins,
-:root[data-theme="light"] .study-binding-summary,
 :root[data-theme="light"] .study-scan-point,
 :root[data-theme="light"] .wb-engineering-parameters,
 :root[data-theme="light"] .scientific-studies :is(.study-advanced-fields, .study-inactive-fields),
@@ -899,12 +911,42 @@
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
+:root[data-theme="light"] .scientific-studies .study-binding-summary,
+:root[data-theme="light"] .study-binding-summary {
+  background: #f0f7f6;
+  border: 1px solid rgba(11, 111, 102, 0.28);
+  border-inline-start: 3px solid #0b6f66;
+  border-radius: 0 6px 6px 0;
+  color: #142736;
+}
+:root[data-theme="light"] .study-binding-summary strong {
+  color: #142736;
+}
+:root[data-theme="light"] .wb-results ul,
+:root[data-theme="light"] .wb-results ol {
+  color: #243b4d;
+}
+:root[data-theme="light"] .study-binding-summary ul,
+:root[data-theme="light"] .study-binding-summary li {
+  color: #243b4d;
+}
+:root[data-theme="light"] .study-binding-summary p {
+  color: #334e61;
+}
 :root[data-theme="light"] .study-conditions,
+:root[data-theme="light"] .study-warnings,
+:root[data-theme="light"] .study-output .study-warnings,
 :root[data-theme="light"] .study-output .study-result-warning,
 :root[data-theme="light"] .study-output .study-plot-validity {
-  background: #fef9ec;
-  border-color: #b45309;
-  color: #7c4f13;
+  background: #fff8e6;
+  border: 1px solid rgba(180, 83, 9, 0.32);
+  border-inline-start: 3px solid #b45309;
+  color: #78350f;
+}
+:root[data-theme="light"] .study-warnings :is(li, p, strong),
+:root[data-theme="light"] .study-output .study-warnings :is(li, p, strong),
+:root[data-theme="light"] .study-output .study-result-warning :is(strong, span) {
+  color: #78350f;
 }
 :root[data-theme="light"] .study-conditions h5 {
   color: #8a5614;
@@ -1231,10 +1273,88 @@
 :root[data-theme="light"] .bench-start p,
 :root[data-theme="light"] .bench-empty-path,
 :root[data-theme="light"] .case-document-context,
+:root[data-theme="light"] .case-document-version,
 :root[data-theme="light"] .project-file-location,
 :root[data-theme="light"] .case-manage-menu small,
 :root[data-theme="light"] .case-file-feedback small {
-  color: #425667;
+  color: #334b5c;
+}
+:root[data-theme="light"] .case-document-dirty {
+  color: #9a5506;
+}
+:root[data-theme="light"] .case-card {
+  background: #ffffff;
+  border-color: rgba(15, 28, 42, 0.16);
+  color: var(--ui-text);
+  box-shadow: 0 1px 4px rgba(15, 28, 42, 0.04);
+}
+:root[data-theme="light"] .case-card:is(:hover, :focus-within, :active, .selected) {
+  background: #f5fbfa;
+  border-color: rgba(11, 111, 102, 0.55);
+  box-shadow: 0 0 0 1px rgba(11, 111, 102, 0.18), 0 6px 18px rgba(15, 28, 42, 0.07);
+}
+:root[data-theme="light"] .case-card h2 a {
+  color: #09645b;
+}
+:root[data-theme="light"] .case-card h2 a:hover {
+  color: #05463f;
+}
+:root[data-theme="light"] .case-card p {
+  color: #33495a;
+}
+:root[data-theme="light"] .case-card-meta {
+  color: #2c4253;
+}
+:root[data-theme="light"] .case-card-meta > span,
+:root[data-theme="light"] .case-card-meta > time {
+  background: #eef3f7;
+  border-color: rgba(15, 28, 42, 0.14);
+  color: #2c4253;
+}
+:root[data-theme="light"] .case-card-actions summary {
+  color: #2d4354;
+}
+:root[data-theme="light"] .case-card-actions summary:is(:hover, :focus-visible),
+:root[data-theme="light"] .case-card-actions[open] > summary {
+  background: #e4f1ef;
+  color: #084f49;
+}
+:root[data-theme="light"] .case-activity {
+  border-left-color: #0b6f66;
+  color: #33495a;
+}
+:root[data-theme="light"] .case-activity.muted-activity {
+  color: #465a6b;
+}
+:root[data-theme="light"] .case-select-panel {
+  background: #ffffff;
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+}
+:root[data-theme="light"] .case-pick {
+  color: var(--ui-text);
+  border-bottom-color: var(--ui-border-subtle);
+}
+:root[data-theme="light"] .case-pick small {
+  color: #465a6b;
+}
+:root[data-theme="light"] .chain-feedback[data-tone="completed"] {
+  background: #ecfaf5;
+  border-color: rgba(13, 122, 89, 0.34);
+  border-inline-start-color: #0d7a59;
+  color: #085a41;
+}
+:root[data-theme="light"] .chain-feedback[data-tone="partial"] {
+  background: #fff8e6;
+  border-color: rgba(180, 83, 9, 0.36);
+  border-inline-start-color: #b45309;
+  color: #78350f;
+}
+:root[data-theme="light"] .chain-feedback[data-tone="failed"] {
+  background: #fef2f2;
+  border-color: rgba(185, 28, 28, 0.36);
+  border-inline-start-color: #b91c1c;
+  color: #991b1b;
 }
 :root[data-theme="light"] .case-file-feedback [role="alert"],
 :root[data-theme="light"] .wb-error,
@@ -1488,4 +1608,672 @@
 }
 :root[data-theme="light"] .bench-empty-axis i::after {
   border-color: #6a8396;
+}
+
+/* ==========================================================================
+   Phase 4 Complete Ceramic Light Mode Sweep (DQ-P1-5: 9 Remaining Surfaces)
+   ========================================================================== */
+
+/* (1) Tables: /inventory sticky header, mini-table, Case 概览 table */
+:root[data-theme="light"] .table-scroll .mini-table thead th,
+:root[data-theme="light"] .mini-table th {
+  background: #eef4f6;
+  color: #142736;
+  border-bottom: 1px solid #cfdce4;
+}
+:root[data-theme="light"] .mini-table td {
+  color: #1b2f3e;
+  border-bottom-color: #e0e8ee;
+}
+:root[data-theme="light"] .mini-table .row-review td {
+  background: #fff9e6;
+}
+:root[data-theme="light"] .case-current-project {
+  background: #f4f8fa;
+  border-color: #cfdce4;
+  color: #142736;
+}
+:root[data-theme="light"] .case-current-project h3 {
+  color: #142736;
+}
+:root[data-theme="light"] .case-current-project p {
+  color: #334e61;
+}
+
+/* (2) /inventory status banner, pills, stat-chips, return dialog */
+:root[data-theme="light"] .component-success {
+  background: #e7f6ef;
+  border-color: #8fd1b5;
+  color: #0c5132;
+}
+:root[data-theme="light"] .component-success small {
+  color: #145a3d;
+}
+:root[data-theme="light"] .inventory-return-dialog {
+  background: #ffffff;
+  border-color: var(--ui-border-strong);
+  color: #142736;
+  box-shadow: 0 20px 50px rgba(15, 28, 42, 0.2);
+}
+:root[data-theme="light"] .inventory-return-dialog::backdrop {
+  background: rgba(15, 28, 42, 0.36);
+}
+:root[data-theme="light"] .stat-chip {
+  background: #f0f8f7;
+  border-color: rgba(11, 111, 102, 0.28);
+  color: #142736;
+}
+:root[data-theme="light"] .stat-chip.band-inside {
+  background: #ecfaf5;
+  border-color: rgba(13, 122, 89, 0.45);
+  color: #085a41;
+}
+:root[data-theme="light"] .stat-chip.band-edge {
+  background: #fff8e6;
+  border-color: rgba(180, 83, 9, 0.42);
+  color: #78350f;
+}
+:root[data-theme="light"] .stat-chip.band-outside {
+  background: #fef2f2;
+  border-color: rgba(185, 28, 28, 0.42);
+  color: #991b1b;
+}
+:root[data-theme="light"] .stat-label {
+  color: #334e61;
+  opacity: 1;
+}
+:root[data-theme="light"] .meta-pill {
+  background: #eef3f7;
+  border-color: #c8d6df;
+  color: #1e3546;
+}
+:root[data-theme="light"] .meta-pill.priority {
+  background: #fff6e0;
+  border-color: #d9a441;
+  color: #784208;
+}
+:root[data-theme="light"] .pill-frontier {
+  background: #e1f5f1;
+  border-color: #0b6f66;
+  color: #074f48;
+}
+:root[data-theme="light"] .result-summary {
+  color: #142736;
+}
+
+/* (3) & (4) 我的元件与组件模型 (ComponentLibrary/Editor/Picker) + 方案与版本 */
+:root[data-theme="light"] .bench-loading {
+  background: #f5f9fb;
+  border-color: #c7d6df;
+  color: #142736;
+}
+:root[data-theme="light"] .bench-loading p {
+  color: #334e61;
+}
+:root[data-theme="light"] .bench-tool-heading {
+  background: #f4f8fa;
+  border-bottom-color: #cfdce4;
+  color: #142736;
+}
+:root[data-theme="light"] .bench-tool-heading strong {
+  color: #142736;
+}
+:root[data-theme="light"] .bench-tool-heading button {
+  background: #ffffff;
+  border-color: #b8cad4;
+  color: #095e56;
+  box-shadow: none;
+}
+:root[data-theme="light"] .bench-tool-heading button:hover:not(:disabled) {
+  background: #e6f4f2;
+  border-color: #0b6f66;
+}
+:root[data-theme="light"] .bench-tool-body :is(input:not([type="checkbox"]), select, textarea) {
+  background: #ffffff;
+  color: #142736;
+  border-color: #b8cad4;
+}
+:root[data-theme="light"] .bench-tool-body :is(label, p, small, legend) {
+  color: #2f4657;
+}
+:root[data-theme="light"] .library-tabs button {
+  background: #eef3f7;
+  border-color: #c4d3dc;
+  color: #2a4050;
+  box-shadow: none;
+}
+:root[data-theme="light"] .library-tabs button[aria-pressed="true"] {
+  background: #dff3ef;
+  border-color: #0b6f66;
+  color: #074f48;
+}
+:root[data-theme="light"] .op-variants > summary {
+  color: #1e3546;
+}
+:root[data-theme="light"] .model-input-differences p,
+:root[data-theme="light"] .model-input-differences small {
+  color: #334e61;
+}
+:root[data-theme="light"] .model-input-differences :is(th, td) {
+  border-bottom-color: #d5e1e8;
+  color: #1b2f3e;
+}
+:root[data-theme="light"] .component-editor,
+:root[data-theme="light"] .component-picker {
+  background: #f8fbfc;
+  border-color: #c5d4de;
+  color: #142736;
+}
+:root[data-theme="light"] .component-heading h3,
+:root[data-theme="light"] .component-preview h4 {
+  color: #142736;
+}
+:root[data-theme="light"] .component-heading p,
+:root[data-theme="light"] .component-help,
+:root[data-theme="light"] .component-inventory-summary,
+:root[data-theme="light"] .component-op-toolbar p,
+:root[data-theme="light"] .component-target-summary,
+:root[data-theme="light"] .component-preview-empty {
+  color: #334e61;
+}
+:root[data-theme="light"] .component-editor :is(input, select, textarea),
+:root[data-theme="light"] .component-picker :is(input, select, textarea) {
+  background: #ffffff;
+  color: #142736;
+  border-color: #b8cad4;
+}
+:root[data-theme="light"] .component-editor input::placeholder,
+:root[data-theme="light"] .component-picker input::placeholder {
+  color: #6b7f8e;
+}
+:root[data-theme="light"] .component-segment,
+:root[data-theme="light"] .component-card,
+:root[data-theme="light"] .component-preview,
+:root[data-theme="light"] .component-photo {
+  background: #ffffff;
+  border-color: #cfdce4;
+  color: #142736;
+}
+:root[data-theme="light"] .component-row > button,
+:root[data-theme="light"] .component-segment > button {
+  background: #eef3f7;
+  border-color: #b8cad4;
+  color: #1c3140;
+}
+:root[data-theme="light"] .component-total {
+  background: #e7f6ef;
+  border-color: #8fd1b5;
+}
+:root[data-theme="light"] .component-total small {
+  color: #1f553c;
+}
+:root[data-theme="light"] .component-total strong {
+  color: #0b5336;
+}
+:root[data-theme="light"] .component-total[data-pending] {
+  background: #eef3f7;
+  border-color: #c2d0d9;
+}
+:root[data-theme="light"] .component-total[data-pending] :is(small, strong) {
+  color: #334e61;
+}
+:root[data-theme="light"] .component-check {
+  color: #6e4610;
+}
+:root[data-theme="light"] .component-warning,
+:root[data-theme="light"] .component-boundary {
+  background: #fff8e6;
+  border-color: #d9a441;
+  border-left-color: #b45309;
+  color: #78350f;
+}
+:root[data-theme="light"] .component-error {
+  background: #fef2f2;
+  border-left-color: #b91c1c;
+  color: #991b1b;
+}
+:root[data-theme="light"] .component-absorber,
+:root[data-theme="light"] .component-coatings {
+  border-color: #c8d6df;
+  background: #f5f9fb;
+}
+:root[data-theme="light"] .component-absorber > summary,
+:root[data-theme="light"] .component-coatings > summary {
+  color: #7c4f13;
+}
+:root[data-theme="light"] .component-absorber p,
+:root[data-theme="light"] .component-coatings p,
+:root[data-theme="light"] .component-preview dt,
+:root[data-theme="light"] .component-stock-list small,
+:root[data-theme="light"] .component-prediction caption,
+:root[data-theme="light"] .component-prediction small,
+:root[data-theme="light"] .component-photo > p {
+  color: #334e61;
+}
+:root[data-theme="light"] .component-tabs button {
+  background: #eef3f7;
+  border-color: #c2d0d9;
+  color: #243b4d;
+  box-shadow: none;
+}
+:root[data-theme="light"] .component-tabs button.active {
+  background: #dff3ef;
+  border-color: #0b6f66;
+  color: #074f48;
+}
+:root[data-theme="light"] .component-stock-list > button {
+  background: #ffffff;
+  border-color: #c7d6df;
+  color: #142736;
+  box-shadow: none;
+}
+:root[data-theme="light"] .component-stock-list > button.selected {
+  background: #e8f7f4;
+  border-color: #0b6f66;
+}
+:root[data-theme="light"] .component-prediction {
+  background: #f5f9fb;
+  border-color: #c7d6df;
+}
+:root[data-theme="light"] .component-prediction :is(td, th) {
+  border-bottom-color: #d7e2e9;
+  color: #142736;
+}
+:root[data-theme="light"] .component-picker .stock-skip {
+  color: #095e56;
+  box-shadow: none;
+}
+
+/* (5) 设置 → 模型设置 (AgentSettings modal) */
+:root[data-theme="light"] .agent-settings-dialog {
+  background: #ffffff;
+  border-color: var(--ui-border-strong);
+  color: #142736;
+  box-shadow: 0 24px 60px rgba(15, 28, 42, 0.22);
+}
+:root[data-theme="light"] .agent-settings-dialog::backdrop {
+  background: rgba(15, 28, 42, 0.38);
+}
+:root[data-theme="light"] .agent-settings {
+  background: #f8fbfc;
+  border-color: #c7d6df;
+  color: #142736;
+}
+:root[data-theme="light"] .agent-settings-heading h2 {
+  color: #142736;
+}
+:root[data-theme="light"] .agent-settings-hint,
+:root[data-theme="light"] .agent-settings-footnote,
+:root[data-theme="light"] .wb-agent-profile {
+  color: #334e61;
+}
+:root[data-theme="light"] .agent-settings-status {
+  background: #e7f6ef;
+  color: #0c5132;
+}
+:root[data-theme="light"] .agent-settings-status.is-demo {
+  background: #fff6e0;
+  color: #7c4a08;
+}
+:root[data-theme="light"] .agent-settings-advanced summary {
+  color: #095e56;
+}
+:root[data-theme="light"] .agent-settings-success {
+  color: #0c5132;
+}
+:root[data-theme="light"] .agent-settings-cli code {
+  color: #094f49;
+  background: #eaf2f6;
+  padding: .08rem .32rem;
+  border-radius: 4px;
+}
+:root[data-theme="light"] .agent-model-options {
+  border-left-color: #c5d4de;
+  color: #334e61;
+}
+:root[data-theme="light"] .agent-settings a {
+  color: #09645b;
+}
+
+/* (6) /lab-documents + shared .form-label / form controls */
+:root[data-theme="light"] .form-label {
+  color: #1a2d3d;
+}
+:root[data-theme="light"] .form-input,
+:root[data-theme="light"] .form-textarea,
+:root[data-theme="light"] .form-select {
+  background: #ffffff;
+  color: #142736;
+  border-color: #b8cad4;
+}
+:root[data-theme="light"] .lab-docs-header h1,
+:root[data-theme="light"] .lab-docs-list-header h2 {
+  color: #142736;
+}
+:root[data-theme="light"] .lab-docs-subtitle {
+  color: #334e61;
+}
+:root[data-theme="light"] .lab-docs-dropzone {
+  background: #f5f9fb;
+  border-color: #8ea5b5;
+}
+:root[data-theme="light"] .lab-docs-dropzone:is(:hover, .dragover) {
+  background: #ecf7f5;
+  border-color: #0b6f66;
+}
+:root[data-theme="light"] .lab-docs-dropzone-text,
+:root[data-theme="light"] .lab-docs-filename {
+  color: #142736;
+}
+:root[data-theme="light"] .lab-docs-dropzone-hint {
+  color: #3b5365;
+}
+:root[data-theme="light"] .lab-docs-uploading {
+  color: #09645b;
+}
+:root[data-theme="light"] .lab-docs-error {
+  background: #fef2f2;
+  border-color: #f3b3ae;
+  color: #991b1b;
+}
+:root[data-theme="light"] .lab-docs-count {
+  background: #e6eef3;
+  color: #2c4253;
+}
+:root[data-theme="light"] .lab-docs-empty {
+  border-color: #cfdce4;
+  color: #334e61;
+  background: #f8fbfc;
+}
+:root[data-theme="light"] .lab-docs-table th {
+  color: #243b4d;
+  background: #eef4f6;
+  border-bottom-color: #cfdce4;
+}
+:root[data-theme="light"] .lab-docs-table td {
+  color: #1a2d3d;
+  border-bottom-color: #e2e9ee;
+}
+:root[data-theme="light"] .lab-docs-table tr:hover td {
+  background: #f2f8f7;
+}
+:root[data-theme="light"] .lab-docs-badge {
+  background: #e8f1fb;
+  color: #1d4ed8;
+}
+:root[data-theme="light"] .lab-docs-delete-btn {
+  background: #ffffff;
+  border-color: #e6a8a4;
+  color: #b91c1c;
+}
+:root[data-theme="light"] .lab-docs-delete-btn:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* (7) & (8) /literature results, Generated Plan/Report, disclaimers & cavity report */
+:root[data-theme="light"] .disclaimer {
+  background: #fff8e6;
+  border-color: #d9a441;
+  color: #78350f;
+}
+:root[data-theme="light"] .muted {
+  color: #465a6b;
+}
+:root[data-theme="light"] .generated-header,
+:root[data-theme="light"] .generated-section,
+:root[data-theme="light"] .generated-meta-row {
+  background: #ffffff;
+  border-color: #cfdce4;
+  color: #142736;
+}
+:root[data-theme="light"] .generated-card,
+:root[data-theme="light"] .step-item {
+  background: #f6f9fb;
+  border-color: #d3e0e7;
+  color: #142736;
+}
+:root[data-theme="light"] .generated-header h2,
+:root[data-theme="light"] .generated-section h3,
+:root[data-theme="light"] .generated-card h4,
+:root[data-theme="light"] .generated-card-title,
+:root[data-theme="light"] .generated-subsection h4 {
+  color: #142736;
+}
+:root[data-theme="light"] .generated-summary,
+:root[data-theme="light"] .generated-value,
+:root[data-theme="light"] .report-section-body,
+:root[data-theme="light"] .generated-list,
+:root[data-theme="light"] .step-body {
+  color: #2a4050;
+}
+:root[data-theme="light"] .generated-label {
+  color: #095e56;
+}
+:root[data-theme="light"] .cavity-plot {
+  background: #f5f9fb;
+  border-color: #cfdce4;
+}
+:root[data-theme="light"] .cavity-figure h4,
+:root[data-theme="light"] .cavity-quantities h4,
+:root[data-theme="light"] .cavity-model-notes strong {
+  color: #142736;
+}
+:root[data-theme="light"] .cavity-diagram .chart-note,
+:root[data-theme="light"] .power-chart .chart-note {
+  fill: #2c4253;
+}
+:root[data-theme="light"] .cavity-diagram .element-label {
+  fill: #142736;
+}
+:root[data-theme="light"] .cavity-diagram .mirror {
+  stroke: #1e3546;
+}
+:root[data-theme="light"] .cavity-legend,
+:root[data-theme="light"] .cavity-figure .diagram-caption,
+:root[data-theme="light"] .cavity-readings dt,
+:root[data-theme="light"] .cavity-thermal dt,
+:root[data-theme="light"] .cavity-readings small,
+:root[data-theme="light"] .cavity-thermal .cavity-thermal-method,
+:root[data-theme="light"] .cavity-positions,
+:root[data-theme="light"] .cavity-model-note,
+:root[data-theme="light"] .cavity-model-notes p,
+:root[data-theme="light"] .cavity-original-summary {
+  color: #334e61;
+}
+:root[data-theme="light"] .cavity-readings > div,
+:root[data-theme="light"] .cavity-model-notes {
+  border-color: #d5e1e8;
+}
+:root[data-theme="light"] .cavity-stable {
+  color: #0a6a4a;
+}
+
+/* (8b) 实验资料 (BeamStudy, MeasurementView, OpticalProject object browser) */
+:root[data-theme="light"] .beam-study,
+:root[data-theme="light"] .measurement-view {
+  background: #f6f9fb;
+  border-color: #c7d6df;
+  color: #142736;
+}
+:root[data-theme="light"] .beam-study summary,
+:root[data-theme="light"] .measurement-view summary {
+  color: #095e56;
+  font-weight: 550;
+}
+:root[data-theme="light"] .beam-study :is(input:not([type="checkbox"]), select),
+:root[data-theme="light"] .measurement-fields :is(input, select) {
+  background: #ffffff;
+  color: #142736;
+  border-color: #b8cad4;
+}
+:root[data-theme="light"] .measurement-fields label,
+:root[data-theme="light"] .measurement-checksum {
+  color: #334e61;
+}
+:root[data-theme="light"] .measurement-extrema button {
+  background: #ffffff;
+  border-color: #c5d4de;
+  color: #243b4d;
+}
+:root[data-theme="light"] .measurement-extrema strong {
+  color: #095e56;
+}
+:root[data-theme="light"] .beam-fit-result {
+  border-top-color: #cfdce4;
+}
+:root[data-theme="light"] .beam-fit-result .beam-fit-caution {
+  color: #8a4b06;
+}
+:root[data-theme="light"] .fit-figure svg {
+  background: #ffffff;
+  border: 1px solid #d5e1e8;
+}
+:root[data-theme="light"] .fit-figure text {
+  fill: #243b4d;
+}
+:root[data-theme="light"] .fit-holdout {
+  background: #eef6f6;
+  border-inline-start-color: #0b6f66;
+}
+:root[data-theme="light"] .fit-holdout details > summary {
+  color: #095e56;
+}
+:root[data-theme="light"] .op-workspace,
+:root[data-theme="light"] .op-evidence {
+  color: #1e3546;
+}
+:root[data-theme="light"] .op-workspace :is(input, select, textarea) {
+  background: #ffffff;
+  color: #142736;
+  border-color: #b8cad4;
+}
+:root[data-theme="light"] .op-elements article,
+:root[data-theme="light"] .op-object-browser,
+:root[data-theme="light"] .op-object-inspector {
+  background: #f6f9fb;
+  border-color: #c7d6df;
+  color: #142736;
+}
+:root[data-theme="light"] .op-elements strong,
+:root[data-theme="light"] .op-object-heading h4,
+:root[data-theme="light"] .op-object-inspector h4 {
+  color: #142736;
+}
+:root[data-theme="light"] .op-elements small,
+:root[data-theme="light"] .op-object-heading p,
+:root[data-theme="light"] .op-object-inspector dt,
+:root[data-theme="light"] .op-object-names,
+:root[data-theme="light"] .op-object-inspector .wb-row > span,
+:root[data-theme="light"] .op-object-list small {
+  color: #334e61;
+}
+:root[data-theme="light"] .op-object-list button,
+:root[data-theme="light"] .op-object-ports button {
+  background: #ffffff;
+  border-color: #c7d6df;
+  color: #142736;
+}
+:root[data-theme="light"] .op-object-list button.selected {
+  background: #e6f6f3;
+  border-color: #0b6f66;
+  box-shadow: inset 3px 0 #0b6f66;
+}
+:root[data-theme="light"] .op-object-inspector a,
+:root[data-theme="light"] .op-object-inspector details summary,
+:root[data-theme="light"] .op-editor summary,
+:root[data-theme="light"] .op-table summary,
+:root[data-theme="light"] .op-settings > summary,
+:root[data-theme="light"] .op-wavefront > summary,
+:root[data-theme="light"] .op-evidence > summary {
+  color: #095e56;
+}
+:root[data-theme="light"] .op-notice {
+  background: #e7f6ef;
+  color: #0c5132;
+}
+
+/* (9) Collapsible action links (使用这一来源的计算, 可调用工具与计算范围, etc.) */
+:root[data-theme="light"] .study-usage {
+  background: #f6f9fb;
+  border-color: #c7d6df;
+}
+:root[data-theme="light"] .study-usage summary,
+:root[data-theme="light"] .study-state-value summary,
+:root[data-theme="light"] .study-search :is(.search-pair, .study-tolerance, .study-adjustment) > summary,
+:root[data-theme="light"] .wb-legacy-details > summary,
+:root[data-theme="light"] .wb-legacy-details[open] > summary,
+:root[data-theme="light"] .bench-live-study > summary,
+:root[data-theme="light"] .bench-aperture > summary {
+  color: #095e56;
+  font-weight: 550;
+}
+:root[data-theme="light"] .study-usage small,
+:root[data-theme="light"] .usage-list small,
+:root[data-theme="light"] .study-replay small,
+:root[data-theme="light"] .study-project-basis,
+:root[data-theme="light"] .study-origins small,
+:root[data-theme="light"] .study-search small,
+:root[data-theme="light"] .study-state-value caption,
+:root[data-theme="light"] .study-state-value tbody th {
+  color: #334e61;
+}
+:root[data-theme="light"] .study-search th {
+  color: #142736;
+  background: #eef4f6;
+}
+:root[data-theme="light"] .study-original-list li button,
+:root[data-theme="light"] .element-order button {
+  background: #ffffff;
+  border-color: #b8cad4;
+  color: #142736;
+}
+:root[data-theme="light"] .draft-review {
+  background: #fff9ec;
+  border-color: #d9a441;
+  color: #142736;
+}
+:root[data-theme="light"] .draft-differences {
+  color: #334e61;
+}
+:root[data-theme="light"] .bench-held-positions {
+  background: #fff8e6;
+  border-inline-start-color: #b45309;
+  color: #142736;
+}
+:root[data-theme="light"] .bench-held-positions bdi {
+  color: #78350f;
+}
+:root[data-theme="light"] .bench-live-study .study-result-warning {
+  background: #fff8e6;
+  border-inline-start-color: #b45309;
+  color: #78350f;
+}
+:root[data-theme="light"] .bench-more-inputs,
+:root[data-theme="light"] .bench-live-study .study-model-assumptions {
+  color: #334e61;
+}
+:root[data-theme="light"] .bench-readings svg text {
+  fill: #142736;
+}
+:root[data-theme="light"] .bench-readings svg rect {
+  fill: #eef5f4;
+  stroke: #0b6f66;
+}
+:root[data-theme="light"] .study-row-error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+:root[data-theme="light"] .study-row-warning {
+  background: #fff8e6;
+  color: #78350f;
+}
+:root[data-theme="light"] .adjustment-status.pass {
+  color: #085a41;
+}
+:root[data-theme="light"] .adjustment-status.outside {
+  color: #9a3412;
+}
+:root[data-theme="light"] .adjustment-status.unknown {
+  color: #784208;
 }

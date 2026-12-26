@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {useLanguage} from '../LanguageContext';
+import {useLanguage, useUiText} from '../LanguageContext';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api/workbench';
@@ -49,9 +49,9 @@ function DesignOriginLink({ origin, caseId }) {
   </Link></p>;
 }
 
-function preservedDraftNotice(caseId, requested) {
-  return <>此标签页保留了尚未保存的编辑。 <Link target="_blank" rel="noopener" to={`/cases/${caseId}?model_revision=${requested}`}>
-    在新标签页打开光路 #{requested}
+function preservedDraftNotice(caseId, requested, ui = zh => zh) {
+  return <>{ui('此标签页保留了尚未保存的编辑。','This tab holds unsaved draft edits.')} <Link target="_blank" rel="noopener" to={`/cases/${caseId}?model_revision=${requested}`}>
+    {ui(`在新标签页打开光路 #${requested}`, `Open optical path #${requested} in a new tab`)}
   </Link></>;
 }
 
@@ -94,6 +94,7 @@ function ObjectPorts({object, network, inspect}) {
 
 export default function OpticalProject({ caseId, fileActions, onUseQuantity, onOpenStudy, savedStudyId, benchHost, files, showProject, openFiles, benchChat, onAsk, onProjectChanged, onModelView, pending = false, activeTask, refreshToken, reportedHead, defaultRevision, availableAlternatives }) {
   const {t}=useLanguage();
+  const ui=useUiText();
   const [search, setSearch] = useSearchParams();
   const openingRevision = search.get('model_revision');
   const clearOpeningRevision = () => {
@@ -285,7 +286,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       if (latest && record.raw == null && !record.positionEntries?.length && equalValues(latest.current?.project, record.project)) {
         cache.clear();
         if (requested != null && requested !== latestId) cache.store({selectionOnly:true, source:requested});
-        accept(requested == null ? latest : initial); setDraftNotice('已确认上次编辑的内容保存到了当前版本。');
+        accept(requested == null ? latest : initial); setDraftNotice(['已确认上次编辑的内容保存到了当前版本。','Confirmed your previous edits are saved in the current revision.']);
         if (requested != null) clearOpeningRevision();
         return;
       }
@@ -299,7 +300,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       setRaw(record.raw);
       positionBuffer.current = record.positionEntries || [];
       setPositionEntries(positionBuffer.current);
-      setDraftNotice(requested == null ? '已恢复这个标签页上次编辑的草稿。' : preservedDraftNotice(caseId, requested));
+      setDraftNotice(requested == null ? ['已恢复这个标签页上次编辑的草稿。','Restored unsaved draft edits from this tab.'] : { caseId, requested });
       setError(''); setMap(null);
       if (latest) setIncoming({...latest, draftBase:record.base});
       if (requested != null) clearOpeningRevision();
@@ -435,7 +436,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     const leavingSource = draft.system.mode === 'single_pass';
     if (leavingSource) deferredLaunch.current.set(next,launchSettings(draft.system));
     edit(next);
-    if (leavingSource) setDraftNotice('腔内光束由本征模决定。保存前切回单程，可恢复刚才的入射光设置。');
+    if (leavingSource) setDraftNotice(['腔内光束由本征模决定。保存前切回单程，可恢复刚才的入射光设置。','Intracavity beam is set by resonator eigenmodes. Switch back to single-pass before saving to restore your input beam settings.']);
   };
   const changeElement = (index, key, value) => edit({ ...draft, system: { ...draft.system, elements: draft.system.elements.map((e, i) => i === index ? withElementParameter(e,key,value,draft.system.wavelength_nm) : e) } });
   const current = state?.current;
@@ -525,12 +526,12 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     history.edit(target.current.project,'应用工程修订');
     accept(target,true);
     if (equalValues(project, target.current.project)) {
-      cache.clear(); setDraftNotice('已采用当前已存版本。'); return;
+      cache.clear(); setDraftNotice(['已采用当前已存版本。','Adopted the current saved revision.']); return;
     }
     editEpoch.current++;
     history.edit(project, '合并本地修改'); setMap(null);
     cache.store({ head: head.current, source: head.current, base: history.base, project, raw: null });
-    setDraftNotice('已把核对后的改动放入草稿。请查看光路后保存工程版本。');
+    setDraftNotice(['已把核对后的改动放入草稿。请查看光路后保存工程版本。','Merged reviewed edits into draft. Inspect the path and save a revision.']);
   };
   const downloadDraft = () => download(`case-${caseId}-draft.json`, {case_id: caseId, source_revision_id: current?.revision_id ?? null,
     base_revision_id: baseId, project: draft, ...(raw != null ? {unapplied_json:raw} : {}),
@@ -792,9 +793,9 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
         ? ' 从'+(activeTask.model_basis.kind==='draft'?'快照':'工程')+' #'+activeTask.model_basis.revision_id+' 开始'
         : activeTask.model_basis?.kind==='empty' ? ' 从空白光路开始' : ''}。{activeTask.execution_owner_state==='unverified' && '任务状态待核对。'}</> : '正在提交 Agent 任务。'}
       {t('caseDetail.versionSaveWhileAgent')}</p>}
-    {draftNotice && <p role="status" className="bench-hint">{draftNotice}</p>}
-    {cache.warning && <p role="alert">{cache.warning} <button onClick={downloadDraft}>导出草稿</button></p>}
-    {raw != null && <p role="status">完整模型有尚未应用的文本。请先应用模型编辑，或<button onClick={() => editRaw(null)}>舍弃文本修改</button>。</p>}
+    {draftNotice && <p role="status" className="bench-hint">{Array.isArray(draftNotice) ? ui(...draftNotice) : draftNotice?.requested != null ? preservedDraftNotice(draftNotice.caseId, draftNotice.requested, ui) : draftNotice}</p>}
+    {cache.warning && <p role="alert">{cache.warning} <button onClick={downloadDraft}>{ui('导出草稿','Export draft')}</button></p>}
+    {raw != null && <p role="status">{ui('完整模型有尚未应用的文本。请先应用模型编辑，或','The raw JSON model has unapplied text. Apply the edit first, or ')}<button onClick={() => editRaw(null)}>{ui('舍弃文本修改','discard text edits')}</button>{ui('。','.')}</p>}
     {mergePlan && <DraftReview key={incoming.current.revision_id} plan={mergePlan} latestId={incoming.current.revision_id}
       disabled={busy || raw != null || positionPending} onDownload={downloadDraft} onApply={applyMerge} />}
   </>;

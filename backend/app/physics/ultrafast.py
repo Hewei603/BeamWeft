@@ -2,17 +2,42 @@
 import math
 import numpy as np
 
-from .materials import n_real, dispersion_derivatives, gvd_fs2_per_mm, tod_fs3_per_mm, resolve_material, load_materials
+from .materials import MaterialError, index_info, n_real, dispersion_derivatives, gvd_fs2_per_mm, tod_fs3_per_mm, resolve_material, load_materials
 from .tmm import phase_dispersion
 from .coating_tool import _read_stack
 
 C = .000299792458  # mm/fs
 
 
+def _validate_dispersion_material(material, wavelength_nm, temperature_c, warnings=None):
+    try:
+        info = index_info(material, wavelength_nm, temperature_c)
+    except MaterialError as exc:
+        raise ValueError(
+            f"材料库中未找到「{material}」，请改用已注册材料（如 fused_silica、bk7、sapphire_o）。"
+        ) from exc
+    if not math.isfinite(info.n):
+        raise ValueError(
+            f"材料「{info.material}」的色散公式在 {wavelength_nm:g} nm 处无有效实折射率解（超出透过波段或接近吸收极点），请核对波长或材料。"
+        )
+    if not info.in_range and warnings is not None:
+        note = f"{info.material} 的色散在 {wavelength_nm:g} nm 超出标定区间，使用模型外推值。"
+        if note not in warnings:
+            warnings.append(note)
+    return info
+
+
 def grating_dispersion(wavelength_nm, line_density_per_mm, separation_mm, aoi_deg, passes=1, order=1):
+    if not (-90.0 < aoi_deg < 90.0):
+        raise ValueError(f"光栅入射角 aoi_deg={aoi_deg:g}° 须严格落在 (-90°, 90°) 内。")
     wavelength = wavelength_nm*1e-6
     pitch = 1/line_density_per_mm
     sin_beta = order*wavelength/pitch-math.sin(math.radians(aoi_deg))
+    if abs(sin_beta) >= 1.0:
+        raise ValueError(
+            f"光栅衍射级次 m={order} 在波长 {wavelength_nm:g} nm、刻线密度 {line_density_per_mm:g} mm⁻¹、"
+            f"入射角 {aoi_deg:g}° 下为消逝波或掠射（|sin β|={abs(sin_beta):.4g} ≥ 1），无传播衍射级。"
+        )
     cosine = math.sqrt(1-sin_beta**2)
     gdd = -passes*separation_mm*order**2*wavelength**3/(math.tau*C**2*pitch**2*cosine**3)
     tod = -3*gdd*wavelength/(math.tau*C)*(1+order*wavelength*sin_beta/(pitch*cosine**2))
@@ -98,10 +123,18 @@ def compress(p):
         if el.kind=="grating_pair":
             b2,b3=grating_dispersion(p.wavelength_nm,el.line_density_per_mm,el.separation_mm,el.aoi_deg,el.passes,el.order)
         elif el.kind=="prism_pair":
-            b2,b3=prism_dispersion(el.material,p.wavelength_nm,el.temperature_c,el.separation_mm,el.insertion_mm,el.passes)
+            _validate_dispersion_material(el.material, p.wavelength_nm, el.temperature_c, warnings)
+            try:
+                b2,b3=prism_dispersion(el.material,p.wavelength_nm,el.temperature_c,el.separation_mm,el.insertion_mm,el.passes)
+            except (ValueError, ZeroDivisionError) as exc:
+                raise ValueError(f"棱镜对材料「{el.material}」在 {p.wavelength_nm:g} nm 处色散求导失败，请核对波长与材料透过波段。") from exc
         elif el.kind=="material":
-            b2=el.passes*el.length_mm*gvd_fs2_per_mm(el.material,p.wavelength_nm,el.temperature_c)
-            b3=el.passes*el.length_mm*tod_fs3_per_mm(el.material,p.wavelength_nm,el.temperature_c)
+            _validate_dispersion_material(el.material, p.wavelength_nm, el.temperature_c, warnings)
+            try:
+                b2=el.passes*el.length_mm*gvd_fs2_per_mm(el.material,p.wavelength_nm,el.temperature_c)
+                b3=el.passes*el.length_mm*tod_fs3_per_mm(el.material,p.wavelength_nm,el.temperature_c)
+            except (ValueError, ZeroDivisionError) as exc:
+                raise ValueError(f"材料「{el.material}」在 {p.wavelength_nm:g} nm 处色散求导失败，请核对波长与材料透过波段。") from exc
         else:
             b2,b3=el.gdd_fs2*el.passes,el.tod_fs3*el.passes
             if el.stack is not None:
@@ -187,4 +220,16 @@ def propagate_pulse(p):
         result["second_energy_j"] = float(np.sum(abs(fields[1])**2)*(times[1]-times[0])*1e-15)
         incident_width=_fwhm(times,abs(field)**2)
         result["walkoff_length_mm"] = incident_width/abs(p.gvm_fs_per_mm) if p.gvm_fs_per_mm and incident_width else None
-    return {"status":"completed","initial_energy_j":initial_energy,**result}
+    warnings = []
+    optical_cycle_fs = p.wavelength_nm / (C * 1e6)
+    if result.get("pulse_fwhm_fs") is not None and result["pulse_fwhm_fs"] < 2.0 * optical_cycle_fs:
+        warnings.append(
+            f"输出脉宽 ({result['pulse_fwhm_fs']:.3g} fs) 已低于 2 个光周期（{2.0 * optical_cycle_fs:.3g} fs），"
+            "慢变包络近似（SVEA）不再适用，请核对非线性强度、色散或步长。"
+        )
+    spec = result.get("spectral_density") or []
+    if len(spec) >= 16:
+        peak_spec = max(spec)
+        if peak_spec > 0 and max(spec[0], spec[-1]) > 1e-3 * peak_spec:
+            warnings.append("频谱已扩展至 FFT 采样边界，存在频域混叠，请减小时间步长或增加采样点数。")
+    return {"status":"completed","warnings":warnings,"initial_energy_j":initial_energy,**result}

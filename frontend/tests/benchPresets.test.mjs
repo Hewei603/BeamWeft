@@ -9,6 +9,7 @@ import {
   attachFrontPumpArm,
   canBypassElement,
   duplicateOptic,
+  filterPaletteItems,
   firstElementShiftControl,
   isElementBypassed,
   shiftFirstElementGap,
@@ -138,4 +139,25 @@ test('duplicateOptic, appendElementGroup, and attachFrontPumpArm preserve cavity
   assert.equal(pumped.project.incident_paths.length, 1);
   assert.equal(pumped.project.incident_paths[0].wavelength_nm, 808);
   assert.equal(pumped.project.incident_paths[0].shared_interactions[plano.system.elements[0].uid], 'transmit_thin');
+});
+
+test('filterPaletteItems matches Chinese and English optics aliases including 反射镜, 腔镜, 透镜, 晶体', () => {
+  const mirrors = filterPaletteItems(PALETTE_ITEMS, { query: '反射镜' });
+  const mirrorIds = mirrors.map(i => i.id);
+  for (const id of ['mirror_flat', 'mirror_concave', 'mirror_convex', 'mirror_oc', 'custom_dichroic']) {
+    assert.ok(mirrorIds.includes(id), `expected 反射镜 search to match ${id}`);
+  }
+
+  for (const [term, expectedId] of [
+    ['腔镜', 'mirror_concave'],
+    ['镜片', 'plate'],
+    ['透镜', 'lens_thin'],
+    ['晶体', 'gain_crystal'],
+    ['mirror', 'mirror_flat'],
+    ['lens', 'lens_thick'],
+    ['crystal', 'nonlinear_crystal'],
+  ]) {
+    const matched = filterPaletteItems(PALETTE_ITEMS, { query: term });
+    assert.ok(matched.some(item => item.id === expectedId), `query "${term}" should match ${expectedId}`);
+  }
 });

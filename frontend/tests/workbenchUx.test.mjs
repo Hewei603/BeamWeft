@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {formatQuantity, significant, tidyNumbers} from '../src/components/formatQuantity.js';
 import {layoutCallouts, textWidth} from '../src/components/calloutLayout.js';
-import {runHighlights, scalarPorts} from '../src/components/chainRunSummary.js';
+import {chainRunNotice, runHighlights, scalarPorts} from '../src/components/chainRunSummary.js';
+import {commitCaseTitleRename, createInlineTitleGuard} from '../src/pages/inlineTitleCommit.js';
 
 test('formatQuantity scales SI units cleanly without altering dimensionless or length conventions', () => {
   assert.equal(formatQuantity(2.4898784987e-5, 'J'), '24.90 µJ');
@@ -76,4 +77,120 @@ test('runHighlights extracts published receiver channels and flags non-completed
 
   const scalars = scalarPorts(run.nodes[1].outputs);
   assert.equal(scalars.length, 2);
+});
+
+test('chainRunNotice distinguishes completed, partial, and failed system runs with failed/blocked node counts', () => {
+  assert.deepEqual(
+    chainRunNotice({ id: 12, status: 'completed', nodes: [{ uid: 'a', status: 'completed' }] }),
+    {
+      notice: ['全链路计算完成 #12', 'System simulation complete #12'],
+      tone: 'completed',
+      role: 'status',
+    }
+  );
+
+  assert.deepEqual(
+    chainRunNotice({
+      id: 15,
+      status: 'partial',
+      nodes: [
+        { uid: 'osc', status: 'completed' },
+        { uid: 'amp', status: 'failed' },
+        { uid: 'shg', status: 'blocked' },
+      ],
+    }),
+    {
+      notice: [
+        '全链路部分完成 #15（2 个节点失败/受阻）',
+        'System simulation partially completed #15 (2 failed/blocked)',
+      ],
+      tone: 'partial',
+      role: 'status',
+    }
+  );
+
+  assert.deepEqual(
+    chainRunNotice({
+      id: 18,
+      status: 'failed',
+      nodes: [{ uid: 'osc', status: 'failed' }],
+    }),
+    {
+      notice: [
+        '全链路计算失败 #18（1 个节点失败/受阻）',
+        'System simulation failed #18 (1 failed/blocked)',
+      ],
+      tone: 'failed',
+      role: 'alert',
+    }
+  );
+});
+
+test('inline project title rename submits once on Enter+blur, ignores Escape+blur, and updates expected title', async () => {
+  const guard = createInlineTitleGuard();
+  const patchCalls = [];
+  let shownTitle = '初始工程';
+
+  const updateDetails = async (id, payload) => {
+    patchCalls.push({ id, payload });
+    return { id, title: payload.changes.title };
+  };
+
+  // Enter followed synchronously by unmount blur submits PATCH only once (zero 409 Conflict)
+  guard.beginEdit();
+  const enterPromise = commitCaseTitleRename({
+    guard,
+    draft: '  1064nm 端泵谐振腔  ',
+    currentTitle: shownTitle,
+    caseId: 7,
+    updateDetails,
+    onOptimistic: next => { shownTitle = next; },
+  });
+  const blurResult = await commitCaseTitleRename({
+    guard,
+    draft: '  1064nm 端泵谐振腔  ',
+    currentTitle: '初始工程',
+    caseId: 7,
+    updateDetails,
+  });
+  const enterResult = await enterPromise;
+
+  assert.equal(blurResult.status, 'skipped_duplicate');
+  assert.equal(enterResult.status, 'updated');
+  assert.equal(patchCalls.length, 1);
+  assert.deepEqual(patchCalls[0], {
+    id: 7,
+    payload: {
+      changes: { title: '1064nm 端泵谐振腔' },
+      expected: { title: '初始工程' },
+    },
+  });
+  assert.equal(shownTitle, '1064nm 端泵谐振腔');
+
+  // Escape followed synchronously by unmount blur sends zero PATCH requests
+  guard.beginEdit();
+  guard.cancelEdit();
+  const escapedBlur = await commitCaseTitleRename({
+    guard,
+    draft: '放弃的名称',
+    currentTitle: shownTitle,
+    caseId: 7,
+    updateDetails,
+  });
+  assert.equal(escapedBlur.status, 'skipped_duplicate');
+  assert.equal(patchCalls.length, 1);
+
+  // Subsequent rename uses the updated title as expected.title
+  guard.beginEdit();
+  await commitCaseTitleRename({
+    guard,
+    draft: '532nm 倍频系统',
+    currentTitle: shownTitle,
+    caseId: 7,
+    updateDetails,
+    onOptimistic: next => { shownTitle = next; },
+  });
+  assert.equal(patchCalls.length, 2);
+  assert.equal(patchCalls[1].payload.expected.title, '1064nm 端泵谐振腔');
+  assert.equal(shownTitle, '532nm 倍频系统');
 });

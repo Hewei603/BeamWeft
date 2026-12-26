@@ -108,13 +108,45 @@
   }
 }
 html[lang="en"] .case-project-bar {
-  column-gap: clamp(.28rem, .65vw, .6rem);
+  column-gap: clamp(.24rem, .55vw, .55rem);
 }
-@media (max-width: 1500px) {
+@media (min-width: 1200px) and (max-width: 1500px) {
+  html[lang="en"] .case-project-bar {
+    grid-template-columns: minmax(8.5rem, 1fr) auto auto auto;
+    grid-template-areas: "name slot views actions";
+    column-gap: .32rem;
+  }
+  html[lang="en"] .case-project-bar .case-project-name h1 {
+    font-size: .92rem;
+  }
+  html[lang="en"] .case-project-bar .tab {
+    padding: .24rem .32rem;
+    font-size: .74rem;
+  }
+  html[lang="en"] .case-project-bar .wb-seg {
+    min-height: 25px;
+    padding: .16rem .4rem;
+    font-size: .73rem;
+  }
+  html[lang="en"] .case-project-bar .case-file-save.btn {
+    padding: .24rem .44rem;
+    font-size: .74rem;
+  }
+}
+@media (max-width: 1199px) {
   html[lang="en"] .case-project-bar {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "name views actions" "slot slot slot";
   }
+}
+@media (min-width: 761px) and (max-height: 780px) {
+  .app:has(.case-workspace) .navbar { padding-block: .12rem; }
+  .app:has(.case-workspace) .product-wordmark { min-height: 28px; font-size: 1rem; }
+  .main-content:has(.case-workspace) { padding: .14rem clamp(.45rem, 1vw, .9rem) .4rem; }
+  .case-project-bar { padding: .14rem 0 .24rem; margin-bottom: .24rem; row-gap: .16rem; }
+  .case-project-bar .tab { padding: .24rem .42rem; }
+  .case-file-save.btn { padding: .28rem .52rem; }
+  .case-manage > summary { min-height: 1.85rem; }
 }
 @media (max-width: 760px) {
   .case-project-bar {

@@ -58,37 +58,56 @@ function IndexFields({catalog,element,stockBound,frozenModel,wavelengthNm,readin
 }
 
 const parameterEnglish = {
-  focal_mm:'Focal length f / mm', radius_mm:'Curvature R / mm', angle_deg:'Incidence angle / °',
-  length_mm:'Length / mm', n:'Refractive index n', r1_mm:'Surface R₁ / mm', r2_mm:'Surface R₂ / mm',
-  thickness_mm:'Thickness / mm', gradient_per_mm:'GRIN g / mm⁻¹',
+  focal_mm: 'Focal length f / mm',
+  radius_mm: 'Curvature R / mm',
+  aoi_deg: 'Incidence angle / °',
+  length_mm: 'Length / mm',
+  n: 'Refractive index n',
+  front_radius_mm: 'Front R / mm',
+  back_radius_mm: 'Back R / mm',
+  gradient_per_mm: 'GRIN g / mm⁻¹',
 };
+
+function isDielectricPlateOrMedium(element) {
+  if (element?.kind !== 'space') return false;
+  if (element.brewster || (Number.isFinite(element.aoi_deg) && element.aoi_deg > 0)) return true;
+  if (element.medium_role) return true;
+  if (element.index_reference && element.index_reference.model !== 'air') return true;
+  return Number.isFinite(element.n) && element.n > 1;
+}
 
 export default function OpticalElementFields({catalog, element, wavelengthNm, materialReading, stockBound, frozenModel, change, locked = () => false, nameLabel = '元件名称', prefix = '', matrixPrefix = '', className, commitNumbers=false, onNumberNotice}) {
   const ui=useUiText();
   const device = installedDevice(catalog.devices, element.prescription);
   const aperture = element.clear_aperture;
+  const baseParameters = catalog.models[element.kind]?.parameters || [];
+  const parameterKeys = isDielectricPlateOrMedium(element) && !baseParameters.includes('aoi_deg')
+    ? [...baseParameters, 'aoi_deg']
+    : baseParameters;
   return <div className="compact-fields">
     <label className="compact-text-row">
       <span>{ui('名称','Name')}</span>
       <input aria-label={nameLabel} value={element.name} disabled={locked('name')}
         onChange={event => change('name', event.target.value)} />
     </label>
-    <div className={className ? `${className} compact-fields` : 'compact-fields'}>{catalog.models[element.kind]?.parameters.map(key => {
-      const originalLabel = catalog.parameters[key];
+    <div className={className ? `${className} compact-fields` : 'compact-fields'}>{parameterKeys.map(key => {
+      const originalLabel = catalog.parameters[key] || key;
       const label = ui(originalLabel,parameterEnglish[key] || originalLabel);
       if(key==='n' && element.kind==='space')return <IndexFields key={key} catalog={catalog} element={element}
         wavelengthNm={wavelengthNm} reading={materialReading} stockBound={stockBound} frozenModel={frozenModel} change={change} locked={locked} prefix={prefix}/>;
       const indexExpired=key==='n' && element.index_reference && element.index_reference.wavelength_nm!==wavelengthNm;
       const value=indexExpired?null:element[key]??null;
       const placeholder=indexExpired ? ui('新波长 n','New λ n') :
+        key==='aoi_deg' && element.brewster && !element.aoi_deg ? ui('布儒斯特角','Brewster') :
         key.includes('radius') ? ui('∞ 平面','∞ Flat') : '';
       const isOptional=key.includes('radius') || key==='n';
-      const minVal=key==='length_mm'||key==='thickness_mm'?0:undefined;
+      const minVal=key==='length_mm'||key==='aoi_deg'?0:undefined;
+      const maxVal=key==='aoi_deg'?84.9:undefined;
       if (commitNumbers) return <NumberEntry key={JSON.stringify([element.uid,key])} field={key}
-        label={label} accessibleName={prefix+label} value={value} min={minVal} placeholder={placeholder} optional={isOptional}
+        label={label} accessibleName={prefix+label} value={value} min={minVal} max={maxVal} placeholder={placeholder} optional={isOptional}
         disabled={locked(key)} owner={element.name} notify={onNumberNotice} change={next=>change(key,next)}/>;
       return <ScrubNumber key={key} label={label} accessibleName={prefix + label} dataField={key}
-        disabled={locked(key)} value={value} min={minVal} placeholder={placeholder}
+        disabled={locked(key)} value={value} min={minVal} max={maxVal} placeholder={placeholder}
         onChange={next => change(key, next)} />;
     })}</div>
     {element.kind === 'matrix' && <RayMatrixFields element={element} locked={locked} change={change} prefix={matrixPrefix}/>}

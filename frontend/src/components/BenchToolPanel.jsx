@@ -16,6 +16,11 @@ export default function BenchToolPanel({caseId, title, className, open, onOpenCh
     }
   };
   useLayoutEffect(()=>{
+    if (details.current && details.current.open !== Boolean(open)) {
+      details.current.open = Boolean(open);
+    }
+  },[open]);
+  useLayoutEffect(()=>{
     if (!open || !body.current) return;
     const owner=details.current.closest('.optical-bench');
     const toolbar=details.current.closest('.bench-toolbar');
@@ -45,7 +50,7 @@ export default function BenchToolPanel({caseId, title, className, open, onOpenCh
       close(true);
     };
     const changedWorkspace=event=>{
-      if (!owner.contains(event.target) || event.target.closest('.bench-agent,.bench-conversation-host,.bench-open-inspector,[data-docked]'))
+      if (!owner.contains(event.target) || event.target.closest('.bench-agent,.bench-conversation-host,.bench-open-inspector,[data-docked],.bench-palette-drawer,.draft-scan-drawer,.bench-palette-toggle'))
         close(false);
     };
     const offscreen=new IntersectionObserver(entries=>{

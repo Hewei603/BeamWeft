@@ -9,7 +9,7 @@ import StudyPlots from './StudyPlots';
 import StudyReport from './StudyReport';
 import {FrozenInputParameters} from './EngineeringParameters';
 import {declaredStudyPlots,resultRowSeverity,studyTableCSV} from './studyPresentation';
-import {assessedCurveTraces,resultValueAssessment} from './studyResultValidity';
+import {assessedCurveTraces,extractStudyWarnings,hasDistinctAssessmentReason,isTabularAttachment,resultValueAssessment} from './studyResultValidity';
 import StudyBindingSummary from './StudyBindingSummary';
 import StudyCascadeResults from './StudyCascadeResults';
 import StudyScanResults from './StudyScanResults';
@@ -264,11 +264,12 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
     finally{setExportingGrid(false);}
   }
   const window=canSelect ? pixelWindow(viewport,chart.data[0]) : null;
-  const warnings=new Set([...(Array.isArray(output.warnings)?output.warnings:[]),...(Array.isArray(output.model_warnings)?output.model_warnings:[])]);
+  const warningList=extractStudyWarnings(output);
+  const warnings=new Set(warningList);
   const sectionMode=definition.view==='optics.section-mode-comparison.v1' && output.plane && output.beams?.length===2;
-  const prominent=[!sectionMode && output.summary,!sectionMode && output.message,output.disclaimer,...warnings]
-    .filter(v=>typeof v==='string' && v);
-  const assumptions=(Array.isArray(output.assumptions) && !sectionMode?output.assumptions:[]).filter(v=>typeof v==='string' && v && !prominent.includes(v));
+  const prominent=[!sectionMode && output.summary,!sectionMode && output.message,output.disclaimer]
+    .filter(v=>typeof v==='string' && v && !warnings.has(v));
+  const assumptions=(Array.isArray(output.assumptions) && !sectionMode?output.assumptions:[]).filter(v=>typeof v==='string' && v && !prominent.includes(v) && !warnings.has(v));
   const notes=[...prominent,...assumptions];
   const conditions = new Map();
   for (const [path, assessment] of Object.entries(output.output_assessments || {})) {
@@ -279,7 +280,7 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
   }
   const centers=definition.view==='measurement.transverse-center-comparison.v1';
   const metricList=!centers && metrics.length>0 && <dl>{metrics.map(([label,value,port,assessment],index)=><div key={index}><dt>{label}</dt><dd title={assessment.reason} className={'study-value-'+assessment.state}>{assessment.state==='available'?quantityText(value,port,ui):assessment.label}</dd>
-    {assessment.state!=='available' && <small>{assessment.reason}{value!=null && ui(' · 原始试算值 ',' · Unverified trial value ')+display(value,ui)}</small>}</div>)}</dl>;
+    {assessment.state!=='available' && (hasDistinctAssessmentReason(assessment) || value!=null) && <small>{hasDistinctAssessmentReason(assessment) ? assessment.reason : ''}{value!=null && (hasDistinctAssessmentReason(assessment)?ui(' · 原始试算值 ',' · Unverified trial value '):ui('原始试算值 ','Unverified trial value '))+display(value,ui)}</small>}</div>)}</dl>;
   const colorControl=definition.raster?.power_db && chart && <label>{ui('强度色标','Intensity scale')}<select aria-label={ui('强度色标','Intensity scale')} value={canUseDb?colorScale:'linear'} onChange={e=>setColorScale(e.target.value)}>
     <option value="linear">{ui('线性强度','Linear intensity')}</option><option value="dB" disabled={!canUseDb}>{detail?ui('相对原生整图峰值','Relative to native full-map peak'):ui('相对本图峰值','Relative to this map peak')} · {ui('0 至 −50 dB','0 to −50 dB')}</option></select>
     {!canUseDb && <small>{ui('图中没有可用于 dB 归一化的正强度。','No positive intensity is available for dB normalization.')}</small>}</label>;
@@ -287,8 +288,10 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
   const maps=definition.view==='measurement.registered-map-comparison.v1' && output.grid;
   const foldAssumptions=compact || maps || Boolean(rows?.length);
   return <section ref={host} className={'study-output'+(definition.raster?' has-raster':'')+(narrowRaster?' narrow-raster':'')} aria-label={ui('计算结果','Calculation results')}>
-    {(foldAssumptions?prominent:notes).filter(note=>!conditions.has(note)).map((note,i)=><p key={i}
-      role={warnings.has(note)?'alert':undefined} className={warnings.has(note)?'study-result-warning':undefined}>{note===output.summary?solverSummary(ui,errorText(note)):errorText(note)}</p>)}
+    {warningList.length>0 && <div className="study-warnings" role="alert" aria-label={ui('计算与物理参数警告','Calculation and physical parameter warnings')}>
+      {warningList.map((warning,i)=><p key={i} className="study-result-warning">{errorText(warning)}</p>)}
+    </div>}
+    {(foldAssumptions?prominent:notes).filter(note=>!conditions.has(note)).map((note,i)=><p key={i}>{note===output.summary?solverSummary(ui,errorText(note)):errorText(note)}</p>)}
     {maps && <RegisteredMapView output={output}/>}
     {centers && <TransverseCenterResult output={output} showWarnings={false}/>}
     {sectionMode && <ModeOverlapResult result={output}/>}
@@ -338,7 +341,7 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
         const severity=resultRowSeverity(row,table[1]) || (assessed.some(cell=>['unconverged','unavailable'].includes(cell.state))?'warning':'');
         return <tr key={i} className={'study-row-'+severity+(scan && i===point?' study-row-selected':'')}>{assessed.map((cell,j)=><td key={j} className={'study-value-'+cell.state+(typeof cell.original==='string'?' study-verbatim':'')}>
           {scan && j===0 && <button type="button" className="study-point-link" aria-label={row[0]+' W · '+ui('查看工况','View point')} onClick={()=>selectPoint(i,true)}>{ui('查看','View')}</button>}
-          {cell.state==='available'?display(/(^|\.)(status|state|operating_state)$/.test(fields[j])?studyStatus(ui,cell.value):cell.value,ui):<><strong title={cell.reason}>{cell.label}</strong><small>{cell.reason}</small>{cell.original!=null && <details><summary>{ui('原始试算值','Unverified trial value')}</summary>{display(cell.original,ui)}</details>}</>}</td>)}
+          {cell.state==='available'?display(/(^|\.)(status|state|operating_state)$/.test(fields[j])?studyStatus(ui,cell.value):cell.value,ui):<><strong title={cell.reason}>{cell.label}</strong>{hasDistinctAssessmentReason(cell) && <>{' '}<small>{cell.reason}</small></>}{cell.original!=null && <details><summary>{ui('原始试算值','Unverified trial value')}</summary>{display(cell.original,ui)}</details>}</>}</td>)}
         {!!visible.sources.length && <td>{visible.sources.map((source,j)=>
           <div key={j}>{sourceRowLabel(source,row[source.indexColumn],visible.qualifySources,ui)}</div>)}</td>}</tr>;})}
       </tbody></table></div><div className="action-row">{visible.more && <button type="button" onClick={()=>setLimit(n=>n+25)}>{ui('继续查看数据行','Show more rows')}</button>}
@@ -877,6 +880,25 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
     shelf.write(['last-selection'],selection);
   },[shelf,navKey,navigationText,selected,entries]);
   const chosenFile=sourceRequest?.file;
+  const [autoTableSource,setAutoTableSource]=useState(null);
+  useEffect(()=>{
+    if(!chosenFile?.id || !isTabularAttachment(chosenFile) || tableSources.some(item=>item.table?.attachment_id===chosenFile.id))return;
+    const controller=new AbortController();
+    workbenchApi.inspectMeasurement(caseId,{attachment_id:chosenFile.id},controller.signal).then(item=>{
+      if(controller.signal.aborted)return;
+      if(item?.source && item?.selection && item.last_scanned>=item.selection.first_row){
+        const cols=Array.from(new Set([...(item.columns || []),...Object.keys(item.labels || {}).map(Number)])).sort((a,b)=>a-b);
+        setAutoTableSource({fileId:chosenFile.id,entry:{source:item.source,table:{...item.selection,last_row:item.last_scanned??item.selection.last_row},labels:item.labels,columns:cols}});
+      }
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[caseId,chosenFile,tableSources]);
+  const effectiveTableSources=useMemo(()=>{
+    if(autoTableSource && autoTableSource.fileId===chosenFile?.id && !tableSources.some(item=>item.table?.attachment_id===chosenFile.id)){
+      return [autoTableSource.entry,...tableSources];
+    }
+    return tableSources;
+  },[autoTableSource,chosenFile?.id,tableSources]);
   const hasSource=chosenFile || sourceRequest?.reference || sourceRequest?.revision_id;
   const roles=chosenFile && definition ? (originalInputs ? Object.keys(originalInputs)
     : Object.keys(definition.inputs.properties).filter(k=>originalField(definition.inputs,definition.inputs.properties[k]))) : [];
@@ -960,8 +982,8 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
           onChange={key=>{setSourceKeyChoice(key);selectMethod('');}}/>}
         {originError && <p role="alert">{errorText(originError)} <button onClick={()=>retry(n=>n+1)}>{ui('重读工程取值','Reload project readings')}</button></p>}
         <button type="button" className="btn btn-secondary" onClick={()=>{selectMethod('');clearSource();}}>{ui('查看全部方法','Show all methods')}</button></div>}
-      {(!hasSource || chosenFile || reference) && <CapabilityBrowser key={reference ? sourceKey(reference) : chosenFile?'file':'all'}
-        caseId={caseId} ready={formOpen} originals={!!chosenFile} attachmentId={chosenFile?.id} source={reference} selected={selected}
+      {(!hasSource || chosenFile || reference) && <CapabilityBrowser key={reference ? sourceKey(reference) : chosenFile?'file-'+chosenFile.id:'all'}
+        caseId={caseId} ready={formOpen} originals={Boolean(chosenFile && !chosenFile.id)} attachmentId={chosenFile?.id} source={reference} selected={selected}
         selectedTitle={definition?.title} disabled={busy} onSelect={selectMethod}/>}
       {selected && !selectedMethod && <p role="status">{ui('正在读取计算方法…','Loading calculation method…')}</p>}
       {reference && definition && !chosenField && matchingFields.length>1 && <label>{ui('将所选物理量用于哪个输入','Bind the selected quantity to an input')}<select aria-label={ui('将所选物理量用于哪个输入','Bind the selected quantity to an input')} value={chosenField} onChange={e=>setChosenField(e.target.value)}>
@@ -989,7 +1011,7 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
         ready={formOpen} caseId={caseId} defaultRevision={sourceRequest?.revision_id || defaultRevision} definition={definition}
         initialFile={initialFile}
         initial={seed?.inputs} initialConnections={seed?.connections || (reference && field ? {[field]:reference} : {})}
-        offeredState={sourceRequest} records={offeredRecords} onSubmit={run} pending={busy} tableSources={tableSources} openFiles={openFiles} files={files}/>}
+        offeredState={sourceRequest} records={offeredRecords} onSubmit={run} pending={busy} tableSources={effectiveTableSources} openFiles={openFiles} files={files}/>}
     </details>
     {lookupError && <p role="alert">{errorText(lookupError)} <button onClick={()=>retry(n=>n+1)}>{ui('重新读取计算方法','Reload method')}</button></p>}
     {historyError && <p role="alert">{errorText(historyError)} <button onClick={()=>retry(n=>n+1)}>{ui('重新读取计算记录','Reload calculations')}</button></p>}

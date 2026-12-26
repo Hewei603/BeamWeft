@@ -550,6 +550,16 @@ def paraxial_sections(element, wavelength_nm=None, *, length=None, index=None):
         angle = math.radians(element.aoi_deg)
         invariant = incident * math.sin(angle)
         ci = math.cos(angle)
+        if abs(invariant) >= n:
+            raise ValueError(
+                f"「{element.name}」前表面在入射角 {element.aoi_deg:g}° 下发生全反射或掠射"
+                f"（n_in sin θ = {abs(invariant):.4g} ≥ n = {n:g}）。"
+            )
+        if abs(invariant) >= outgoing:
+            raise ValueError(
+                f"「{element.name}」后表面在入射角 {element.aoi_deg:g}° 下发生全反射或掠射"
+                f"（n_in sin θ = {abs(invariant):.4g} ≥ n_out = {outgoing:g}）。"
+            )
         ct = math.sqrt(1 - (invariant/n)**2)
         co = math.sqrt(1 - (invariant/outgoing)**2)
         front = (incident*ci - n*ct) / element.front_radius_mm if element.front_radius_mm else 0.
@@ -870,6 +880,8 @@ def analyze_system(config: OpticalSystem | dict, *, profile=True, stamp=True) ->
     if any(e.clear_aperture for e in paths):
         warnings.append(APERTURE_REFERENCE)
         result["intensity_model"] = "unclipped_reference"
+    if system.mode == "ring" and sum(1 for e in paths if e.kind == "mirror") < 2:
+        warnings.append("环形腔通常需至少 2 面反射镜构成闭合光路；当前模型按首尾衔接的理想周期环路计算近轴矩阵。")
     if warnings:
         result["model_warnings"] = warnings
         result["scope"].extend(warnings)
@@ -984,7 +996,7 @@ def scan_system(config: OpticalScan | dict) -> dict:
     step = span/(scan.count-1) if math.isfinite(span) else scan.stop/(scan.count-1) - scan.start/(scan.count-1)
     return {**_scan_summary(len(rows), len(invalid_rows), partial, invalid_rows[0]["message"] if invalid_rows else None),
             "solver_receipt": solver_receipt("scan_optical_system", "BeamWeft", "2", compute=scan_system, inputs=scan.system),
-            "mode": scan.system.mode, "parameter": scan.parameter, "element": element.name, "points": rows,
+            "mode": scan.system.mode, "element_index": scan.element_index, "parameter": scan.parameter, "element": element.name, "points": rows,
             **({"warnings":[APERTURE_REFERENCE]} if any(e.clear_aperture for e in scan.system.elements) else {}),
             "stable_intervals_sampled": intervals, "step": step if math.isfinite(step) else None,
             "scope": "Finite one-parameter grid; no global optimum claim. Recalculate chosen candidate with analyze_optical_system.",

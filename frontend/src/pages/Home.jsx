@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {createPortal} from 'react-dom';
 import { Link, useLocation,useNavigate } from 'react-router-dom';
-import { useLanguage } from '../LanguageContext';
+import { useErrorText, useLanguage } from '../LanguageContext';
 import AgentSettings from '../components/AgentSettings';
 import { casesApi, caseWorkspaceUrl } from '../api/cases';
 import { OpenProjectFile } from '../components/ProjectFile';
@@ -10,6 +10,7 @@ import CaseActivity from '../components/CaseActivity';
 
 function Home() {
   const { t, lang } = useLanguage();
+  const errorLabel = useErrorText();
   const [recent, setRecent] = useState(null);
   const [recentError, setRecentError] = useState('');
   const [request, setRequest] = useState(0);
@@ -20,13 +21,16 @@ function Home() {
   async function createInstantProject() {
     if (creating) return;
     setCreating(true);
+    setRecentError('');
     try {
       const stamp = new Date().toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
       const title = lang === 'zh' ? `光学实验 ${stamp}` : `Optical Bench ${stamp}`;
       const created = await casesApi.create({ title });
+      if (!created?.id) throw new Error(lang === 'zh' ? '创建工程未返回有效编号' : 'Project creation did not return a valid ID');
       navigate(`/cases/${created.id}`);
     } catch (err) {
-      setRecentError(err.message || (lang === 'zh' ? '创建失败' : 'Failed to create project'));
+      setRecentError(errorLabel(err) || err?.message || (lang === 'zh' ? '创建失败' : 'Failed to create project'));
+    } finally {
       setCreating(false);
     }
   }

@@ -30,13 +30,14 @@ const number = n => Number(n.toPrecision(4)).toString();
 // invalidate the sampled polylines or their SVG serialization.
 const ProjectedTrace = React.memo(EngineeringBeam);
 const Envelope = React.memo(function Envelope({parts, x, y, radiusTolerance}) {
+  const ui = useUiText();
   const isolated=parts.filter(part=>part.length===1);
   const lines=parts.filter(part=>part.length>1).map(part=>displayProfile(part,radiusTolerance));
   const boundaries = [1,-1].map(sign=>lines.map(part=>part.map(([z,r])=>
     x(z).toFixed(2)+' '+y(sign*r).toFixed(2))));
   return <>{[1,-1].map((sign,side)=><React.Fragment key={sign}>
     {lines.length>0 && <path d={boundaries[side].map(points=>'M'+points.join(' L')).join(' ')}/>}
-    {isolated.map(([[z,r]],i)=><circle key={i} cx={x(z)} cy={y(sign*r)} r="3"><title>{`z = ${positionText(z)} mm · 已知半径 ${number(r*1000)} μm`}</title></circle>)}
+    {isolated.map(([[z,r]],i)=><circle key={i} cx={x(z)} cy={y(sign*r)} r="3"><title>{`z = ${positionText(z)} mm · ${ui('已知半径','Known radius')} ${number(r*1000)} μm`}</title></circle>)}
   </React.Fragment>)}</>;
 });
 
@@ -50,14 +51,14 @@ function MaterialSpan({row, x, mid, extra, medium, selected, halfHeight}) {
     x={a} width={width} y="78" height={148+extra}/>;
 }
 
-function traceLegend(project, activeRoute, analysis, projection, previous) {
+function traceLegend(project, activeRoute, analysis, projection, previous, ui = zh => zh) {
   if (!analysis) return [];
   const projected=projection==='tangential' || projection==='sagittal';
-  const routes=[{uid:'primary', name:(analysis.mode ?? project.system.mode)==='single_pass'?'主光束':'腔模',
+  const routes=[{uid:'primary', name:(analysis.mode ?? project.system.mode)==='single_pass'?ui('主光束','Main beam'):ui('腔模','Cavity mode'),
     wavelength:project.system.wavelength_nm, axes:analysis.planes, center:analysis.primary_center_axes}];
   if (activeRoute) {
     const path=activeRoute.path;
-    routes.push({uid:path.uid, name:path.name || '入射支路', wavelength:path.wavelength_nm,
+    routes.push({uid:path.uid, name:path.name || ui('入射支路','Incident arm'), wavelength:path.wavelength_nm,
       axes:analysis.sections?.paths?.find(trace=>trace.uid===path.uid)?.axes});
   }
   return routes.flatMap(route=>{
@@ -70,10 +71,10 @@ function traceLegend(project, activeRoute, analysis, projection, previous) {
       return [{axis,short:axis==='tangential'?'T':'S',pointsOnly:values.length<=(breaks?.length || 0)+1}];
     });
     if (!samples.length) return [];
-    const wavelength=Number.isFinite(route.wavelength) ? route.wavelength+' nm' : '波长待定';
+    const wavelength=Number.isFinite(route.wavelength) ? route.wavelength+' nm' : ui('波长待定','Wavelength TBD');
     const nameHasWavelength=Array.from(route.name.matchAll(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s*nm\b/gi))
       .some(match=>Number(match[1])===route.wavelength);
-    const label=previous ? '上次计算 · '+(route.uid==='primary'?route.name:'入射支路')
+    const label=previous ? ui('上次计算 · ','Previous · ')+(route.uid==='primary'?route.name:ui('入射支路','Incident arm'))
       : nameHasWavelength?route.name:route.name+' · '+wavelength;
     return [{uid:route.uid,label,samples}];
   });
@@ -113,8 +114,8 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
   const [groupKey,setGroupKey] = useState(null);
   const [size,setSize] = useState({width:960,chartHeight:minimumChartHeight});
   const {width,chartHeight}=size;
-  const legend=useMemo(()=>traceLegend(project,activeRoute,result ?? previous,projection,!result),
-    [project,activeRoute,result,previous,projection]);
+  const legend=useMemo(()=>traceLegend(project,activeRoute,result ?? previous,projection,!result,ui),
+    [project,activeRoute,result,previous,projection,ui]);
   const legendRows=width>=670 ? Math.min(1,legend.length) : legend.length;
   const legendHeight=legendRows ? legendRows*24+8 : 0;
   const railHeight=routes.length ? 46*routes.length+14 : 0;
@@ -244,8 +245,8 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
   const windowExtent = widest;
   if (modeScaled) widest = modeExtent;
   const range = widest > 0 ? widest * 1.12 : 1;
-  const scaleNote = scale!=='mode' ? '' : !modeScaled ? '此区间暂无当前腔模包络，纵轴按可见数据缩放。' :
-    windowExtent>range ? '已按腔模放大。超出纵轴的光束或测点仅显示范围内的部分。' : '';
+  const scaleNote = scale!=='mode' ? '' : !modeScaled ? ui('此区间暂无当前腔模包络，纵轴按可见数据缩放。','No cavity mode envelope in this range; Y-axis scaled to visible data.') :
+    windowExtent>range ? ui('已按腔模放大。超出纵轴的光束或测点仅显示范围内的部分。','Zoomed to cavity mode. Beams or readings beyond Y-axis limits are clipped.') : '';
   const inHeight = h => Number.isFinite(h) && (!modeScaled || Math.abs(h)<=range);
   const x = useCallback(z=>axialPixel(z,{start:viewStart,end:viewEnd},left,axisEnd),[viewStart,viewEnd,left,axisEnd]);
   const boundedX = z => x(Math.max(view.start,Math.min(view.end,z)));
@@ -369,7 +370,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
   const pinned=cursor && cursor.target===plotTarget;
   const hovering=!pinned && hover && hover.target===plotTarget;
   const cursorZ=pinned ? cursor.z : hovering ? hover.z : Number.isFinite(referenceZ) ? referenceZ : earliest;
-  const cursorRows=cursorBeamReadings(result,project.system.mode,activeRoute?.path,cursorZ);
+  const cursorRows=cursorBeamReadings(result,project.system.mode,activeRoute?.path,cursorZ,ui);
   const selectedBeam=armSelection && cursorRows[1] ? cursorRows[1] : cursorRows[0];
   const cursorBeam=armSelection ? incident(result)?.axes : result?.planes;
   const radii=selectedBeam.radii;
@@ -423,7 +424,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     style={{height:'calc(var(--bench-chart-height, 336px) + '+marginalHeight+'px)'}}
     data-z-start={view.start} data-z-end={view.end} data-y-extent-mm={widest>0 ? range : undefined}
     viewBox={'0 '+(-34-legendHeight)+' '+width+' '+(chartHeight+marginalHeight)} aria-label={ui('沿传播方向展开的光路与计算光束包络','Optical path and calculated beam envelope along propagation')}>
-    <title>近轴光路。悬停读取光束，点选空白处固定游标，拖动游标改变读数位置。点选元件查看属性，拖动可调元件改变光路。球面剖面随半径变化，元件外形与光束采用独立的显示比例。</title>
+    <title>{ui('近轴光路。悬停读取光束，点选空白处固定游标，拖动游标改变读数位置。点选元件查看属性，拖动可调元件改变光路。球面剖面随半径变化，元件外形与光束采用独立的显示比例。','Paraxial optical path. Hover to read beam size, click empty space to pin cursor, drag cursor to move readout. Click optics to inspect properties, drag adjustable optics to edit layout.')}</title>
     <TraceLegend entries={legend} width={width} height={legendHeight} engineering={engineering} previous={!result}/>
     <defs><clipPath id={clipId}><rect x={clipLeft} y="33" width={clipRight-clipLeft} height={216+extra}/></clipPath>
       <clipPath id={beamClipId}><rect x={left-2} y={mid-vertical} width={axisEnd-left+4} height={2*vertical}/></clipPath></defs>
@@ -460,11 +461,11 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
       <text x={left - 9} y={y(sign * range) + 4} textAnchor="end">{sign && !widest ? '—' : number(sign * range * 1000)}</text></g>)}
     <text x={left} y={routes.length ? 42 : 24} style={{fontSize:'11px'}}>{engineering?ui('相对工程光轴 · ','Relative to optical axis · ')+(projection==='tangential'?'T':'S'):ui('相对束心','Relative to beam center')} / μm</text><text x={right} y={289+extra} textAnchor="end">{longest===earliest?ui('参考面重合 · 放置标尺 / mm','Coincident planes · placement ruler / mm'):offset?ui('相对 z = '+offset+' mm 的距离 / mm','Offset from z = '+offset+' mm / mm'):ui('轴向距离 z / mm','Axial distance z / mm')}</text>
     {isLocal && <rect className="bench-pan-ruler" x={left-10} y={246+extra} width={right-left+12} height="47" fill="transparent" onPointerDown={startPan}>
-      <title>拖动刻度平移视野</title></rect>}
+      <title>{ui('拖动刻度平移视野','Drag ruler to pan view')}</title></rect>}
     <g clipPath={'url(#'+clipId+')'}>
     <rect className="bench-cursor-field" x={left} y="54" width={axisEnd-left} height={175+extra}
       onClick={e=>{const z=eventZ(e);if(Number.isFinite(z))placeCursor(z);}}>
-      <title>点选空白处，移动测量游标</title></rect>
+      <title>{ui('点选空白处，移动测量游标','Click empty space to move measurement cursor')}</title></rect>
     <g pointerEvents="none">
     {visibleRows.filter(row => row.element.length_mm > 0 && (row.element.kind !== 'space' || media[row.index]?.region !== 'air')).map(row =>
       <MaterialSpan key={row.index} row={row} x={z=>Math.max(left-64,Math.min(axisEnd+64,x(z)))} mid={mid} extra={extra}
@@ -499,7 +500,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     <AssemblySpan project={project} rows={positions} index={activeIndex} x={boundedX} visible={overlaps} y={220+extra}/>
     {view.start < 0 && inView(0) && <text x={x(0)} y="72" textAnchor="middle">{ui('主光路起点','Main path origin')}</text>}
     {inView(probeZ) && probeZ>=0 && probeZ<=physicalLength && probeZ>=probeControl.min && probeZ<=probeControl.max && <g className="bench-probe-marker" data-plane={probe.uid} data-z-mm={probeZ}
-      role="slider" tabIndex={0} aria-label={'移动观察面 '+probe.name} aria-valuenow={probeZ} aria-valuemin={probeControl.min} aria-valuemax={probeControl.max}
+      role="slider" tabIndex={0} aria-label={ui('移动观察面 ','Move observation plane ')+probe.name} aria-valuenow={probeZ} aria-valuemin={probeControl.min} aria-valuemax={probeControl.max}
       aria-valuetext={'z = '+positionText(probeZ)+' mm'} aria-orientation="horizontal" aria-disabled={disabled}
       onFocus={onSelectProbe}
       onPointerDown={e=>{onSelectProbe();start(e,probeControl,moveObservationPlane);}}
@@ -513,7 +514,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
         if (isLocal && !inView(target)) changeCamera(revealPosition(view,bounds,target));
         onEdit(moveObservationPlane(project,probeControl,target));
       }}>
-      <title>{`${probe.name} · z = ${positionText(probeZ)} mm · 拖动或按左右键移动观察面`}</title>
+      <title>{`${probe.name} · z = ${positionText(probeZ)} mm · ${ui('拖动或按左右键移动观察面','Drag or press Left/Right to move observation plane')}`}</title>
       <line x1={x(probeZ)} x2={x(probeZ)} y1="64" y2={222+extra} strokeDasharray="4 4" />
       <circle className="bench-probe-grip" cx={x(probeZ)} cy="61" r="10" />
       <path d={`M ${x(probeZ)-5} 59 h10 l-5 7 z`}/>
@@ -559,7 +560,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
       <line className="bench-cursor-line" x1="0" x2="0" y1="73" y2={212+extra}/>
       {engineering ? inHeight(center.value) && <circle className="bench-cursor-dot" r="3" cy={y(center.value)}/> :
         radii.map((sample,i)=>inHeight(sample.value) && <circle key={i} className={'bench-cursor-dot '+(i?'s':'t')} r={i?2:3.5} cy={y(sample.value)}/>)}
-      <g className="bench-cursor-grip" role="slider" aria-label="测量游标" aria-orientation="horizontal" tabIndex={0}
+      <g className="bench-cursor-grip" role="slider" aria-label={ui('测量游标','Measurement cursor')} aria-orientation="horizontal" tabIndex={0}
         aria-valuenow={cursorZ} aria-valuemin={earliest} aria-valuemax={longest} aria-valuetext={positionText(cursorZ)+' mm'}
         onPointerDown={dragCursor} onKeyDown={e=>{
           if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key) || gesture.active.current)return;
@@ -567,23 +568,26 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
           const step=Math.max(span/500,Math.abs(cursorZ)*Number.EPSILON)*(e.shiftKey?10:1);
           placeCursor(e.key==='Home'?earliest:e.key==='End'?longest:Math.max(earliest,Math.min(longest,cursorZ+(e.key==='ArrowRight'?step:-step))));
         }}>
-        <title>测量游标 · 拖动或按左右键读数，Shift 加大步长</title>
+        <title>{ui('测量游标 · 拖动或按左右键读数，Shift 加大步长','Measurement cursor · Drag or press Left/Right to sample, Shift for larger steps')}</title>
         <rect x="-13" y={202+extra} width="26" height="22" fill="transparent"/>
         <path d={`M -5 ${216+extra} l5 -6 5 6 z`}/>
       </g></g>}
     {inView(probeSample?.z_mm) && stationMarks.filter(mark=>inHeight(mark.radius)).map(({uid,axis,radius})=>{
       const primary = uid==='primary';
-      const name = primary ? (project.system.mode==='single_pass'?'主光束':'腔模') : activeRoute.path.name;
+      const name = primary ? (project.system.mode==='single_pass'?ui('主光束','Main beam'):ui('腔模','Cavity mode')) : activeRoute.path.name;
       return <g key={uid+axis} data-probe-beam={uid} data-radius-mm={radius} aria-hidden="true" pointerEvents="none"
         className={'bench-station-mark '+(primary?'primary':'incident')} transform={'translate('+x(probeSample.z_mm)+' '+y(radius)+')'}>
-        <title>{`${name} · ${axis} 半径 ${number(radius*1000)} μm`}</title>
+        <title>{`${name} · ${axis} ${ui('半径','radius')} ${number(radius*1000)} μm`}</title>
         {primary ? <path d="M0 -7 7 0 0 7 -7 0Z"/> : <circle r="3.5"/>}
       </g>;
     })}
     {observations.filter(({reading,radius})=>inView(reading.z_mm) && inHeight(radius)).map(({reading, axis, radius}) => {
       const px=x(reading.z_mm), py=y(radius), axisName=axis==='tangential'?'T':'S';
-      const label=`实测 ${axisName} 半径 ${number(radius*1000)} μm · z = ${positionText(reading.z_mm)} mm · 工程 #${reading.revision_id} · ${reading.source_path}`;
-      return <g key={reading.id+axis} role="button" tabIndex={0} aria-label={'打开原件 · '+label}
+      const label=ui(
+        `实测 ${axisName} 半径 ${number(radius*1000)} μm · z = ${positionText(reading.z_mm)} mm · 工程 #${reading.revision_id} · ${reading.source_path}`,
+        `Measured ${axisName} radius ${number(radius*1000)} μm · z = ${positionText(reading.z_mm)} mm · Rev #${reading.revision_id} · ${reading.source_path}`
+      );
+      return <g key={reading.id+axis} role="button" tabIndex={0} aria-label={ui('打开原件 · ','Open original · ')+label}
         className={'bench-observation'+(reading.beam_uid==='primary'?'':' incident')} data-reading={reading.id}
         data-axis={axis} data-z-mm={reading.z_mm} data-radius-mm={radius} onClick={()=>onOpenReading(reading)}
         onKeyDown={e=>{if(e.key==='Enter' || e.key===' '){e.preventDefault();onOpenReading(reading);}}}>
@@ -600,14 +604,14 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     rows={cursorRows} center={center} centerName={selectedBeam.name} axis={projection==='tangential'?'T':'S'} awaiting={awaiting} onSet={placeCursor}
     onFollow={()=>{setCursor(null);setHover(null);revealCursor(referenceZ);}}/>
   {plotTarget?.reveal && !Number.isFinite(focusZ) && <small role="status" className="bench-hint">
-    {onProbe?'观察面':'所选光学对象'}尚无有效轴向位置。{onProbe?'请核对观察面的参考位置及范围。':'请核对支路的接入位置。'}</small>}
+    {onProbe?ui('观察面尚无有效轴向位置。请核对观察面的参考位置及范围。','Observation plane has no valid axial position. Verify its reference element and range.'):ui('所选光学对象尚无有效轴向位置。请核对支路的接入位置。','Selected optical object has no valid axial position. Verify the branch attachment point.')}</small>}
   <BeamReadingRail readings={readings.filter(r=>inView(r.z_mm))} width={width} x={x} left={left} right={right} onOpenReading={onOpenReading}
-    beamName={uid=>uid==='primary'?'主光束':routes.find(r=>r.path.uid===uid)?.path.name || uid}/>
+    beamName={uid=>uid==='primary'?ui('主光束','Main beam'):routes.find(r=>r.path.uid===uid)?.path.name || uid}/>
   {opened && <div ref={chooser} id={chooserId} className="bench-object-chooser" role="group" aria-label={ui('选择相邻元件','Select adjacent element')}
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();closeChooser();}}}>
-    <strong>选择元件</strong>
+    <strong>{ui('选择元件','Select optic')}</strong>
     {opened.rows.map(row=><button type="button" key={row.element.uid || row.index} aria-pressed={activeIndex===row.index}
       onClick={()=>{onSelect(row.index);closeChooser();onInspect(trigger.current);}}>{row.index+1}. {row.element.name}<small>{axialLabel(row,ui)}</small></button>)}
-    <button type="button" onClick={closeChooser}>关闭</button>
+    <button type="button" onClick={closeChooser}>{ui('关闭','Close')}</button>
   </div>}</>;
 }

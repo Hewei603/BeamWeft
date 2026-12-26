@@ -135,3 +135,51 @@ def test_cavity_hg_modes_have_correct_nodes_moments_and_saved_api(db,client):
         assert np.sum(intensity)*(x[1]-x[0])*(y[1]-y[0]) == pytest.approx(1)
         assert np.max(intensity[:,75] if m else intensity[75,:]) < 1e-20
         assert result["radius_x_mm"] == pytest.approx(math.sqrt(.001064*math.sqrt(200*300)/math.pi))
+
+
+def test_thermo_physical_dimension_warnings_catch_um_entered_as_mm():
+    p = CoupledLaserScan(
+        operation="cw",
+        cavity_length_mm=45,
+        output_radius_mm=500,
+        rod_radius_mm=1.5,
+        pump_radius_mm=300.0,
+        pump_powers_w=[0.0],
+    )
+    result = run_coupled_scan(p)
+    assert result["warnings"]
+    assert "物理参数警告" in result["warnings"][0]
+    assert "300 mm" in result["warnings"][0] and "0.3 mm" in result["warnings"][0]
+
+    # Large mm dimensions where pump <= rod still warn:
+    large = CoupledLaserScan(
+        operation="cw",
+        cavity_length_mm=45,
+        output_radius_mm=500,
+        rod_radius_mm=60.0,
+        pump_radius_mm=25.0,
+        pump_powers_w=[0.0],
+    )
+    large_warnings = run_coupled_scan(large)["warnings"]
+    assert any("25 mm" in w and "异常偏大" in w for w in large_warnings)
+    assert any("60 mm" in w and "异常偏大" in w for w in large_warnings)
+
+    # Normal dimensions emit no physical sanity warning:
+    normal = CoupledLaserScan(
+        operation="cw",
+        cavity_length_mm=45,
+        output_radius_mm=500,
+        rod_radius_mm=1.5,
+        pump_radius_mm=0.32,
+        pump_powers_w=[0.0],
+    )
+    assert not any("物理参数警告" in w for w in run_coupled_scan(normal)["warnings"])
+
+    # side_cooled_crystal_response (heat_response) also warns on oversized pump/probe/rod:
+    hot_bad = heat_response(HeatedCrystal(deposited_w=1.0, rod_radius_mm=1.5, pump_radius_mm=300.0, probe_radius_mm=2.0))
+    assert len(hot_bad["warnings"]) == 2
+    assert any("300 mm" in w for w in hot_bad["warnings"])
+    assert any("探测光高斯半径 (2 mm)" in w for w in hot_bad["warnings"])
+
+    hot_ok = heat_response(HeatedCrystal(deposited_w=1.0, rod_radius_mm=1.5, pump_radius_mm=0.32, probe_radius_mm=0.3))
+    assert "warnings" not in hot_ok

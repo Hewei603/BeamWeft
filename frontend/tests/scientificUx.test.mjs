@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resultValueAssessment,assessedCurveTraces} from '../src/components/studyResultValidity.js';
+import {
+  assessedCurveTraces,
+  extractStudyWarnings,
+  hasDistinctAssessmentReason,
+  resultValueAssessment,
+} from '../src/components/studyResultValidity.js';
+import {buildCapabilitySearchRequest} from '../src/components/capabilitySearchRequest.js';
 import {studyTableCSV} from '../src/components/studyPresentation.js';
 import {compatiblePorts,describedStudyOutputs} from '../src/components/studyConnections.js';
 import {inputBindingSummary} from '../src/components/studyBindings.js';
@@ -65,4 +71,47 @@ test('seeded cascade ledger separates target gross output, net generation and re
   assert.ok(Math.abs(row.residual_energy_uj-120.4747268674329)<1e-10);
   assert.ok(Math.abs(row.net_generated_energy_uj-236.1745323704412)<1e-10);
   assert.equal(cascadeLedgerRows({...output,stages:[{...output.stages[0],absorbed_energy_j:.00001}]})[0].target_input_energy_uj,null);
+});
+
+test('extractStudyWarnings and hasDistinctAssessmentReason keep warnings prominent and suppress duplicate missing text', () => {
+  const warning = '物理参数警告：晶体内泵浦 1/e² 半径 (300 mm) 大于晶体棒外半径 (1.5 mm)，请核对单位。';
+  assert.deepEqual(
+    extractStudyWarnings({ warnings: [warning, ''], model_warnings: [warning, '近轴边界提示'] }),
+    [warning, '近轴边界提示']
+  );
+
+  const missing = resultValueAssessment(null, 'unknown_measurement', {});
+  assert.equal(missing.state, 'missing');
+  assert.equal(missing.label, '未提供');
+  assert.equal(hasDistinctAssessmentReason(missing), false);
+
+  const cwPulse = resultValueAssessment(null, 'pulse_fwhm_ns', { operating_state: 'lasing' });
+  assert.equal(cwPulse.state, 'not_applicable');
+  assert.equal(hasDistinctAssessmentReason(cwPulse), true);
+});
+
+test('buildCapabilitySearchRequest searches both whole-file readers and table-column studies when attachmentId is provided', () => {
+  const csvSearch = buildCapabilitySearchRequest({
+    query: '',
+    onSelect: true,
+    originals: false,
+    attachmentId: 42,
+  });
+  assert.deepEqual(csvSearch, {
+    query: '',
+    limit: 200,
+    kind: 'study',
+    original_files: false,
+    attachment_id: 42,
+  });
+
+  // Even if legacy originals=true was passed alongside attachmentId, wholeFileOnly defaults to false
+  const legacyCaller = buildCapabilitySearchRequest({
+    query: '',
+    onSelect: true,
+    originals: true,
+    attachmentId: 42,
+  });
+  assert.equal(legacyCaller.original_files, false);
+  assert.equal(legacyCaller.attachment_id, 42);
 });

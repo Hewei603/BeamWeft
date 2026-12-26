@@ -35,6 +35,10 @@ class KnowledgeSource(Base):
     reviewed_by = relationship("User", foreign_keys=[reviewed_by_id])
     chunks = relationship("KnowledgeChunk", back_populates="source", cascade="all, delete-orphan")
 
+    @property
+    def chunk_count(self) -> int:
+        return len(self.chunks)
+
 
 class KnowledgeChunk(Base):
     """A searchable text chunk with a lightweight embedding payload."""

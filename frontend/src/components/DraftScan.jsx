@@ -1,7 +1,7 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useEffect,useMemo,useRef,useState} from 'react';
 import {workbenchApi} from '../api/workbench';
 import {useUiText,useErrorText} from '../LanguageContext';
-import {initialScanAxes,scanAxis,scanFields,validScanPair} from './scanAxes';
+import {initialScanAxes,reconcileScanAxes,scanAxis,scanFields,validScanPair} from './scanAxes';
 import OpticalScanView from './OpticalScanView';
 
 const paramLabels = {
@@ -17,11 +17,12 @@ const paramLabels = {
 
 export default function DraftScan({caseId,catalog,project,readProject,onApplyPoint,onClose}) {
   const ui=useUiText(),errorText=useErrorText();
-  const [axes,setAxes]=useState(()=>initialScanAxes(catalog,project));
+  const [rawAxes,setAxes]=useState(()=>initialScanAxes(catalog,project));
+  const axes=useMemo(()=>reconcileScanAxes(catalog,project,rawAxes),[catalog,project,rawAxes]);
   const [dimension,setDimension]=useState(1),[result,setResult]=useState(null),[error,setError]=useState(null),[busy,setBusy]=useState(false);
   const pending=useRef(null),elements=project.system.elements;
   useEffect(()=>()=>pending.current?.abort(),[]);
-  const setAxis=(i,next)=>setAxes(old=>old.map((axis,index)=>index===i?next:axis));
+  const setAxis=(i,next)=>setAxes(()=>axes.map((axis,index)=>index===i?next:axis));
   const scanRequest=system=>dimension===2 ? {system,x:axes[0],y:axes[1]} : {system,...axes[0]};
   const canRun = !busy && (dimension===2
     ? validScanPair(...axes)
@@ -36,7 +37,7 @@ export default function DraftScan({caseId,catalog,project,readProject,onApplyPoi
       const system=readProject().system;
       const request=scanRequest(system);
       const scan=await workbenchApi.scanPreview(caseId,request,controller.signal);
-      if(!controller.signal.aborted)setResult({scan,system,request:JSON.stringify(request)});
+      if(!controller.signal.aborted)setResult({scan,system,request:JSON.stringify(request),axisElementIndex:request.element_index,axisParameter:request.parameter});
     } catch(cause){if(!controller.signal.aborted)setError(cause);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
@@ -81,7 +82,7 @@ export default function DraftScan({caseId,catalog,project,readProject,onApplyPoi
             <span>{ui('当前显示上次扫描结果，参数已变更。','Showing previous scan; parameters have changed.')}</span>
             <button type="button" className="btn btn-secondary" disabled={!canRun} onClick={calculate}>{ui('按新参数重算','Recalculate')}</button>
           </div>}
-          <OpticalScanView draft scan={result.scan} system={result.system} recordLabel={ui('画布草稿','Canvas draft')} onApplyPoint={onApplyPoint}/>
+          <OpticalScanView draft scan={result.scan} system={result.system} defaultElementIndex={result.axisElementIndex} defaultParameter={result.axisParameter} recordLabel={ui('画布草稿','Canvas draft')} onApplyPoint={onApplyPoint}/>
         </> : <div className="draft-scan-empty">
           <p>{ui('选择要扫描的元件参数与区间，点击「计算扫描」实时绘制稳定性曲线或二维稳区热图。','Select an element parameter and range, then run the scan to plot stability curves or 2D stability maps.')}</p>
         </div>}

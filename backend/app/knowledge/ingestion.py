@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session
 
 from ..models import Attachment, ExperimentCase, GeneratedContent, KnowledgeChunk, KnowledgeSource
 from .chunking import chunk_text
-from .embeddings import embed_text
+from .embeddings import embed_text as _default_embed_text, embed_texts
 from .vector_store import index_source_chunks
+
+embed_text = _default_embed_text
 
 
 def content_hash(content: bytes | str) -> str:
@@ -90,9 +92,9 @@ def replace_source_chunks(db: Session, source: KnowledgeSource, text: str) -> No
     chunks = chunk_text(text)
     if not chunks:
         chunks = [text[:2000] or source.title]
-    for index, chunk in enumerate(chunks):
+    embeddings = embed_texts(chunks) if embed_text is _default_embed_text else [embed_text(chunk) for chunk in chunks]
+    for index, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
         section_match = re.search(r"\[(SAF-[A-Z0-9-]+|OPT-[A-Z0-9-]+)\]", chunk)
-        embedding = embed_text(chunk)
         source.chunks.append(
             KnowledgeChunk(
                 chunk_index=index,

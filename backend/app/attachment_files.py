@@ -76,11 +76,16 @@ def text_sample(stream, size=65536):
     """Inspect a prefix without assuming vendor filename conventions or cutting a code point."""
     raw = stream.read(size)
     stream.seek(0)
-    try:
-        sample = codecs.getincrementaldecoder(text_encoding(raw))(errors="strict").decode(raw, final=len(raw) < size)
-    except UnicodeError:
-        return None
-    return sample if sample and all(ch.isprintable() or ch.isspace() or ch == "\ufeff" for ch in sample) else None
+    primary = text_encoding(raw)
+    candidates = (primary,) if primary == "utf-16" else (primary, "gb18030")
+    for encoding in candidates:
+        try:
+            sample = codecs.getincrementaldecoder(encoding)(errors="strict").decode(raw, final=len(raw) < size)
+        except UnicodeError:
+            continue
+        if sample and all(ch.isprintable() or ch.isspace() or ch == "\ufeff" for ch in sample):
+            return sample
+    return None
 
 
 def image_mime(stream):
@@ -196,11 +201,32 @@ def _workbook_lines(path):
                 yield f"{n}\t" + "\t".join("" if cell is None else str(cell) for cell in row) + "\n"
 
 
-def _text_chunks(path):
+def _detect_text_encoding(path):
     with open(path, "rb") as source:
         signature = source.read(4)
+        primary = text_encoding(signature)
+        if primary == "utf-16":
+            return primary
         source.seek(0)
-        encoding = text_encoding(signature)
+        head = source.read(65536)
+        eof = len(head) < 65536
+    try:
+        codecs.getincrementaldecoder(primary)(errors="strict").decode(head, final=eof)
+        return primary
+    except UnicodeError:
+        pass
+    try:
+        sample = codecs.getincrementaldecoder("gb18030")(errors="strict").decode(head, final=eof)
+        if sample and all(ch.isprintable() or ch.isspace() or ch == "\ufeff" for ch in sample):
+            return "gb18030"
+    except UnicodeError:
+        pass
+    return primary
+
+
+def _text_chunks(path):
+    encoding = _detect_text_encoding(path)
+    with open(path, "rb") as source:
         with io.TextIOWrapper(source, encoding=encoding) as decoded:
             while chunk := decoded.read(8192):
                 yield chunk

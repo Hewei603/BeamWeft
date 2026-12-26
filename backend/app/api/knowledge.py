@@ -65,6 +65,11 @@ async def upload_global_source(
             detail=f"Unsupported file type. Allowed: {', '.join(sorted(GLOBAL_KNOWLEDGE_EXTENSIONS))}",
         )
     content = await file.read()
+    if len(content) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="上传的文件为空（0 字节），请提供包含文字内容的有效文档。",
+        )
     if len(content) > settings.max_upload_size:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -78,6 +83,18 @@ async def upload_global_source(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid upload path")
     with open(filepath, "wb") as handle:
         handle.write(content)
+
+    try:
+        extracted = extract_text_from_file(filepath, file.content_type)
+    except Exception as exc:
+        os.unlink(filepath)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"无法提取文档文字：{exc}") from exc
+    if not extracted.strip():
+        os.unlink(filepath)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="文档中未提取到可索引的文字内容。",
+        )
 
     source = create_global_file_source(
         db,

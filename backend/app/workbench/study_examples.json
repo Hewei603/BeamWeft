@@ -519,7 +519,7 @@
     "basis": "同一横向均匀泵浦和信号，自定试算参数",
     "emission_cm2": 2.8e-19,
     "lifetime_us": 220.0,
-    "pump_yield": 0.0,
+    "pump_yield": 0.95,
     "area_mm2": 0.15,
     "max_absorbed_w": 12.0
   },
@@ -598,6 +598,20 @@
       4.0,
       1.0
     ]
+  },
+  "nanosecond_opo_model": {
+    "pump_nm": 1064.0,
+    "signal_nm": 1550.0,
+    "pump_energy_j": 0.025,
+    "duration_ns": 8.0,
+    "area_mm2": 1.0,
+    "length_mm": 10.0,
+    "d_eff_pm_per_v": 4.0,
+    "n_pump": 2.0,
+    "n_signal": 2.0,
+    "n_idler": 2.0,
+    "signal_reflectivity": 0.9,
+    "cavity_length_mm": 50.0
   },
   "nonlinear_waveform_cascade": {
     "waveform": {
@@ -714,15 +728,27 @@
         "wavelength_nm": 850.0,
         "elements": [
           {
-            "uid": "launch",
-            "name": "launch",
-            "kind": "space"
+            "uid": "stop",
+            "name": "圆形光阑",
+            "kind": "space",
+            "length_mm": 0.0,
+            "clear_aperture": {
+              "shape": "ellipse",
+              "width_mm": 0.8
+            }
+          },
+          {
+            "uid": "drift",
+            "name": "自由传播",
+            "kind": "space",
+            "length_mm": 150.0
           }
         ],
-        "input_radius_mm": 0.34
+        "input_radius_mm": 0.45
       }
     },
-    "samples": 128
+    "window_mm": 4.0,
+    "samples": 256
   },
   "propagate_paraxial_sections": {
     "input_beam": {
@@ -805,12 +831,12 @@
         20.0
       ],
       "absorbed_w": [
-        0.0,
-        0.0
+        16.0,
+        16.0
       ],
       "local_absorbed_fraction": [
-        0.0,
-        0.0
+        0.8,
+        0.8
       ]
     }
   },
@@ -1118,7 +1144,7 @@
     "raman_shift_cm1": 901.0,
     "gain_m_per_w": 1e-10,
     "pump_w": 10000.0,
-    "stokes_seed_w": 0.0
+    "stokes_seed_w": 1.0
   },
   "single_pass_sfg": {
     "material": "Synthetic uniform medium",
@@ -1235,6 +1261,41 @@
     "wavelength_nm": 800.0,
     "energy_j": 1e-09,
     "fwhm_fs": 90.0
+  },
+  "ultrafast_dispersion_compressor": {
+    "shape": "gaussian",
+    "wavelength_nm": 800.0,
+    "pulse_fwhm_fs": 50.0,
+    "pulse_energy_j": 1e-06,
+    "window_fs": 12000.0,
+    "samples": 2048,
+    "elements": [
+      {
+        "kind": "material",
+        "material": "fused_silica",
+        "length_mm": 50.0,
+        "passes": 2,
+        "spot_radius_mm": 2.0
+      },
+      {
+        "kind": "grating_pair",
+        "line_density_per_mm": 600.0,
+        "separation_mm": 5.38,
+        "aoi_deg": 20.0,
+        "passes": 2
+      }
+    ]
+  },
+  "ultrafast_pulse_propagation": {
+    "shape": "sech2",
+    "wavelength_nm": 800.0,
+    "pulse_fwhm_fs": 50.0,
+    "pulse_energy_j": 5e-10,
+    "mode": "gnlse",
+    "length_mm": 20.0,
+    "steps": 128,
+    "beta2_fs2_per_mm": -30.0,
+    "gamma_per_w_mm": 0.002
   },
   "waveform_receiver_readout": {
     "waveform": {

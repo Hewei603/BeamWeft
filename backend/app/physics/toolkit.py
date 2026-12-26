@@ -439,6 +439,8 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
         found = []
         warnings = []
         temperature = config.get("temperature_c",20.)
+        if temperature < -50.0 or temperature > 300.0:
+            warnings.append(f"温度 {temperature:g} °C 超出常见晶体热光系数标定区间（-50 至 300 °C），结果采用模型外推。")
         period = config.get("poling_period_um")
         length = config.get("length_mm",10.)
         for cut in cuts:

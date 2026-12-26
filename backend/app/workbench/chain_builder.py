@@ -110,7 +110,10 @@ def _crystal_parameters(s, incident, wavelength, length, area):
         default_second = (s.seeds[0].get("uid") if s.seeds and isinstance(s.seeds[0], dict) and s.seeds[0].get("uid") else "seed")
         if process == "shg":
             model.update(fundamental_nm=wavelength,n_fundamental=ns[0],n_harmonic=ns[2])
-            names, out_nm, indices = [incident,s.channel_uid or "harmonic"],wavelength/2,[ns[0],ns[2]]
+            out_channel = s.channel_uid or ("fourth" if incident == "harmonic" else "harmonic")
+            if out_channel == incident:
+                out_channel = f"{incident}_2w"
+            names, out_nm, indices = [incident, out_channel], wavelength/2, [ns[0], ns[2]]
         elif process == "sfg":
             model.update(first_nm=low1,second_nm=low2,n_first=ns[0],n_second=ns[1],n_sum=ns[2])
             names, out_nm, indices = [incident,s.second_channel or default_second,s.channel_uid or "sum"],1/(1/low1+1/low2),ns
@@ -176,6 +179,21 @@ def _editable_output(graph,section):
         port = ("power_waveform" if method in {"active_q_switch","passive_q_switch","nanosecond_opo_model",
                                               "ultrafast_dispersion_compressor"} else "waveform")
         return {"node":node["uid"],"port":port,"channel_uid":channel,"wavelength_nm":wavelength,"continuous":continuous}
+
+
+def _upstream_shg_fundamental(graph, upstream):
+    if not upstream:
+        return None
+    node = next((n for n in graph["nodes"] if n["uid"] == upstream["node"] and n.get("kind") == "study"), None)
+    if not node or node.get("method") != "nonlinear_waveform_cascade":
+        return None
+    stages = (node.get("inputs") or {}).get("stages") or []
+    if not stages:
+        return None
+    model = stages[-1].get("model") or {}
+    ports = stages[-1].get("ports") or []
+    if (model.get("process") or "").lower() == "shg" and len(ports) >= 2 and model.get("fundamental_nm"):
+        return ports[0], float(model["fundamental_nm"])
     return None
 
 
@@ -190,13 +208,35 @@ def _append(graph, s, default_wavelength):
     elements = s.elements
     conversion = None
     if s.type == CONVERT:
+        if s.operation is None:
+            shg_fund = _upstream_shg_fundamental(graph, upstream)
+            if shg_fund and math.isclose(shg_fund[1], 2.0 * wavelength, rel_tol=1e-3):
+                # A second UI "frequency_conversion_stage" right after SHG defaults to
+                # THG (SFG 2ω + ω → 3ω) using the residual fundamental channel.
+                s = s.model_copy(update={
+                    "operation": "sfg",
+                    "second_nm": shg_fund[1],
+                    "second_channel": shg_fund[0],
+                    "channel_uid": s.channel_uid or "third",
+                })
         if s.operation in {"thg","4hg"}:
             primary = (upstream or {}).get("channel_uid","fundamental")
-            _append(graph,s.model_copy(update={"uid":uid+"-shg","operation":"shg","channel_uid":uid+"-2w"}),wavelength)
-            next_stage = ({"operation":"sfg","second_nm":wavelength,"second_channel":primary,"channel_uid":s.channel_uid or "third"}
-                          if s.operation == "thg" else {"operation":"shg","channel_uid":s.channel_uid or "fourth"})
-            _append(graph,s.model_copy(update={**next_stage,"uid":uid+"-output","wavelength_nm":wavelength/2}),wavelength/2)
-            return
+            shg_fund = _upstream_shg_fundamental(graph, upstream) if s.operation == "thg" else None
+            if shg_fund and math.isclose(shg_fund[1], 2.0 * wavelength, rel_tol=1e-3):
+                # Upstream already produced 2ω via SHG and still carries residual ω:
+                # mix 2ω + ω → 3ω directly instead of doubling 2ω into deep-UV 4ω + 6ω.
+                s = s.model_copy(update={
+                    "operation": "sfg",
+                    "second_nm": shg_fund[1],
+                    "second_channel": shg_fund[0],
+                    "channel_uid": s.channel_uid or "third",
+                })
+            else:
+                _append(graph,s.model_copy(update={"uid":uid+"-shg","operation":"shg","channel_uid":uid+"-2w"}),wavelength)
+                next_stage = ({"operation":"sfg","second_nm":wavelength,"second_channel":primary,"channel_uid":s.channel_uid or "third"}
+                              if s.operation == "thg" else {"operation":"shg","channel_uid":s.channel_uid or "fourth"})
+                _append(graph,s.model_copy(update={**next_stage,"uid":uid+"-output","wavelength_nm":wavelength/2}),wavelength/2)
+                return
         if (s.operation or "shg") == "shg" and s.crystal.get("pm_type") == "II":
             source = (upstream or {}).get("channel_uid","fundamental")
             projection = s.projection or {"source":source,"angle_deg":45,"x_channel":uid+"-x","y_channel":uid+"-y"}
@@ -354,7 +394,7 @@ def _append(graph, s, default_wavelength):
                       channel_uid="idler" if s.operation=="opo" else conversion["ports"][-1])
     elif s.type == COMPRESS:
         args.setdefault("wavelength_nm",wavelength)
-        args.setdefault("elements",[])
+        args.setdefault("elements",[{"kind":"grating_pair","line_density_per_mm":1200.,"separation_mm":10.,"aoi_deg":34.,"passes":2}])
         target = study("dispersion","ultrafast_dispersion_compressor",args)
         feed(target)
         output.update(node=target,port="power_waveform",continuous=False)

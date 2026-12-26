@@ -25,6 +25,28 @@ export function scanSamples(scan) {
   });
 }
 
+export function buildScanPointUpdates(scan, picked, defaults = {}) {
+  if (!scan || !picked) return [];
+  if (scan.maps) {
+    const xIdx = scan.x_axis?.element_index;
+    const xParam = scan.x_axis?.parameter;
+    const yIdx = scan.y_axis?.element_index;
+    const yParam = scan.y_axis?.parameter;
+    if (!Number.isInteger(xIdx) || xIdx < 0 || !xParam || !Number.isFinite(picked.x)) return [];
+    if (!Number.isInteger(yIdx) || yIdx < 0 || !yParam || !Number.isFinite(picked.y)) return [];
+    return [
+      { element_index: xIdx, parameter: xParam, value: picked.x },
+      { element_index: yIdx, parameter: yParam, value: picked.y },
+    ];
+  }
+  const elementIndex = scan.element_index ?? defaults.elementIndex;
+  const parameter = scan.parameter ?? defaults.parameter;
+  if (!Number.isInteger(elementIndex) || elementIndex < 0 || !parameter || !Number.isFinite(picked.x)) {
+    return [];
+  }
+  return [{ element_index: elementIndex, parameter, value: picked.x }];
+}
+
 export function scanCsv(scan, rows) {
   const columns = scan.maps
     ? [['x_'+scan.x_axis.parameter,'x'],['y_'+scan.y_axis.parameter,'y'],['m_T','mt'],['m_S','ms'],['stable_both','stable']]

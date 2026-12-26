@@ -91,6 +91,12 @@
 @media (prefers-reduced-motion:no-preference) {
   .bench-object-label rect,.bench-handle .bench-glyph { transition:stroke .13s,fill .13s; }
 }
+@media (min-width:761px) and (max-height:780px) {
+  .optical-bench:not(:fullscreen) { --bench-chart-height:336px; }
+  .optical-bench .bench-head { padding:.24rem .65rem; }
+  .optical-bench .bench-plot-scroll { margin:.24rem 0; }
+  .optical-bench .bench-legend { padding-bottom:.26rem; }
+}
 @media (max-width:760px) {
   .optical-bench,.optical-bench:fullscreen { --bench-chart-height:336px; }
   .optical-bench .port-diagram { height:clamp(15rem,38svh,22rem); }

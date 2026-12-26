@@ -4,17 +4,17 @@ import { Link } from 'react-router-dom';
 import {casesApi} from '../api/cases';
 import {useErrorText,useLanguage,useUiText} from '../LanguageContext';
 import {useMenuAction} from './menuCommands';
-import {projectFileUrl} from './projectFileReceipt';
+import {parseContentDispositionFilename, projectFileUrl, shouldUseNativeDocumentPicker} from './projectFileReceipt';
 
-import {nativeFileId, nativeRequiresSaveAs} from '../api/client';
+import {API_BASE_URL, nativeFileId, nativeRequiresSaveAs} from '../api/client';
 import './ProjectFile.css';
 
-function BrowserProjectImport({onClose,available}) {
+function BrowserProjectImport({onClose,available,initialError=''}) {
   const ui=useUiText();
   const errorLabel=useErrorText();
   const dialog=useRef(null);
   const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[progress,setProgress]=useState(null);
-  const [receipt,setReceipt]=useState(null),[error,setError]=useState('');
+  const [receipt,setReceipt]=useState(null),[error,setError]=useState(initialError);
   async function submit(event){
     event.preventDefault();if(!file || busy)return;
     setBusy(true);setError('');setProgress(null);
@@ -25,7 +25,7 @@ function BrowserProjectImport({onClose,available}) {
       setReceipt({...result,url:projectFileUrl(result.url)});
     }catch(cause){setError(cause);}finally{setBusy(false);}
   }
-  useEffect(()=>{dialog.current.showModal();},[]);
+  useEffect(()=>{if (dialog.current && !dialog.current.open) dialog.current.showModal?.();},[]);
   return createPortal(<dialog ref={dialog} className="project-open-dialog" onClose={onClose} onCancel={e=>{if(busy)e.preventDefault();}}>
     <h2>{ui('打开已保存的工程文件','Open a saved project file')}</h2>
     <p>{ui('将 .beamweft 文件恢复为独立工作副本，保留其中的光路、计算与资料。当前工程和本标签页的待发草稿保持不变。','Restore a .beamweft file as an independent working copy, retaining its paths, calculations and evidence. This project and the message draft in this tab stay unchanged.')}</p>
@@ -38,7 +38,7 @@ function BrowserProjectImport({onClose,available}) {
     {busy && <p role="status">{progress===100?ui('上传完成，正在校验文件与恢复记录…','Upload complete. Verifying the file and restoring records…'):progress==null?ui('正在上传文件…','Uploading file…'):ui('正在上传文件 ','Uploading file ')+progress+'%'}</p>}
     {error && <p role="alert">{errorLabel(error)} {ui('当前工程和待发草稿未被替换。','The current project and message draft have not been replaced.')}</p>}</> :
       <p>{ui('此服务当前未启用浏览器文件打开。请在本机启动 BeamWeft 后重试，或在桌面版双击 .beamweft 文件；远程服务不会启动你电脑上的工作副本。','Browser file opening is unavailable on this service. Start BeamWeft locally and retry, or open the .beamweft file with the desktop app. A remote service cannot start a working copy on your computer.')}</p>}
-    <button type="button" className="btn btn-secondary" disabled={busy} onClick={()=>dialog.current.close()}>{receipt?ui('关闭回执','Close receipt'):ui('取消','Cancel')}</button>
+    <button type="button" className="btn btn-secondary" disabled={busy} onClick={()=>dialog.current?.close ? dialog.current.close() : onClose?.()}>{receipt?ui('关闭回执','Close receipt'):ui('取消','Cancel')}</button>
   </dialog>,document.body);
 }
 
@@ -56,17 +56,24 @@ export function OpenProjectFile() {
     return () => {current = false;};
   }, [attempt]);
   async function open() {
-    if(!available?.available){setHelp(true);return;}
+    if (!shouldUseNativeDocumentPicker(available, { apiOrigin: API_BASE_URL })) {
+      setError('');
+      setHelp(true);
+      return;
+    }
     setBusy(true); setError('');
     try {
       const url = await casesApi.openDocument();
       if (url) window.location.assign(url);
-    } catch (cause) {setError(cause);}
-    finally {setBusy(false);}
+    } catch (cause) {
+      setError(cause);
+      if (available?.browser_upload_available) setHelp(true);
+    } finally {setBusy(false);}
   }
   return <><button type="button" className="btn btn-secondary" onClick={open} disabled={busy || available===null}>{busy?ui('正在打开…','Opening…'):t('caseDetail.fileOpen')}</button>
-    {error && <span role="alert">{errorLabel(error)} {available===null && <button type="button" onClick={()=>setAttempt(n=>n+1)}>{ui('重新检查打开方式','Check opening options again')}</button>}</span>}
-    {help && <BrowserProjectImport available={available?.browser_upload_available} onClose={()=>setHelp(false)}/>}</>;
+    {error && !help && <span role="alert">{errorLabel(error)} {available===null ? <button type="button" onClick={()=>setAttempt(n=>n+1)}>{ui('重新检查打开方式','Check opening options again')}</button>
+      : available?.browser_upload_available && <button type="button" onClick={()=>setHelp(true)}>{ui('改用浏览器选择文件','Choose file in browser')}</button>}</span>}
+    {help && <BrowserProjectImport available={Boolean(available?.browser_upload_available)} initialError={error} onClose={()=>setHelp(false)}/>}</>;
 }
 
 export function ProjectFileActions({id, createdAt, editor, transfers, onDelete, onRepairInput,agentActive=false}) {
@@ -114,7 +121,6 @@ export function ProjectFileActions({id, createdAt, editor, transfers, onDelete, 
       if (window.location.href !== from) throw Error(t('caseDetail.saveViewChanged'));
       const revision = legacy ? null : await editor.current.prepareFileSave();
       if (!legacy && !await archivesReady()) return;
-      const url = legacy ? casesApi.bundleUrl(id) : casesApi.projectFileUrl(id, revision);
       if (nativeSave) {
         const receipt = await casesApi.saveOpenedFile(revision, selection);
         if (receipt.open_error) throw Error(receipt.open_error);
@@ -128,13 +134,21 @@ export function ProjectFileActions({id, createdAt, editor, transfers, onDelete, 
         }
         setStatus({text:t('caseDetail.fileSaved')+' · '+receipt.filename});
       } else {
+        const fallbackName = `beamweft-case-${id}.${legacy ? 'zip' : 'beamweft'}`;
+        const { blob, contentDisposition } = await casesApi.downloadProjectFile(id, { revision, legacy });
+        const filename = parseContentDispositionFilename(contentDisposition, fallbackName);
+        const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        link.href = url;
-        link.download = '';
-        link.target = '_blank';
-        link.rel = 'noopener';
-        link.click();
-        setStatus({text:t('caseDetail.downloadStarted')});
+        link.href = blobUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        }
+        setStatus({text:t('caseDetail.downloadStarted') + ' · ' + filename});
       }
     } catch (cause) {
       setStatus(cause.name === 'AbortError' ? null : {error:true, cause, repair:cause.code==='unapplied_input'});

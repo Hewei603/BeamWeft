@@ -3,6 +3,7 @@ import { providerLabel } from '../brand';
 import {workbenchApi} from '../api/workbench';
 import {useErrorText,useUiText} from '../LanguageContext';
 import {englishStudyTitle} from './studyEnglishLabels';
+import {buildCapabilitySearchRequest} from './capabilitySearchRequest';
 
 const categories={
   resonators_optics:['谐振腔光学','Resonator optics'],thermo_and_laser_dynamics:['光热动力学','Laser dynamics'],
@@ -29,8 +30,14 @@ export default function CapabilityBrowser({caseId, onSelect, selected='', select
   const ui=useUiText(), errorText=useErrorText();
   const [query,setQuery] = useState(''), [category,setCategory] = useState('');
   const [reply,setReply] = useState(null), [attempt,retry] = useState(0);
-  const body = JSON.stringify({query,limit:200,...(onSelect && {kind:'study'}),
-    original_files:originals,...(attachmentId && {attachment_id:attachmentId}),...(source && {source})});
+  const body = JSON.stringify(buildCapabilitySearchRequest({
+    query,
+    limit: 200,
+    onSelect: Boolean(onSelect),
+    originals,
+    attachmentId,
+    source,
+  }));
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();

@@ -1,5 +1,5 @@
 // Self-contained, script-free report from one immutable calculation receipt.
-import {resultValueAssessment} from './studyResultValidity.js';
+import {hasDistinctAssessmentReason,resultValueAssessment} from './studyResultValidity.js';
 import {chineseStudyText,studySpecText,studyStatus} from './studyTerms.js';
 import {englishInputTitle} from './studyEnglishLabels.js';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -100,8 +100,9 @@ export function laserSystemReportHTML(record,{caseId,lang='zh'}={}) {
   const scanColumns=[['pump_w','泵浦 / W'],['output_w','平均输出 / W'],['pulse_fwhm_ns','脉宽 / ns'],['pulse_energy_mj','能量 / mJ'],['thermal_focal_mm','热焦距 / mm'],['output_m2','输出主横模 M²'],['stability_half_trace','往返半迹'],['iterations','迭代数'],['residual','自洽残差'],['converged','光热收敛'],['publishable','动力学可发布'],['status','状态'],['operating_state','运转状态']];
   const assessedCell=(row,key)=>{
     const item=resultValueAssessment(row[key],key,row,conditions || {},ui);
-    return item.state==='available'?(['status','operating_state'].includes(key)?studyStatus(ui,item.value):item.value):
-      item.label+' · '+item.reason+(item.original==null?'':ui(' · 原始试算值 ',' · Unverified trial value ')+show(item.original,ui));
+    if (item.state==='available') return ['status','operating_state'].includes(key)?studyStatus(ui,item.value):item.value;
+    const detail=hasDistinctAssessmentReason(item) ? ' · '+item.reason : '';
+    return item.label+detail+(item.original==null?'':ui(' · 原始试算值 ',' · Unverified trial value ')+show(item.original,ui));
   };
   const representativeState=resultValueAssessment(representative?.output_w,'output_w',representative || {},conditions || {}).state;
   const withheld=['unconverged','unavailable'].includes(representativeState);

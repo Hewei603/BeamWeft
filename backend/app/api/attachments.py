@@ -96,16 +96,20 @@ def upload_attachment(
             if existing:
                 return existing
             raise
-        if suffix in TEXT_EXTENSIONS:
-            try:
-                with db.begin_nested():
-                    create_attachment_source(db, item)
-            except Exception:
-                logger.warning("Attachment %s could not be indexed", item.id, exc_info=True)
-                item.index_note = "原件已归档；文字索引未建立，可下载原件或补充可读副本。"
         record_audit(db, action="attachment.upload", resource_type="attachment", resource_id=str(item.id))
         db.commit()
         committed = True
+        if suffix in TEXT_EXTENSIONS:
+            try:
+                create_attachment_source(db, item)
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.warning("Attachment %s could not be indexed", item.id, exc_info=True)
+                item = db.get(Attachment, item.id) or item
+                item.index_note = "原件已归档；文字索引未建立，可下载原件或补充可读副本。"
+                db.commit()
+        db.refresh(item)
         return item
     finally:
         if created and not committed:
@@ -173,7 +177,16 @@ async def analyze_attachment_image(
             "symptoms": case.symptoms or [],
         } if case else None,
     }
-    content = await get_ai_provider().analyze_image(image_data, mime, context)
+    try:
+        content = await get_ai_provider().analyze_image(image_data, mime, context)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to analyze attachment %s image", attachment.id)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"图像 AI 分析调用失败：{exc}。请检查模型 API 密钥与网络配置，或使用确定性物理计算（如 measure_image_moments）定量分析原图。",
+        ) from exc
     content["attachment_id"] = attachment.id
     content["source_sha256"] = result["content_hash"]
     content["representation"] = context["representation"]
@@ -189,10 +202,15 @@ async def analyze_attachment_image(
     except OriginalRemoved as exc:
         db.rollback()
         raise HTTPException(409, str(exc)) from exc
-    create_generated_content_source(db, generated)
     record_audit(db, action="attachment.analyze_image", resource_type="attachment", resource_id=str(attachment.id))
     db.commit()
     db.refresh(generated)
+    try:
+        create_generated_content_source(db, generated)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning("Knowledge indexing skipped for image analysis %s", generated.id, exc_info=True)
     return {"generated_content_id": generated.id, "content": generated.content}
 
 

@@ -1,7 +1,9 @@
 """Optional vector database adapters for knowledge chunks."""
 from __future__ import annotations
 
+from functools import lru_cache
 import logging
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import or_, text
@@ -41,14 +43,19 @@ def _validate_pgvector_dimension(values: list[float]) -> None:
 # Chroma adapter
 # ---------------------------------------------------------------------------
 
-def _chroma_collection():
-    settings = get_settings()
+@lru_cache(maxsize=8)
+def _chroma_client(resolved_dir: str):
     try:
         import chromadb
     except ImportError as exc:
         raise RuntimeError("RETRIEVAL_BACKEND=chroma requires chromadb. Install backend requirements first.") from exc
+    return chromadb.PersistentClient(path=resolved_dir)
 
-    client = chromadb.PersistentClient(path=settings.vector_store_dir)
+
+def _chroma_collection():
+    settings = get_settings()
+    resolved_dir = str(Path(settings.vector_store_dir).resolve())
+    client = _chroma_client(resolved_dir)
     current, previous = "beamweft_knowledge", "laserclaw_knowledge"
     names = {item if isinstance(item, str) else item.name for item in client.list_collections()}
     if previous in names and current not in names:

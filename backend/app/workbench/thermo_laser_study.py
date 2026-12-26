@@ -36,6 +36,12 @@ class SideCooledRod(StrictInput):
     expansion_per_k: float = Field(default=7.8e-6, title="自由轴向线膨胀系数 / K⁻¹")
     stress_optic_per_k: float = Field(default=0., title="经标定的等效应力光学系数 / K⁻¹")
 
+    @model_validator(mode="after")
+    def check_edge_width(self):
+        if self.rod_edge_width_mm > self.rod_radius_mm:
+            raise ValueError("棒边缘过渡宽度 rod_edge_width_mm 不能大于圆棒外半径 rod_radius_mm。")
+        return self
+
 
 
 class HeatedCrystal(SideCooledRod):
@@ -44,11 +50,39 @@ class HeatedCrystal(SideCooledRod):
     basis: str = Field(default="", title="晶体热物性、晶向和热源分布依据")
 
 
+def _physical_dimension_warnings(p, *, probe_radius_mm=None) -> list[str]:
+    warnings = []
+    pump_exceeds_rod = p.pump_radius_mm > p.rod_radius_mm
+    if pump_exceeds_rod:
+        warnings.append(
+            f"物理参数警告：晶体内泵浦 1/e² 半径 ({p.pump_radius_mm:g} mm) 大于晶体棒外半径 ({p.rod_radius_mm:g} mm)，"
+            f"疑似将 µm 误填为 mm（例如 {p.pump_radius_mm:g} µm 应填为 {p.pump_radius_mm/1000:g} mm），请核对单位。"
+        )
+    if probe_radius_mm is not None and probe_radius_mm > p.rod_radius_mm:
+        warnings.append(
+            f"物理参数警告：探测光高斯半径 ({probe_radius_mm:g} mm) 大于晶体棒外半径 ({p.rod_radius_mm:g} mm)，"
+            f"疑似将 µm 误填为 mm（例如 {probe_radius_mm:g} µm 应填为 {probe_radius_mm/1000:g} mm），请核对单位。"
+        )
+    if not pump_exceeds_rod and p.pump_radius_mm > 20:
+        warnings.append(
+            f"物理参数警告：晶体内泵浦 1/e² 半径 ({p.pump_radius_mm:g} mm) 异常偏大，"
+            f"疑似将 µm 误填为 mm（例如 {p.pump_radius_mm:g} µm 应填为 {p.pump_radius_mm/1000:g} mm），请核对单位。"
+        )
+    if p.rod_radius_mm > 50:
+        warnings.append(
+            f"物理参数警告：晶体棒外半径 ({p.rod_radius_mm:g} mm) 异常偏大，"
+            f"疑似将 µm 误填为 mm（例如 {p.rod_radius_mm:g} µm 应填为 {p.rod_radius_mm/1000:g} mm），请核对单位。"
+        )
+    return warnings
+
+
 def heat_response(p):
     profile = thermal_profile(p,p.deposited_w)
     lens = thermal_power(p,p.deposited_w,p.probe_radius_mm)
+    warnings = _physical_dimension_warnings(p, probe_radius_mm=p.probe_radius_mm)
     return {"status":"completed","profile":profile,"axis_k":profile["axis_k"],"surface_k":profile["surface_k"],
             "power_dioptres":lens,"focal_air_mm":1000/lens if lens else None,
+            **({"warnings": warnings} if warnings else {}),
             "assumptions":[p.basis,"轴对称高斯发热、轴向平均、常热导率及侧壁冷却；探测束加权拟合波前斜率。"]}
 
 
@@ -185,8 +219,19 @@ def evaluate_rates(p, pump_w, area, fraction, refined=True):
         data = saturated_cw(SaturatedCW(**common))
     elif p.operation == "passive_q":
         from ..physics.passive_q import passive_q_switch
-        data = passive_q_switch(PassiveQSwitch(**common,**p.absorber.model_dump()))
-        data["rate_method"] = "passive_q_periodic_radau"
+        pq_params = PassiveQSwitch(**common, **p.absorber.model_dump())
+        if refined:
+            data = passive_q_switch(pq_params)
+            data["rate_method"] = "passive_q_periodic_radau"
+        else:
+            data = passive_q_switch(
+                pq_params,
+                rtol=1e-4,
+                atol=1e-7,
+                periodic_tolerance=max(p.absorber.periodic_tolerance, 2e-3),
+                max_periods=min(p.absorber.max_periods, 8),
+            )
+            data["rate_method"] = "passive_q_periodic_radau_coarse"
         data["converged"] = data["status"]=="completed"
     else:
         switch = {k:getattr(p,k) for k in ("repetition_rate_hz","q_open_loss","q_closed_loss",
@@ -226,7 +271,10 @@ def run_coupled_scan(p):
     modal_missing = [r for r in ok if r.get("publishable") and r["output_w"] > 0 and r.get("output_m2") is None]
     explicit = p._explicit_fields if p._explicit_fields is not None else set(p.model_fields_set)
     defaults_used = [k for k in TRACKED_DEFAULT_FIELDS if k not in explicit]
-    warnings = [f"{r['pump_w']:g} W 主横模二阶矩随径向基函数加密尚未收敛，查看该行 transverse_mode.history。" for r in modal_missing]
+    warnings = [
+        *_physical_dimension_warnings(p),
+        *(f"{r['pump_w']:g} W 主横模二阶矩随径向基函数加密尚未收敛，查看该行 transverse_mode.history。" for r in modal_missing),
+    ]
     if "operation" not in explicit:
         warnings.append(
             "Default warning: 'operation' was omitted and defaulted to 'active_q' (Q-switched). "

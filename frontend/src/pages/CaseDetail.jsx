@@ -15,6 +15,7 @@ import { ArchiveList, FilePreview, FileUpload } from '../components/CaseFiles';
 import BeamStudy from '../components/BeamStudy';
 import StudyUsage from '../components/StudyUsage';
 import { useCaseRead } from './useCaseRead';
+import { commitCaseTitleRename, createInlineTitleGuard } from './inlineTitleCommit';
 import { ProjectFileActions } from '../components/ProjectFile';
 import { transfersFor } from '../components/archiveTransfers';
 import './CaseDetail.css';
@@ -78,19 +79,30 @@ function CaseDetail() {
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
-  async function commitInlineTitle() {
-    const trimmed = titleDraft.trim();
-    setEditingTitle(false);
-    if (!trimmed || !caseData || trimmed === caseData.title) return;
-    try {
-      await casesApi.updateDetails(id, { changes: { title: trimmed }, expected: { title: caseData.title } });
-      caseRecord.refresh();
-    } catch (err) {
-      setActionError({ key: 'caseDetail.actionFailed', cause: err });
-    }
-  }
+  const [localTitle, setLocalTitle] = useState(null);
+  const titleCommittingRef = useRef(createInlineTitleGuard());
   const caseRecord = useCaseRead(caseId, casesApi.get);
   const caseData = caseRecord.data;
+  const displayTitle = (localTitle && caseData?.title === localTitle.serverAtCommit
+    ? localTitle.nextTitle
+    : caseData?.title) ?? '';
+  async function commitInlineTitle() {
+    await commitCaseTitleRename({
+      guard: titleCommittingRef.current,
+      draft: titleDraft,
+      currentTitle: caseData ? displayTitle : null,
+      caseId: id,
+      updateDetails: casesApi.updateDetails,
+      onCloseEdit: () => setEditingTitle(false),
+      onOptimistic: nextTitle => {
+        setLocalTitle({ serverAtCommit: caseData?.title, nextTitle });
+        setActionError(null);
+      },
+      onRefresh: () => caseRecord.refresh(),
+      onRevert: () => setLocalTitle(null),
+      onError: err => setActionError({ key: 'caseDetail.actionFailed', cause: err }),
+    });
+  }
   const projectTitle = useRef(null);
   const readyId = caseData?.id;
   useEffect(() => {
@@ -685,7 +697,11 @@ function CaseDetail() {
               onBlur={commitInlineTitle}
               onKeyDown={e => {
                 if (e.key === 'Enter') { e.preventDefault(); commitInlineTitle(); }
-                if (e.key === 'Escape') { e.preventDefault(); setEditingTitle(false); }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  titleCommittingRef.current.cancelEdit();
+                  setEditingTitle(false);
+                }
               }}
             />
           ) : (
@@ -694,9 +710,13 @@ function CaseDetail() {
               tabIndex={-1}
               className="case-title-editable"
               title={q('双击或点击重命名工程', 'Click to rename project')}
-              onClick={() => { setTitleDraft(caseData.title || ''); setEditingTitle(true); }}
+              onClick={() => {
+                titleCommittingRef.current.beginEdit();
+                setTitleDraft(displayTitle);
+                setEditingTitle(true);
+              }}
             >
-              {caseData.title}
+              {displayTitle}
             </h1>
           )}
           {activeTab==='plan' && documentState?.hasVisibleCanvas!==false && <a className="canvas-skip" href={documentState?.wholeSystem?'#current-system-canvas':'#current-optical-canvas'}

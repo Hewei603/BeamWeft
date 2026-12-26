@@ -1,4 +1,10 @@
 export const sectionRoles = {undoped:'无掺杂段', gain:'增益段', saturable_absorber:'可饱和吸收体'};
+export const sectionRolesEn = {undoped:'Undoped cap', gain:'Gain section', saturable_absorber:'Saturable absorber'};
+
+export function sectionRoleLabel(role, ui = zh => zh) {
+  if (!role || !sectionRoles[role]) return '';
+  return ui(sectionRoles[role], sectionRolesEn[role] || sectionRoles[role]);
+}
 
 export function sectionForm(section = {}) {
   return {
@@ -32,20 +38,20 @@ export function independentMaterial(item) {
   return item?.material && item.material !== summary ? item.material : '';
 }
 
-export function crystalDescription(item) {
+export function crystalDescription(item, ui = zh => zh) {
   const spec = item?.crystal_spec;
   if (!spec?.segments?.length) {
     const length = spec?.overall_length_mm ?? item?.thickness_mm;
-    return [item?.material, length != null && `总厚度 ${length} mm`, item?.raw_spec].filter(Boolean).join(' · ') || '尚未录入分段参数';
+    return [item?.material, length != null && ui(`总厚度 ${length} mm`, `Total thickness ${length} mm`), item?.raw_spec].filter(Boolean).join(' · ') || ui('尚未录入分段参数', 'No section parameters recorded');
   }
   const descriptions = spec.segments.map(section => {
-    const material = section.material || '材料待确认';
-    const role = sectionRoles[section.role];
-    const length = section.length_mm == null ? '段长待确认' : section.length_mm + ' mm';
-    return [material, role, length].filter(Boolean).join(' · ') + (section.uncertain ? '（待核实）' : '');
+    const material = section.material || ui('材料待确认', 'Material TBD');
+    const role = sectionRoleLabel(section.role, ui);
+    const length = section.length_mm == null ? ui('段长待确认', 'Length TBD') : section.length_mm + ' mm';
+    return [material, role, length].filter(Boolean).join(' · ') + (section.uncertain ? ui('（待核实）', ' (unverified)') : '');
   }).join(' → ');
-  return [descriptions, spec.material_label && '整件标注 ' + spec.material_label,
-    spec.overall_length_mm != null && `登记总厚度 ${spec.overall_length_mm} mm`].filter(Boolean).join(' · ');
+  return [descriptions, spec.material_label && ui('整件标注 ', 'Label: ') + spec.material_label,
+    spec.overall_length_mm != null && ui(`登记总厚度 ${spec.overall_length_mm} mm`, `Recorded length ${spec.overall_length_mm} mm`)].filter(Boolean).join(' · ');
 }
 
 const numberOrNull = value => value === '' || value == null ? null : Number(value);

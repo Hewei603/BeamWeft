@@ -19,7 +19,7 @@ import ModeOverlap from './ModeOverlap';
 import {useMenuAction} from './menuCommands';
 import ChainDock from './ChainDock';
 import {ChainRunCards,PortReadings} from './ChainRunSummary.jsx';
-import {runHighlights} from './chainRunSummary';
+import {chainRunNotice,runHighlights} from './chainRunSummary';
 import {formatQuantity,tidyNumbers} from './formatQuantity';
 import ExportHub from './ExportHub';
 import {buildChainBomRows,formatStageMetrics} from './exportEngine';
@@ -53,7 +53,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const [drawing,setDrawing]=useState('optical');
   const [panel,setPanel]=useState(null);
   const [preset,setPreset]=useState(''),[placementFailure,setPlacementFailure]=useState(null);
-  const [busy,setBusy]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null),[run,setRun]=useState(null);
+  const [busy,setBusy]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null),[noticeTone,setNoticeTone]=useState(null),[run,setRun]=useState(null);
   const [loaded,setLoaded]=useState(false),[pendingOpen,setPendingOpen]=useState(null),[attempt,retry]=useState(0);
   const [rawFields,setRawFields]=useState({}),[pendingFields,setPendingFields]=useState({}),[storageError,setStorageError]=useState(false);
   const [undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
@@ -126,7 +126,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     const merge=coalesceKey&&nudgeRef.current?.key===coalesceKey&&now-nudgeRef.current.at<800;
     nudgeRef.current=coalesceKey?{key:coalesceKey,at:now}:null;
     if(!merge)setUndo(previous=>[...previous.slice(-19),before]);
-    setRedo([]);setGraph(next);setError(null);setNotice(null);
+    setRedo([]);setGraph(next);setError(null);setNotice(null);setNoticeTone(null);
   }
   function updateNode(node){change({...graphRef.current,nodes:graphRef.current.nodes.map(old=>old.uid===node.uid?node:old)});}
   function applyPosition(control,target,coalesce=false){
@@ -141,7 +141,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   function install(record,preserve=false){
     nudgeRef.current=null;
     if(preserve)change(record.graph);else{setGraph(record.graph);setUndo([]);setRedo([]);}
-    setBaseline(record.graph);setHead(record.id);setRawFields({});setPendingFields({});setRun(null);setPorts({});setNotice(null);
+    setBaseline(record.graph);setHead(record.id);setRawFields({});setPendingFields({});setRun(null);setPorts({});setNotice(null);setNoticeTone(null);
     select(record.graph.nodes[0]?{node:record.graph.nodes[0].uid,kind:'stage'}:null);setVisited(record.graph.nodes[0]?[record.graph.nodes[0].uid]:[]);
   }
   async function getRun(record,sequence){
@@ -151,7 +151,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     catch(cause){if(sequence===loadSequence.current)setError(cause);}
   }
   async function openRecord(id){
-    const sequence=++loadSequence.current;setBusy('read');setError(null);setNotice(null);setPendingOpen(null);
+    const sequence=++loadSequence.current;setBusy('read');setError(null);setNotice(null);setNoticeTone(null);setPendingOpen(null);
     try{const record=await chainsApi.read(caseId,id);if(sequence!==loadSequence.current)return;install(record,true);await getRun(record,sequence);}
     catch(cause){if(sequence===loadSequence.current)setError(cause);}finally{if(sequence===loadSequence.current)setBusy('');}
   }
@@ -173,7 +173,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         if(history.status==='fulfilled')setList(history.value.items);else setError(history.reason);
         const opening=chooseChainOpening(recovered,requestedId,history.status==='fulfilled'?history.value.items:undefined);
         if(opening.restore) restore();
-        if(opening.dirty)setNotice(['已恢复此标签页的系统草稿。','Restored this tab’s system draft.']);
+        if(opening.dirty){setNotice(['已恢复此标签页的系统草稿。','Restored this tab’s system draft.']);setNoticeTone(null);}
         if(opening.pendingId!=null)setPendingOpen(opening.pendingId);
         if(opening.readId!=null){
           const record=await chainsApi.read(caseId,opening.readId);
@@ -274,24 +274,27 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   }
   async function save(execute=false,requireSuccess=false){
     if(requireSuccess)checkFileInputs();
-    if(busy||hasPending||issues.length)return;setBusy(execute?'run':'save');setError(null);setNotice(null);
+    if(busy||hasPending||issues.length)return;setBusy(execute?'run':'save');setError(null);setNotice(null);setNoticeTone(null);
     let savedId=head;
     try{
       if(dirty||!head){
         const saved=await chainsApi.save(caseId,graph,head);savedId=saved.id;
         const confirmed=await chainsApi.read(caseId,saved.id);
         setGraph(confirmed.graph);setBaseline(confirmed.graph);setHead(confirmed.id);
-        setNotice(['已保存系统 #' + confirmed.id,'Saved system #' + confirmed.id]);onSaved?.();
+        setNotice(['已保存系统 #' + confirmed.id,'Saved system #' + confirmed.id]);setNoticeTone(null);onSaved?.();
       }
       if(execute){
         const receipt=await chainsApi.run(caseId,savedId);
         const confirmed=await chainsApi.readRun(caseId,savedId,receipt.id);
         setRun(confirmed);setPorts(Object.fromEntries(confirmed.nodes.map(node=>[node.uid,{outputs:node.outputs||{},chainId:savedId}])));
-        setNotice(['全链路计算完成 #' + confirmed.id,'System simulation complete #' + confirmed.id]);onSaved?.();
+        const outcome=chainRunNotice(confirmed);
+        setNotice(outcome.notice);setNoticeTone(outcome.tone);
+        if(outcome.tone!=='completed')openDock('results');
+        onSaved?.();
       }
       await refreshList();
       return savedId;
-    }catch(cause){setError(cause);if(execute)setNotice(['同步结果中断，请点击重新读取。','Result sync interrupted; click Reload.']);if(requireSuccess)throw cause;}
+    }catch(cause){setError(cause);if(execute){setNotice(['同步结果中断，请点击重新读取。','Result sync interrupted; click Reload.']);setNoticeTone('failed');}if(requireSuccess)throw cause;}
     finally{setBusy('');}
   }
   useImperativeHandle(documentActions,()=>({
@@ -550,7 +553,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         <button type="button" className="btn btn-primary chain-run-button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save(true)}>{busy==='run'?ui('全链路执行中…','Executing system…'):ui('保存并执行全链路','Save and execute system')}</button>
       </div>
     </div>
-    {(busy||notice||storageError||hasPending) && <div className="chain-feedback" role="status">
+    {(busy||notice||storageError||hasPending) && <div className="chain-feedback" data-tone={noticeTone || undefined} role={noticeTone === 'failed' ? 'alert' : 'status'}>
       {busy&&<p>{busy==='run'?ui('正在逐段求解全链路物理引擎…','Running full-chain physics solvers…'):ui('正在读取或保存…','Loading or saving…')}</p>}
       {notice&&<p>{ui(...notice)}</p>}{hasPending&&<p>{ui('有未应用或无效的文本输入；请在对应阶段修正、应用或撤回后保存。','Some text edits are invalid or unapplied. Correct, apply or discard them in their stage before saving.')}</p>}
       {storageError&&<p>{ui('浏览器草稿未能持久保存，请保留导出副本。','Browser draft persistence failed. Keep an exported copy.')}</p>}

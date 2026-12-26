@@ -50,7 +50,7 @@ function InventoryPage() {
 
   const savedComponent = async item => {
     setEditorItem(undefined);
-    setSavedNotice(`已保存到元件库 · #${item.id} ${item.name}`);
+    setSavedNotice([`已保存到元件库 · #${item.id} ${item.name}`, `Saved to inventory · #${item.id} ${item.name}`]);
     const emptyFilters = { category: '', wavelengthNm: '', functionName: '' };
     setFilters(emptyFilters); setShowReview(false); setNameQuery(item.name);
     await Promise.all([loadItems({...emptyFilters,nameQuery:item.name}, false), loadSources()]);
@@ -72,7 +72,7 @@ function InventoryPage() {
     try {
       setLoans(await inventoryApi.listLoans({ openOnly: true }));
       setLoansError('');
-    } catch (cause) { setLoansError(`借用记录读取失败，当前借用状态未知：${cause.message}`); }
+    } catch (cause) { setLoansError([`借用记录读取失败，当前借用状态未知：${cause.message}`, `Failed to load loan records; current loan status unknown: ${cause.message}`]); }
     finally { setLoadingLoans(false); }
   };
 
@@ -99,7 +99,7 @@ function InventoryPage() {
 
   const handleReturn = async (loan, payload) => {
     await inventoryApi.returnLoan(loan.id, payload);
-    setReturningLoan(null); setSavedNotice(`借用记录 #${loan.id} 已归还，历史记录已保留。`);
+    setReturningLoan(null); setSavedNotice([`借用记录 #${loan.id} 已归还，历史记录已保留。`, `Loan #${loan.id} returned; history preserved.`]);
     await refresh();
   };
 
@@ -237,13 +237,13 @@ function InventoryPage() {
           <h1>{t('inventoryPage.title')}</h1>
           <p className="muted">{t('inventoryPage.subtitle')}</p>
         </div>
-        <button className="btn btn-primary" onClick={() => { setEditorItem(null); setSavedNotice(''); }}>＋ 新增元件</button>
+        <button className="btn btn-primary" onClick={() => { setEditorItem(null); setSavedNotice(''); }}>{ui('＋ 新增元件','＋ New Component')}</button>
       </div>
 
       {error && <div className="error">{error}</div>}
-      {loansError && <div className="error" role="alert">{loansError}<button className="btn btn-secondary" onClick={loadLoans}>重试读取借用记录</button></div>}
+      {loansError && <div className="error" role="alert">{Array.isArray(loansError) ? ui(...loansError) : loansError}<button className="btn btn-secondary" onClick={loadLoans}>{ui('重试读取借用记录','Retry loading loans')}</button></div>}
       {returningLoan && <ReturnLoanDialog loan={returningLoan} onReturn={handleReturn} onClose={() => setReturningLoan(null)} />}
-      {savedNotice && <p className="component-success" role="status">{savedNotice}</p>}
+      {savedNotice && <p className="component-success" role="status">{Array.isArray(savedNotice) ? ui(...savedNotice) : savedNotice}</p>}
       {editorItem !== undefined && <ComponentEditor key={editorItem?.id || 'new'} item={editorItem} onSaved={savedComponent} onCancel={() => setEditorItem(undefined)} />}
       <nav className="tab-row" aria-label={ui('元件库工作方式','Inventory workflow')}>
         {[['browse','查看库存','Browse stock'],['import','导入清单','Import workbook'],['match','按需求匹配','Match requirements']].map(([key,zh,en])=><button key={key} type="button"
@@ -253,7 +253,7 @@ function InventoryPage() {
       <div hidden={workflow==='browse'}>
         <div className="card" hidden={workflow!=='import'}>
           <h2 className="card-title">{t('inventoryPage.importTitle')}</h2>
-          {sourcesError && <p className="error" role="alert">批次目录读取失败：{sourcesError} <button type="button" onClick={loadSources}>重新读取批次</button></p>}
+          {sourcesError && <p className="error" role="alert">{ui('批次目录读取失败：','Failed to load import batches: ')}{sourcesError} <button type="button" onClick={loadSources}>{ui('重新读取批次','Reload batches')}</button></p>}
           <InventoryImportReview sources={sources} onImported={imported}/>
           {importReport && (
             <div className="stat-row">
@@ -309,10 +309,10 @@ function InventoryPage() {
               <div className="input-row">
                 <label>
                   {t('inventoryPage.reqRoc')}
-                  <select aria-label="曲率条件" value={curvatureKind} onChange={event=>{setCurvatureKind(event.target.value);setMatchForm({...matchForm,roc:event.target.value==='flat'?'flat':''});}}>
-                    <option value="any">不限曲率</option><option value="flat">平面镜</option><option value="curved">指定曲率半径</option></select>
-                  {curvatureKind==='curved' && <input aria-label="指定曲率半径 / mm" type="number" step="any" required value={matchForm.roc}
-                    onChange={event=>setMatchForm({...matchForm,roc:event.target.value})} placeholder="曲率半径 / mm"/>}
+                  <select aria-label={ui('曲率条件','Curvature condition')} value={curvatureKind} onChange={event=>{setCurvatureKind(event.target.value);setMatchForm({...matchForm,roc:event.target.value==='flat'?'flat':''});}}>
+                    <option value="any">{ui('不限曲率','Any curvature')}</option><option value="flat">{ui('平面镜','Flat mirror')}</option><option value="curved">{ui('指定曲率半径','Specify radius R')}</option></select>
+                  {curvatureKind==='curved' && <input aria-label={ui('指定曲率半径 / mm','Specified radius of curvature / mm')} type="number" step="any" required value={matchForm.roc}
+                    onChange={event=>setMatchForm({...matchForm,roc:event.target.value})} placeholder={ui('曲率半径 / mm','Radius R / mm')}/>}
                 </label>
                 <label>
                   {t('inventoryPage.reqMinD')}
@@ -447,13 +447,13 @@ function InventoryPage() {
           {appliedFilters.wavelengthNm?appliedFilters.wavelengthNm+' nm':ui('不限波长','Any wavelength')} · {appliedFilters.functionName || ui('不限功能','Any function')} · {appliedFilters.review?ui('仅待复核','Review needed'):ui('全部解析状态','Any parse status')}
           {appliedFilters.nameQuery && (ui(' · 名称含「',' · Name contains “')+appliedFilters.nameQuery+ui('」','”'))}
           {JSON.stringify({...filters,nameQuery:nameQuery.trim(),review:showReview})!==JSON.stringify(appliedFilters) && ui('。填写中的条件尚未应用，请点击筛选。','. Apply the current filters to update these results.')}</p>}
-        {itemsError && <p className="error" role="alert">{itemsError}{appliedFilters && ' 下方保留上次成功读取的结果。'} <button type="button" onClick={()=>loadItems()}>重试当前筛选</button></p>}
+        {itemsError && <p className="error" role="alert">{itemsError}{appliedFilters && ui(' 下方保留上次成功读取的结果。',' Showing previously loaded results below.')} <button type="button" onClick={()=>loadItems()}>{ui('重试当前筛选','Retry current filter')}</button></p>}
         <p className="muted">{t('inventoryPage.totalItems')} {visibleItems.length} {t('inventoryPage.itemsUnit')}</p>
         {items.length >= 500 && <div className="disclaimer">{t('inventoryPage.truncated')}</div>}
         {loadingItems ? <p role="status">{t('common.loading')}</p> : !appliedFilters ? null : visibleItems.length === 0 ? (
-          filtered ? <p>当前条件下没有匹配元件。<button type="button" className="btn btn-secondary" onClick={clearFilters}>清除筛选并查看库存</button></p>
-            : <p>库存中还没有元件。<button type="button" className="btn btn-secondary" onClick={()=>setWorkflow('import')}>导入清单</button>
-              <button type="button" className="btn btn-secondary" onClick={()=>setEditorItem(null)}>新增元件</button></p>
+          filtered ? <p>{ui('当前条件下没有匹配元件。','No matching components for current filters.')}<button type="button" className="btn btn-secondary" onClick={clearFilters}>{ui('清除筛选并查看库存','Clear filters & browse stock')}</button></p>
+            : <p>{ui('库存中还没有元件。','No components in inventory yet.')}<button type="button" className="btn btn-secondary" onClick={()=>setWorkflow('import')}>{ui('导入清单','Import workbook')}</button>
+              <button type="button" className="btn btn-secondary" onClick={()=>setEditorItem(null)}>{ui('新增元件','New component')}</button></p>
         ) : (
           <div className="table-scroll">
           <table className="mini-table wide">
@@ -471,8 +471,8 @@ function InventoryPage() {
               {visibleItems.map((item) => (
                 <tr key={item.id} className={item.parse_confidence !== 'parsed' ? 'row-review' : ''}>
                   <td className="name-cell"><strong>{item.name}</strong>
-                    {item.crystal_spec && <p className="component-inventory-summary">{crystalDescription(item)}<br />端面：{item.crystal_spec.coating_note || '待核实'}</p>}
-                    {Object.hasOwn(inventoryCategoryLabels,item.category) && <button className="btn btn-secondary btn-tiny" onClick={() => { setEditorItem(item); setSavedNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑参数</button>}
+                    {item.crystal_spec && <p className="component-inventory-summary">{crystalDescription(item, ui)}<br />{ui('端面：','End faces: ')}{(!item.crystal_spec.coating_note || item.crystal_spec.coating_note === '未知') ? ui('待核实','Unverified') : item.crystal_spec.coating_note}</p>}
+                    {Object.hasOwn(inventoryCategoryLabels,item.category) && <button className="btn btn-secondary btn-tiny" onClick={() => { setEditorItem(item); setSavedNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{ui('编辑参数','Edit specs')}</button>}
                     {(item.effective_condition || item.condition) !== 'ok' && (
                       <span className="meta-pill">{te(item.effective_condition || item.condition)}</span>
                     )}
