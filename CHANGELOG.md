@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.2
+
+- Preserve explicit material overrides across forms, saved thermal models and target searches. Clearing an override restores the selected material preset.
+- Apply physical apertures consistently in cavity calculations and correct probe propagation around ring cavities. Keep crystal temperature extrapolation visible in single runs and Toolkit matrices, and prevent unsupported downstream use.
+- Bind exports to the active optical view and calculation revision. Restore bypassed components only in the matching project and keep incomplete Agent runs identifiable.
+- Keep inventory filters and results in sync. Distinguish missing coating data from bare surfaces and flag off-band or inconclusive specifications for measurement.
+- Restore structured crystal cascade editing, improve project import and attachment indexing, and show label recognition failures beside the upload control.
+
 ## 2026-12-18 — Zero-Glue Agent Toolkit & Cheap-Model Eval Freeze (Waves 0–3)
 
 - **Objective 8-Task Cheap-Model Eval Suite (`toolkit/evals/`)**: Added deterministic `tasks.json`, independent analytical reference generator (`build_reference.py`), and transcript-auditing grader (`grade.py`) targeting lightweight models (`flash_lite`, budget ≤ 3 discovery + ≤ 3 compute calls, 0 glue scripts, 0 unit slips).
