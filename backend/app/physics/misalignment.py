@@ -221,7 +221,8 @@ def cavity_misalignment(p):
             trajectory[i]["offset_"+suffix+"_um"]=float(vec[0]*1000.0)
             trajectory[i]["angle_"+suffix+"_mrad"]=float(vec[1]*1000)
         for i,e in enumerate(elems):
-            if e.kind not in {"mirror","lens","thick_lens"}: continue
+            if e.kind not in {"mirror","lens","thick_lens"}:
+                continue
             derivative=closed(i)[exit_at]
             sensitivity.append({"uid":e.uid,"axis":suffix,"parameter":"tilt_urad" if e.kind=="mirror" else "decenter_um",
                                 "offset_mm_per_unit":float(derivative[0]),"angle_mrad_per_unit":float(1000*derivative[1]),

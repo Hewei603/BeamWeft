@@ -1,7 +1,7 @@
 """One-pulse four-level Frantz-Nodvik study with native waveform connections."""
 import math
 from pydantic import Field,model_validator
-from ..study_api import StrictInput,Study,Port
+from ..study_api import Study,Port
 from ..physics.pulse_amplifier import amplify_pulse
 from .nonlinear_power import PowerWaveform,WAVEFORM_PORT
 from .gain_medium import GainMedium

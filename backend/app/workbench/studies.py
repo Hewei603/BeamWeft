@@ -63,7 +63,7 @@ from .chain_adapters import CHAIN_ADAPTER_STUDIES
 from .stage_waveforms import STAGE_WAVEFORMS
 from .laser_target_search import TARGET_SEARCH
 from .layout_prefix import select_prefix_endpoint
-from .table_inputs import FileColumnReference, resolve_table_inputs, table_group
+from .table_inputs import FileColumnReference, resolve_table_inputs
 from .grid_export import grid_digest, grid_summary, grid_view, native_grid_access, write_grid_file
 from .measurement_sources import case_original_snapshot
 from .project_outputs import ABSORBED, LENGTH, OUTGOING_POWER, WAVELENGTH, FrozenProjectOutputs, ProjectReference, at_wavelength

@@ -39,9 +39,11 @@ class OPO(StrictInput):
     @model_validator(mode="after")
     def validate_waves(self):
         if self.waveform:
-            if len(self.waveform.channels)!=1: raise ValueError("需要一个泵浦波形通道。")
+            if len(self.waveform.channels)!=1:
+                raise ValueError("需要一个泵浦波形通道。")
             self.pump_nm=self.waveform.channels[0].wavelength_nm
-        if self.signal_nm<=self.pump_nm: raise ValueError("信号波长须长于泵浦波长。")
+        if self.signal_nm<=self.pump_nm:
+            raise ValueError("信号波长须长于泵浦波长。")
         return self
 
 

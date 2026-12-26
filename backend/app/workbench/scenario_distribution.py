@@ -3,7 +3,7 @@ from fractions import Fraction
 import sys
 from typing import Annotated, Literal
 
-from pydantic import Field, FiniteFloat, StrictFloat, StrictInt, StringConstraints, model_validator
+from pydantic import Field, FiniteFloat, StrictFloat, StrictInt, model_validator
 
 from ..study_api import OriginalFile, StrictInput
 from .study_search import MAX_POINTS

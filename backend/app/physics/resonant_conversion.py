@@ -89,10 +89,12 @@ def nanosecond_opo(p):
             tau=width/math.sqrt(2*math.log(2))
             buildup=roundtrip/(4*tau)*math.log(p.buildup_power_ratio)
             fluence=2.25*tau/(kappa*length**2)*_opo_threshold_drive(buildup+.5*loss+math.log(2),detuning)
-        pump=lambda t:np.interp(t,source_t,source_p,left=0.,right=0.)
+        def pump(t):
+            return np.interp(t,source_t,source_p,left=0.,right=0.)
     else:
         start,end=-4*tau,4*tau
-        pump=lambda t:p.pump_energy_j/(tau*math.sqrt(math.pi/2))*np.exp(-2*(t/tau)**2)
+        def pump(t):
+            return p.pump_energy_j/(tau*math.sqrt(math.pi/2))*np.exp(-2*(t/tau)**2)
     # Discretize the retarded-time ring map; different time bins within a
     # roundtrip are independent slices with the same roundtrip delay.
     bins=max(1,math.ceil(32*roundtrip/(tau*math.sqrt(2*math.log(2)))))

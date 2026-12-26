@@ -1,7 +1,6 @@
 """Fiber-coupled pump imaging study wrapping the desktop design propagation model."""
 from __future__ import annotations
 
-import math
 from pydantic import Field, model_validator
 
 from ..design.assessment import pump_prediction

@@ -2,7 +2,7 @@
 import math
 from pydantic import Field, model_validator
 from typing import Literal
-from ..study_api import Port, StrictInput, Study
+from ..study_api import Port, Study
 from ..physics.gain_medium import PRESET_TO_RATE_FIELDS, build_resolved_material
 from ..physics.laser_dynamics import active_q_switch, saturated_cw
 from .project_outputs import OUTGOING_POWER, WAVELENGTH, at_wavelength

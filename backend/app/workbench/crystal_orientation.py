@@ -6,7 +6,7 @@ from pydantic import Field,model_validator
 from ..study_api import Port,StrictInput,Study
 from ..physics.crystal_orientation import CONFIGURATIONS,phase_matched_coefficients,resolve_orientation
 from ..physics.nonlinear_power import single_pass
-from .nonlinear_power import SFGInput,SFGParameters,PowerWaveform,WAVEFORM_PORT,NonlinearCascade,nonlinear_cascade,NONLINEAR_POWER_STUDIES,Note,Positive
+from .nonlinear_power import SFGInput,SFGParameters,PowerWaveform,WAVEFORM_PORT,NonlinearCascade,nonlinear_cascade,NONLINEAR_POWER_STUDIES,Positive
 from .project_outputs import OUTGOING_POWER,at_wavelength
 
 

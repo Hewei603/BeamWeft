@@ -93,7 +93,9 @@ def _workbook(quantity=2, name="Mirror A", empty=False, wrong_header=False):
     book.active.append(["id", "unexpected" if wrong_header else "name", "S1", "S2", "size", "ROC", "quantity", "location"])
     if not empty:
         book.active.append([1,name,"1064HR","","D=25mm","R=500mm",quantity,"Shelf A"])
-    data=BytesIO(); book.save(data); book.close()
+    data=BytesIO()
+    book.save(data)
+    book.close()
     return data.getvalue()
 
 

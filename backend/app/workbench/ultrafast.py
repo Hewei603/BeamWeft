@@ -37,7 +37,8 @@ class Pulse(StrictInput):
     @model_validator(mode="after")
     def pulse_spec(self):
         if self.waveform:
-            if len(self.waveform.channels)!=1: raise ValueError("请指定单一超短脉冲通道。")
+            if len(self.waveform.channels)!=1:
+                raise ValueError("请指定单一超短脉冲通道。")
             self.wavelength_nm=self.waveform.channels[0].wavelength_nm
         elif self.pulse_fwhm_fs is None and self.spectral_fwhm_nm is None:
             raise ValueError("脉冲需要给出时宽或谱宽。")

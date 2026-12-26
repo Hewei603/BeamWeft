@@ -83,13 +83,18 @@ def test_activity_order_paginates_old_projects_and_exposes_small_task_receipts(c
     from app.models import AgentTask,AgentToolCall,ExperimentCase,GeneratedContent
     ids=[client.post("/api/cases",json={"title":name}).json()["id"] for name in ("老工程","新工程","无任务工程")]
     for cid in ids:
-        row=db.get(ExperimentCase,cid);row.created_at=datetime(2020,1,1);row.updated_at=datetime(2020,1,1)
+        row=db.get(ExperimentCase,cid)
+        row.created_at=datetime(2020,1,1)
+        row.updated_at=datetime(2020,1,1)
     tasks=[]
     for cid in ids[:2]:
         output=GeneratedContent(case_id=cid,content_type="workbench",generated_at=datetime(2020,1,2),content={"private_payload":"must not return", "model_basis":{"revision_id":7},"result_model":{"revision_id":8},"workbench":{"summary":"已保存结果","status":"partial","next_steps":["补测损耗"],"failure_handoff":{"remaining":"阈值未验证"}}})
-        db.add(output);db.flush()
+        db.add(output)
+        db.flush()
         task=AgentTask(case_id=cid,mode="workbench",goal="判断工作状态",status="partial",created_at=datetime(2020,1,2),updated_at=datetime(2020,1,3),final_content_id=output.id)
-        db.add(task);db.flush();tasks.append(task)
+        db.add(task)
+        db.flush()
+        tasks.append(task)
         db.add(AgentToolCall(task_id=task.id,tool_name="workbench_request",status="completed",input_json={"model_basis":{"revision_id":6}}))
     db.commit()
     path="/api/cases/library"
@@ -104,7 +109,8 @@ def test_activity_order_paginates_old_projects_and_exposes_small_task_receipts(c
     assert "must not return" not in str(second)
     assert client.get(path,params={"order":"activity","before":1}).status_code==422
     # A corrupted cross-case final pointer cannot expose another project's receipt.
-    tasks[0].final_content_id=tasks[1].final_content_id;db.commit()
+    tasks[0].final_content_id=tasks[1].final_content_id
+    db.commit()
     item=next(i for i in client.get(path).json()["items"] if i["id"]==ids[0])
     assert item["latest_task"]["summary"]=="" and item["latest_task"]["input_revision_id"]==6
     assert next(i for i in client.get(path).json()["items"] if i["id"]==ids[2])["latest_task"] is None

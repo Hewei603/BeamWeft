@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import Field, model_validator
 
 from ..study_api import StrictInput, Study
-from .nonlinear_power import Note, Positive, Power, PowerWaveform, WAVEFORM_PORT, _integral
+from .nonlinear_power import Positive, Power, PowerWaveform, WAVEFORM_PORT, _integral
 
 ChannelId = Annotated[str, Field(min_length=1, max_length=100, pattern=r"\S")]
 

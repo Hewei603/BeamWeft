@@ -139,7 +139,8 @@ def compress(p):
             b2,b3=el.gdd_fs2*el.passes,el.tod_fs3*el.passes
             if el.stack is not None:
                 stack,_,missing=_read_stack(el.stack)
-                if missing: raise ValueError("；".join(missing))
+                if missing:
+                    raise ValueError("；".join(missing))
                 reflection=phase_dispersion(stack,p.wavelength_nm,el.aoi_deg,el.polarization)
                 if reflection["gdd_r_fs2"] is None or reflection["tod_r_fs3"] is None:
                     return {"status":"partial","stages":rows,"warnings":["所给膜系反射相位为零振幅或导数未收敛。"]}

@@ -5,10 +5,9 @@ from __future__ import annotations
 import argparse
 from contextlib import closing
 import ctypes
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 import re
-import sqlite3
 import subprocess
 import sys
 import tkinter as tk

@@ -2,7 +2,6 @@
 from dataclasses import replace
 
 import numpy as np
-from ..physics import beam
 from .optics import _matrix
 
 from pydantic import Field, create_model

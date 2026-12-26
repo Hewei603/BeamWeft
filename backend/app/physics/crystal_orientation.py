@@ -77,7 +77,8 @@ def phase_matched_coefficients(material,first_nm,second_nm=None,temperature_c=20
                 angle = math.radians(angle_deg or 0)
             else:
                 lo,hi = 0., math.pi/2
-                if mismatch(lo)*mismatch(hi)>0: continue
+                if mismatch(lo)*mismatch(hi)>0:
+                    continue
                 angle = brentq(mismatch,lo,hi,xtol=1e-14)
             k,polar,n = modes(angle)
             def projection(p):

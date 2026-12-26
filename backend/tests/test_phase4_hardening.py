@@ -1,6 +1,5 @@
 """Focused regression tests for Phase 4 Deep QA backend hardening fixes."""
 import io
-import json
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,14 +12,13 @@ from app.api import attachments as attachments_api
 from app.api import cases as cases_api
 from app.api import desktop_documents
 from app.knowledge import embeddings as emb_mod
-from app.knowledge import vector_store as vs_mod
 from app.physics.toolkit import run_phase_match
 from app.physics.ultrafast import compress, grating_dispersion, propagate_pulse
 from app.workbench.chain_builder import COMPRESS, CONVERT, OSC, append_chain_stage, compile_laser_chain
 from app.workbench.laser_target_search import LaserTargets, search_laser_targets
 from app.workbench.optics import analyze_system
 from app.workbench.studies import BUILTINS
-from app.workbench.thermo_laser_study import CoupledLaserScan, SideCooledRod, run_coupled_scan
+from app.workbench.thermo_laser_study import SideCooledRod
 from app.workbench.ultrafast import Compressor, DispersionElement, PulsePropagation
 
 
