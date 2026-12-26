@@ -50,10 +50,14 @@ async def recognize_label(file: UploadFile = File(...), principal: Principal = D
             raise ValueError("unsupported image format")
     except (UnidentifiedImageError, OSError, ValueError):
         raise HTTPException(415, "请选择有效的PNG、JPEG或WebP标签照片。") from None
+    def provider_failure(exc):
+        from ..workbench.handoff import image_failure_message
+        return HTTPException(502, image_failure_message(exc) + "本次没有入库，可继续手动填写。")
+
     try:
         provider = get_ai_provider()
-    except RuntimeError as exc:
-        raise HTTPException(502, str(exc)) from None
+    except (RuntimeError, ImportError, ValueError) as exc:
+        raise provider_failure(exc) from None
     if type(provider).__name__ == "MockProvider":
         raise HTTPException(503, "当前是演示模式，不能识别真实标签。请在首页连接Codex或支持图片的API模型；也可以手动填写。")
     filename = Path(file.filename or "label-image").name
@@ -77,7 +81,7 @@ async def recognize_label(file: UploadFile = File(...), principal: Principal = D
                     result.warnings.append("标签的T值缺少波长或明确含义，已保留为待核对文字，不会当作输出镜或吸收体的已知参数。")
     except (ValidationError, ValueError, KeyError, TypeError):
         raise HTTPException(502, "模型没有返回可用的元件草稿，本次没有入库。请重试或按照片手动填写，已有内容会保留。") from None
-    except RuntimeError as exc:
-        raise HTTPException(502, str(exc)) from None
+    except Exception as exc:
+        raise provider_failure(exc) from None
     return {**result.model_dump(), "source_filename": filename, "source_sha256": hashlib.sha256(data).hexdigest(),
             "saved": False, "usage": response.get("_usage", {})}

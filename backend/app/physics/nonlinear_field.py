@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.fft import fft2, fftfreq, ifft2
 
+from .crystal_orientation import crystal_temperature_evidence
 from .nonlinear_power import coefficients, wavelengths
 from .scalar_field import edge_fraction
 
@@ -31,6 +32,12 @@ def _crystal(model, refractive_indices):
     if process not in {"shg", "sfg", "dfg", "raman"}:
         raise ValueError("未知的非线性过程。")
     try:
+        # A spatial snapshot can read a partial scalar run. Never publish a
+        # receiver field from coefficients marked for extrapolation only.
+        if hasattr(model, "temperature_c"):
+            temperature = crystal_temperature_evidence(model.temperature_c)
+            if temperature["warnings"]:
+                raise ValueError(" ".join(temperature["warnings"]))
         wl = np.asarray(wavelengths(model), dtype=float)
         length = float(model.length_mm)
         area = float(model.effective_area_mm2)

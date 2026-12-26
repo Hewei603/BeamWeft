@@ -11,6 +11,7 @@ import {newIncidentPath,withElementParameter} from './benchGeometry';
 import {chainPlacementTarget} from './chainOpticalPlacement';
 import {withIncidentWavelength} from './sharedMedium';
 import {InputField,shape,valueFor} from './ScientificInput';
+import {usesMediumPreset} from './studyObjectSchema';
 import {StudyInputContext} from './StudyInputContext';
 import {chainFieldKind,chainStudyChoices} from './chainStudyChoices';
 import {fitsPort} from './studyConnections';
@@ -327,6 +328,7 @@ export function ChainStudyEditor({node,graph,definition,definitions,ports,declar
         const offered=target?outputs.filter(output=>fitsPort(target,output.port)):[];
         const selected=edge?JSON.stringify([edge.from_node,edge.from_port]):external?'external':'';
         const raw=rawFields[node.uid+':'+key]??(Object.hasOwn(node.inputs||{},key)?typeof node.inputs[key]==='object'||field.enum?JSON.stringify(node.inputs[key]):String(node.inputs[key]):'');
+        const preset=usesMediumPreset(key,node.inputs?.medium_preset);
         return <section key={key} className="chain-input-port">
           {target && <><label>{ui('输入来源：','Source: ')}{ui(field.title||key,englishInputTitle(key,field.title||key))}<select value={selected} onChange={event=>{
             if(event.target.value==='external')return;
@@ -344,9 +346,9 @@ export function ChainStudyEditor({node,graph,definition,definitions,ports,declar
             <small>{target.quantity} · {target.shape} · {target.unit}</small></>}
           {edge?<label>{ui('坐标 / 工况对应依据','Coordinate / condition registration')}<input maxLength={500} value={edge.registration||''} onChange={event=>onEdge({...edge,registration:event.target.value})}/></label>:
             external?<p>{JSON.stringify(external)}</p>:<InputField name={key} field={field} schema={definition.inputs} required={required.includes(key)}
-              value={raw} onChange={value=>editInput(key,value,field)} port={target} files={files}
+              value={raw} preset={preset} onChange={value=>editInput(key,value,field)} port={target} files={files}
               choices={context.choices[chainFieldKind(key,field)]} disabled={disabled}/>}
-          {!edge&&!external&&raw===''&&Object.hasOwn(field,'default')&&<small>{ui('未填时采用方法默认值：','Method default when omitted: ')}{JSON.stringify(field.default)}</small>}
+          {!edge&&!external&&!preset&&raw===''&&Object.hasOwn(field,'default')&&<small>{ui('未填时采用方法默认值：','Method default when omitted: ')}{JSON.stringify(field.default)}</small>}
         </section>;
       })}
     </fieldset>

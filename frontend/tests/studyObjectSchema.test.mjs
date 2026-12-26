@@ -2,7 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {URL} from 'node:url';
-import {newInputRecord,objectInputSchema,objectInputValue} from '../src/components/studyObjectSchema.js';
+import {newInputRecord,objectInputSchema,objectInputValue,studyDefaultValue,usesMediumPreset} from '../src/components/studyObjectSchema.js';
+
+test('editing a medium in a nested design never promotes the whole template to manual overrides',()=>{
+  const template={medium_preset:null,lifetime_us:230,pump_nm:885,cavity_length_mm:150};
+  const design={type:'object',default:template,properties:{
+    medium_preset:{anyOf:[{type:'string'},{type:'null'}]},lifetime_us:{type:'number',default:230},
+    pump_nm:{type:'number',default:808},cavity_length_mm:{type:'number',default:80},
+  }};
+  const config=objectInputSchema(design,{});
+  const row=objectInputValue(config,JSON.stringify(studyDefaultValue(design))).value;
+  const edited={...row,medium_preset:'Yb:YAG'};
+  assert.deepEqual(edited,{medium_preset:'Yb:YAG'});
+  assert.equal(config.properties.cavity_length_mm.default,150);
+  assert.equal(config.properties.pump_nm.default,885);
+  assert.equal(usesMediumPreset('pump_nm',edited.medium_preset),true);
+  assert.equal(usesMediumPreset('lifetime_us',edited.medium_preset),true);
+  assert.equal(usesMediumPreset('cavity_length_mm',edited.medium_preset),false);
+  assert.equal(usesMediumPreset('lifetime_us',''),false);
+  assert.equal(studyDefaultValue(design.properties.pump_nm),808);
+  assert.deepEqual(studyDefaultValue({default:{custom:5}}),{custom:5});
+  assert.equal(design.default.lifetime_us,230);
+});
 
 const attrs={type:'object',additionalProperties:false,properties:{
   sample:{type:'string'}, weight:{anyOf:[{type:'number'},{type:'null'}],default:null},
@@ -42,14 +63,17 @@ test('nested declared records and tagged nonlinear stages round-trip without los
   assert.ok(config?.list);
   const union=config.properties.model.union;
   assert.equal(union.discriminator,'process');
-  assert.deepEqual(union.variants.map(v=>v.value),['shg','sfg','raman']);
+  assert.deepEqual(union.variants.map(v=>v.value),['shg','sfg','dfg','raman']);
   assert.equal(config.properties.ports.arrayFields[0].type,'string');
   const shg=union.variants[0].config;
   assert.equal(shg.properties.valid_temperature_c.tuple,true);
   assert.equal(shg.properties.valid_temperature_c.arrayFields.length,2);
+  assert.equal(shg.properties.walkoff_xy_mrad.arrayFields[0].tuple,true);
   assert.equal(shg.properties.d_eff_pm_per_v.title,'带符号有效非线性系数 d_eff / (pm/V)');
   const stages=[{model:{process:'shg',material:'KTP',d_eff_pm_per_v:2.1,valid_temperature_c:[20,30],parameter_basis:'conditional'},ports:['fundamental','green']},
     {model:{process:'sfg',first_nm:1064,second_nm:532},ports:['fundamental','green','uv']},
+    {model:{process:'dfg',pump_nm:532,signal_nm:810,walkoff_xy_mrad:[[1,0],[0,-1],[0,0]],valid_temperature_c:null,
+      temperature_evidence:{evaluated_c:45,calibration_range_c:null,guard_range_c:[-50,300],warnings:[]}},ports:['green','signal','idler']},
     {model:{process:'raman',gain_m_per_w:1e-11,raman_shift_cm1:900},ports:['fundamental','stokes']}];
   assert.deepEqual(objectInputValue(config,JSON.stringify(stages)).value,stages);
   for(const model of [{process:'plugin_custom',unrecognized:1},{process:'shg',legacy_coefficient:2}])

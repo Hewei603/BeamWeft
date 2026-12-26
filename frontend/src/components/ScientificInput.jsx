@@ -82,7 +82,7 @@ function OriginalList({title,refs,files,onChange,disabled,min,max,id}) {
       {files.map(f=><option key={f.id} value={f.id}>{f.relative_path || f.filename} · #{f.id}</option>)}</select>
   </fieldset>;
 }
-export function InputField({name,field:original,value,required,onChange,port,schema,files=[],disabled=false,markOptional=true,onBlur,inheritedTitle,choices}) {
+export function InputField({name,field:original,value,required,onChange,port,schema,files=[],disabled=false,markOptional=true,onBlur,inheritedTitle,choices,preset=false}) {
   const ui=useUiText(),field=shape(original), title=ui(chineseInputTitle(name,original.title || name),englishInputTitle(name,original.title || name)), id=useId();
   const props={id,name,disabled,onBlur,value:value??'',required,onChange:e=>onChange(e.target.value)};
   let control;
@@ -114,6 +114,7 @@ export function InputField({name,field:original,value,required,onChange,port,sch
       <option value={JSON.stringify(v)} key={JSON.stringify(v)}>{ui(choiceLabel(field,v),typeof v==='boolean'?(v?'Yes':'No'):String(v))}</option>)}</select>;
   } else if (['number','integer','string'].includes(field.type)) {
     control=<input {...props} type={field.type==='string'?'text':'number'} step={field.type==='integer'?1:'any'}
+      placeholder={preset?ui('按材料预设取值','From medium preset'):undefined}
       min={field.minimum} max={field.maximum} minLength={field.minLength} maxLength={field.maxLength}/>;
   } else {
     const numericList=numericSequence(field);
@@ -121,6 +122,7 @@ export function InputField({name,field:original,value,required,onChange,port,sch
     control=<textarea {...props} rows={numericList?2:4} spellCheck={false} placeholder={numericList?ui('用空格或逗号分隔数值，或粘贴 JSON 数组','Numbers separated by spaces or commas, or a JSON array'):hint}/>;
   }
   return <div className="study-input"><label htmlFor={id}>{title}{!required && markOptional?ui('（可选）',' (optional)'):''}</label>{control}
+    {preset && value!=='' && value!=null && <small>{ui('此值优先，清空后沿用材料预设。','This value overrides the medium preset. Clear to inherit.')}</small>}
     {inheritedTitle && <small>留空沿用「{inheritedTitle}」中的值。</small>}
     {original.description && <small>{original.description}</small>}</div>;
 }

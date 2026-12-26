@@ -5,7 +5,7 @@ import ElementRemoval from './ElementRemoval';
 import {elementRemoval,removeOptic} from './elementRemovalPlan';
 import DraftScan from './DraftScan';
 import ExportHub from './ExportHub';
-import {benchExportSnapshot, exportableDiagram} from './exportSnapshot';
+import {benchExportSnapshot} from './exportSnapshot';
 import ElementOrder from './ElementOrder';
 import ProjectVariants from './ProjectVariants';
 import MeasuredLaunch from './MeasuredLaunch';
@@ -353,7 +353,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
     {model:layout, contextVersion:refreshToken});
   const result = needsPreview ? live.data : baseline;
   const snapshot = benchExportSnapshot({
-    draft, revision:current?.revision_id, dirty, pending:unapplied || saveBlocked, result, needsPreview,
+    draft, revision:current?.revision_id, dirty, pending:unapplied || saveBlocked, result, needsPreview, networkView,
   }, ui);
   const materialReadings=result?.material_indices;
   useEffect(()=>{onMaterialReadings?.(materialReadings);},[materialReadings,onMaterialReadings]);
@@ -700,35 +700,24 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} aria-expanded={scanOpen && positions.length > 0} onClick={()=>toggleScan()}>{ui('参数扫描','Scan')}</button>
       <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} title={ui('将当前实验台作为第 1 级，继续扩展 MOPA 放大 / 倍频 / 三倍频 / 拉曼 / 压缩','Promote this bench as Stage 1 of a multi-stage system chain')} onClick={onPromote}>{ui('▶ 多级链路','▶ Multi-Stage')}</button>
       <ExportHub
-        disabled={!positions.length && !(networkView && draft.network?.components?.length)}
+        disabled={!snapshot.hasContent}
         filenameBase={`beamweft-bench-case${caseId}-${snapshot.tag}`}
-        getSvg={() => snapshot.analysis && exportableDiagram(panel.current?.querySelector('.bench-svg, .port-diagram svg'))}
+        getSvg={() => snapshot.getDiagram(panel.current)}
         source={snapshot.source}
         bomRows={snapshot.bomRows}
         jsonPayload={() => draft}
         reportBuilder={(svgEl) => {
           const totalLen = positions.at(-1)?.end;
-          const netCount = draft.network?.components?.length || 0;
-          const netWl = draft.network?.wavelength_nm ?? draft.system.wavelength_nm;
           return {
             title: draft.title || ui('单段光学工程', 'Optical Path Design'),
-            subtitle: snapshot.source + ' · ' + (networkView && !positions.length
-              ? `${ui('端口网络', 'Port network')} · λ = ${netWl ?? '—'} nm`
-              : `${draft.system.mode} · λ = ${draft.system.wavelength_nm ?? '—'} nm`),
+            subtitle: snapshot.source + ' · ' + (snapshot.networkReport?.subtitle ?? `${draft.system.mode} · λ = ${draft.system.wavelength_nm ?? '—'} nm`),
             svgElement: svgEl,
-            kpis: networkView && !positions.length
-              ? [
-                  { label: ui('网络波长', 'Wavelength'), value: netWl != null ? `${netWl} nm` : '—' },
-                  { label: ui('网络元件数', 'Network components'), value: String(netCount) },
-                  { label: ui('端口连接数', 'Port links'), value: String(draft.network?.links?.length || 0) },
-                  { label: ui('计算状态', 'Status'), value: snapshot.analysis?.network?.status || '—' },
-                ]
-              : [
-                  { label: ui('波长', 'Wavelength'), value: draft.system.wavelength_nm != null ? `${draft.system.wavelength_nm} nm` : '—' },
-                  { label: ui('总光路长度', 'Total axial length'), value: Number.isFinite(totalLen) ? `${totalLen.toFixed(2)} mm` : '—' },
-                  { label: ui('元件数', 'Elements'), value: String(positions.length) },
-                  { label: ui('当前状态', 'Status'), value: snapshot.analysis ? ui(status, statusEnglish[status]) : ui('无当前读数', 'No current readings') },
-                ],
+            kpis: snapshot.networkReport?.kpis ?? [
+              { label: ui('波长', 'Wavelength'), value: draft.system.wavelength_nm != null ? `${draft.system.wavelength_nm} nm` : '—' },
+              { label: ui('总光路长度', 'Total axial length'), value: Number.isFinite(totalLen) ? `${totalLen.toFixed(2)} mm` : '—' },
+              { label: ui('元件数', 'Elements'), value: String(positions.length) },
+              { label: ui('当前状态', 'Status'), value: snapshot.analysis ? ui(status, statusEnglish[status]) : ui('无当前读数', 'No current readings') },
+            ],
             bomRows: snapshot.bomRows,
           };
         }}

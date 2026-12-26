@@ -21,6 +21,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from .constants import C_LIGHT, EPSILON_0
+from .crystal_orientation import crystal_temperature_evidence
 
 
 def wavelengths(p):
@@ -182,7 +183,10 @@ def single_pass(p):
     total = sum(powers)
     net_generated = float(final[-1] + solved["absorbed_by_channel_w"][-1, 0, -1] - powers[-1])
     convertible = sum(powers[:-1])
-    result = {"status": "completed", "process": p.process, "input_power_w": total,
+    temperature = crystal_temperature_evidence(p.temperature_c)
+    result = {"status": "partial" if temperature["warnings"] else "completed",
+              "temperature_evidence":temperature, "warnings":temperature["warnings"],
+              "process": p.process, "input_power_w": total,
               "output_power_w": float(final.sum()), "converted_power_w": float(final[-1]),
               "conversion_efficiency": float(final[-1] / total) if total else None,
               "output_fraction_including_seed": float(final[-1] / total) if total else None,
@@ -197,7 +201,7 @@ def single_pass(p):
                           "phonon_heat_w": solved["phonon_heat_w"][0].tolist()},
               "summary": f"单程 {p.process.upper()}：目标频率出射 {final[-1]:.6g} W；能量收支与步长/容差复算通过。",
               "assumptions": [p.parameter_basis, p.polarization_basis,
-                  "共线、窄带、均匀有效横截面，参数在所填温度和波长有效范围内恒定。",
+                  "共线、窄带、均匀有效横截面，传播期间参数固定在输入工况。",
                   "功率为晶体内端面功率；未加入界面反射、聚焦走离、热反馈、损伤或腔增强。",
                   "末端输出份额=目标频率末端功率/全部频率总入射功率，包含种子；conversion_efficiency为该兼容字段。",
                   "净生成=目标频率出射+该频率吸收−该频率入射种子；净转换效率以低频输入(SHG/SFG)或Raman泵浦为分母，可因反转换为负。分母为0时效率未定义。"]}

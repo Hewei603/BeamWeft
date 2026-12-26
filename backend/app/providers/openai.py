@@ -339,11 +339,7 @@ Return JSON with this shape:
         try:
             result = json.loads(text)
         except json.JSONDecodeError as exc:
-            logger.error(
-                "OpenAI returned invalid JSON for task=%s. Raw content=%s",
-                task_name,
-                content,
-            )
+            logger.error("OpenAI returned invalid JSON for task=%s", task_name)
             raise RuntimeError("OpenAI returned invalid JSON") from exc
 
         if not isinstance(result, dict):

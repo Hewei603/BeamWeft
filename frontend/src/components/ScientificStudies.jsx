@@ -27,6 +27,7 @@ import StudySearch from './StudySearch';
 import StudyStateValue from './StudyStateValue';
 import {DeferredDetails, JsonDetails, JsonText} from './DeferredDetails';
 import {editValues, InputField, originalField, shape, valueFor} from './ScientificInput';
+import {studyDefaultValue, usesMediumPreset} from './studyObjectSchema';
 import {choiceValue, studyObjectKind, useLayoutStudyChoices} from './useLayoutStudyChoices';
 import {fileRef} from './OriginalFileInput';
 import CapabilityBrowser, {useStudyDefinition} from './CapabilityBrowser';
@@ -447,7 +448,7 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
   const ui=useUiText(), errorText=useErrorText();
   const schema=definition.inputs;
   const fileText=definition.text_column_inputs || {};
-  const defaults=editValues(definition,Object.fromEntries(Object.entries(schema.properties).filter(([,f])=>f.default!=null).map(([k,f])=>[k,f.default])));
+  const defaults=editValues(definition,Object.fromEntries(Object.entries(schema.properties).filter(([,f])=>f.default!=null).map(([k,f])=>[k,studyDefaultValue(f)])));
   // Display defaults in the controls while preserving which inputs the experimenter actually supplied.
   const [restored]=useState(()=>storedStudyForm(shelf.read(draftSlot)));
   const [values,setValues]=useState(()=>restored?.values ?? editValues(definition,{...initialFile,...initial}));
@@ -667,7 +668,8 @@ function StudyForm({shelf,draftSlot,draftSource,caseId,defaultRevision,definitio
       const fallback=field['x-default-from']?.field;
       const inherited=fallback && (connections[fallback] || (values[fallback]?.trim() && values[fallback].trim()!=='null'));
       const inheritedTitle=inherited && (schema.properties[fallback]?.title || fallback);
-      return <InputField key={name} name={name} field={field} value={values[name] ?? (inherited ? '' : defaults[name])} schema={schema} files={files}
+      const preset=usesMediumPreset(name,values.medium_preset);
+      return <InputField key={name} name={name} field={field} preset={preset} value={values[name] ?? (inherited || preset ? '' : defaults[name])} schema={schema} files={files}
         choices={layoutObjects.choices[studyObjectKind(field,name,definition)]?.choices} port={definition.input_ports?.[name]} required={name===choice || (fallback && field.default==null ? !inherited : schema.required?.includes(name))} inheritedTitle={inheritedTitle}
         onChange={value=>setValues(prev=>({...prev,[name]:value}))}/>;
     }}/> :

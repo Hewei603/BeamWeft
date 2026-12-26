@@ -179,14 +179,13 @@ async def analyze_attachment_image(
     }
     try:
         content = await get_ai_provider().analyze_image(image_data, mime, context)
-    except HTTPException:
-        raise
     except Exception as exc:
-        logger.exception("Failed to analyze attachment %s image", attachment.id)
+        from ..workbench.handoff import image_failure_message
+        logger.warning("Image analysis failed for attachment %s (%s)", attachment.id, type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"图像 AI 分析调用失败：{exc}。请检查模型 API 密钥与网络配置，或使用确定性物理计算（如 measure_image_moments）定量分析原图。",
-        ) from exc
+            detail="图像 AI 分析失败。" + image_failure_message(exc) + "原件已保留，可继续用物理计算分析原图。",
+        ) from None
     content["attachment_id"] = attachment.id
     content["source_sha256"] = result["content_hash"]
     content["representation"] = context["representation"]

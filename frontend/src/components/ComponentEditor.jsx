@@ -49,6 +49,7 @@ export default function ComponentEditor({ item = null, defaultCategory = 'other'
   const [recognizing, setRecognizing] = useState(false), [recognition, setRecognition] = useState(null);
   const [edited, setEdited] = useState(false), [photoNotice, setPhotoNotice] = useState('');
   const [photoWarnings, setPhotoWarnings] = useState([]);
+  const [photoError, setPhotoError] = useState('');
   const [structureEnabled, setStructureEnabled] = useState(Boolean(item?.crystal_spec) || defaultCategory === 'gain_crystal');
   const sectional = supportsSections(form.category);
   const crystalCategory = ['gain_crystal','nonlinear_crystal','crystal_other'].includes(form.category);
@@ -72,9 +73,9 @@ export default function ComponentEditor({ item = null, defaultCategory = 'other'
   const readPhoto = async event => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
-    setRecognizing(true); setRecognition(null); setError(''); setPhotoNotice('');
+    setRecognizing(true); setRecognition(null); setPhotoError(''); setPhotoNotice(''); setPhotoWarnings([]);
     try { setRecognition(await inventoryApi.recognizeLabel(file)); }
-    catch (err) { setError(ui(`读取标签未完成：${err.message}。已填写的内容保留，可继续手工录入。`, `Label recognition incomplete: ${err.message}. Your entries are preserved for manual input.`)); }
+    catch (err) { setPhotoError(ui(`读取标签未完成，已保留填写内容。${err.message}`, `Label recognition incomplete. Your entries are preserved. ${err.message}`)); }
     finally { setRecognizing(false); }
   };
   const adoptRecognition = () => {
@@ -135,6 +136,7 @@ export default function ComponentEditor({ item = null, defaultCategory = 'other'
     <section className="component-photo"><div className="component-heading"><div><h4>{ui('从元件标签开始','Start from a label photo')}</h4><p>{ui('上传照片生成待核对草稿；识别完成后由你选择是否采用，不会自动入库或替换工程。','Upload a label photo to generate a reviewable draft; nothing is saved until you confirm.')}</p></div><label className="btn btn-secondary component-photo-upload">{recognizing ? ui('正在读取标签…','Reading label…') : ui('读取标签照片','Read label photo')}<input aria-label={ui('读取元件标签照片','Read component label photo')} type="file" accept="image/png,image/jpeg,image/webp" disabled={busy || recognizing} onChange={readPhoto} /></label></div>
       {recognizing && <p role="status">{ui('正在读取标签，可能需要几十秒。你可以继续查看或手工填写，已填内容不会被覆盖。','Reading label photo (may take up to a minute). You can keep editing; existing entries will not be overwritten.')}</p>}
       {recognition && <article className="component-preview"><h4>{ui('识别草稿 · ','Recognized draft · ')}{recognition.draft?.name || ui('名称待确认','Name TBD')}</h4><p>{recognition.draft?.crystal_spec ? crystalDescription(recognition.draft, ui) : recognition.draft?.raw_spec || ui('请核对下方识别结果。','Please review the recognized fields below.')}</p>{!!recognition.warnings?.length && <ul className="component-scope-list">{recognition.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}{(edited || item) && <p className="component-warning">{ui('采用草稿会重新填写元件与分段。已有标签原文会保留。也可以参照识别结果手动补充。','Applying the draft updates form fields and segments while retaining existing raw label text.')}</p>}<div className="component-actions"><button type="button" className="btn btn-secondary" onClick={adoptRecognition}>{ui('采用识别草稿，填写到表单','Apply recognized draft to form')}</button><button type="button" className="btn btn-secondary" onClick={() => setRecognition(null)}>{ui('保留当前填写内容','Keep current entries')}</button></div></article>}
+      {photoError && <p className="component-error" role="alert">{photoError}</p>}
       {photoNotice && <p className="component-success" role="status">{photoNotice}</p>}
       {!!photoWarnings.length && <ul className="component-scope-list">{photoWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
     </section>

@@ -30,6 +30,7 @@ from ..models.inventory import resolve_condition
 from ..physics.archetypes import stopband_edges
 from ..physics.materials import n_real
 from ..physics.toolkit import run_phase_match
+from .parser import explicitly_uncoated
 
 _TRANSMIT = {"AR", "HT"}
 _REFLECT = {"HR"}
@@ -125,7 +126,7 @@ def _band_family(band) -> str:
     return "partial" if implied >= 50.0 else "transmit"
 
 
-def _judge_band_against_requirement(req: dict, band, tol_nm: float = 8.0) -> dict | None:
+def _judge_band_against_requirement(req: dict, band) -> dict | None:
     """Judge one stored coating band against one required band.
 
     Returns a status dict, or ``None`` when the band is simply irrelevant
@@ -135,26 +136,36 @@ def _judge_band_against_requirement(req: dict, band, tol_nm: float = 8.0) -> dic
     need_family = _coating_family(req["function"].upper())
     band_family = _band_family(band)
 
-    covers = band.wl_min_nm - tol_nm <= wl <= band.wl_max_nm + tol_nm
+    # Outside the labelled band, only the off-design estimate below applies.
+    covers = band.wl_min_nm <= wl <= band.wl_max_nm
 
     if band_family == need_family or (need_family == "reflect" and band_family == "partial"):
         if covers:
             detail = f"{band.function}@{band.wl_min_nm:g}-{band.wl_max_nm:g} 覆盖 {wl:g}nm"
             threshold_ok: bool | None = None
-            if need_family == "reflect" and req.get("min_R_pct") is not None:
-                implied = implied_reflectivity(band)
-                if implied is not None:
-                    threshold_ok = implied >= float(req["min_R_pct"])
-                    if band.value_type and band.value_type.upper() == "T":
-                        detail += f" (T={band.value_pct:g}% -> R≈{implied:g}%)"
+            if req.get("min_R_pct") is not None and band.value_pct is not None:
+                floor = float(req["min_R_pct"])
+                value = float(band.value_pct)
+                cmp = band.comparator
+                detail += f" ({band.value_type}{cmp or ''}{value:g}%)"
+                # A one-sided specification can be inconclusive in either direction.
+                # Transmission alone gives only an upper bound on reflection.
+                if band.value_type == "R":
+                    if cmp == "=":
+                        threshold_ok = value >= floor
+                    elif cmp == ">" and value >= floor:
+                        threshold_ok = True
+                    elif cmp == "<" and value < floor:
+                        threshold_ok = False
+                elif band.value_type == "T" and cmp in ("=", ">") and value + floor > 100:
+                    threshold_ok = False
             if threshold_ok is False:
                 # Known reflectivity provably below the requirement: a hard fail,
                 # never a design match.
                 return {
                     "status": "below_spec",
                     "surface": band.surface,
-                    "detail": (f"{detail};实测/标称反射率 ≈{implied_reflectivity(band):g}% "
-                               f"< 需求 {float(req['min_R_pct']):g}%"),
+                    "detail": f"{detail}，低于反射率下限 {floor:g}%",
                     "threshold_ok": False,
                     "needs_measurement": False,
                     "margin_nm": None,
@@ -251,13 +262,13 @@ def _judge_coating_requirement(req: dict, item: InventoryItem) -> dict:
 
     if best is None:
         if not item.coatings:
-            need_family = _coating_family(req["function"].upper())
-            if need_family == "reflect":
+            bare = explicitly_uncoated(item.raw_spec)
+            if bare and req["function"].upper() == "HR":
                 return {"status": "off", "surface": None,
-                        "detail": "无镀膜信息/未镀膜 — 裸面不能作反射镜", "threshold_ok": False,
+                        "detail": "已标明未镀膜，不满足高反镀膜要求", "threshold_ok": False,
                         "needs_measurement": False, "margin_nm": None}
             return {"status": "unknown", "surface": None,
-                    "detail": "无镀膜信息 — 裸面透射伴 ~4%/面 Fresnel 损耗,可用性需实测",
+                    "detail": "已标明未镀膜，需核对实际光学性能" if bare else "缺少可核实的镀膜数据",
                     "threshold_ok": None, "needs_measurement": True, "margin_nm": None}
         return {"status": "off", "surface": None,
                 "detail": f"没有任何镀膜段涉及 {req['wavelength_nm']}nm/{req['function']}",
@@ -509,13 +520,14 @@ def evaluate_item(item: InventoryItem, requirement: dict, loaned_qty: float = 0.
             f" (R≥{req['min_R_pct']}%)" if req.get("min_R_pct") is not None else "")
         coating_judgments.append(j)
         if j["status"] in ("off", "conflict", "below_spec"):
-            hard.append(f"镀膜不满足 {j['requirement']}: {j['detail']}")
+            reason = {"off": "镀膜不适用", "conflict": "镀膜功能相反", "below_spec": "反射率低于下限"}[j["status"]]
+            hard.append(f"{reason} ({j['requirement']}) {j['detail']}")
         elif j["status"] == "maybe_usable":
             must_measure.append(f"实测 {j['requirement']} 处的实际 R/T({j['detail'][:40]}...)")
         elif j["status"] == "unknown":
-            must_measure.append(f"实测 {j['requirement']}")
+            must_measure.append(f"{j['detail']}，实测 {j['requirement']}")
         elif j.get("needs_measurement"):
-            must_measure.append(f"确认 {j['requirement']} 阈值(标称未给数值)")
+            must_measure.append(f"现有标称值不能确认 {j['requirement']}，需实测")
     params["coatings"] = coating_judgments
 
     # crystal cut angle vs the requested nonlinear interaction (three-state,
@@ -665,9 +677,9 @@ def evaluate_candidates(db: Session, requirement: dict) -> dict:
         "candidates": eligible[: int(requirement.get("max_results", 10))],
         "rejected_examples": rejected[:3],
         "summary": (
-            f"{len(verdicts)} 件评估: {len(eligible)} 件可入围"
-            f"({sum(1 for v in eligible if v.get('frontier'))} 件在非支配前沿), "
-            f"{len(rejected)} 件硬伤淘汰。"
+            f"已评估 {len(verdicts)} 件，{len(eligible)} 件通过初筛"
+            f"（其中 {sum(bool(v['must_measure']) for v in eligible)} 件需实测），"
+            f"{len(rejected)} 件不满足要求。"
         ),
         "disclaimer": (
             "逐参数确定性判定;'maybe_usable' 基于标称波长的物理阻带先验(非实测曲线), "

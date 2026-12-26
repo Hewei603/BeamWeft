@@ -7,6 +7,26 @@ from .materials import load_materials,n_real,index_info
 from .nonlinear import _inplane_index,energy_conserving_third,_TYPE_ASSIGNMENTS
 
 
+def crystal_temperature_evidence(temperature_c):
+    """Separate the point used for the coefficients from a documented fit range.
+
+    The bundled nonlinear datasets give no common temperature calibration bounds.
+    These are the existing phase-match screening limits, not material data.
+    """
+    temperature = float(temperature_c)
+    if not math.isfinite(temperature) or temperature <= -273.15:
+        raise ValueError("晶体工况温度必须高于绝对零度。")
+    low, high = -50., 300.
+    warnings = []
+    if not low <= temperature <= high:
+        warnings.append(
+            f"温度 {temperature} °C 超出常见晶体热光系数标定区间的通用警戒范围（{low:g} 至 {high:g} °C）。"
+            "未核实该材料的标定温区，结果仅供外推试算。"
+        )
+    return {"evaluated_c": temperature, "calibration_range_c": None,
+            "guard_range_c": [low, high], "warnings": warnings}
+
+
 def nonlinear_family(material):
     key = material.lower().strip().replace(":", "_").replace("-","_")
     return {"ppln":"mgo_ln","mgo_ppln":"mgo_ln","mgoppln":"mgo_ln","kd*p":"dkdp"}.get(key,key)
@@ -27,10 +47,12 @@ def phase_matched_coefficients(material,first_nm,second_nm=None,temperature_c=20
         axes = data["axes"] if not dataset else [dataset+"_"+axis for axis in "xyz"]
     second_nm = first_nm if second_nm is None else second_nm
     wavelengths = np.array([first_nm,second_nm,energy_conserving_third(first_nm,second_nm)])
+    temperature = crystal_temperature_evidence(temperature_c)
     infos = [[index_info(axis,wl,temperature_c) for axis in axes] for wl in wavelengths]
     indices = np.array([[item.n for item in row] for row in infos])
     warnings = sorted({f"{item.material}：{item.wavelength_nm:g} nm 超出色散实测区间。"
                        for row in infos for item in row if not item.in_range})
+    warnings.extend(temperature["warnings"])
     d = np.asarray(tensor if tensor is not None else data["d"])
     if d.shape != (3,6):
         raise ValueError("光学主轴系压缩张量需为 3×6（xx, yy, zz, yz, zx, xy）。")
@@ -104,6 +126,7 @@ def phase_matched_coefficients(material,first_nm,second_nm=None,temperature_c=20
                 "walkoff_mrad":walkoff,"walkoff_xy_mrad":walks.tolist(),"assignment":list(pols),"phase_mismatch_per_mm":delta-grating,
                 "qpm_wavevector_per_mm":grating,"poling_period_um":period,"point_group":data["group"],
                 "confidence":"out_of_range" if warnings else "model","warnings":warnings,
+                "temperature_evidence":temperature,
                 "tensor_source":"运行输入提供的光学主轴系实测或标定张量" if tensor is not None else data["source"]})
     if not candidates:
         raise ValueError("给定温度、偏振和主平面内没有相位匹配根。")

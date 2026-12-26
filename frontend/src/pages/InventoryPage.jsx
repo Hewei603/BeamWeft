@@ -6,6 +6,7 @@ import ComponentEditor, { crystalDescription } from '../components/ComponentEdit
 import ReturnLoanDialog from '../components/ReturnLoanDialog';
 import InventoryImportReview from '../components/InventoryImportReview';
 import {createLatestRead} from '../components/latestRead';
+import {matchRequirement} from './matchRequirement';
 
 function coatingChip(coating) {
   const range = coating.wl_min_nm === coating.wl_max_nm
@@ -37,6 +38,14 @@ function InventoryPage() {
     lambda1: '1064', lambda2: '', pmType: '', crystalMat: '',
   });
   const [matchResult, setMatchResult] = useState(null);
+  const [matchReads] = useState(createLatestRead);
+  const [matchError, setMatchError] = useState(null);
+  function clearMatch() {
+    matchReads.cancel();
+    setMatching(false);
+    setMatchResult(null);
+    setMatchError(null);
+  }
   const [curvatureKind,setCurvatureKind]=useState('any');
   const [matching, setMatching] = useState(false);
   const [sources, setSources] = useState([]);
@@ -49,6 +58,7 @@ function InventoryPage() {
   const [workflow,setWorkflow]=useState('browse');
 
   const savedComponent = async item => {
+    clearMatch();
     setEditorItem(undefined);
     setSavedNotice([`已保存到元件库 · #${item.id} ${item.name}`, `Saved to inventory · #${item.id} ${item.name}`]);
     const emptyFilters = { category: '', wavelengthNm: '', functionName: '' };
@@ -56,7 +66,7 @@ function InventoryPage() {
     await Promise.all([loadItems({...emptyFilters,nameQuery:item.name}, false), loadSources()]);
   };
 
-  useEffect(() => { loadItems(); loadSources(); loadLoans(); return ()=>itemReads.cancel(); }, []);
+  useEffect(() => { loadItems(); loadSources(); loadLoans(); return ()=>{itemReads.cancel();matchReads.cancel();}; }, []);
 
   const loadSources = async () => {
     try {
@@ -82,7 +92,10 @@ function InventoryPage() {
     return acc;
   }, {});
 
-  const refresh = () => Promise.all([loadItems(), loadLoans()]);
+  const refresh = () => {
+    clearMatch();
+    return Promise.all([loadItems(), loadLoans()]);
+  };
 
   const handleBorrow = async (item) => {
     const borrower = window.prompt(t('inventoryPage.borrowWho'));
@@ -129,6 +142,7 @@ function InventoryPage() {
     if (!window.confirm(t('inventoryPage.confirmClearSource'))) return;
     try {
       await inventoryApi.clearItems(sourceFile);
+      clearMatch();
       await Promise.all([loadItems(), loadSources(), loadLoans()]);
     } catch (err) {
       setError(t('inventoryPage.deleteFailed') + err.message);
@@ -151,70 +165,25 @@ function InventoryPage() {
   };
 
   const imported = async report => {
+    clearMatch();
     setImportReport(report);
     await Promise.all([loadItems(), loadSources(), loadLoans()]);
   };
 
   const handleMatch = async (event) => {
     event.preventDefault();
-    setMatching(true);
-    setError(null);
-    try {
-      let requirement;
-      if (matchForm.mode === 'crystal') {
-        // Cut-angle requirement: the evaluator computes the phase-match angle
-        // for each crystal's own material and compares it with the label.
-        const l1 = Number(matchForm.lambda1);
-        if (!matchForm.lambda1.trim() || Number.isNaN(l1) || l1 <= 100) {
-          setError(t('inventoryPage.badLambda'));
-          setMatching(false);
-          return;
-        }
-        const pm = { lambda1_nm: l1 };
-        if (matchForm.lambda2.trim()) {
-          const l2 = Number(matchForm.lambda2);
-          if (Number.isNaN(l2) || l2 <= 100) {
-            setError(t('inventoryPage.badLambda'));
-            setMatching(false);
-            return;
-          }
-          pm.lambda2_nm = l2;
-        }
-        if (matchForm.pmType) pm.pm_type = matchForm.pmType;
-        if (matchForm.crystalMat) pm.crystal = matchForm.crystalMat;
-        requirement = { role: 'ui crystal match', phase_match: pm };
-      } else {
-        const surface = { wavelength_nm: Number(matchForm.wavelength), function: matchForm.functionName };
-        // A reflectivity floor turns "HR" from a label into a hard判定:
-        // R=85% nominal vs min_R_pct=99.5 → below_spec, exactly as documented.
-        if (matchForm.minR.trim() && !Number.isNaN(Number(matchForm.minR))) {
-          surface.min_R_pct = Number(matchForm.minR);
-        }
-        requirement = {
-          role: 'ui match',
-          surfaces: [surface],
-        };
-        const rawRoc = matchForm.roc.trim().toLowerCase();
-        if (rawRoc) {
-          if (['flat', '平镜', '平', 'inf', '无限', '平面'].includes(rawRoc)) {
-            requirement.roc_mm = 'flat';
-          } else if (!Number.isNaN(Number(rawRoc))) {
-            requirement.roc_mm = Number(rawRoc);
-          } else {
-            setError(t('inventoryPage.badRoc'));
-            setMatching(false);
-            return;
-          }
-        }
-        if (matchForm.minD.trim()) requirement.min_diameter_mm = Number(matchForm.minD);
-      }
-      const result = await inventoryApi.match(requirement);
-      setMatchResult(result);
-    } catch (err) {
-      setError(t('inventoryPage.matchFailed') + err.message);
-    } finally {
-      setMatching(false);
+    clearMatch();
+    const {requirement, error} = matchRequirement(matchForm);
+    if (error) {
+      setMatchError(t('inventoryPage.' + error));
+      return;
     }
+    setMatching(true);
+    await matchReads.run(() => inventoryApi.match(requirement), {
+      success: setMatchResult,
+      failure: err => setMatchError(t('inventoryPage.matchFailed') + err.message),
+      settled: () => setMatching(false),
+    });
   };
 
   const geometry = (item) => {
@@ -277,7 +246,7 @@ function InventoryPage() {
           )}
         </div>
 
-        <form className="card" onSubmit={handleMatch} hidden={workflow!=='match'}>
+        <form className="card" onSubmit={handleMatch} onChange={clearMatch} hidden={workflow!=='match'}>
           <h2 className="card-title">{t('inventoryPage.matchTitle')}</h2>
           <p className="muted">{t('inventoryPage.matchHint')}</p>
           <div className="input-row">
@@ -360,6 +329,7 @@ function InventoryPage() {
               <p className="muted">{t('inventoryPage.crystalMatchHint')}</p>
             </>
           )}
+          {matchError && <div className="error" role="alert">{matchError}</div>}
           <button className="btn btn-primary" type="submit" disabled={matching}>
             {matching ? t('inventoryPage.matching') : t('inventoryPage.matchBtn')}
           </button>
@@ -388,8 +358,9 @@ function InventoryPage() {
                   <p className="muted">⚠ {t('caseDetail.modulesTab.mustMeasure')}: {c.must_measure.join('；')}</p>
                 )}
               </div>
-              <span className={`meta-pill ${c.frontier ? 'pill-frontier' : ''}`}>
-                {c.frontier ? t('caseDetail.modulesTab.frontier') : t('caseDetail.modulesTab.eligible')}
+              <span className={`meta-pill ${c.frontier && !c.must_measure?.length ? 'pill-frontier' : ''}`}>
+                {c.must_measure?.length ? t('caseDetail.modulesTab.mustMeasure')
+                  : c.frontier ? t('caseDetail.modulesTab.frontier') : t('caseDetail.modulesTab.eligible')}
               </span>
             </div>
           ))}

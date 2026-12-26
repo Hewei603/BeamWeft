@@ -427,7 +427,7 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
     pm_type = str(config.get("pm_type") or config.get("shg_pm_type") or "I").upper()
 
     from .materials import load_materials
-    from .crystal_orientation import nonlinear_family, phase_matched_coefficients
+    from .crystal_orientation import crystal_temperature_evidence, nonlinear_family, phase_matched_coefficients
     from scipy.optimize import brentq
     crystal = nonlinear_family(crystal)
     families = load_materials()["_meta"]["nonlinear_crystals"]
@@ -437,10 +437,9 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
         cuts = config.get("planes") or ([config["plane"]] if config.get("plane") else
                (["qpm"] if crystal == "mgo_ln" else [None] if preset["axes"][0]==preset["axes"][1] else ["xy","yz","xz"]))
         found = []
-        warnings = []
         temperature = config.get("temperature_c",20.)
-        if temperature < -50.0 or temperature > 300.0:
-            warnings.append(f"温度 {temperature:g} °C 超出常见晶体热光系数标定区间（-50 至 300 °C），结果采用模型外推。")
+        evidence = crystal_temperature_evidence(temperature)
+        warnings = list(evidence["warnings"])  # also retain the warning if no cut has a root
         period = config.get("poling_period_um")
         length = config.get("length_mm",10.)
         for cut in cuts:
@@ -455,7 +454,8 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
             warnings.extend(solution["warnings"])
             found.append(solution)
         matched = [r for r in found if r["theta_deg"] is not None]
-        output = {"status":"completed","tool":"phase_match","solutions":found,"matched":len(matched),
+        output = {"status":"partial" if evidence["warnings"] else "completed",
+                  "temperature_evidence":evidence,"tool":"phase_match","solutions":found,"matched":len(matched),
                   "warnings":list(dict.fromkeys(warnings)),
                   "disclaimer":"切角使用所列色散数据集，订购前可对照厂商的轴系与参考温度。",
                   "summary":f"{crystal.upper()} {pm_type} 类在所选主平面找到 {len(matched)} 个解。"}
@@ -467,7 +467,7 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
                     poling_period_um=best["poling_period_um"],dataset=dataset)["phase_mismatch_per_mm"]
             angle=best["angle_deg"]
             angles=np.linspace(max(0.,angle-2),min(90.,angle+2),101)
-            low,high=config.get("temperature_range_c") or (temperature-15,temperature+15)
+            low,high=config.get("temperature_range_c") or (max(temperature-15, math.nextafter(-273.15, math.inf)),temperature+15)
             temps=np.linspace(low,high,101)
             thermal=np.array([delta(angle,t) for t in temps])
             roots=[brentq(lambda t:delta(angle,t),t1,t2) for t1,t2,d1,d2 in zip(temps,temps[1:],thermal,thermal[1:]) if d1*d2<0]
@@ -477,6 +477,8 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
                           tuning={"angle_deg":angles.tolist(),"angle_efficiency":np.sinc(np.array([delta(a,temperature) for a in angles])*length/math.tau).tolist(),
                                   "temperature_c":temps.tolist(),"temperature_efficiency":tuning.tolist()})
             output["tuning"]["angle_efficiency"]=[e*e for e in output["tuning"]["angle_efficiency"]]
+            lower, upper = evidence["guard_range_c"]
+            output["tuning"]["outside_temperature_guard"] = ((temps < lower) | (temps > upper)).tolist()
             peak_temp=min(roots,key=lambda t:abs(t-temperature)) if roots else temperature
             widths=[brentq(lambda t:np.sinc(delta(angle,t)*length/math.tau)**2-.5,a,b)
                     for a,b,u,v in zip(temps,temps[1:],tuning,tuning[1:]) if (u-.5)*(v-.5)<0]

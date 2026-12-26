@@ -86,6 +86,7 @@ export default function NetworkViewport({svg, bounds, focus, locateRequest, froz
     <button type="button" aria-label="定位所选网络元件" onClick={locate}>定位所选</button>
     <button type="button" aria-label="查看全部端口图" disabled={view.scale<=view.fit} onClick={()=>setCamera({fit:true})}>全图</button>
   </div><svg ref={svg} className="port-diagram" tabIndex={0} data-pannable={view.scale>view.fit || undefined}
+    data-export-pending={frozen ? true : undefined}
     viewBox={frozen ?? [view.x,view.y,view.width,view.height].join(' ')} role="group" aria-label="光路端口与连接"
     onPointerDown={pan} onKeyDown={navigate} onFocusCapture={revealKeyboardTarget}>
     <title>拖动空白处或按方向键平移。加减键缩放，也可用 Ctrl 加滚轮围绕光标缩放。Home 查看全图。</title>

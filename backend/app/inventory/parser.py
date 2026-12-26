@@ -75,6 +75,21 @@ def _split_wavelengths(text: str) -> list[tuple[float, float]]:
     return bands
 
 
+def explicitly_uncoated(raw_spec: str) -> bool:
+    """Use only unambiguous declarations, never infer a bare optic from an empty band list."""
+    bare = {"未镀膜", "不镀膜", "裸面", "uncoated"}
+    text = _normalize(raw_spec or "").strip().lower()
+    if text in bare:
+        return True
+    # Imported workbook cells retain their surface tag, sometimes also inside the cell.
+    faces = set()
+    for part in text.split("|"):
+        match = re.fullmatch(r"\s*(s[12])\s*:\s*(?:\1\s*:\s*)?([^:]+)", part)
+        if match and match[2].strip() in bare:
+            faces.add(match[1])
+    return faces == {"s1", "s2"}
+
+
 def parse_coating(text: str, surface: str) -> ParsedCoating:
     """Parse one surface's coating cell into typed per-band rows.
 

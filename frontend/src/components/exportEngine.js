@@ -97,7 +97,10 @@ export function serializeSvgForExport(svgElement, { theme = 'dark' } = {}) {
       let val = computed.getPropertyValue(prop);
       if (!val) continue;
       if (theme === 'light' && (prop === 'fill' || prop === 'stroke')) {
-        val = mapColorForLightPaper(prop, val, tag, cls);
+        // Network labels turn dark on paper. Lighten their actual backing
+        // rectangles, leaving the transparent port hit areas untouched.
+        val = prop === 'fill' && tag === 'rect' && src.matches('.port-body > rect, .port-upstream > rect')
+          ? '#f4f7f9' : mapColorForLightPaper(prop, val, tag, cls);
       }
       styleParts.push(`${prop}:${val}`);
     }
@@ -280,14 +283,7 @@ export function exportEngineeringReportHtml({
   lang = 'zh',
 }) {
   const zh = lang !== 'en';
-  let svgMarkup = '';
-  if (svgElement) {
-    try {
-      svgMarkup = serializeSvgForExport(svgElement, { theme: 'light' }).markup;
-    } catch {
-      svgMarkup = '';
-    }
-  }
+  const svgMarkup = svgElement ? serializeSvgForExport(svgElement, { theme: 'light' }).markup : '';
   const now = new Date().toLocaleString(zh ? 'zh-CN' : 'en-US');
   const kpiHtml = kpis.length
     ? `<section class="kpi-grid">${kpis.map(k => `<div class="kpi"><span class="kpi-label">${escapeHtml(k.label)}</span><strong>${escapeHtml(k.value)}</strong></div>`).join('')}</section>`

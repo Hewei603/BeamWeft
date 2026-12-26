@@ -31,6 +31,9 @@ test('channel choices preserve same-wavelength polarization identities and expos
   const choices=channelChoices(waveform,stages,1);
   assert.deepEqual(choices.map(c=>c.value),['o','e','green']);assert.match(choices[2].label,/532/);
   assert.equal(channelChoices(waveform,stages,0).length,2);
+  const dfg={model:{process:'dfg',pump_nm:600,signal_nm:900},ports:['pump','signal']};
+  assert.deepEqual(channelChoices(null,[dfg]),[]);
+  assert.match(channelChoices(null,[{...dfg,ports:[...dfg.ports,'idler']}])[0].label,/1800 nm/);
 });
 
 test('saved gain binding uses named finite-index medium objects, never air spaces or mirrors',()=>{

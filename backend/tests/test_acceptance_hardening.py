@@ -89,6 +89,48 @@ class _Item:
         self.parse_confidence, self.raw_spec = "parsed", "raw"
 
 
+@pytest.mark.parametrize("spec,expected", [
+    ("", "unknown"), ("不能确定是否镀膜", "unknown"), ("S1:未镀膜", "unknown"),
+    ("S1:S1:未镀膜 | S2:S2：不镀膜 | D=25", "off"), ("uncoated", "off"),
+])
+def test_no_coating_bands_do_not_prove_a_bare_mirror(spec, expected):
+    item = _Item([])
+    item.raw_spec = spec
+    result = evaluate_item(item, {"surfaces": [{"function": "HR", "wavelength_nm": 1550}]})
+    assert result["parameters"]["coatings"][0]["status"] == expected
+    assert result["eligible"] == bool(result["must_measure"]) == (expected == "unknown")
+
+
+@pytest.mark.parametrize("kind,cmp,value,decision", [
+    ("R", ">", 93., None), ("R", "<", 99.8, None), ("R", "<", 85., False),
+    ("R", ">", 99.6, True), ("T", ">", 5., False), ("T", "<", .1, None),
+])
+def test_coating_bounds_are_not_point_measurements(kind, cmp, value, decision):
+    item = _Item([_Band("S1", 1030, 1030, "HR", kind, cmp, value)])
+    result = evaluate_item(item, {"surfaces": [{"function": "HR", "wavelength_nm": 1030, "min_R_pct": 99.5}]})
+    assert result["parameters"]["coatings"][0]["threshold_ok"] is decision
+    assert bool(result["must_measure"]) == (decision is None)
+    assert result["eligible"] == (decision is not False)
+
+
+@pytest.mark.parametrize("transmission,decision", [(0.1, None), (0.101, False)])
+def test_transmission_bound_at_decimal_limit(transmission, decision):
+    item = _Item([_Band("S1", 1550, 1550, "HR", "T", "=", transmission)])
+    verdict = evaluate_item(item, {"surfaces": [{"function": "HR", "wavelength_nm": 1550, "min_R_pct": 99.9}]})
+    assert verdict["parameters"]["coatings"][0]["threshold_ok"] is decision
+    assert bool(verdict["must_measure"]) == (decision is None)
+
+
+@pytest.mark.parametrize("reflectivity", [95., 99.99])
+def test_neighboring_wavelength_does_not_inherit_a_coating_threshold(reflectivity):
+    item = _Item([_Band("S1", 1064, 1066, "HR", "R", "=", reflectivity)])
+    verdict = evaluate_item(item, {"surfaces": [{"function": "HR", "wavelength_nm": 1072, "min_R_pct": 99.9}]})
+    coating = verdict["parameters"]["coatings"][0]
+    assert coating["status"] == "maybe_usable"
+    assert coating["threshold_ok"] is None
+    assert verdict["must_measure"]
+
+
 def test_known_reflectivity_below_spec_is_vetoed():
     """An HR labelled R=85% must never be an eligible design_match for R>=99.5%."""
     verdict = evaluate_item(

@@ -106,7 +106,9 @@ def test_launch_document_skips_build_when_dist_exists_and_matches_all_routes(mon
 
 # --- DQ-P0-3: POST /attachments/{id}/analyze returns HTTP 502 on AI provider failure ---
 
-def test_analyze_attachment_image_returns_502_on_provider_error(client, tmp_path, monkeypatch):
+@pytest.mark.parametrize("code,expected", [(401, "认证失败"), (429, "额度不足"), (None, "请核对模型"),
+                                           ("missing_cli", "可执行文件路径")])
+def test_analyze_attachment_image_returns_502_on_provider_error(client, tmp_path, monkeypatch, caplog, code, expected):
     monkeypatch.setattr(attachments_api.settings, "upload_dir", str(tmp_path))
     cid = client.post("/api/cases", json={"title": "Analyze 502 test"}).json()["id"]
     buf = io.BytesIO()
@@ -117,12 +119,21 @@ def test_analyze_attachment_image_returns_502_on_provider_error(client, tmp_path
 
     class BrokenProvider:
         async def analyze_image(self, *_args, **_kwargs):
-            raise RuntimeError("Invalid API key 401")
+            err = RuntimeError("private-provider-body")
+            err.status_code = code
+            err.body = {"error":{"code":"insufficient_quota"}}
+            raise err
 
-    monkeypatch.setattr(attachments_api, "get_ai_provider", lambda: BrokenProvider())
+    if code == "missing_cli":
+        from app.providers.codex_exec import CodexExecProvider
+        monkeypatch.setattr(attachments_api, "get_ai_provider", lambda: CodexExecProvider(path=str(tmp_path / "missing.exe")))
+    else:
+        monkeypatch.setattr(attachments_api, "get_ai_provider", lambda: BrokenProvider())
     res = client.post(f"/api/attachments/{aid}/analyze")
     assert res.status_code == 502
     assert "AI 分析" in res.json()["detail"]
+    assert expected in res.json()["detail"]
+    assert "private-provider-body" not in res.text + caplog.text
 
 
 # --- DQ-P0-4: search_coupled_laser_targets flat OC & passive_q classification ---

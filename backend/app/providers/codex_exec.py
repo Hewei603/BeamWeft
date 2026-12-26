@@ -100,13 +100,15 @@ def resolve_command(configured_path: str = "") -> list[str]:
     else:
         candidate = (shutil.which("codex.exe") if os.name == "nt" else None) or shutil.which(name)
     if not candidate:
-        raise RuntimeError("未找到 Codex CLI。请在后端所在电脑安装 Codex CLI，或填写可执行文件路径。")
+        raise CodexExecError("未找到 Codex CLI。", category="configuration",
+                             basis="后端没有找到可执行文件。", action="请在后端所在电脑安装 Codex CLI，或填写可执行文件路径。")
     path = Path(candidate)
     if path.suffix.lower() in {".cmd", ".bat", ".ps1", ".js"}:
         script = path if path.suffix.lower() == ".js" else path.parent / "node_modules/@openai/codex/bin/codex.js"
         node = shutil.which("node")
         if not node or not script.is_file():
-            raise RuntimeError("无法启动 Codex 包装脚本。请填写 codex.exe 路径，或安装 Node.js 和官方 Codex CLI。")
+            raise CodexExecError("无法启动 Codex 包装脚本。", category="configuration",
+                                 basis="未找到脚本或 Node.js。", action="请填写 codex.exe 路径，或安装 Node.js 和官方 Codex CLI。")
         return [node, str(script)]
     return [str(path)]
 

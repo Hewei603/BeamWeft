@@ -415,8 +415,9 @@ export function ComponentMatchResult({ result }) {
               <p className="muted">⚠ {t('caseDetail.modulesTab.mustMeasure')}: {c.must_measure.join('；')}</p>
             )}
           </div>
-          <span className={`meta-pill ${c.frontier ? 'pill-frontier' : ''}`}>
-            {c.frontier ? t('caseDetail.modulesTab.frontier') : t('caseDetail.modulesTab.eligible')}
+          <span className={`meta-pill ${c.frontier && !c.must_measure?.length ? 'pill-frontier' : ''}`}>
+            {c.must_measure?.length ? t('caseDetail.modulesTab.mustMeasure')
+                  : c.frontier ? t('caseDetail.modulesTab.frontier') : t('caseDetail.modulesTab.eligible')}
           </span>
         </div>
       ))}

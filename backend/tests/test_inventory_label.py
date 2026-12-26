@@ -79,13 +79,34 @@ def test_demo_mode_does_not_fabricate_label_reading(client):
     assert "演示模式" in response.json()["detail"]
 
 
-def test_connection_failure_remains_actionable(client, monkeypatch):
-    def broken():
-        raise RuntimeError("未找到 Codex CLI")
-    monkeypatch.setattr(inventory_label, "get_ai_provider", broken)
+def test_connection_failure_remains_actionable(client, monkeypatch, tmp_path):
+    from app.providers.codex_exec import CodexExecProvider
+    monkeypatch.setattr(inventory_label, "get_ai_provider", lambda: CodexExecProvider(path=str(tmp_path / "missing.exe")))
     response = client.post("/api/inventory/recognize-label", files=image_file(), headers=REVIEWER)
     assert response.status_code == 502
     assert "未找到 Codex" in response.json()["detail"]
+    assert "可执行文件路径" in response.text and "没有入库" in response.text
+
+
+def test_label_setup_error_never_exposes_provider_details(client, monkeypatch):
+    def broken():
+        raise RuntimeError("private-provider-setup")
+    monkeypatch.setattr(inventory_label, "get_ai_provider", broken)
+    response = client.post("/api/inventory/recognize-label", files=image_file(), headers=REVIEWER)
+    assert response.status_code == 502
+    assert "private-provider-setup" not in response.text and "手动填写" in response.text
+
+
+def test_label_provider_refusal_preserves_draft_and_hides_response_body(client, monkeypatch):
+    async def fail(*args, **kwargs):
+        exc = RuntimeError("private-provider-body")
+        exc.status_code = 403
+        raise exc
+    monkeypatch.setattr(inventory_label, "get_ai_provider", lambda: SimpleNamespace(agent_turn=fail))
+    response = client.post("/api/inventory/recognize-label", files=image_file(), headers=REVIEWER)
+    assert response.status_code == 502
+    assert "403" in response.text and "没有入库" in response.text
+    assert "private-provider-body" not in response.text
 
 
 def test_absorber_cannot_become_a_clear_endcap_in_photo_draft(client, monkeypatch):

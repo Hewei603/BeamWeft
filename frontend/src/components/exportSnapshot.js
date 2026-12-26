@@ -3,18 +3,39 @@ import {runHighlights} from './chainRunSummary.js';
 
 // The caller supplies only the preview for the exact model being displayed.
 // A dimmed previous envelope is a UI aid, never a substitute for missing data.
-export function benchExportSnapshot({draft, revision, dirty, pending, result, needsPreview}, ui) {
+export function benchExportSnapshot({draft, revision, dirty, pending, result, needsPreview, networkView = false}, ui) {
   const saved = revision != null && !dirty && !pending;
-  const analysis = pending ? null : result;
+  const network = draft.network;
+  const wavelength = network?.wavelength_nm ?? draft.system.wavelength_nm;
+  const solved = result?.network;
+  // The sequential path and the network can have independent calculation
+  // states and wavelengths, even when they share one project revision.
+  const missingNetwork = networkView && (!solved || (solved.wavelength_nm != null && solved.wavelength_nm !== wavelength));
+  const analysis = pending || missingNetwork ? null : result;
+  const hasContent = Boolean(networkView ? network?.components?.length : draft.system.elements.length);
   const label = saved ? ui('工程版本', 'Revision') + ' #' + revision : ui('草稿', 'Draft');
   const source = pending ? ui('仅含已应用的设计参数', 'Applied design inputs only')
     : !analysis ? ui('仅含设计参数，当前计算不可用', 'Design only, current calculation unavailable')
     : saved && !needsPreview ? ui('已存计算', 'Saved calculation') : ui('预览计算', 'Preview calculation');
   return {
-    tag: (saved ? 'rev' + revision : 'draft') + (!analysis ? '-design' : saved && !needsPreview ? '' : '-preview'),
+    tag: (saved ? 'rev' + revision : 'draft') + (!analysis ? '-design' : saved && !needsPreview ? '' : '-preview') + (networkView ? '-network' : ''),
     source: label + ' · ' + source,
+    hasContent,
     analysis,
-    bomRows: buildOpticalBomRows(draft, analysis),
+    getDiagram(root) {
+      if (!hasContent || !analysis) return null;
+      return exportableDiagram(root?.querySelector(networkView ? 'svg.port-diagram' : 'svg.bench-svg'));
+    },
+    networkReport: networkView ? {
+      subtitle: ui('端口网络', 'Port network') + ' · λ = ' + (wavelength ?? '—') + ' nm',
+      kpis: [
+        {label:ui('网络波长', 'Wavelength'), value:wavelength != null ? wavelength + ' nm' : '—'},
+        {label:ui('网络元件数', 'Network components'), value:String(network?.components?.length ?? 0)},
+        {label:ui('端口连接数', 'Port links'), value:String(network?.links?.length ?? 0)},
+        {label:ui('计算状态', 'Status'), value:analysis?.network?.status || ui('无当前读数', 'No current readings')},
+      ],
+    } : null,
+    bomRows: networkView ? [] : buildOpticalBomRows(draft, analysis),
   };
 }
 

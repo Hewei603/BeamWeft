@@ -1,9 +1,11 @@
 """Explicit nonlinear crystal parameters and reusable power-waveform cascade studies."""
 import math
 from typing import Annotated, Literal
+from typing_extensions import TypedDict
 
 from pydantic import Field, model_validator
 
+from ..physics.crystal_orientation import crystal_temperature_evidence
 from ..physics.nonlinear_power import propagate, single_pass, wavelengths
 from ..study_api import Port, RowOutputs, StrictInput, Study
 from .project_outputs import LENGTH, OUTGOING_POWER, at_wavelength
@@ -16,23 +18,42 @@ Loss = Annotated[float, Field(ge=0, le=1e6)]
 Note = Annotated[str, Field(min_length=1, max_length=2400, pattern=r"\S")]
 
 
+class TemperatureEvidence(TypedDict):
+    evaluated_c: float
+    calibration_range_c: list[float] | None
+    guard_range_c: list[float]
+    warnings: list[str]
+
+
 class CrystalParameters(StrictInput):
     material: Note = Field(title="晶体/材料标识")
     parameter_basis: str = Field(default="", title="材料参数来源与适用依据", description="给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。")
     polarization_basis: str = Field(default="", title="偏振、切向与有效系数依据", description="注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。")
     length_mm: float = Field(gt=0, le=1e6, title="单程晶体长度 / mm")
-    walkoff_xy_mrad: list[tuple[float,float]] | None = Field(default=None,exclude_if=lambda v:v is None)
+    walkoff_xy_mrad: list[tuple[float,float]] | None = Field(default=None, exclude_if=lambda v:v is None,
+        title="各通道走离角 (x, y) / mrad")
     effective_area_mm2: float = Field(ge=1e-12, le=1e12, title="恒定有效横截面积 / mm²", description="完全重叠均匀波的共同面积。非均匀光束需有可验证的有效面积近似；本模型不传播衍射/聚焦。")
     temperature_c: float = Field(gt=-273.15, le=1e4, title="本次晶体温度 / °C")
-    valid_temperature_c: tuple[float, float] = Field(title="所填系数的有效温度下限/上限 / °C")
+    valid_temperature_c: tuple[float, float] | None = Field(title="所填系数的有效温度下限/上限 / °C",
+        description="手工参数须声明适用温区。自动求值且缺少材料标定范围时为 null，仅可在冻结工况使用。")
+    temperature_evidence: TemperatureEvidence | None = Field(default=None, exclude_if=lambda value:value is None,
+        title="晶体温度求值记录", description="由晶体方向计算生成。更改温度请重新计算折射率和张量投影。")
     valid_wavelength_nm: tuple[Positive, Positive] = Field(title="所填参数的有效波长下限/上限 / nm", description="须覆盖每个参与波，包括输出波。此范围是参数依据的适用范围，不是自动材料色散计算。")
     relative_tolerance: float = Field(default=1e-8, ge=1e-11, le=1e-5, title="积分相对容差")
 
     @model_validator(mode="after")
     def applicable(self):
-        low, high = self.valid_temperature_c
-        if low <= -273.15 or not low <= self.temperature_c <= high:
-            raise ValueError("当前温度必须位于已声明的材料参数有效温度区间内。")
+        if self.temperature_evidence is not None:
+            if self.temperature_evidence.get("evaluated_c") != self.temperature_c:
+                raise ValueError("晶体温度与冻结工况不一致，请重新计算晶体方向和折射率。")
+            # Never trust a copied warning flag as the execution-time assessment.
+            self.temperature_evidence = crystal_temperature_evidence(self.temperature_c)
+        if self.valid_temperature_c is not None:
+            low, high = self.valid_temperature_c
+            if low <= -273.15 or not low <= self.temperature_c <= high:
+                raise ValueError("当前温度必须位于已声明的材料参数有效温度区间内。")
+        elif self.temperature_evidence is None:
+            raise ValueError("请声明材料参数有效温度区间，或关联已冻结的晶体方向计算。")
         low, high = self.valid_wavelength_nm
         if low > high or any(not low <= w <= high for w in wavelengths(self)):
             raise ValueError("参与波及生成波的波长必须位于已声明的参数有效波长区间内。")
@@ -160,7 +181,7 @@ Parameters = Annotated[SHGParameters | SFGParameters | DFGParameters | RamanPara
 class CascadeStage(StrictInput):
     model: Parameters = Field(title="晶体过程与材料参数")
     ports: list[str] = Field(min_length=2, max_length=3,
-        title="各波的输入与输出通道",description="SHG为[基频,倍频]，SFG为[第一,第二,和频]，Raman为[泵浦,Stokes]通道uid。最后一个可新建零种子通道。")
+        title="各波的输入与输出通道",description="SHG 为[基频,倍频]，SFG 为[第一,第二,和频]，DFG 为[泵浦,信号,闲频]，Raman 为[泵浦,Stokes]。最后一个可新建零种子通道。")
 
     @model_validator(mode="after")
     def channels(self):
@@ -251,8 +272,11 @@ def nonlinear_cascade(args):
     initial = sum(_integral(time, c["power_w"]) for c in channels.values())
     initial_trace = [math.fsum(c["power_w"][i] for c in channels.values()) for i in range(len(time))]
     records, absorbed_total, heat_total, evaluations = [], 0., 0., 0
+    warnings = []
     for index, stage in enumerate(args.stages):
         p = stage.model
+        temperature = crystal_temperature_evidence(p.temperature_c)
+        warnings.extend(f"第 {index + 1} 级 {p.material}：{item}" for item in temperature["warnings"])
         wl = wavelengths(p)
         for i, uid in enumerate(stage.ports):
             if uid not in channels:
@@ -282,6 +306,7 @@ def nonlinear_cascade(args):
         generated = (_integral(time, channels[stage.ports[-1]]["power_w"])
                      + _integral(time, solved["absorbed_by_channel_w"][-1, :, -1]) - seed_energy)
         records.append({"stage": index + 1, "process": p.process, "material": p.material, "ports": stage.ports,
+                        "temperature_evidence":temperature,
                         "input_energy_j": before, "output_energy_j": after, "absorbed_energy_j": absorbed,
                         "phonon_heat_j": heat, "total_heat_j": absorbed + heat,
                         "energy_residual_j": before - after - absorbed - heat,
@@ -299,7 +324,8 @@ def nonlinear_cascade(args):
     final_trace = [math.fsum(c["power_w"][i] for c in channels.values()) for i in range(len(time))]
     # Keep this published state valid for an immediate second cascade.
     PowerWaveform.model_validate(wave)
-    return {"status": "completed", "waveform": wave, "input_energy_j": initial, "output_energy_j": final,
+    return {"status": "partial" if warnings else "completed", "warnings": warnings,
+            "waveform": wave, "input_energy_j": initial, "output_energy_j": final,
             "waveform_plot": {"time_ns": time, "input_total_w":initial_trace, "output_total_w":final_trace,
                               "last_converted_w":channels[args.stages[-1].ports[-1]]["power_w"]},
             "absorbed_energy_j": absorbed_total, "phonon_heat_j": heat_total, "total_heat_j": absorbed_total + heat_total,

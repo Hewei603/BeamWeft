@@ -6,7 +6,7 @@ import StudyFieldGroups from './StudyFieldGroups';
 import {channelChoices} from './studyScientificView';
 import {useUiText} from '../LanguageContext';
 import {englishInputTitle} from './studyEnglishLabels';
-import {choiceLabel, matchesInputValue, newInputRecord, objectInputValue} from './studyObjectSchema';
+import {choiceLabel, matchesInputValue, newInputRecord, objectInputValue, usesMediumPreset} from './studyObjectSchema';
 import OriginalFileInput from './OriginalFileInput';
 
 function NestedObject({value,onChange,...props}) {
@@ -48,7 +48,9 @@ function ScalarArray({title,field,value,files,onChange}) {
   const context=useContext(StudyInputContext),listId=useId();
   const rows=value || [], max=field.tuple?field.arrayFields.length:field.maxItems;
   const channels=field.channelPorts?context.channels:null;
-  const roles=context.process==='sfg'?[ui('输入 1','Input 1'),ui('输入 2','Input 2'),ui('目标输出（可新建）','Target output (may be new)')]:[ui('输入 / 泵浦','Input / pump'),ui('目标输出（可新建）','Target output (may be new)')];
+  const target=ui('目标输出（可新建）','Target output (may be new)');
+  const roles=context.process==='dfg' ? [ui('泵浦','Pump'),ui('信号','Signal'),ui('闲频（可新建）','Idler (may be new)')]
+    :context.process==='sfg' ? [ui('输入 1','Input 1'),ui('输入 2','Input 2'),target] : [ui('输入 / 泵浦','Input / pump'),target];
   return <fieldset className="study-scalar-array"><legend>{title}{!field.required && '（可选）'}</legend>
     {field.description && <small>{field.description}</small>}
     {channels && <><small>{ui('按过程顺序选择通道，名称后为真空波长。新的目标通道可直接填写；原有通道保持标识不变。','Select channels in process order; labels show vacuum wavelength. Enter a new target name if needed; existing identifiers remain unchanged.')}</small><datalist id={listId}>{channels.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</datalist></>}
@@ -63,7 +65,7 @@ function ScalarArray({title,field,value,files,onChange}) {
   </fieldset>;
 }
 
-function RecordField({name, field, value, files, onChange}) {
+function RecordField({name, field, value, files, onChange, medium}) {
   const ui=useUiText(),id = useId(), title = ui(field.title || name,englishInputTitle(name,field.title || name));
   const context=useContext(StudyInputContext);
   const objects=context.choices?.[chainFieldKind(name,field)];
@@ -77,8 +79,10 @@ function RecordField({name, field, value, files, onChange}) {
   if(field.arrayFields)return <ScalarArray title={title} field={{...field,channelPorts:name==='ports'}} value={value} files={files} onChange={onChange}/>;
   const choices = Object.hasOwn(field,'const') ? [field.const] : field.enum || (field.type==='boolean' ? [true,false] : null);
   const required = field.required;
-  const hasDefault = Object.hasOwn(field,'default') && field.default != null;
-  const placeholder = hasDefault ? ui('默认 ','Default ')+ui(choiceLabel(field,field.default),String(field.default)) : '';
+  const preset=usesMediumPreset(name,medium);
+  const hasDefault = Object.hasOwn(field,'default') && field.default != null && !(medium && name==='basis');
+  const placeholder = preset ? ui('按材料预设取值','From medium preset')
+    : hasDefault ? ui('默认 ','Default ')+ui(choiceLabel(field,field.default),String(field.default)) : '';
   function read(event) {
     const control=event.target;
     if (control.value === '') return onChange(undefined);
@@ -98,6 +102,7 @@ function RecordField({name, field, value, files, onChange}) {
       step={field.type==='integer'?1:'any'} required={required} value={value ?? ''}
       min={field.minimum} max={field.maximum} minLength={field.minLength} maxLength={field.maxLength}
       placeholder={placeholder} onChange={read}/>}
+    {preset && value!=null && <small>{ui('此值优先，清空后沿用材料预设。','This value overrides the medium preset. Clear to inherit.')}</small>}
     {field.description && <small>{field.description}</small>}
   </div>;
 }
@@ -143,7 +148,7 @@ export default function StudyObjectInput({title,config,value,files,required,disa
           {config.list && <legend>{ui('项','Item')} {index+1}</legend>}
           <StudyInputContext.Provider value={config.properties.ports && config.properties.model?{...context,channels:channelChoices(context.waveform,rows,index),process:row.model?.process}:context}>
           <div className="study-object-cells"><StudyFieldGroups properties={config.properties} values={row} method={context.method} render={([key,field])=>
-            <RecordField key={key} name={key} field={field} value={row[key]} files={files} onChange={next=>changeCell(index,key,next)}/>}/></div>
+            <RecordField key={key} name={key} field={field} value={row[key]} medium={row.medium_preset} files={files} onChange={next=>changeCell(index,key,next)}/>}/></div>
           </StudyInputContext.Provider>
           {config.list && <div className="study-object-actions">
             {rows.length>1 && <><button type="button" disabled={!index} onClick={()=>move(index,-1)}>{ui('上移','Move up')}</button>

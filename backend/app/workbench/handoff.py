@@ -70,6 +70,15 @@ def exception_cause(exc):
                  "工作台维护者", "查看本轮执行记录和后端运行日志，按最后确认的步骤继续。")
 
 
+def image_failure_message(exc):
+    """Use structured provider signals only. Image requests can contain private experiment data."""
+    cause = exception_cause(exc)
+    if cause.category in {"configuration", "authentication", "permission", "payment", "quota", "rate_limit",
+                          "limit_unspecified", "timeout", "connection", "model_rejected"}:
+        return cause.reason + cause.action
+    return "未能取得可用的图像分析结果。请核对模型是否支持图片及服务连接后重试。"
+
+
 CANCELLED = Cause("cancelled", "本轮任务已停止。", "工作台记录了停止状态。", "实验者",
                   "若仍需原目标，可先核对已保存的记录，再点「继续任务」开始新一轮。")
 UNKNOWN_OWNER = Cause("owner_unverified", "暂时无法核实原执行进程的状态。", "当前窗口未取得可确认进程存活或退出的依据。",

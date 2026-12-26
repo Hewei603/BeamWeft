@@ -68,7 +68,8 @@ def directional_conversion(args):
     model=SFGInput(**physical,process="sfg",material=orientation["crystal"] if args.material else f"{orientation['crystal']} / EKSMA2022 source-conditioned orientation",
         qpm_wavevector_per_mm=orientation.get("qpm_wavevector_per_mm",0.),
         walkoff_xy_mrad=orientation["walkoff_xy_mrad"],
-        parameter_basis=basis,polarization_basis=polarization,valid_temperature_c=[args.temperature_c,args.temperature_c],
+        parameter_basis=basis,polarization_basis=polarization,valid_temperature_c=None,
+        temperature_evidence=orientation["temperature_evidence"],
         valid_wavelength_nm=[orientation["sum_nm"],max(args.first_nm,args.second_nm)],
         **{key:orientation[key] for key in ("first_nm","second_nm","n_first","n_second","n_sum","d_eff_pm_per_v")})
     result=single_pass(model)

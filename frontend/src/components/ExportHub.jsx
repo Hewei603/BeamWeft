@@ -125,7 +125,7 @@ export default function ExportHub({
                 )}
               >
                 <span>{ui('导出工程设计报告 HTML / PDF', 'Export engineering report HTML / PDF')}</span>
-                <small>{ui('含矢量图 + BOM', 'Vector + BOM')}</small>
+                <small>{bomRows.length ? ui('含矢量图 + BOM', 'Vector + BOM') : ui('当前视图', 'Current view')}</small>
               </button>
             )}
             {bomRows.length > 0 && (

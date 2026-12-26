@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {benchExportSnapshot, chainExportSnapshot, exportableDiagram} from '../src/components/exportSnapshot.js';
-import {exportBomCsv} from '../src/components/exportEngine.js';
+import {exportBomCsv, exportEngineeringReportHtml} from '../src/components/exportEngine.js';
 import {canBypassElement, isElementBypassed, toggleElementBypass} from '../src/components/benchPresets.js';
 
 const en = (_, text) => text;
@@ -107,6 +107,71 @@ test('previous curves and pending section previews cannot be captured by SVG, PN
   assert.equal(exportableDiagram({...svg,closest:()=>({})}), null);
   assert.equal(exportableDiagram({...svg,querySelector:()=>({})}), null);
   assert.equal(exportableDiagram(null), null);
+});
+
+function networkBench({mixed = false, wavelength = 532} = {}) {
+  const draft = project();
+  if (!mixed) draft.system.elements = [];
+  draft.network = {
+    wavelength_nm:wavelength,
+    components:[{uid:'one'}, {uid:'two'}],
+    links:[{a:{component:'one',port:'3'}, b:{component:'two',port:'1'}}],
+  };
+  const result = {
+    status:'completed',
+    planes:{tangential:{radii_mm:[0.218]}},
+    network:{wavelength_nm:wavelength ?? draft.system.wavelength_nm, status:'partial'},
+  };
+  const diagram = {closest:()=>null, querySelector:()=>null};
+  const path = mixed ? {...diagram} : null;
+  const root = {querySelector:selector => ({
+    'svg.port-diagram':diagram, 'svg.bench-svg':path,
+  })[selector] ?? null};
+  return {inputs:{draft,revision:42,result,networkView:true},root,diagram,path};
+}
+
+test('pure and mixed networks target the port SVG itself, independent of sequential path data', () => {
+  for (const mixed of [false, true]) {
+    const {inputs,root,diagram,path} = networkBench({mixed});
+    const network = benchExportSnapshot(inputs, en);
+    assert.equal(network.hasContent, true);
+    assert.equal(network.getDiagram(root), diagram);
+    assert.deepEqual(network.bomRows, []);
+    assert.match(network.networkReport.subtitle, /Port network.*532 nm/);
+    assert.deepEqual(network.networkReport.kpis.map(k=>k.value), ['532 nm','2','1','partial']);
+    const ordered = benchExportSnapshot({...inputs,networkView:false}, en);
+    assert.equal(ordered.hasContent, mixed);
+    assert.equal(ordered.getDiagram(root), path);
+    assert.equal(ordered.networkReport, null);
+    assert.notEqual(ordered.tag, network.tag);
+    if (mixed) assert.equal(ordered.bomRows[0].w_t_um, 218);
+  }
+});
+
+test('network exports inherit wavelength only when omitted and never borrow pending or mismatched readings', () => {
+  const {inputs,root,diagram} = networkBench({mixed:true,wavelength:null});
+  const saved = benchExportSnapshot(inputs, en);
+  assert.equal(saved.getDiagram(root), diagram);
+  assert.match(saved.networkReport.subtitle,/1064 nm/);
+  for (const changes of [
+    {pending:true}, {result:null}, {result:{status:'completed'}},
+    {result:{network:{status:'completed', wavelength_nm:532}}},
+  ]) {
+    const snapshot = benchExportSnapshot({...inputs,...changes}, en);
+    assert.equal(snapshot.getDiagram(root), null);
+    assert.equal(snapshot.networkReport.kpis.at(-1).value, 'No current readings');
+    assert.deepEqual(snapshot.bomRows, []);
+  }
+  const empty = benchExportSnapshot({...inputs,draft:project()}, en);
+  assert.equal(empty.hasContent, false);
+  assert.equal(empty.getDiagram(root), null);
+  diagram.closest = () => diagram;
+  assert.equal(saved.getDiagram(root), null);
+});
+
+test('a serialization failure cannot silently produce a successful report without the requested diagram', () => {
+  const brokenSvg = {cloneNode(){throw Error('diagram serialization failed');}};
+  assert.throws(()=>exportEngineeringReportHtml({title:'Network',svgElement:brokenSvg}), /diagram serialization failed/);
 });
 
 test('downloaded BOM identifies the data source on every row, including design-only drafts', async t => {

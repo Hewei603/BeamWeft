@@ -6,6 +6,7 @@
         "model": {
           "discriminator": {
             "mapping": {
+              "dfg": "#/$defs/DFGParameters",
               "raman": "#/$defs/RamanParameters",
               "sfg": "#/$defs/SFGParameters",
               "shg": "#/$defs/SHGParameters"
@@ -20,19 +21,22 @@
               "$ref": "#/$defs/SFGParameters"
             },
             {
+              "$ref": "#/$defs/DFGParameters"
+            },
+            {
               "$ref": "#/$defs/RamanParameters"
             }
           ],
-          "title": "Model"
+          "title": "晶体过程与材料参数"
         },
         "ports": {
-          "description": "SHG为[基频,倍频]，SFG为[第一,第二,和频]，Raman为[泵浦,Stokes]通道uid。最后一个可新建零种子通道。",
+          "description": "SHG 为[基频,倍频]，SFG 为[第一,第二,和频]，DFG 为[泵浦,信号,闲频]，Raman 为[泵浦,Stokes]。最后一个可新建零种子通道。",
           "items": {
             "type": "string"
           },
           "maxItems": 3,
           "minItems": 2,
-          "title": "Ports",
+          "title": "各波的输入与输出通道",
           "type": "array"
         }
       },
@@ -41,6 +45,221 @@
         "ports"
       ],
       "title": "CascadeStage",
+      "type": "object"
+    },
+    "DFGParameters": {
+      "additionalProperties": false,
+      "properties": {
+        "material": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "晶体/材料标识",
+          "type": "string"
+        },
+        "parameter_basis": {
+          "default": "",
+          "description": "给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。",
+          "title": "材料参数来源与适用依据",
+          "type": "string"
+        },
+        "polarization_basis": {
+          "default": "",
+          "description": "注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。",
+          "title": "偏振、切向与有效系数依据",
+          "type": "string"
+        },
+        "length_mm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000.0,
+          "title": "单程晶体长度 / mm",
+          "type": "number"
+        },
+        "walkoff_xy_mrad": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "各通道走离角 (x, y) / mrad"
+        },
+        "effective_area_mm2": {
+          "description": "完全重叠均匀波的共同面积。非均匀光束需有可验证的有效面积近似；本模型不传播衍射/聚焦。",
+          "maximum": 1000000000000.0,
+          "minimum": 1e-12,
+          "title": "恒定有效横截面积 / mm²",
+          "type": "number"
+        },
+        "temperature_c": {
+          "exclusiveMinimum": -273.15,
+          "maximum": 10000.0,
+          "title": "本次晶体温度 / °C",
+          "type": "number"
+        },
+        "valid_temperature_c": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "手工参数须声明适用温区。自动求值且缺少材料标定范围时为 null，仅可在冻结工况使用。",
+          "title": "所填系数的有效温度下限/上限 / °C"
+        },
+        "temperature_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemperatureEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "由晶体方向计算生成。更改温度请重新计算折射率和张量投影。",
+          "title": "晶体温度求值记录"
+        },
+        "valid_wavelength_nm": {
+          "description": "须覆盖每个参与波，包括输出波。此范围是参数依据的适用范围，不是自动材料色散计算。",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1e+18,
+              "type": "number"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1e+18,
+              "type": "number"
+            }
+          ],
+          "title": "所填参数的有效波长下限/上限 / nm",
+          "type": "array"
+        },
+        "relative_tolerance": {
+          "default": 1e-08,
+          "maximum": 1e-05,
+          "minimum": 1e-11,
+          "title": "积分相对容差",
+          "type": "number"
+        },
+        "d_eff_pm_per_v": {
+          "description": "d=χ²/2；含偏振投影及QPM傅里叶因子，不能把张量最大元素直接代入。",
+          "maximum": 100000.0,
+          "minimum": -100000.0,
+          "title": "带符号有效非线性系数 d_eff / (pm/V)",
+          "type": "number"
+        },
+        "qpm_wavevector_per_mm": {
+          "default": 0,
+          "description": "均匀晶体填0；Δk=k输出−Σk输入−K，K=2πm/Λ。不会自动选择温度/切角。",
+          "title": "带符号准相位匹配倒格矢 / mm⁻¹",
+          "type": "number"
+        },
+        "process": {
+          "const": "dfg",
+          "default": "dfg",
+          "title": "Process",
+          "type": "string"
+        },
+        "pump_nm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1e+18,
+          "title": "Pump Nm",
+          "type": "number"
+        },
+        "signal_nm": {
+          "exclusiveMinimum": 0,
+          "maximum": 1e+18,
+          "title": "Signal Nm",
+          "type": "number"
+        },
+        "n_pump": {
+          "maximum": 100,
+          "minimum": 0.01,
+          "title": "N Pump",
+          "type": "number"
+        },
+        "n_signal": {
+          "maximum": 100,
+          "minimum": 0.01,
+          "title": "N Signal",
+          "type": "number"
+        },
+        "n_idler": {
+          "maximum": 100,
+          "minimum": 0.01,
+          "title": "N Idler",
+          "type": "number"
+        },
+        "pump_loss_per_mm": {
+          "default": 0,
+          "maximum": 1000000.0,
+          "minimum": 0,
+          "title": "Pump Loss Per Mm",
+          "type": "number"
+        },
+        "signal_loss_per_mm": {
+          "default": 0,
+          "maximum": 1000000.0,
+          "minimum": 0,
+          "title": "Signal Loss Per Mm",
+          "type": "number"
+        },
+        "idler_loss_per_mm": {
+          "default": 0,
+          "maximum": 1000000.0,
+          "minimum": 0,
+          "title": "Idler Loss Per Mm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "material",
+        "length_mm",
+        "effective_area_mm2",
+        "temperature_c",
+        "valid_temperature_c",
+        "valid_wavelength_nm",
+        "d_eff_pm_per_v",
+        "pump_nm",
+        "signal_nm",
+        "n_pump",
+        "n_signal",
+        "n_idler"
+      ],
+      "title": "DFGParameters",
       "type": "object"
     },
     "PowerWaveform": {
@@ -84,18 +303,14 @@
           "type": "string"
         },
         "parameter_basis": {
+          "default": "",
           "description": "给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。",
-          "maxLength": 2400,
-          "minLength": 1,
-          "pattern": "\\S",
           "title": "材料参数来源与适用依据",
           "type": "string"
         },
         "polarization_basis": {
+          "default": "",
           "description": "注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。",
-          "maxLength": 2400,
-          "minLength": 1,
-          "pattern": "\\S",
           "title": "偏振、切向与有效系数依据",
           "type": "string"
         },
@@ -104,6 +319,31 @@
           "maximum": 1000000.0,
           "title": "单程晶体长度 / mm",
           "type": "number"
+        },
+        "walkoff_xy_mrad": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "各通道走离角 (x, y) / mrad"
         },
         "effective_area_mm2": {
           "description": "完全重叠均匀波的共同面积。非均匀光束需有可验证的有效面积近似；本模型不传播衍射/聚焦。",
@@ -119,18 +359,39 @@
           "type": "number"
         },
         "valid_temperature_c": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
+          "anyOf": [
             {
-              "type": "number"
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
             },
             {
-              "type": "number"
+              "type": "null"
             }
           ],
-          "title": "所填系数的有效温度下限/上限 / °C",
-          "type": "array"
+          "description": "手工参数须声明适用温区。自动求值且缺少材料标定范围时为 null，仅可在冻结工况使用。",
+          "title": "所填系数的有效温度下限/上限 / °C"
+        },
+        "temperature_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemperatureEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "由晶体方向计算生成。更改温度请重新计算折射率和张量投影。",
+          "title": "晶体温度求值记录"
         },
         "valid_wavelength_nm": {
           "description": "须覆盖每个参与波，包括输出波。此范围是参数依据的适用范围，不是自动材料色散计算。",
@@ -157,6 +418,20 @@
           "minimum": 1e-11,
           "title": "积分相对容差",
           "type": "number"
+        },
+        "dephasing_time_ps": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1e+18,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dephasing Time Ps"
         },
         "process": {
           "const": "raman",
@@ -200,8 +475,6 @@
       },
       "required": [
         "material",
-        "parameter_basis",
-        "polarization_basis",
         "length_mm",
         "effective_area_mm2",
         "temperature_c",
@@ -225,18 +498,14 @@
           "type": "string"
         },
         "parameter_basis": {
+          "default": "",
           "description": "给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。",
-          "maxLength": 2400,
-          "minLength": 1,
-          "pattern": "\\S",
           "title": "材料参数来源与适用依据",
           "type": "string"
         },
         "polarization_basis": {
+          "default": "",
           "description": "注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。",
-          "maxLength": 2400,
-          "minLength": 1,
-          "pattern": "\\S",
           "title": "偏振、切向与有效系数依据",
           "type": "string"
         },
@@ -245,6 +514,31 @@
           "maximum": 1000000.0,
           "title": "单程晶体长度 / mm",
           "type": "number"
+        },
+        "walkoff_xy_mrad": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "各通道走离角 (x, y) / mrad"
         },
         "effective_area_mm2": {
           "description": "完全重叠均匀波的共同面积。非均匀光束需有可验证的有效面积近似；本模型不传播衍射/聚焦。",
@@ -260,18 +554,39 @@
           "type": "number"
         },
         "valid_temperature_c": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
+          "anyOf": [
             {
-              "type": "number"
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
             },
             {
-              "type": "number"
+              "type": "null"
             }
           ],
-          "title": "所填系数的有效温度下限/上限 / °C",
-          "type": "array"
+          "description": "手工参数须声明适用温区。自动求值且缺少材料标定范围时为 null，仅可在冻结工况使用。",
+          "title": "所填系数的有效温度下限/上限 / °C"
+        },
+        "temperature_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemperatureEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "由晶体方向计算生成。更改温度请重新计算折射率和张量投影。",
+          "title": "晶体温度求值记录"
         },
         "valid_wavelength_nm": {
           "description": "须覆盖每个参与波，包括输出波。此范围是参数依据的适用范围，不是自动材料色散计算。",
@@ -373,8 +688,6 @@
       },
       "required": [
         "material",
-        "parameter_basis",
-        "polarization_basis",
         "length_mm",
         "effective_area_mm2",
         "temperature_c",
@@ -401,18 +714,14 @@
           "type": "string"
         },
         "parameter_basis": {
+          "default": "",
           "description": "给出测量或文献出处；试算须明确标为假设。不得只凭材料名称推定系数。",
-          "maxLength": 2400,
-          "minLength": 1,
-          "pattern": "\\S",
           "title": "材料参数来源与适用依据",
           "type": "string"
         },
         "polarization_basis": {
+          "default": "",
           "description": "注明各波偏振、传播方向和 d_eff/gR 所适用的投影；QPM系数需含傅里叶占空比因子。",
-          "maxLength": 2400,
-          "minLength": 1,
-          "pattern": "\\S",
           "title": "偏振、切向与有效系数依据",
           "type": "string"
         },
@@ -421,6 +730,31 @@
           "maximum": 1000000.0,
           "title": "单程晶体长度 / mm",
           "type": "number"
+        },
+        "walkoff_xy_mrad": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "各通道走离角 (x, y) / mrad"
         },
         "effective_area_mm2": {
           "description": "完全重叠均匀波的共同面积。非均匀光束需有可验证的有效面积近似；本模型不传播衍射/聚焦。",
@@ -436,18 +770,39 @@
           "type": "number"
         },
         "valid_temperature_c": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
+          "anyOf": [
             {
-              "type": "number"
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
             },
             {
-              "type": "number"
+              "type": "null"
             }
           ],
-          "title": "所填系数的有效温度下限/上限 / °C",
-          "type": "array"
+          "description": "手工参数须声明适用温区。自动求值且缺少材料标定范围时为 null，仅可在冻结工况使用。",
+          "title": "所填系数的有效温度下限/上限 / °C"
+        },
+        "temperature_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemperatureEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "由晶体方向计算生成。更改温度请重新计算折射率和张量投影。",
+          "title": "晶体温度求值记录"
         },
         "valid_wavelength_nm": {
           "description": "须覆盖每个参与波，包括输出波。此范围是参数依据的适用范围，不是自动材料色散计算。",
@@ -529,8 +884,6 @@
       },
       "required": [
         "material",
-        "parameter_basis",
-        "polarization_basis",
         "length_mm",
         "effective_area_mm2",
         "temperature_c",
@@ -542,6 +895,51 @@
         "n_harmonic"
       ],
       "title": "SHGParameters",
+      "type": "object"
+    },
+    "TemperatureEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "evaluated_c": {
+          "title": "Evaluated C",
+          "type": "number"
+        },
+        "calibration_range_c": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Calibration Range C"
+        },
+        "guard_range_c": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Guard Range C",
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "evaluated_c",
+        "calibration_range_c",
+        "guard_range_c",
+        "warnings"
+      ],
+      "title": "TemperatureEvidence",
       "type": "object"
     },
     "WaveChannel": {
@@ -615,19 +1013,45 @@
       "title": "依次传播的晶体",
       "type": "array"
     },
+    "length_mm": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1e+18,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "单晶体绑定长度"
+    },
     "quasi_cw_basis": {
+      "default": "",
       "description": "确认包络变化时间远大于各晶体群速度走离与Raman响应时间，并给出依据。该模型不适用于飞秒或瞬态Raman脉冲。",
-      "maxLength": 2400,
-      "minLength": 1,
-      "pattern": "\\S",
       "title": "准连续近似依据",
       "type": "string"
+    },
+    "full_period_ns": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1e+18,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "仅当输入包含一个完整、重复的周期时填写；此时各晶体独立发布周期平均沉积热供后续热计算。",
+      "title": "完整重复周期 / ns（可选）"
     }
   },
   "required": [
     "waveform",
-    "stages",
-    "quasi_cw_basis"
+    "stages"
   ],
   "title": "NonlinearCascade",
   "type": "object"

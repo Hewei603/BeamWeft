@@ -3,6 +3,17 @@ const scalarTypes = new Set(['string', 'integer', 'number', 'boolean']);
 const composites = ['allOf','oneOf','not','if','then','else','dependentSchemas','patternProperties','discriminator'];
 const plainObject = value => value != null && typeof value === 'object' && !Array.isArray(value);
 
+// The solver resolves these fields from its gain-medium card. Do not duplicate
+// card values here or submit a template's display defaults as user overrides.
+const mediumFields = new Set(['pump_nm','signal_nm','crystal_index','group_index','conductivity_w_mk',
+  'dn_dt_per_k','expansion_per_k','emission_cm2','lifetime_us','ion_density_cm3']);
+export function usesMediumPreset(name, preset) {
+  return typeof preset === 'string' && !!preset.trim() && mediumFields.has(name);
+}
+export function studyDefaultValue(field) {
+  return plainObject(field.default) && Object.hasOwn(field.default,'medium_preset') ? {} : field.default;
+}
+
 // Conditional/ambiguous plugin schemas stay in JSON. Explicit tagged unions are editable.
 export function resolveInputField(field, root, depth=0) {
   if (!plainObject(field) || depth>8) return null;
@@ -24,6 +35,18 @@ export function resolveInputField(field, root, depth=0) {
     return resolved && {...resolved,...annotations,nullable:anyOf.some(option=>option.type==='null')};
   }
   return field;
+}
+
+// A vector per channel is an array of fixed tuples. Both levels use the existing
+// array controls. Unbounded matrices and mixed objects stay in the JSON editor.
+function arrayEntry(declaration, root) {
+  const entry=resolveInputField(declaration,root);
+  if (!entry || inputWidget(entry)) return null;
+  if (scalarTypes.has(entry.type)) return entry;
+  if (entry.type !== 'array' || !entry.prefixItems?.length) return null;
+  const tuple=entry.prefixItems.map(p=>resolveInputField(p,root));
+  return tuple.every(p=>p && scalarTypes.has(p.type) && !inputWidget(p))
+    ? {...entry, arrayFields:tuple, tuple:true} : null;
 }
 
 export function objectInputSchema(field, root, depth=0) {
@@ -51,8 +74,8 @@ export function objectInputSchema(field, root, depth=0) {
         if(variants.some(v=>!v) || new Set(variants.map(v=>v.value)).size!==variants.length)return null;
         property={...property,union:{discriminator,variants}};
       } else if(property.type==='array' && (property.items || property.prefixItems)) {
-        const entries=(property.prefixItems || [property.items]).map(p=>resolveInputField(p,root));
-        if(entries.every(p=>p && scalarTypes.has(p.type) && !inputWidget(p))) property={...property,arrayFields:entries,tuple:Boolean(property.prefixItems)};
+        const entries=(property.prefixItems || [property.items]).map(p=>arrayEntry(p,root));
+        if(entries.every(Boolean)) property={...property,arrayFields:entries,tuple:Boolean(property.prefixItems)};
         else {
           const nested=objectInputSchema(property,root,depth+1);
           if(!nested)return null;
@@ -64,6 +87,9 @@ export function objectInputSchema(field, root, depth=0) {
         property={...property,objectConfig:nested};
       }
     }
+    // Parent templates can specify different starting geometry from the child model.
+    if (object.properties.medium_preset && plainObject(object.default) && Object.hasOwn(object.default,key))
+      property={...property,default:object.default[key]};
     properties[key] = {...property,required:object.required?.includes(key) ?? false};
   }
   if (!Object.keys(properties).length) return null;

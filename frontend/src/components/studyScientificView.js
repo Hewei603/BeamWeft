@@ -65,9 +65,11 @@ export function channelChoices(waveform,stages=[],beforeIndex=stages.length) {
   for(const stage of stages.slice(0,beforeIndex)) {
     const model=stage.model || {},target=stage.ports?.at(-1);
     const wavelength=model.process==='sfg'?1/(1/model.first_nm+1/model.second_nm):model.process==='shg'?model.fundamental_nm/2:
+      model.process==='dfg' && model.signal_nm>model.pump_nm?model.signal_nm*model.pump_nm/(model.signal_nm-model.pump_nm):
       model.process==='raman'?1e7/(1e7/model.pump_nm-model.raman_shift_cm1):null;
     // Wavelength is only a selection hint from explicit input parameters, not a material prediction.
-    if(target && !known.has(target))known.set(target,{value:target,label:target+(Number.isFinite(wavelength)?' · '+Number(wavelength.toPrecision(8))+' nm':'')+' · 前级目标'});
+    const count=['sfg','dfg'].includes(model.process)?3:2;
+    if(stage.ports?.length===count && target && !known.has(target))known.set(target,{value:target,label:target+(Number.isFinite(wavelength)?' · '+Number(wavelength.toPrecision(8))+' nm':'')+' · 前级目标'});
   }
   return [...known.values()];
 }

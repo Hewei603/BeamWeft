@@ -4,6 +4,7 @@ import math
 from typing import Literal
 
 from pydantic import AliasChoices, Field
+from ..physics.crystal_orientation import crystal_temperature_evidence
 from ..physics.gain_medium import resolve_medium_preset
 from ..physics.materials import n_real
 from ..study_api import StrictInput
@@ -128,9 +129,10 @@ def _crystal_parameters(s, incident, wavelength, length, area):
         elif orientation.get("walkoff_mrad"):
             walkoff = [[0.,0.] for _ in names]
             walkoff[0 if process == "dfg" else -1][0] = orientation["walkoff_mrad"]
-    model.update(valid_temperature_c=[temperature, temperature],valid_wavelength_nm=[min(wavelength,out_nm,s.second_nm or wavelength),
+    model.update(valid_temperature_c=None,valid_wavelength_nm=[min(wavelength,out_nm,s.second_nm or wavelength),
                  max(wavelength,out_nm,s.second_nm or wavelength)])
     model.update(supplied)
+    model["temperature_evidence"] = crystal_temperature_evidence(temperature)
     if process != "raman":
         index_keys = {"shg":("n_fundamental","n_harmonic"),"sfg":("n_first","n_second","n_sum"),"dfg":("n_pump","n_signal","n_idler")}
         indices = [model[key] for key in index_keys[process]]
@@ -383,6 +385,10 @@ def _append(graph, s, default_wavelength):
             upstream = {"node":drive,"port":"waveform"}
         if s.operation=="opo":
             model = conversion["model"]
+            # The OPO adapter only accepts scalar coefficients. It cannot
+            # carry a trial-only qualification into a publishable pulse.
+            if model["temperature_evidence"]["warnings"]:
+                raise ValueError("OPO 需要可用的晶体参数。" + model["temperature_evidence"]["warnings"][0])
             params = {k:model[k] for k in ("pump_nm","signal_nm","d_eff_pm_per_v","n_pump","n_signal","n_idler")}
             params["d_eff_pm_per_v"] = abs(params["d_eff_pm_per_v"])
             params["phase_mismatch_per_mm"] = (math.tau*1e6*(indices[0]/wavelength-indices[1]/model["signal_nm"]-indices[2]/out_nm)
