@@ -4,6 +4,7 @@ import math
 from typing import Literal
 
 from pydantic import AliasChoices, Field
+from ..physics.gain_medium import resolve_medium_preset
 from ..physics.materials import n_real
 from ..study_api import StrictInput
 from .chain_graph import SystemChain
@@ -55,9 +56,9 @@ def _space(uid, name, length, **values):
     return {"uid":uid,"name":name,"kind":"space","length_mm":length,**values}
 
 
-def _cavity_elements():
+def _cavity_elements(crystal_index=1.82):
     return [{"uid":"hr","kind":"mirror","name":"后腔镜"},
-            _space("front","前空气",4),_space("gain","增益晶体",8,n=1.82,medium_role="gain"),
+            _space("front","前空气",4),_space("gain","增益晶体",8,n=crystal_index,medium_role="gain"),
             _space("back","后空气",68),{"uid":"oc","kind":"mirror","name":"输出镜","radius_mm":250}]
 
 
@@ -203,8 +204,15 @@ def _append(graph, s, default_wavelength):
     upstream = _editable_output(graph,previous) if previous else None
     uid = s.uid or f"stage{len(sections)+1:02d}"
     name = s.label or LABELS[s.type]
+    # A generated oscillator must start with the same card as its rate/thermal
+    # study. An authored layout, elements or chain wavelength remain authoritative.
+    medium = {}
+    if s.type == OSC and s.inputs.get("medium_preset"):
+        _, medium = resolve_medium_preset(s.inputs["medium_preset"])
     wavelength = (s.wavelength_nm or (s.project or {}).get("system",{}).get("wavelength_nm") or
-                  (upstream or {}).get("wavelength_nm") or (previous or {}).get("project",{}).get("system",{}).get("wavelength_nm") or default_wavelength)
+                  (upstream or {}).get("wavelength_nm") or (previous or {}).get("project",{}).get("system",{}).get("wavelength_nm") or
+                  default_wavelength or (s.inputs.get("signal_nm") if s.type == OSC else None) or
+                  medium.get("signal_nm") or LaserChainSpec.model_fields["wavelength_nm"].default)
     elements = s.elements
     conversion = None
     if s.type == CONVERT:
@@ -257,7 +265,7 @@ def _append(graph, s, default_wavelength):
                         _space("relay","镜组间距",2*f),{"uid":"relay2","kind":"lens","name":"中继透镜二","focal_mm":f},
                         _space("image","中继像距",f)]
         else:
-            elements = _cavity_elements() if s.type == OSC else [_space("relay","中继光程",10)]
+            elements = _cavity_elements(medium.get("crystal_index",1.82)) if s.type == OSC else [_space("relay","中继光程",10)]
     if s.project is not None:
         project = deepcopy(s.project)
     else:
@@ -424,7 +432,7 @@ def compile_laser_chain(spec):
     spec = LaserChainSpec.model_validate(spec)
     graph = {"title":spec.title,"nodes":[],"edges":[],"physical_links":[]}
     for stage in spec.stages:
-        _append(graph,stage,spec.wavelength_nm)
+        _append(graph,stage,spec.wavelength_nm if "wavelength_nm" in spec.model_fields_set else None)
     return SystemChain.model_validate(graph)
 
 
@@ -433,7 +441,7 @@ def append_chain_stage(chain, stage_spec):
     if chain is None:
         return compile_laser_chain({"stages":[stage.model_dump(exclude_none=True)]})
     graph = compile_laser_chain(chain).model_dump(mode="json",by_alias=True)
-    _append(graph,stage,1064.)
+    _append(graph,stage,None)
     return SystemChain.model_validate(graph)
 
 

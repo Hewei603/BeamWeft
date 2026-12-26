@@ -277,6 +277,92 @@ def test_ready_plan_is_not_forced_forever_or_reported_as_completed(runner,db):
     assert service.recorded_finish(db.query(AgentTask).one())["status"]=="partial"
 
 
+@pytest.mark.parametrize("lookup", [False, True])
+@pytest.mark.parametrize("explanation", [False, True])
+def test_explanation_does_not_certify_execution(runner, lookup, explanation):
+    def answer(messages):
+        name, args = finish(messages)
+        if explanation:
+            args.update(explanation_only=True, summary="说明该方法的适用范围。")
+        return name, args
+    actions = [("inspect_tool", {"name":"analyze_optical_system"})] if lookup else []
+    run, _, _ = runner([*actions, answer])
+    assert run["status"] == ("completed" if explanation else "partial")
+    assert ("explanation_only" in run["result"]) == explanation
+
+
+def test_explanation_cannot_claim_calculated_facts_without_evidence():
+    answer = {"status":"completed", "summary":"说明", "explanation_only":True,
+              "facts":[{"kind":"calculated", "statement":"输出功率 5 W"}]}
+    assert service.validate_finish(answer, {}).status == "partial"
+
+
+def test_later_tool_output_cannot_retroactively_validate_a_finish():
+    finish_call = SimpleNamespace(id=2, tool_name="finish", status="completed", output_json={"status":"completed"},
+                                  input_json={"status":"completed","summary":"结果","evidence_tool_call_ids":[3]})
+    later = SimpleNamespace(id=3, tool_name="analyze_optical_system", status="completed", output_json={"stable":True})
+    assert service.recorded_finish(SimpleNamespace(tool_calls=[later, finish_call])) is None
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_only_a_successful_retry_can_clear_a_failed_calculation(runner, db, retry):
+    def answer(messages):
+        name, args = finish(messages)
+        if not retry:
+            args["explanation_only"] = True
+        return name, args
+    attempts = [("analyze_optical_system", {})]
+    if retry:
+        attempts.append(("analyze_optical_system", cavity()))
+    run, _, _ = runner([("inspect_tool", {"name":"analyze_optical_system"}), *attempts, answer])
+    assert run["tools"][1]["status"] == "failed"
+    assert run["status"] == ("completed" if retry else "partial")
+    assert run["result"].get("diagnostic_tool_call_ids", []) == ([] if retry else [run["tools"][1]["id"]])
+    db.expire_all()
+    assert service.recorded_finish(db.query(AgentTask).one())["status"] == run["status"]
+
+
+@pytest.mark.parametrize("bound", [False, True])
+@pytest.mark.parametrize("complete", [False, True])
+def test_chain_outcome_cannot_be_hidden_by_citing_only_its_save(runner, db, bound, complete):
+    graph = {"title":"Receiver", "nodes":[
+        {"uid":"bench", "kind":"layout", "label":"path", "project":{"title":"path", "system":{
+            "mode":"single_pass", "wavelength_nm":1064, "input_radius_mm":0.3,
+            "elements":[{"uid":"air","kind":"space","name":"air","length_mm":105}]},
+            "observation_planes":[{"uid":"end","name":"exit","target_uid":"air","depth_mm":105}]}},
+        {"uid":"field","kind":"study","label":"detector","section":"bench",
+         "method":"propagate_coherent_field","inputs":{"samples":128, "plane_uid":"end"}}],
+        "edges":[{"from_node":"bench","from_port":"v1/layout" if complete else "v1/missing",
+                  "to_node":"field","to_input":"layout","registration":"same axis and plane"}]}
+
+    def execute_saved(messages):
+        record = json.loads(messages[-1]["content"])
+        return "run_system_chain", {"chain_id":record["result"]["id"]}
+
+    def answer(messages):
+        name, args = finish(messages)
+        if not complete:
+            # Selectively cite the save/read and omit the partial run.
+            args["evidence_tool_call_ids"] = args["evidence_tool_call_ids"][:1]
+        return name, args
+
+    def attached(chain_id, baseline):
+        return [("read_system_chain", {}), ("run_system_chain", {"chain_id":chain_id}), answer]
+    if bound:
+        run, _, _ = runner(attached, system_graph=graph)
+    else:
+        run, _, _ = runner([("save_system_chain", {"graph":graph}), execute_saved, answer], start_empty=True)
+    expected = "completed" if complete else "partial"
+    assert run["tools"][1]["status"] == run["result_model"]["chain_status"] == expected
+    assert run["status"] == run["result"]["status"] == expected
+    if not complete:
+        handoff = run["result"]["failure_handoff"]
+        assert "工作台" in handoff["reason"]
+        assert handoff["diagnostics"][0]["tool_call_id"] == run["tools"][1]["id"]
+    db.expire_all()
+    assert service.recorded_finish(db.query(AgentTask).one())["status"] == expected
+
+
 def test_user_stop_after_extension_prevents_returned_operation(runner,monkeypatch,db):
     monkeypatch.setattr(service,"MAX_ROUNDS",3)
     def stop(messages):

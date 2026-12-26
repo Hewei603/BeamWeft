@@ -10,7 +10,7 @@ import numpy as np
 from scipy.special import exp1, roots_legendre
 
 from . import beam
-from .thermo_resonator import effective_thermo_optic, cavity_arms
+from .thermo_resonator import effective_thermo_optic, cavity_arms, cavity_transfer
 
 
 def _moments(coeff, *quadrature):
@@ -38,14 +38,37 @@ def _radial_lg_modes(u: np.ndarray, order: int, ell: int = 0) -> np.ndarray:
     return basis
 
 
-def _opt_coord_two_mirror(p, z: float) -> float:
-    z_c = p.crystal_start_mm
-    z_e = z_c + p.gain_length_mm
-    if z <= z_c:
-        return z
-    if z <= z_e:
-        return z_c + (z - z_c) / p.crystal_index
-    return z_c + p.gain_length_mm / p.crystal_index + (z - z_e)
+def has_apertures(p):
+    return bool(p.intracavity_apertures or (
+        p._layout_elements and any(el.clear_aperture for el in p._layout_elements[0])))
+
+
+def _aperture_planes(p):
+    """One radial mask per physical plane, preserving all contributing sources."""
+    masks = {}
+
+    def add(z, diameter, name, source):
+        # The origin and the end of a ring represent a single physical plane.
+        if p._cavity_passes == 1 and abs(z - p.cavity_length_mm) < 1e-9:
+            z = 0.
+        key = round(z, 9)
+        mask = masks.setdefault(key, dict(z_mm=z, diameter_mm=diameter, name=name, sources=[]))
+        mask["diameter_mm"] = min(mask["diameter_mm"], diameter)
+        mask["sources"].append(source)
+
+    for ap in p.intracavity_apertures:
+        add(ap.z_mm, ap.diameter_mm, ap.name, dict(origin="conditions", name=ap.name, diameter_mm=ap.diameter_mm))
+    if p._layout_elements:
+        z = 0.
+        for el in p._layout_elements[0]:
+            ap = el.clear_aperture
+            if ap:
+                if ap.center_t_mm or ap.center_s_mm:
+                    raise ValueError(f"元件 {el.uid} 的偏心孔径超出轴对称横模模型适用范围。")
+                add(z, min(ap.width_mm, ap.height_mm or ap.width_mm), el.name,
+                    dict(origin="layout", uid=el.uid, **ap.model_dump()))
+            z += el.length_mm
+    return masks
 
 
 def _reverse_abcd(m: np.ndarray) -> np.ndarray:
@@ -53,58 +76,16 @@ def _reverse_abcd(m: np.ndarray) -> np.ndarray:
     return np.array([[d, b], [c, a]], dtype=np.float64)
 
 
-def _layout_interval_matrix(p, plane: str, z_a: float, z_b: float, direction: int) -> np.ndarray:
-    """Exact ABCD transfer matrix between physical coordinates z_a and z_b on a saved optical layout."""
-    from ..workbench.optics import _matrix
-    elements, _gain_index = p._layout_elements
-    lo, hi = (z_a, z_b) if z_a <= z_b else (z_b, z_a)
-    if hi - lo <= 1e-12:
-        return np.eye(2, dtype=np.float64)
-    mat = np.eye(2, dtype=np.float64)
-    cur_z = 0.0
-    for idx, el in enumerate(elements):
-        length = float(el.length_mm)
-        next_z = cur_z + length
-        # Skip end mirrors (handled explicitly at reflection points)
-        if el.kind == "mirror" and (idx == 0 or idx == len(elements) - 1):
-            continue
-        if length <= 0.0:
-            if lo + 1e-12 < cur_z < hi - 1e-12:
-                mat = _matrix(el, plane, p.signal_nm) @ mat
-        else:
-            seg_lo = max(lo, cur_z)
-            seg_hi = min(hi, next_z)
-            if seg_hi > seg_lo + 1e-12:
-                dz = seg_hi - seg_lo
-                if math.isclose(dz, length, rel_tol=0.0, abs_tol=1e-12):
-                    m_el = _matrix(el, plane, p.signal_nm)
-                else:
-                    m_el = _matrix(el.model_copy(update={"length_mm": dz}), plane, p.signal_nm)
-                mat = m_el @ mat
-        cur_z = next_z
-    return mat if direction > 0 else _reverse_abcd(mat)
-
-
 def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float]], list[dict]] | None:
     """Unfold one complete round trip of the hot cavity into ordered ('gouy', dphi) and ('pupil', u) events."""
     from .toolkit import _FLAT_ROC_MM, _cavity_mirror
 
-    apertures = list(getattr(p, "intracavity_apertures", None) or ())
-    if not apertures:
+    grouped = _aperture_planes(p)
+    if not grouped:
         return None
     L = float(p.cavity_length_mm)
     z_m = float(p.crystal_start_mm + p.gain_length_mm / 2.0)
     lens = beam.matrix(1.0, 0.0, -dioptres / 1000.0, 1.0)
-
-    # Deduplicate coincident apertures at identical z by taking minimum diameter (idempotent projection).
-    grouped: dict[int, tuple[float, float, list[str]]] = {}
-    for ap in apertures:
-        key = int(round(float(ap.z_mm) * 1e6))
-        if key not in grouped:
-            grouped[key] = (float(ap.z_mm), float(ap.diameter_mm), [str(ap.name)])
-        else:
-            z0, d0, names = grouped[key]
-            grouped[key] = (z0, min(d0, float(ap.diameter_mm)), [*names, str(ap.name)])
 
     q_state = {}
     for plane in ("tangential", "sagittal"):
@@ -118,17 +99,9 @@ def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float
 
     use_layout = getattr(p, "_layout_elements", None) is not None
 
-    def interval_mat(plane: str, z_a: float, z_b: float, direction: int) -> np.ndarray:
-        if abs(z_b - z_a) <= 1e-12:
-            return np.eye(2, dtype=np.float64)
-        if use_layout:
-            return _layout_interval_matrix(p, plane, z_a, z_b, direction)
-        d_opt = abs(_opt_coord_two_mirror(p, z_b) - _opt_coord_two_mirror(p, z_a))
-        return beam.free_space(d_opt)
-
     events: list[tuple[str, float]] = []
     # Map aperture z-key -> observed local (w_t_mm, w_s_mm)
-    ap_widths: dict[int, tuple[float, float]] = {}
+    ap_widths: dict[float, tuple[float, float]] = {}
 
     def apply_step(mat_by_plane: dict[str, np.ndarray]):
         gouys = []
@@ -147,10 +120,14 @@ def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float
     def advance(z_a: float, z_b: float, direction: int):
         if abs(z_b - z_a) <= 1e-12:
             return
-        apply_step({pl: interval_mat(pl, z_a, z_b, direction) for pl in ("tangential", "sagittal")})
+        matrices = {}
+        for plane in ("tangential", "sagittal"):
+            matrix = cavity_transfer(p, plane, min(z_a, z_b), max(z_a, z_b))
+            matrices[plane] = matrix if direction > 0 else _reverse_abcd(matrix)
+        apply_step(matrices)
 
-    def cross_aperture(key: int):
-        z_ap, diam_mm, _names = grouped[key]
+    def cross_aperture(key):
+        diam_mm = grouped[key]["diameter_mm"]
         wt = beam.w_from_q(q_state["tangential"], p.signal_nm)
         ws = beam.w_from_q(q_state["sagittal"], p.signal_nm)
         ap_widths[key] = (wt, ws)
@@ -159,31 +136,37 @@ def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float
         u_val = 2.0 * (a_mm / w_geom) ** 2 if w_geom > 0 else 1e9
         events.append(("pupil", u_val))
 
-    if p._cavity_passes == 1:
-        # Ring resonator: single pass around [0, L] starting and ending at z_m.
+    def gain():
+        events.append(("gain", 0.))
         apply_step({"tangential": lens, "sagittal": lens})
-        keys_right = sorted((k for k, v in grouped.items() if v[0] >= z_m - 1e-9), key=lambda k: grouped[k][0])
-        keys_left = sorted((k for k, v in grouped.items() if v[0] < z_m - 1e-9), key=lambda k: grouped[k][0])
-        cur = z_m
-        for k in keys_right:
-            advance(cur, grouped[k][0], +1)
-            cross_aperture(k)
-            cur = grouped[k][0]
-        advance(cur, L, +1)
-        cur = 0.0
-        for k in keys_left:
-            advance(cur, grouped[k][0], +1)
-            cross_aperture(k)
-            cur = grouped[k][0]
-        advance(cur, z_m, +1)
-    else:
-        # Standing-wave resonator: start at z_m^- going right -> OC -> z_m -> HR -> z_m^-.
-        keys_hr = [k for k, v in grouped.items() if v[0] <= 1e-9]
-        keys_oc = [k for k, v in grouped.items() if v[0] >= L - 1e-9]
-        keys_mid = [k for k, v in grouped.items() if 1e-9 < v[0] < L - 1e-9]
-        keys_right = sorted((k for k in keys_mid if grouped[k][0] >= z_m), key=lambda k: grouped[k][0])
-        keys_left = sorted((k for k in keys_mid if grouped[k][0] < z_m), key=lambda k: grouped[k][0])
 
+    def travel(start, end, keys, direction):
+        current = start
+        for key in keys:
+            z = grouped[key]["z_mm"]
+            advance(current, z, direction)
+            cross_aperture(key)
+            current = z
+        advance(current, end, direction)
+
+    gain()
+    if p._cavity_passes == 1:
+        # The output plane is the entrance of the last element, as in cavity_arms.
+        elements, gain_index = p._layout_elements
+        output_z = L - elements[-1].length_mm if gain_index != len(elements)-1 else z_m
+        keys = sorted(grouped)
+        travel(z_m, output_z, [k for k in keys if z_m <= k <= output_z], 1)
+        if output_z != z_m:
+            events.append(("output", 0.))
+        travel(output_z, L, [k for k in keys if k > output_z], 1)
+        travel(0., z_m, [k for k in keys if k < z_m], 1)
+        if output_z == z_m:
+            events.append(("output", 0.))
+    else:
+        # End-mirror pupils are crossed once. Interior pupils are crossed on both passes.
+        keys_mid = sorted(k for k in grouped if 1e-9 < k < L - 1e-9)
+        keys_right = [k for k in keys_mid if k >= z_m]
+        keys_left = [k for k in keys_mid if k < z_m]
         if use_layout:
             from ..workbench.optics import _matrix
             elems = p._layout_elements[0]
@@ -193,59 +176,32 @@ def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float
             m_hr = {pl: _cavity_mirror(p.input_radius_mm or _FLAT_ROC_MM) for pl in ("tangential", "sagittal")}
             m_oc = {pl: _cavity_mirror(p.output_radius_mm or _FLAT_ROC_MM) for pl in ("tangential", "sagittal")}
 
-        # Forward leg: z_m -> OC
-        apply_step({"tangential": lens, "sagittal": lens})
-        cur = z_m
-        for k in keys_right:
-            advance(cur, grouped[k][0], +1)
-            cross_aperture(k)
-            cur = grouped[k][0]
-        advance(cur, L, +1)
-        for k in keys_oc:
-            cross_aperture(k)
+        travel(z_m, L, keys_right, 1)
+        for key in grouped:
+            if key >= L - 1e-9:
+                cross_aperture(key)
+        events.append(("output", 0.))
         apply_step(m_oc)
-
-        # Backward leg 1: OC -> z_m
-        cur = L
-        for k in reversed(keys_right):
-            advance(cur, grouped[k][0], -1)
-            cross_aperture(k)
-            cur = grouped[k][0]
-        advance(cur, z_m, -1)
-
-        # Backward leg 2: z_m -> HR
-        apply_step({"tangential": lens, "sagittal": lens})
-        cur = z_m
-        for k in reversed(keys_left):
-            advance(cur, grouped[k][0], -1)
-            cross_aperture(k)
-            cur = grouped[k][0]
-        advance(cur, 0.0, -1)
-        for k in keys_hr:
-            cross_aperture(k)
+        travel(L, z_m, reversed(keys_right), -1)
+        gain()
+        travel(z_m, 0., reversed(keys_left), -1)
+        for key in grouped:
+            if key <= 1e-9:
+                cross_aperture(key)
         apply_step(m_hr)
-
-        # Forward return leg: HR -> z_m
-        cur = 0.0
-        for k in keys_left:
-            advance(cur, grouped[k][0], +1)
-            cross_aperture(k)
-            cur = grouped[k][0]
-        advance(cur, z_m, +1)
+        travel(0., z_m, keys_left, 1)
 
     ap_diagnostics = []
-    for ap in apertures:
-        key = int(round(float(ap.z_mm) * 1e6))
+    for key, ap in sorted(grouped.items()):
         wt, ws = ap_widths[key]
         w_geom = math.sqrt(wt * ws)
-        a_mm = 0.5 * float(ap.diameter_mm)
+        a_mm = 0.5 * ap["diameter_mm"]
         u_val = 2.0 * (a_mm / w_geom) ** 2 if w_geom > 0 else 1e9
         clip_00 = math.exp(-u_val) if u_val < 700.0 else 0.0
         clip_01 = (1.0 + u_val) * math.exp(-u_val) if u_val < 700.0 else 0.0
         ap_diagnostics.append({
-            "name": str(ap.name),
-            "z_mm": float(ap.z_mm),
-            "diameter_mm": float(ap.diameter_mm),
+            **ap,
+            "crossings_per_roundtrip": 2 if p._cavity_passes == 2 and key in keys_mid else 1,
             "radius_mm": a_mm,
             "w_t_mm": wt,
             "w_s_mm": ws,
@@ -256,6 +212,27 @@ def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float
             "clipping_loss_tem01_star_1pass": clip_01,
         })
     return events, ap_diagnostics
+
+
+def _roundtrip_operator(events, order, ell, nodes, weights, screen=None):
+    """Apply the same ordered masks to cold loss modes and the pumped hot mode."""
+    orders = np.arange(order)
+    pupils = {}
+    op = np.eye(order, dtype=np.complex128)
+    emitted = None
+    for kind, val in events:
+        if kind == "gouy":
+            op = np.exp(1j * (2 * orders + ell + 1) * val)[:, None] * op
+        elif kind == "pupil" and val < 4 * order + 120:
+            if val not in pupils:
+                basis = _radial_lg_modes((nodes + 1.) * (.5 * val), order, ell)
+                pupils[val] = (basis * (weights * (.5 * val))) @ basis.T
+            op = pupils[val] @ op
+        elif kind == "gain" and screen is not None:
+            op = screen @ op
+        elif kind == "output":
+            emitted = op
+    return op, emitted
 
 
 def aperture_diffraction_discrimination(p, dioptres: float) -> dict | None:
@@ -272,32 +249,8 @@ def aperture_diffraction_discrimination(p, dioptres: float) -> dict | None:
 
     def solve_order(order: int) -> dict:
         nodes, weights = roots_legendre(4 * order + 48)
-        u_cap = 4.0 * order + 120.0
-        orders = np.arange(order, dtype=np.float64)
-
-        def pupil_matrix(u_val: float, ell: int) -> np.ndarray:
-            if u_val >= u_cap:
-                return np.eye(order, dtype=np.float64)
-            if u_val <= 0.0:
-                return np.zeros((order, order), dtype=np.float64)
-            u_grid = (nodes + 1.0) * (0.5 * u_val)
-            w_grid = weights * (0.5 * u_val)
-            basis = _radial_lg_modes(u_grid, order, ell)
-            return (basis * w_grid) @ basis.T
-
         def roundtrip_eigs(ell: int) -> np.ndarray:
-            pupil_cache: dict[float, np.ndarray] = {}
-            op = np.eye(order, dtype=np.complex128)
-            for kind, val in events:
-                if kind == "gouy":
-                    phase = np.exp(1j * (2.0 * orders + ell + 1.0) * val)
-                    op = phase[:, None] * op
-                else:
-                    pmat = pupil_cache.get(val)
-                    if pmat is None:
-                        pmat = pupil_matrix(val, ell)
-                        pupil_cache[val] = pmat
-                    op = pmat @ op
+            op, _ = _roundtrip_operator(events, order, ell, nodes, weights)
             mags = np.sort(np.abs(np.linalg.eigvals(op)))[::-1]
             return np.clip(mags, 0.0, 1.0)
 
@@ -350,7 +303,8 @@ def aperture_diffraction_discrimination(p, dioptres: float) -> dict | None:
         "converged": converged,
         "max_loss_change": max_change,
         "relative_loss_change": rel_change,
-        "applied_to_power_balance": bool(getattr(p, "apply_aperture_loss_to_power", False)),
+        "applied_to_power_balance": converged and p.apply_aperture_loss_to_power,
+        "included_in_transverse_operator": True,
         "apertures": ap_diagnostics,
         "note": (
             "Fox-Li round-trip diffraction eigenmodes in orthonormal generalized Laguerre-Gaussian basis "
@@ -372,7 +326,7 @@ def resonant_m2(p, row, rates):
     k = math.tau/(p.signal_nm*1e-9)
     lens = beam.matrix(1.,0.,-dioptres/1000,1.)
     gouy_values, output_gouys, output_radii = [], [], []
-    limits = [[],[]]
+    traced = _trace_aperture_roundtrip(p, dioptres)
     for plane in ("tangential","sagittal"):
         left,right,to_output = cavity_arms(p,plane)
         right_arm,left_arm = right @ lens,left if p._cavity_passes==1 else left @ lens
@@ -384,18 +338,14 @@ def resonant_m2(p, row, rates):
         output_radii.append(beam.w_from_q(beam.propagate_q(to_output,q),p.signal_nm))
         output_gouys.append(np.angle(to_output[0,0] + to_output[0,1]/q))
         gouy_values.append([np.angle(mat[0,0]+mat[0,1]/qin) for mat,qin in ((right_arm,q),(left_arm,q_return))])
-        if p._apertures:
-            for side, apertures in enumerate(p._apertures[plane]):
-                launched = beam.propagate_q(lens,q_return if side == 0 else q)
-                for transfer, ap in apertures:
-                    width = ap.width_mm if plane == "tangential" else (ap.height_mm or ap.width_mm)
-                    local_w = beam.w_from_q(beam.propagate_q(transfer,launched),p.signal_nm)
-                    limits[side].append(width / (2*local_w))
     gouy = np.mean(gouy_values,axis=0)
     output_gouy = np.mean(output_gouys)
     output_radius = math.sqrt(math.prod(output_radii))
     # Average logarithmic gain at the CW operating point / pulsed power peak.
     loss = -math.log1p(-p.output_transmission)-math.log1p(-p.roundtrip_passive_loss)
+    selection = row.get("aperture_mode_selection")
+    if selection and selection["applied_to_power_balance"]:
+        loss -= math.log1p(-selection["tem00_roundtrip_diffraction_loss"])
     waveform = rates.get("waveform")
     if waveform:
         i = int(np.argmax(waveform["power_w"]))
@@ -420,19 +370,16 @@ def resonant_m2(p, row, rates):
         orders = np.arange(order)
         basis = _radial_modes(t,order)
         screen = (basis*(weights*extent/2*multiplier)) @ basis.T
-        right_phase, left_phase = [np.exp(1j*(2*orders+1)*g) for g in gouy]
-        def pupil(side):
-            if not limits[side]:
-                return np.eye(order)
-            upper = min(2*min(limits[side])**2,4*order+120.)
-            u = (nodes+1)*upper/2
-            polynomials = _radial_modes(u,order)
-            return (polynomials*(weights*upper/2)) @ polynomials.T
-        forward = (right_phase[:,None]*pupil(1)) @ screen
-        trip = forward if p._cavity_passes==1 else (left_phase[:,None]*pupil(0)) @ screen @ forward
+        if traced:
+            trip, to_output = _roundtrip_operator(traced[0], order, 0, nodes, weights, screen)
+        else:
+            right_phase, left_phase = [np.exp(1j*(2*orders+1)*g) for g in gouy]
+            forward = right_phase[:,None]*screen
+            trip = forward if p._cavity_passes==1 else (left_phase[:,None]*screen) @ forward
+            to_output = np.exp(1j*(2*orders+1)*output_gouy)[:,None]*screen
         eigenvalues, modes = np.linalg.eig(trip)
         dominant = int(np.argmax(abs(eigenvalues)))
-        emitted = np.exp(1j*(2*orders+1)*output_gouy)*(screen @ modes[:,dominant])
+        emitted = to_output @ modes[:,dominant]
         emitted /= np.linalg.norm(emitted)
         return {"radial_basis_size":order,"m2":_moments(emitted),
                 "tem00_power_fraction":float(abs(emitted[0])**2),

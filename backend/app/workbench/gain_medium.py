@@ -1,6 +1,30 @@
-from pydantic import Field
+from typing import ClassVar
+
+from pydantic import Field, PrivateAttr, model_validator
 from ..study_api import StrictInput, Study, Port
-from ..physics.gain_medium import lookup_medium
+from ..physics.gain_medium import PRESET_TO_THERMAL_FIELDS, apply_medium_preset_to_input, lookup_medium
+
+
+class MediumPresetInput(StrictInput):
+    """Keep resolved values in the snapshot and only authored values in a handoff."""
+    _preset_map: ClassVar = PRESET_TO_THERMAL_FIELDS
+    _preset_meta: dict | None = PrivateAttr(default=None)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _apply_preset(cls, data, handler):
+        if not isinstance(data, dict) or not data.get("medium_preset"):
+            return handler(data)
+        updated, meta = apply_medium_preset_to_input(data, cls._preset_map, set(cls.model_fields))
+        obj = handler(updated)
+        obj._preset_meta = meta
+        # The Agent forwards exclude_unset=True. Injected values must not turn
+        # into user overrides on the second validation or when changing cards.
+        obj.model_fields_set.difference_update(meta["fields_applied"])
+        return obj
+
+    def configured_fields(self):
+        return self.model_fields_set | set((self._preset_meta or {}).get("fields_applied", ()))
 
 
 class GainMedium(StrictInput):

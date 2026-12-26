@@ -429,6 +429,7 @@ const terms = {
   '历史记录':'Archived record',
   '本次提供':'Provided for this run',
   '方法默认':'Method default',
+  '材料预设':'Material preset',
   '同时连接材料方向记录和上游真实波形，无需复制折射率或张量系数；调用原单级三波传播，保留波形、能量、热及来源。':'Connects a material-orientation record and the upstream waveform. Single-stage three-wave propagation retains the waveform, energy, heat and provenance.',
   '引用工程修订中实际的正入射双镜、均匀圆棒和空气间距，以指定泵浦、损耗和热边界进行连续或主动调 Q 计算。':'Uses the project revision’s normal-incidence two-mirror cavity, uniform cylindrical rod and air gaps. Runs CW or active Q-switch calculations under the specified pumping, losses and thermal boundary conditions.',
   '输出时域波形':'Output power waveform',

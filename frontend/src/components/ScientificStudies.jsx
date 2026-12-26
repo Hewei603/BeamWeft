@@ -3,7 +3,7 @@ import {isBuiltInProvider, providerLabel, sameProvider} from '../brand';
 import {workbenchApi} from '../api/workbench';
 import {API_BASE_URL} from '../api/client';
 import {localId} from '../api/localId';
-import {storedStudyForm, StudyDraftShelf, studyDraftOrigin, studyFormSlot} from './studyDrafts';
+import {authoredInputs, storedStudyForm, StudyDraftShelf, studyDraftOrigin, studyFormSlot} from './studyDrafts';
 import ScientificPlot from './ScientificPlot';
 import StudyPlots from './StudyPlots';
 import StudyReport from './StudyReport';
@@ -65,12 +65,6 @@ function solverSummary(ui,value) {
 
 const quantityText=(value,port,ui=chineseStudyText)=>port?.shape==='state' ? ui('冻结状态','Frozen state') : port?.shape==='interval' && Array.isArray(value)
   ? value[0]===value[1] ? display(value[0],ui) : display(value[0],ui)+ui(' 至 ',' to ')+display(value[1],ui) : display(value,ui);
-
-function authoredInputs(record) {
-  const keys=record.authored_fields || Object.keys(record.inputs);
-  return {...Object.fromEntries(keys.filter(key=>Object.hasOwn(record.inputs,key) && !record.connections?.[key])
-    .map(key=>[key,record.inputs[key]])),...record.authored_aliases};
-}
 
 function fileUses(record,file) {
   const schema=record.definition.inputs;

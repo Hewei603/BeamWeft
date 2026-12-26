@@ -1,23 +1,18 @@
 """Discoverable deterministic four-level laser studies, shared by UI and Agent."""
 import math
-from pydantic import Field, PrivateAttr, model_validator
+from pydantic import Field, model_validator
 from typing import Literal
 from ..study_api import Port, StrictInput, Study
-from ..physics.gain_medium import (
-    PRESET_TO_RATE_FIELDS,
-    apply_medium_preset_to_input,
-    build_resolved_material,
-    resolve_medium_preset,
-)
+from ..physics.gain_medium import PRESET_TO_RATE_FIELDS, build_resolved_material
 from ..physics.laser_dynamics import active_q_switch, saturated_cw
 from .project_outputs import OUTGOING_POWER, WAVELENGTH, at_wavelength
 from .chain_ports import ABSORPTION_FRACTION
-from .gain_medium import GainMedium
+from .gain_medium import GainMedium, MediumPresetInput
 
 
-class SaturatedCW(GainMedium):
+class SaturatedCW(GainMedium, MediumPresetInput):
     medium_preset: str | None = Field(default=None, title="内置增益介质预设（如 'Nd:YVO4 (a-cut, 1 at%, π)'、'Nd:YAG'；显式参数优先）")
-    _preset_meta: dict | None = PrivateAttr(default=None)
+    _preset_map = PRESET_TO_RATE_FIELDS
     cavity_passes: Literal[1,2] = Field(default=2,title="每往返通过增益介质的次数")
     pump_power_w: float = Field(default=30,ge=0,le=1e5,title="入射连续泵浦功率 / W")
     absorption_fraction: float = Field(default=.8,ge=0,le=1,title="泵浦吸收份额")
@@ -35,26 +30,8 @@ class SaturatedCW(GainMedium):
     roundtrip_passive_loss: float = Field(default=.02,ge=0,lt=1,title="其他往返功率损耗")
     basis: str = Field(default="", max_length=3000,title="工况、来源与默认假设")
 
-    @model_validator(mode="wrap")
-    @classmethod
-    def _apply_preset(cls, data, handler):
-        if isinstance(data, dict) and data.get("medium_preset"):
-            updated, meta = apply_medium_preset_to_input(data, PRESET_TO_RATE_FIELDS, set(cls.model_fields))
-            obj = handler(updated)
-            obj._preset_meta = meta
-            return obj
-        return handler(data)
-
     @model_validator(mode="after")
     def valid_physics(self):
-        if self.medium_preset and self._preset_meta is None:
-            canonical, card = resolve_medium_preset(self.medium_preset)
-            self._preset_meta = {
-                "requested": self.medium_preset,
-                "preset": canonical,
-                "basis": card.get("basis", ""),
-                "sources": list(card.get("sources") or []),
-            }
         if self.signal_nm < self.pump_nm:
             raise ValueError("此单泵浦光子四能级模型要求激光波长不短于泵浦波长；不包含上转换。")
         if self.gain_length_mm > self.cavity_optical_length_mm:
@@ -99,12 +76,14 @@ CW_TRACKED_DEFAULTS = (
 
 
 def _attach_default_audit(args, result):
-    explicit = set(args.model_fields_set)
+    explicit = args.configured_fields()
     defaults_used = [k for k in CW_TRACKED_DEFAULTS if k in type(args).model_fields and k not in explicit]
     canonical_preset, resolved_material, preset_applied = build_resolved_material(args, getattr(args, "_preset_meta", None))
     out = dict(result)
     out["medium_preset"] = canonical_preset
     out["resolved_material"] = resolved_material
+    if resolved_material.get("signal_warning"):
+        out["warnings"] = [*(out.get("warnings") or []), resolved_material["signal_warning"]]
     out["defaults_used"] = defaults_used
     if preset_applied:
         out["medium_preset_applied"] = preset_applied

@@ -119,6 +119,9 @@ def model_handoff(task, result):
         return result
     question = (result.get("questions") or [None])[0]
     diagnostics = result.get("diagnostic_tool_call_ids") or []
+    finish = max((c for c in task.tool_calls if c.tool_name == "finish" and c.status == "completed"),
+                 key=lambda c: c.id, default=None)
+    downgraded = status == "partial" and finish and (finish.input_json or {}).get("status") == "completed"
     if status == "unsupported":
         cause = Cause("unsupported", "当前方法无法完成原目标。", "模型明确报告了计算能力或适用范围的缺口；补充输入本身不代表该缺口已解决。",
                       "工程负责人", (result.get("next_steps") or ["核对所需物理模型及当前可用方法，再确定可执行的替代流程。"])[0])
@@ -129,6 +132,11 @@ def model_handoff(task, result):
         cause = Cause("needs_input", "模型答复中列出了需要补充的信息。", "以下条件来自本轮保存的问题与说明。",
                       "实验者", question["how_to_obtain"])
         remaining = question["question"]
+    elif downgraded:
+        cause = Cause("partial_result", "模型报告任务已完成，工作台尚未核实这一结论。",
+                      "本轮执行记录或答复引用不足以证明任务已完成。", "实验者",
+                      "核对本轮计算记录和未完成的阶段，继续任务时补做缺少的计算或引用已完成的结果。")
+        remaining = "请以已完成的计算及其适用范围为准，未验证的结论仍待复核。"
     elif diagnostics:
         cause = Cause("tool_input", "本轮有尚待核对的工具记录。", "这些调用返回失败或要求补充输入，模型在答复中引用了对应编号。",
                       "实验者", "打开异常记录，核对输入、来源或调用参数，根据记录补齐条件后再继续。")
@@ -139,7 +147,7 @@ def model_handoff(task, result):
                       "本轮保存了一份模型答复，完成范围以其引用的实际工具结果为依据。", "实验者",
                       "查看已保存的依据与模型说明，明确尚待补充的条件或可用方法。")
         remaining = "模型尚未确认原目标全部完成。"
-    handoff = build_handoff(task, cause, remaining=remaining, diagnostic_ids=set(diagnostics))
+    handoff = build_handoff(task, cause, remaining=remaining, diagnostic_ids=None if downgraded else set(diagnostics))
     if status == "unsupported" and question:
         handoff["next_steps"].insert(1, {"kind":"supply_information", "actor":"实验者", "action":question["how_to_obtain"]})
     return {**result, "failure_handoff":handoff}
@@ -147,12 +155,10 @@ def model_handoff(task, result):
 
 def recorded_finish(task, *, matching=None):
     """Validate a saved finish against this task's actual tool evidence."""
-    recorded = {c.id:c.status for c in task.tool_calls if c.tool_name not in {"workbench_request", "finish"}
-                and c.output_json}
     for call in sorted(task.tool_calls, key=lambda c:c.id, reverse=True):
         if call.tool_name == "finish" and call.status == "completed":
             try:
-                report = validate_finish(call.input_json, recorded)
+                report = _finish_from_trace(task, call)
             except (ValueError, TypeError):
                 continue
             result = report.model_dump()
@@ -181,7 +187,20 @@ def result_from_trace(task, *, unverified=False):
     return interrupted_result(task, cause), "system_receipt"
 
 
-def validate_finish(raw, recorded):
+def _computational(name):
+    return (name in STUDIES or name in {"run_connected_study", "run_system_chain", "replay_study",
+            "search_study_parameters", "reassess_study_search", "study_measured_beam"}
+            or name.startswith(("analyze_", "scan_", "fit_", "compute_", "compare_", "measure_", "check_", "recheck_", "refine_")))
+
+
+def _finish_from_trace(task, finish):
+    # Recovery must evaluate only the evidence available when this answer arrived.
+    calls = [c for c in task.tool_calls if c.id < finish.id and c.tool_name not in {"workbench_request", "finish"}
+             and getattr(c, "output_json", True)]
+    return validate_finish(finish.input_json, {c.id:c.status for c in calls}, tools={c.id:c.tool_name for c in calls})
+
+
+def validate_finish(raw, recorded, *, tools=None):
     """Conservatively downgrade contradictory completion, without another LLM call."""
     normalized = dict(raw)
     normalized.pop("purpose", None)
@@ -202,6 +221,23 @@ def validate_finish(raw, recorded):
         raise ValueError(f"Evidence ids must refer to successful recorded calls in this run; invalid: {invalid}. Use diagnostic_tool_call_ids to cite a failed read or calculation.")
     if set(result.diagnostic_tool_call_ids) - problems:
         raise ValueError("Diagnostic ids must refer to a failed or needs-input tool call in this run.")
+    if result.status == "completed":
+        tools = tools or {}
+        evidence = set(result.evidence_tool_call_ids)
+        # A successful lookup (or saving a graph) cannot hide a failed calculation.
+        # A later, successful retry of the same method supersedes its earlier failure.
+        latest = {tools[i]: i for i in sorted(tools) if _computational(tools[i])}
+        incomplete = {i for i in latest.values() if recorded[i] != "completed"}
+        if incomplete:
+            result.diagnostic_tool_call_ids = sorted(set(result.diagnostic_tool_call_ids) | (incomplete & problems))
+            result.status = "partial"
+        elif "run_system_chain" in latest and latest["run_system_chain"] not in evidence:
+            result.status = "partial"
+        elif latest and not any(_computational(tools.get(i, "")) for i in evidence):
+            result.status = "partial"
+        elif all(tools.get(i) in DISCOVERY for i in evidence):
+            if problems or not result.explanation_only or any(fact.kind == "calculated" for fact in result.facts):
+                result.status = "partial"
     return result
 
 
@@ -211,12 +247,11 @@ def recover_received_finish(task):
     This never generates a conclusion: it validates the original model payload
     and real evidence ids, preserving the original rejection in the trace.
     """
-    recorded = {c.id: c.status for c in task.tool_calls if c.tool_name not in {"finish", "workbench_request"}}
     for call in sorted(task.tool_calls, key=lambda c: c.id, reverse=True):
         if call.tool_name != "finish" or "Required unanswered questions" not in (call.error_message or ""):
             continue
         try:
-            result = validate_finish(call.input_json, recorded).model_dump()
+            result = _finish_from_trace(task, call).model_dump()
         except (ValueError, TypeError):
             continue
         call.output_json = {"status": result["status"], "message": "已恢复模型收到的完整结论；含未回答问题，状态保守降级。",
@@ -365,7 +400,7 @@ async def execute_run(task_id):
         def persist_continuation():
             request_call.output_json = {**(request_call.output_json or {}),"continuation":continuation.receipt()}
             db.commit()
-        recorded, call_count = {}, 0
+        recorded, tool_names, call_count = {}, {}, 0
         has_reference_model = working and working.get("revision_id") and any(
             item["type"] in {"optical_project","optical_snapshot"} and item["id"] != working["revision_id"]
             for item in context["selected_references"].get("artifacts", [])
@@ -441,13 +476,12 @@ async def execute_run(task_id):
                         progress.send("tool_start", step_id=step.id, tool=name, tool_call_id=trace.id)
                     if name not in REGISTRY or ((final_mode or call_count >= continuation.call_end) and name != "finish"):
                         raise ValueError("Unknown or exhausted tool; use an available tool or finish with partial results")
-                    args = validate_finish(raw, recorded) if name == "finish" else REGISTRY[name][0].model_validate(raw)
+                    args = validate_finish(raw, recorded, tools=tool_names) if name == "finish" else REGISTRY[name][0].model_validate(raw)
                     if name == "finish":
                         result = args.model_dump()
                         output = {"status": result["status"], "message": "任务结果已整理"}
-                        if result["status"] == "completed" and working and working.get("chain_run_id") and working.get("chain_status") != "completed":
-                            result["status"] = output["status"] = "partial"
-                            output["message"] = "已执行整机；部分链路仍未完成。"
+                        if raw.get("status") == "completed" and result["status"] == "partial":
+                            output["message"] = "现有记录或引用不足以确认任务全部完成。请核对实际执行结果和未完成的步骤。"
                         if result["status"] == "completed" and continuation.pending_chains:
                             result["status"] = "partial"
                             output["status"] = "partial"
@@ -547,6 +581,7 @@ async def execute_run(task_id):
                     break
                 if name != "finish":
                     recorded[trace.id] = trace.status
+                    tool_names[trace.id] = name
                 trace.latency_ms = int((perf_counter() - tick) * 1000)
                 db.commit()
                 if progress:
@@ -556,9 +591,8 @@ async def execute_run(task_id):
                 if name != "finish":
                     # The committed trace is the minimum durable evidence. Discovery
                     # alone cannot earn another execution window.
-                    computational = name in STUDIES or name in {"run_connected_study","run_system_chain"} or name.startswith(("analyze_","scan_","fit_","compute_","compare_","measure_","check_","recheck_","refine_"))
                     continuation.observe(name,trace.input_json,output,trace.status,trace.id,
-                        record_ids=_progress_records(db,case.id,name,output),computational=computational)
+                        record_ids=_progress_records(db,case.id,name,output),computational=_computational(name))
                     persist_continuation()
                 messages.append({"role": "tool", "call_id": call["id"],
                                  "content": json.dumps({"tool_call_id": trace.id, **({"discovery_tool":name} if name in DISCOVERY else {}),

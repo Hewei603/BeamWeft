@@ -61,7 +61,7 @@ function useArchivedChannels(caseId,run,recordIds,reloadKey){
   return evidence && evidence.runId===run?.id && evidence.requestKey===requestKey && evidence.reloadKey===reloadKey?evidence:null;
 }
 
-export default function SystemChainOpticalView({caseId,graph,baseline,revisionId,run,previousRun,selection,onSelect,onDragSelect,onEdit,editingDisabled,onPlace,onCancelPlacement,
+export default function SystemChainOpticalView({caseId,graph,baseline,revisionId,run,previousRun,runGraph,selection,onSelect,onDragSelect,onEdit,editingDisabled,onPlace,onCancelPlacement,
     panelOpen,children,draftPending,running,reloadKey=0,dockTabs=[],dock,nudgeable,focusRange}){
   const ui=useUiText(),errorText=useErrorText();
   const [sections,setSections]=useState({});
@@ -121,7 +121,7 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
     </>},
     {key:'receivers',label:ui('接收面光斑','Receiver spot'),content:
       <ChainReceiverView key={`${caseId}:${receiverRun?.id}`} caseId={caseId}
-        graph={receiverFromCurrentRevision?(unchanged?graph:baseline):null} run={receiverRun}
+        graph={runGraph} run={receiverRun}
         saved={Boolean(moving)||!unchanged||running||Boolean(receiverRun&&!receiverFromCurrentRevision)} selection={selection}/>},
     ...dockTabs,
   ];
@@ -129,10 +129,10 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
   return <>
     {requests.map(({node,revision})=><SectionEvidence key={`${node.uid}:${reloadKey}`} caseId={caseId} node={node} revision={revision}
       publish={value=>setSections(previous=>({...previous,[node.uid]:{...value,reloadKey}}))}/>)}
-    <ChainRunStrip run={receiverRun} graph={receiverFromCurrentRevision?(unchanged?graph:baseline):graph}
+    <ChainRunStrip run={receiverRun} graph={runGraph}
       outputStates={outputStates} stale={stripStale} running={running} onOpen={key=>dock?.open(key)}/>
     <div className={'chain-main-stage'+(panelOpen?' with-panel':'')}>
-      <div className="chain-drawing" aria-label={ui('光路图','Optical layout')}>
+      <div className="chain-drawing" data-export-pending={pending||stale||Boolean(moving)||undefined} aria-label={ui('光路图','Optical layout')}>
         <SystemChainOpticalPlot scene={scene} wavelengths={wavelengths} spatial={spatial} selection={selection} onSelect={onSelect} busy={pending||stale}
           graph={graph} beginMove={beginMove} editingDisabled={editingDisabled} onDragSelect={onDragSelect} nudgeable={nudgeable}
           outputStates={outputStates} showCavityModes={showCavityModes} onShowCavityModes={setShowCavityModes}

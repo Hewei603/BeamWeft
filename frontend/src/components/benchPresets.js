@@ -3,13 +3,9 @@ import { adjustableGap, freeSpace, hasEndMirrors, objectRange } from './benchGeo
 import { emittingSource, setMainSource } from './mainBeamSource.js';
 
 const SAVED_GROUPS_KEY = 'beamweft:custom-optic-groups:v1';
-const BYPASS_STORE_KEY = 'beamweft:bypassed-optics:v1';
 const BYPASS_ASSUMPTION_PREFIX = '[旁路记录 ';
 const BYPASS_ASSUMPTION_MARKER = ' · 原始参数：';
-
-// Persistent bypass snapshot store (never attaches extra keys onto StrictInput OpticalElement objects).
-const bypassMemory = new Map();
-let bypassHydrated = false;
+const BYPASS_SUFFIX = ' [已旁路]';
 
 function normalizeBypassRecord(entry) {
   if (!entry || typeof entry !== 'object') return null;
@@ -27,67 +23,40 @@ function normalizeBypassRecord(entry) {
   return null;
 }
 
-function readBypassStore() {
-  if (!bypassHydrated) {
-    bypassHydrated = true;
-    for (const storage of [globalThis.localStorage, globalThis.sessionStorage]) {
-      try {
-        const raw = storage?.getItem(BYPASS_STORE_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        if (parsed && typeof parsed === 'object') {
-          for (const [uid, snap] of Object.entries(parsed)) {
-            const normalized = normalizeBypassRecord(snap);
-            if (uid && normalized && !bypassMemory.has(uid)) bypassMemory.set(uid, normalized);
-          }
-        }
-      } catch { /* ignore storage restrictions */ }
-    }
-  }
-  return bypassMemory;
-}
-
-function persistBypassStore() {
-  const entries = [...bypassMemory.entries()].slice(-120);
-  if (entries.length < bypassMemory.size) {
-    bypassMemory.clear();
-    for (const [k, v] of entries) bypassMemory.set(k, v);
-  }
-  const serialized = JSON.stringify(Object.fromEntries(bypassMemory.entries()));
-  for (const storage of [globalThis.localStorage, globalThis.sessionStorage]) {
-    try {
-      storage?.setItem(BYPASS_STORE_KEY, serialized);
-    } catch { /* ignore storage restrictions */ }
-  }
-}
-
 function bypassAssumptionPrefixFor(uid) {
   return `${BYPASS_ASSUMPTION_PREFIX}${uid}] `;
 }
 
-function readBypassFromProject(uid, project) {
-  if (!uid || !Array.isArray(project?.assumptions)) return null;
-  const prefix = bypassAssumptionPrefixFor(uid);
-  const line = project.assumptions.find(item => typeof item === 'string' && item.startsWith(prefix));
-  if (!line) return null;
+function bypassName(element) {
+  const name = String(element.name || '元件').replace(/\s*\[已旁路\]$/, '');
+  return Array.from(name).slice(0, 100 - BYPASS_SUFFIX.length).join('') + BYPASS_SUFFIX;
+}
+
+function isBypassPlaceholder(element) {
+  return Boolean(element?.uid && element.kind === 'space' && element.index_reference?.model === 'air' &&
+    element.n === 1 && !element.clear_aperture && !element.medium_role && !element.component_origin &&
+    element.name?.endsWith(BYPASS_SUFFIX));
+}
+
+// Element UIDs are project-local and survive forks/undo. The project snapshot
+// alone owns the restore data, including when reopened in a different tab.
+function readBypassFromProject(element, project) {
+  if (!isBypassPlaceholder(element) || !Array.isArray(project?.assumptions)) return null;
+  const prefix = bypassAssumptionPrefixFor(element.uid);
+  const lines = project.assumptions.filter(item => typeof item === 'string' && item.startsWith(prefix));
+  if (lines.length !== 1) return null;
+  const [line] = lines;
   const markerIdx = line.indexOf(BYPASS_ASSUMPTION_MARKER);
   if (markerIdx < 0) return null;
   try {
-    return normalizeBypassRecord(JSON.parse(line.slice(markerIdx + BYPASS_ASSUMPTION_MARKER.length)));
+    const record = normalizeBypassRecord(JSON.parse(line.slice(markerIdx + BYPASS_ASSUMPTION_MARKER.length)));
+    const original = record?.element;
+    if (!original?.kind || original.uid !== element.uid || original.component_origin ||
+        bypassName(original) !== element.name || (original.length_mm ?? 0) !== element.length_mm) return null;
+    return record;
   } catch {
     return null;
   }
-}
-
-function resolveBypassRecord(uid, project) {
-  if (!uid) return null;
-  const store = readBypassStore();
-  if (store.has(uid)) return store.get(uid);
-  const fromProject = readBypassFromProject(uid, project);
-  if (fromProject) {
-    store.set(uid, fromProject);
-    persistBypassStore();
-  }
-  return fromProject;
 }
 
 export const PALETTE_CATEGORIES = [
@@ -576,40 +545,36 @@ export function shiftFirstElementGap(project, control, newGapLengthMm) {
 
 /* ---- One-click Optical Element Bypass (disable/re-enable without extra StrictInput keys) ---- */
 export function isElementBypassed(element, project = null) {
-  if (!element?.uid) return false;
-  return Boolean(resolveBypassRecord(element.uid, project));
+  return project ? Boolean(readBypassFromProject(element, project)) : isBypassPlaceholder(element);
 }
 
 export function canBypassElement(project, index, unlock = false) {
   const el = project?.system?.elements?.[index];
   if (!el) return false;
-  if (isElementBypassed(el, project)) return true;
   if (el.component_origin) return false;
   const part = project?.parts?.find(p => p.element_index === index);
   if (!unlock && part?.locked_parameters?.length > 0) return false;
-  if (el.kind === 'mirror') {
+  const original = readBypassFromProject(el, project)?.element;
+  if (!original && isBypassPlaceholder(el)) return false;
+  if ((original || el).kind === 'mirror') {
     if (project.system.mode === 'ring') return false;
     if ((index === 0 || index === project.system.elements.length - 1) && project.system.mode === 'standing_wave') {
       return false; // Cannot bypass cavity end mirrors directly
     }
   }
-  if (adjustableGap(project, index)) return false;
-  return true;
+  return Boolean(original) || !adjustableGap(project, index);
 }
 
 export function toggleElementBypass(project, index, unlock = false) {
   const elements = project?.system?.elements;
   if (!elements?.[index] || !canBypassElement(project, index, unlock)) return project;
   const el = elements[index];
-  const store = readBypassStore();
-  const existingRecord = el.uid ? resolveBypassRecord(el.uid, project) : null;
+  const existingRecord = readBypassFromProject(el, project);
   let nextEl;
   let nextIncidentPaths = project.incident_paths;
   let nextAssumptions = Array.isArray(project.assumptions) ? [...project.assumptions] : undefined;
 
   if (el.uid && existingRecord) {
-    store.delete(el.uid);
-    persistBypassStore();
     nextEl = { ...structuredClone(existingRecord.element), uid: el.uid };
     const savedInteractions = existingRecord.sharedInteractions || {};
     if (Array.isArray(project.incident_paths) && Object.keys(savedInteractions).length > 0) {
@@ -639,12 +604,10 @@ export function toggleElementBypass(project, index, unlock = false) {
       }
     }
     const record = { element: snapshot, sharedInteractions };
-    store.set(uid, record);
-    persistBypassStore();
     const cleanName = String(el.name || '元件').replace(/\s*\[已旁路\]$/, '');
     nextEl = {
       uid,
-      name: `${cleanName} [已旁路]`,
+      name: bypassName(el),
       kind: 'space',
       length_mm,
       n: 1,

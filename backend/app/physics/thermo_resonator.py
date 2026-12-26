@@ -37,64 +37,45 @@ def rod_axes(p, dioptres):
     return axes
 
 
-def _reverse_abcd(m: np.ndarray) -> np.ndarray:
-    a, b, c, d = m.ravel()
-    return np.array([[d, b], [c, a]])
+def cavity_transfer(p, plane, start, end):
+    """Forward cold transfer between physical planes. Thin optics belong to [start, end)."""
+    if end <= start + 1e-12:
+        return np.eye(2)
+    if p._layout_elements is None:
+        rod = p.crystal_start_mm
+        inside = max(0., min(end, rod + p.gain_length_mm) - max(start, rod))
+        return beam.free_space(end - start - inside + inside / p.crystal_index)
 
-
-def _probe_radius_two_mirror(p, q_before, q_after, z_mm: float) -> float:
-    z_c = p.crystal_start_mm
-    z_e = z_c + p.gain_length_mm
-    z_m = z_c + p.gain_length_mm / 2.0
-    n = p.crystal_index
-    if z_mm >= z_m:
-        d_opt = (z_mm - z_m) / n if z_mm <= z_e else (p.gain_length_mm / (2.0 * n)) + (z_mm - z_e)
-        return beam.w_from_q(q_after + d_opt, p.signal_nm)
-    d_opt = (z_m - z_mm) / n if z_mm >= z_c else (p.gain_length_mm / (2.0 * n)) + (z_c - z_mm)
-    return beam.w_from_q(q_before - d_opt, p.signal_nm)
-
-
-def _probe_radius_layout(p, plane: str, q_after, q_left, z_mm: float) -> float:
-    from ..workbench.optics import _matrix
-    elements, gain_index = p._layout_elements
-    rod = elements[gain_index]
-    z_c = sum(e.length_mm for e in elements[:gain_index])
-    z_e = z_c + rod.length_mm
-    z_m = z_c + rod.length_mm / 2.0
-    if z_mm >= z_m:
-        q = q_after
-        if z_mm <= z_e:
-            m = _matrix(rod.model_copy(update={"length_mm": z_mm - z_m}), plane, p.signal_nm)
-            return beam.w_from_q(beam.propagate_q(m, q), p.signal_nm)
-        q = beam.propagate_q(_matrix(rod.model_copy(update={"length_mm": rod.length_mm / 2.0}), plane, p.signal_nm), q)
-        cur_z = z_e
-        for el in elements[gain_index + 1:]:
-            if el.length_mm > 0 and z_mm <= cur_z + el.length_mm + 1e-12:
-                dz = max(0.0, min(el.length_mm, z_mm - cur_z))
-                m = _matrix(el.model_copy(update={"length_mm": dz}), plane, p.signal_nm)
-                return beam.w_from_q(beam.propagate_q(m, q), p.signal_nm)
-            if z_mm <= cur_z + 1e-12:
-                return beam.w_from_q(q, p.signal_nm)
-            q = beam.propagate_q(_matrix(el, plane, p.signal_nm), q)
-            cur_z += el.length_mm
-        return beam.w_from_q(q, p.signal_nm)
-    # Propagate left from crystal centre toward HR (elements[0]).
-    q = q_left
-    if z_mm >= z_c:
-        m = _reverse_abcd(_matrix(rod.model_copy(update={"length_mm": z_m - z_mm}), plane, p.signal_nm))
-        return beam.w_from_q(beam.propagate_q(m, q), p.signal_nm)
-    q = beam.propagate_q(_reverse_abcd(_matrix(rod.model_copy(update={"length_mm": rod.length_mm / 2.0}), plane, p.signal_nm)), q)
-    cur_z = z_c
-    for el in reversed(elements[1:gain_index]):
-        if el.length_mm > 0 and z_mm >= cur_z - el.length_mm - 1e-12:
-            dz = max(0.0, min(el.length_mm, cur_z - z_mm))
-            m = _reverse_abcd(_matrix(el.model_copy(update={"length_mm": dz}), plane, p.signal_nm))
-            return beam.w_from_q(beam.propagate_q(m, q), p.signal_nm)
-        if z_mm >= cur_z - 1e-12:
-            return beam.w_from_q(q, p.signal_nm)
-        q = beam.propagate_q(_reverse_abcd(_matrix(el, plane, p.signal_nm)), q)
-        cur_z -= el.length_mm
-    return beam.w_from_q(q, p.signal_nm)
+    from ..workbench.optics import _matrix, paraxial_sections
+    elements, _ = p._layout_elements
+    # The standing-wave end mirrors are reflections, not part of the path between them.
+    path = elements if p._cavity_passes == 1 else elements[1:-1]
+    transfer = np.eye(2)
+    z = 0.
+    for element in path:
+        length = element.length_mm
+        stop = z + length
+        if length == 0:
+            # Include any final optics before closing the ring.
+            if z >= start - 1e-12 and (z < end - 1e-12 or end >= p.cavity_length_mm - 1e-12):
+                transfer = _matrix(element, plane, p.signal_nm) @ transfer
+        elif stop > start + 1e-12 and z < end - 1e-12:
+            distance = min(stop, end) - max(start, z)
+            if distance >= length - 1e-12:
+                segment = _matrix(element, plane, p.signal_nm)
+            elif element.kind == "thick_lens":
+                # A cut inside the glass must not introduce an extra pair of surfaces.
+                front, bulk, back = paraxial_sections(element, p.signal_nm, length=distance)
+                segment = bulk.matrix(plane)
+                if start <= z + 1e-12:
+                    segment = segment @ front.matrix(plane)
+                if end >= stop - 1e-12:
+                    segment = back.matrix(plane) @ segment
+            else:
+                segment = _matrix(element.model_copy(update={"length_mm": distance}), plane, p.signal_nm)
+            transfer = segment @ transfer
+        z = stop
+    return transfer
 
 
 def intracavity_probes(p, dioptres: float, output_w: float | None) -> list[dict]:
@@ -112,8 +93,18 @@ def intracavity_probes(p, dioptres: float, output_w: float | None) -> list[dict]
         if q_before is None:
             return []
         q_after = beam.propagate_q(lens, q_before)
-        q_left = beam.propagate_q(lens, beam.propagate_q(right, q_after)) if p._cavity_passes == 2 else q_before
-        plane_q[plane] = (q_before, q_after, q_left)
+        plane_q[plane] = (q_before, q_after)
+
+    centre = p.crystal_start_mm + p.gain_length_mm / 2
+    def radius(plane, z):
+        before, after = plane_q[plane]
+        if z >= centre:
+            q = beam.propagate_q(cavity_transfer(p, plane, centre, z), after)
+        else:
+            # Undo forward propagation to the thermal lens. A reverse traversal
+            # of the elements would require a counter-propagating beam.
+            q = beam.propagate_q(np.linalg.inv(cavity_transfer(p, plane, z, centre)), before)
+        return beam.w_from_q(q, p.signal_nm)
 
     p_oneway = (output_w / p.output_transmission) if (output_w is not None and p.output_transmission > 0) else None
     is_standing = p._cavity_passes == 2
@@ -134,15 +125,14 @@ def intracavity_probes(p, dioptres: float, output_w: float | None) -> list[dict]
         if is_standing else
         f"ring_unidirectional: P_1way = P_2way = P_out / T_oc; I_peak = 2 * P / (pi * w_t * w_s); {diameter_note}"
     )
+    time_basis = "cw" if p.operation == "cw" else "cycle_average"
+    if time_basis == "cycle_average":
+        convention += " Power and spatial peak irradiance are cycle averages, not intra-pulse peaks."
     out = []
     for z_mm in positions:
         zf = float(z_mm)
-        if getattr(p, "_layout_elements", None) is not None:
-            w_t_mm = _probe_radius_layout(p, "tangential", plane_q["tangential"][1], plane_q["tangential"][2], zf)
-            w_s_mm = _probe_radius_layout(p, "sagittal", plane_q["sagittal"][1], plane_q["sagittal"][2], zf)
-        else:
-            w_t_mm = _probe_radius_two_mirror(p, plane_q["tangential"][0], plane_q["tangential"][1], zf)
-            w_s_mm = _probe_radius_two_mirror(p, plane_q["sagittal"][0], plane_q["sagittal"][1], zf)
+        w_t_mm = radius("tangential", zf)
+        w_s_mm = radius("sagittal", zf)
         w_t_um = w_t_mm * 1000.0
         w_s_um = w_s_mm * 1000.0
         w_geom_um = math.sqrt(w_t_um * w_s_um)
@@ -176,6 +166,7 @@ def intracavity_probes(p, dioptres: float, output_w: float | None) -> list[dict]
             "peak_irradiance_one_way_kw_cm2": i_oneway,
             "peak_irradiance_two_way_kw_cm2": i_twoway,
             "power_convention": convention,
+            "power_time_basis": time_basis,
         })
     return out
 
@@ -265,6 +256,8 @@ def solve_operating_point(p, pump, dynamics):
         dioptres = thermal_power(p, absorbed-excited, p.pump_radius_mm)
         bound = math.inf
     bracket = None
+    from .thermal_transverse_mode import aperture_diffraction_discrimination, has_apertures
+    with_apertures = has_apertures(p)
     refined = p.operation != "active_q"
     for index in range(1, p.max_iterations + 1):
         radius, half_trace = rod_mode(p, dioptres)
@@ -284,13 +277,16 @@ def solve_operating_point(p, pump, dynamics):
         norm = -math.expm1(-2*(p.rod_radius_mm / p.pump_radius_mm)**2)
         mode_fraction = -math.expm1(-2*(radius / p.pump_radius_mm)**2) / norm
         hot = p.model_copy(update={"temperature_k":mode_temperature}) if temperature_sensitive else p
-        if getattr(p, "intracavity_apertures", None) and getattr(p, "apply_aperture_loss_to_power", False):
-            from .thermal_transverse_mode import aperture_diffraction_discrimination
+        ap_info = None
+        if with_apertures and p.apply_aperture_loss_to_power:
             ap_info = aperture_diffraction_discrimination(p, dioptres)
-            if ap_info is not None:
-                ap_loss = ap_info["tem00_roundtrip_diffraction_loss"]
-                eff_passive = min(0.9999, 1.0 - (1.0 - p.roundtrip_passive_loss) * (1.0 - ap_loss))
-                hot = hot.model_copy(update={"roundtrip_passive_loss": eff_passive})
+            if not ap_info or not ap_info["converged"] or ap_info["tem00_roundtrip_diffraction_loss"] >= 1:
+                return {**row, "status": "aperture_loss_unavailable", "publishable": False,
+                        "converged": False, "aperture_mode_selection": ap_info,
+                        "message": "光阑衍射损耗未收敛或无有效透射，无法用于功率反馈。"}
+            ap_loss = ap_info["tem00_roundtrip_diffraction_loss"]
+            eff_passive = 1.0 - (1.0 - p.roundtrip_passive_loss) * (1.0 - ap_loss)
+            hot = hot.model_copy(update={"roundtrip_passive_loss": eff_passive})
         rates = dynamics(hot, pump, math.pi * radius**2, min(mode_fraction,1.), refined)
         if not rates["converged"]:
             return {**row, "status": "rate_not_converged", "rate_status": rates.get("status"),
@@ -355,11 +351,8 @@ def solve_operating_point(p, pump, dynamics):
             probes = intracavity_probes(p, dioptres, rates["output_w"])
             if probes:
                 row["probes"] = probes
-            if getattr(p, "intracavity_apertures", None):
-                from .thermal_transverse_mode import aperture_diffraction_discrimination
-                ap_sel = aperture_diffraction_discrimination(p, dioptres)
-                if ap_sel is not None:
-                    row["aperture_mode_selection"] = ap_sel
+            if with_apertures:
+                row["aperture_mode_selection"] = ap_info or aperture_diffraction_discrimination(p, dioptres)
             return row
         # Relaxed first step then a safeguarded secant iteration on the physical
         # residual. Convergence always uses the *unrelaxed* imbalance above.

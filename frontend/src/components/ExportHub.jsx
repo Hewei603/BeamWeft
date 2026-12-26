@@ -9,6 +9,7 @@ export default function ExportHub({
   filenameBase = 'beamweft',
   reportBuilder,
   bomRows = [],
+  source = '',
   jsonPayload = null,
   jsonFilename = null,
   disabled = false,
@@ -20,6 +21,12 @@ export default function ExportHub({
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const root = useRef(null);
+  const diagramUnavailable = ui('当前光路图尚不可用，请应用输入并等待复算完成。', 'Apply pending inputs and wait for the current diagram to finish recalculating.');
+  function currentDiagram() {
+    const svg = getSvg?.();
+    if (!svg) throw Error(diagramUnavailable);
+    return svg;
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -59,7 +66,7 @@ export default function ExportHub({
       >
         <span aria-hidden="true">⤓</span> {ui('导出', 'Export')} <span className="export-hub-caret" aria-hidden="true">▾</span>
       </button>
-      {open && (
+      {open && !disabled && (
         <div className="export-hub-menu" role="menu" aria-label={ui('导出中心', 'Export hub')}>
           <div className="export-hub-theme">
             <span>{ui('图形主题', 'Figure theme')}</span>
@@ -80,7 +87,7 @@ export default function ExportHub({
               role="menuitem"
               disabled={busy}
               onClick={() => runAction(
-                () => exportSvgCanvas(getSvg?.(), filenameBase, { format: 'svg', theme }),
+                () => exportSvgCanvas(currentDiagram(), filenameBase, { format: 'svg', theme }),
                 ui('已导出矢量 SVG', 'Exported SVG'),
               )}
             >
@@ -92,7 +99,7 @@ export default function ExportHub({
               role="menuitem"
               disabled={busy}
               onClick={() => runAction(
-                () => exportSvgCanvas(getSvg?.(), filenameBase, { format: 'png', theme, scale: 2 }),
+                () => exportSvgCanvas(currentDiagram(), filenameBase, { format: 'png', theme, scale: 2 }),
                 ui('已导出 2× 高清 PNG', 'Exported 2× PNG'),
               )}
             >
@@ -111,6 +118,7 @@ export default function ExportHub({
                 onClick={() => runAction(
                   () => {
                     const spec = reportBuilder(getSvg?.());
+                    if (!spec.svgElement) spec.subtitle += ui(' · 当前图不可用，已省略', ' · Current diagram unavailable and omitted');
                     exportEngineeringReportHtml({ ...spec, filenameBase, lang });
                   },
                   ui('已导出工程报告 HTML', 'Exported HTML report'),
@@ -126,7 +134,7 @@ export default function ExportHub({
                 role="menuitem"
                 disabled={busy}
                 onClick={() => runAction(
-                  () => exportBomCsv(bomRows, filenameBase, lang),
+                  () => exportBomCsv(bomRows, filenameBase, lang, source),
                   ui('已导出元件清单 CSV', 'Exported BOM CSV'),
                 )}
               >

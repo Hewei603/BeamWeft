@@ -104,6 +104,10 @@ export function serializeSvgForExport(svgElement, { theme = 'dark' } = {}) {
     if (styleParts.length) dst.setAttribute('style', styleParts.join(';'));
   }
 
+  // Reference curves belong to the on-screen comparison. Its legend is outside
+  // the SVG, so a single-model export must not silently include those curves.
+  clone.querySelectorAll('[data-curve="baseline"], [data-saved="true"], [data-engineering-beam][data-layer="baseline"]').forEach(node => node.remove());
+
   // Replace <foreignObject> HTML pills (e.g. BeamBenchPlot labels) with native SVG <text>
   // so Chromium never taints the offscreen <canvas> during 2x PNG rasterization, and
   // exported .svg files stay 100% pure vector in Illustrator / PowerPoint / LaTeX.
@@ -251,12 +255,17 @@ export function buildChainBomRows(graph) {
   return rows;
 }
 
-export function exportBomCsv(rows, filenameBase, lang = 'zh') {
+export function exportBomCsv(rows, filenameBase, lang = 'zh', source = '') {
   const headers = lang === 'en'
     ? ['Stage', '#', 'Element', 'Kind', 'z_start (mm)', 'Length (mm)', 'Radius R (mm)', 'Focal f (mm)', 'Index n', 'AOI (deg)', 'w_T (um)', 'w_S (um)']
     : ['阶段', '序号', '光学元件', '类型', '起点 z (mm)', '长度 (mm)', '曲率半径 R (mm)', '焦距 f (mm)', '折射率 n', '入射角 (°)', '切向半径 w_T (µm)', '弧矢半径 w_S (µm)'];
   const keys = ['stage', 'index', 'name', 'kind', 'z_start_mm', 'length_mm', 'radius_mm', 'focal_mm', 'n', 'aoi_deg', 'w_t_um', 'w_s_um'];
-  const lines = [headers.map(csvCell).join(','), ...rows.map(r => keys.map(k => csvCell(r[k])).join(','))];
+  if (source) headers.push(lang === 'en' ? 'Source' : '数据来源');
+  const lines = [headers.map(csvCell).join(','), ...rows.map(r => {
+    const values = keys.map(k => r[k]);
+    if (source) values.push(source);
+    return values.map(csvCell).join(',');
+  })];
   downloadBlob(`${filenameBase}-bom.csv`, new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
 }
 

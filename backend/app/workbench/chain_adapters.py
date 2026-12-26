@@ -14,6 +14,7 @@ from .nonlinear_power import PowerWaveform, WAVEFORM_PORT, _integral
 from .observation import OpticalLayout, _incident_power, _primary_power, host_positions, locate_planes
 from .project_outputs import LAYOUT, OUTGOING_POWER, WAVELENGTH, at_wavelength
 from .saved_thermal_cavity import RodLaserConditions, SAVED_THERMAL_CAVITY, SavedCavityStudy, scan_saved_cavity
+from .gain_medium import MediumPresetInput
 from .shared_media import resolved_host_route
 
 
@@ -83,7 +84,7 @@ def adapt_pump_budget(p):
 
 
 BOUND_PUMP_FIELDS={"pump_powers_w","pump_nm","absorption_fraction","pump_radius_mm"}
-BoundRodConditions=create_model("BoundRodConditions",__base__=StrictInput,**{
+BoundRodConditions=create_model("BoundRodConditions",__base__=MediumPresetInput,**{
     k:(v.annotation,v) for k,v in RodLaserConditions.model_fields.items() if k not in BOUND_PUMP_FIELDS})
 
 
@@ -109,9 +110,10 @@ def scan_bound_cavity(p):
         if p.fallback_pump_radius_mm is None:
             raise ValueError("泵浦状态无可用Gaussian半径；请明确给出备用半径及假设依据。")
         radius=p.fallback_pump_radius_mm
-    conditions=RodLaserConditions(**p.conditions.model_dump(),pump_powers_w=p.pump.pump_powers_w,
+    conditions=RodLaserConditions(**p.conditions.model_dump(exclude_unset=True),pump_powers_w=p.pump.pump_powers_w,
         pump_nm=p.pump.pump_nm,absorption_fraction=p.pump.absorption_fraction,pump_radius_mm=radius)
     result=scan_saved_cavity(SavedCavityStudy(layout=p.layout,gain_uid=p.gain_uid,conditions=conditions))
+    result["resolved_material"]["field_sources"]["pump_nm"]="pump_budget"
     result["resolved_conditions"]=conditions.model_dump()
     result["pump_source"]=p.pump.model_dump()
     result["assumptions"].extend(p.pump.assumptions)

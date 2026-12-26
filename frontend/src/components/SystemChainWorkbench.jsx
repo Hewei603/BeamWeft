@@ -19,10 +19,11 @@ import ModeOverlap from './ModeOverlap';
 import {useMenuAction} from './menuCommands';
 import ChainDock from './ChainDock';
 import {ChainRunCards,PortReadings} from './ChainRunSummary.jsx';
-import {chainRunNotice,runHighlights} from './chainRunSummary';
+import {chainRunNotice} from './chainRunSummary';
 import {formatQuantity,tidyNumbers} from './formatQuantity';
 import ExportHub from './ExportHub';
-import {buildChainBomRows,formatStageMetrics} from './exportEngine';
+import {formatStageMetrics} from './exportEngine';
+import {chainExportSnapshot, exportableDiagram} from './exportSnapshot';
 import {elementRemoval,removeOptic} from './elementRemovalPlan.js';
 import SystemChainCanvas from './SystemChainCanvas';
 import SystemChainOpticalView from './SystemChainOpticalView';
@@ -53,7 +54,9 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const [drawing,setDrawing]=useState('optical');
   const [panel,setPanel]=useState(null);
   const [preset,setPreset]=useState(''),[placementFailure,setPlacementFailure]=useState(null);
-  const [busy,setBusy]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null),[noticeTone,setNoticeTone]=useState(null),[run,setRun]=useState(null);
+  const [busy,setBusy]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null),[noticeTone,setNoticeTone]=useState(null);
+  const [execution,setExecution]=useState(null);
+  const run=execution?.receipt, runGraph=execution?.graph;
   const [loaded,setLoaded]=useState(false),[pendingOpen,setPendingOpen]=useState(null),[attempt,retry]=useState(0);
   const [rawFields,setRawFields]=useState({}),[pendingFields,setPendingFields]=useState({}),[storageError,setStorageError]=useState(false);
   const [undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
@@ -141,13 +144,13 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   function install(record,preserve=false){
     nudgeRef.current=null;
     if(preserve)change(record.graph);else{setGraph(record.graph);setUndo([]);setRedo([]);}
-    setBaseline(record.graph);setHead(record.id);setRawFields({});setPendingFields({});setRun(null);setPorts({});setNotice(null);setNoticeTone(null);
+    setBaseline(record.graph);setHead(record.id);setRawFields({});setPendingFields({});setExecution(null);setPorts({});setNotice(null);setNoticeTone(null);
     select(record.graph.nodes[0]?{node:record.graph.nodes[0].uid,kind:'stage'}:null);setVisited(record.graph.nodes[0]?[record.graph.nodes[0].uid]:[]);
   }
   async function getRun(record,sequence){
     if(!record.last_run?.id)return;
     try{const receipt=await chainsApi.readRun(caseId,record.id,record.last_run.id);if(sequence!==loadSequence.current)return;
-      setRun(receipt);setPorts(previous=>({...previous,...Object.fromEntries(receipt.nodes.map(node=>[node.uid,{outputs:node.outputs||{},chainId:record.id}]))}));}
+      setExecution({receipt,graph:record.graph});setPorts(previous=>({...previous,...Object.fromEntries(receipt.nodes.map(node=>[node.uid,{outputs:node.outputs||{},chainId:record.id}]))}));}
     catch(cause){if(sequence===loadSequence.current)setError(cause);}
   }
   async function openRecord(id){
@@ -275,18 +278,19 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   async function save(execute=false,requireSuccess=false){
     if(requireSuccess)checkFileInputs();
     if(busy||hasPending||issues.length)return;setBusy(execute?'run':'save');setError(null);setNotice(null);setNoticeTone(null);
-    let savedId=head;
+    let savedId=head,savedGraph=baseline;
     try{
       if(dirty||!head){
         const saved=await chainsApi.save(caseId,graph,head);savedId=saved.id;
         const confirmed=await chainsApi.read(caseId,saved.id);
+        savedGraph=confirmed.graph;
         setGraph(confirmed.graph);setBaseline(confirmed.graph);setHead(confirmed.id);
         setNotice(['已保存系统 #' + confirmed.id,'Saved system #' + confirmed.id]);setNoticeTone(null);onSaved?.();
       }
       if(execute){
         const receipt=await chainsApi.run(caseId,savedId);
         const confirmed=await chainsApi.readRun(caseId,savedId,receipt.id);
-        setRun(confirmed);setPorts(Object.fromEntries(confirmed.nodes.map(node=>[node.uid,{outputs:node.outputs||{},chainId:savedId}])));
+        setExecution({receipt:confirmed,graph:savedGraph});setPorts(Object.fromEntries(confirmed.nodes.map(node=>[node.uid,{outputs:node.outputs||{},chainId:savedId}])));
         const outcome=chainRunNotice(confirmed);
         setNotice(outcome.notice);setNoticeTone(outcome.tone);
         if(outcome.tone!=='completed')openDock('results');
@@ -414,7 +418,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       </section>)}
         </div>
       </aside>;
-  const runStale=Boolean(run&&(dirty||hasPending||head!==run.chain_id));
+  const snapshot=chainExportSnapshot({graph,head,dirty,pending:hasPending,run},ui);
+  const runStale=Boolean(run&&!snapshot.run);
   const dockTabs=[
     {key:'results',
       label:runStale?ui('上次仿真结果','Previous simulation results'):ui('仿真结果','Simulation results'),
@@ -427,11 +432,11 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             {busy==='run'?<span className="chain-notice inline">{ui('当前显示上一次完成的结果。','Showing the previous completed result.')}</span>:
               runStale&&<span className="chain-notice inline">{ui('这些结果对应已保存版本。当前改动待复算。','These results belong to the saved revision. Current edits are awaiting a run.')}</span>}
           </div>
-          <ChainRunCards run={run} graph={graph} onOpenStudy={onOpenStudy}/>
+          <ChainRunCards run={run} graph={runGraph} onOpenStudy={onOpenStudy}/>
           <div className="chain-run-nodes">
             {run.nodes.map(receipt=><article key={receipt.uid} className={'chain-run-node '+receipt.status}>
               <header className="chain-run-node-head">
-                <h4>{tidyNumbers(graph.nodes.find(node=>node.uid===receipt.uid)?.label||receipt.uid)} · <span>{stateText(receipt.status,ui)}</span></h4>
+                <h4>{tidyNumbers(runGraph?.nodes.find(node=>node.uid===receipt.uid)?.label||receipt.uid)} · <span>{stateText(receipt.status,ui)}</span></h4>
                 <div className="chain-run-node-links">
                   {receipt.study_run_id&&<button type="button" className="chain-link-button" onClick={()=>onOpenStudy(receipt.study_run_id)}>{ui('打开完整计算记录','Open full calculation record')} #{receipt.study_run_id} ↗</button>}
                   {receipt.revision_id&&<Link className="chain-link-button" to={`/cases/${caseId}?model_revision=${receipt.revision_id}`}>{ui('打开该光路保存版本','Open saved optical section')} #{receipt.revision_id} ↗</Link>}
@@ -517,23 +522,23 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       </div>
       <div className="chain-toolbar-group chain-toolbar-end">
         <ExportHub
-          disabled={!graph.nodes.length}
-          filenameBase={`beamweft-chain-case${caseId}${head ? '-v' + head : ''}${drawing === 'calculation' ? '-wiring' : '-optics'}`}
-          getSvg={() => stageRef.current?.querySelector('.chain-optical-plot svg, .system-chain-canvas > svg')}
-          bomRows={buildChainBomRows(graph)}
+          disabled={!graph.nodes.length || Boolean(busy)}
+          filenameBase={`beamweft-chain-case${caseId}-${snapshot.tag}${drawing === 'calculation' ? '-wiring' : '-optics'}`}
+          getSvg={() => !hasPending && exportableDiagram(stageRef.current?.querySelector('.chain-optical-plot svg, .system-chain-canvas > svg'))}
+          source={snapshot.source}
+          bomRows={snapshot.bomRows}
           jsonPayload={() => ({ graph, rawFields, pendingFields })}
-          jsonFilename={`beamweft-chain-${head || 'draft'}.json`}
+          jsonFilename={`beamweft-chain-${dirty || hasPending ? 'draft' : head || 'draft'}.json`}
           reportBuilder={(svgEl) => {
-            const hl = runHighlights(run, graph);
             const kpis = [
               { label: ui('阶段总数', 'Stages'), value: String(graph.nodes.length) },
-              { label: ui('执行状态', 'Run status'), value: run ? stateText(run.status, ui) : ui('未执行', 'Not run') },
-              ...hl.receivers.map(r => ({
+              { label: ui('执行状态', 'Run status'), value: snapshot.run ? stateText(snapshot.run.status, ui) : ui('无匹配结果', 'No matching run') },
+              ...snapshot.receivers.map(r => ({
                 label: `${r.wavelengthNm ? Number(r.wavelengthNm.toPrecision(6)) + ' nm ' : ''}${ui('接收输出', 'Receiver')}`,
                 value: [formatQuantity(r.energyJ, 'J'), Number.isFinite(r.averagePowerW) ? formatQuantity(r.averagePowerW, 'W') : null, Number.isFinite(r.pulseWidthS) ? formatQuantity(r.pulseWidthS, 's') : null].filter(Boolean).join(' · '),
               })),
             ];
-            const stageReceipts = (run?.nodes || []).map(rn => ({
+            const stageReceipts = (snapshot.run?.nodes || []).map(rn => ({
               label: graph.nodes.find(n => n.uid === rn.uid)?.label || rn.uid,
               status: stateText(rn.status, ui),
               summary: tidyNumbers(rn.summary || ''),
@@ -541,10 +546,10 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             }));
             return {
               title: graph.title || ui('全链路激光系统设计', 'Full-Chain Laser System'),
-              subtitle: head ? `${ui('系统版本', 'System Rev')} #${head}${run ? ` · ${ui('执行', 'Run')} #${run.id}` : ''}` : ui('草稿', 'Draft'),
+              subtitle: snapshot.source,
               svgElement: svgEl,
               kpis,
-              bomRows: buildChainBomRows(graph),
+              bomRows: snapshot.bomRows,
               stageReceipts,
             };
           }}
@@ -604,7 +609,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       ) : drawing==='calculation'?<>
         <div className={'chain-main-stage'+(panel?' with-panel':'')}>
           <div className="chain-drawing">
-            <SystemChainCanvas graph={graph} selection={selection} onSelect={inspect} run={!dirty?run:null} calculationOnly
+            <SystemChainCanvas graph={graph} selection={selection} onSelect={inspect} run={snapshot.run} calculationOnly
               onMoveNode={busy||hasPending?null:(uid,position)=>{
                 const node=graphRef.current.nodes.find(item=>item.uid===uid);if(node)updateNode({...node,position});
               }}/>
@@ -613,7 +618,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         </div>
         <ChainDock tabs={dockTabs} request={dock.request}/>
       </>:<SystemChainOpticalView caseId={caseId} graph={graph} baseline={baseline} revisionId={head}
-        run={run?.chain_id===head?run:null} previousRun={run?.chain_id!==head?run:null}
+        run={run?.chain_id===head?run:null} previousRun={run?.chain_id!==head?run:null} runGraph={runGraph}
         selection={selection} onSelect={inspect} onDragSelect={select} reloadKey={attempt} editingDisabled={!loaded||Boolean(busy)||hasPending}
         panelOpen={Boolean(panel)} draftPending={hasPending} running={busy==='run'}
         dockTabs={dockTabs} dock={dock} nudgeable={nudgeable} focusRange={focusRange}

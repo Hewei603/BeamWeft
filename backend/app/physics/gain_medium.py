@@ -87,6 +87,7 @@ def apply_medium_preset_to_input(data: dict, field_map: dict[str, str], allowed_
         "basis": card.get("basis", ""),
         "fields_applied": applied,
         "fields_overridden": overridden,
+        "reference_signal_nm": card.get("signal_nm"),
         "sources": list(card.get("sources") or []),
     }
     return updated, meta
@@ -135,13 +136,27 @@ def build_resolved_material(p, preset_meta: dict | None = None) -> tuple[str | N
             "sources": list(card.get("sources") or []),
             "constants_used": dict(constants),
         }
+    explicit = getattr(p, "model_fields_set", set())
+    applied = set((enriched_meta or {}).get("fields_applied", ())) - explicit
     resolved = {
         "preset": canonical,
         "requested_preset": getattr(p, "medium_preset", None),
         "constants_used": constants,
+        "field_sources": {
+            key: "derived" if key == "effective_thermo_optic_per_k" else
+                 "preset" if key in applied else "explicit" if key in explicit else "default"
+            for key in constants
+        },
         "basis": (enriched_meta or {}).get("basis") or getattr(p, "basis", ""),
         "sources": list((enriched_meta or {}).get("sources") or []),
     }
+    reference = (enriched_meta or {}).get("reference_signal_nm")
+    if (reference and "emission_cm2" in applied and "signal_nm" in constants
+            and not math.isclose(constants["signal_nm"], reference, rel_tol=1e-12)):
+        resolved["signal_warning"] = (
+            f"信号波长 {constants['signal_nm']:g} nm 与 {canonical} 材料卡的 {reference:g} nm 不同。"
+            "本次试算仍使用参考波长的发射截面，请提供工作波长对应的 emission_cm2。"
+        )
     return canonical, resolved, enriched_meta
 
 

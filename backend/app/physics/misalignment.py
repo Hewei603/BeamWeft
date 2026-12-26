@@ -113,7 +113,8 @@ def _inject_thermal_lens(system, focal_mm, gain_uid=None):
         raise ValueError("注入热透镜的增益元件须为具有正长度的 space 介质段。")
     half = float(rod["length_mm"]) / 2.0
     first_half = {**rod, "uid": f"{rod['uid']}_front", "length_mm": half}
-    second_half = {**rod, "uid": f"{rod['uid']}_rear", "length_mm": half}
+    # The physical entrance stop stays at the front face when inserting the hot lens.
+    second_half = {**rod, "uid": f"{rod['uid']}_rear", "length_mm": half, "clear_aperture": None}
     lens = {"uid": "thermal_lens", "kind": "lens", "name": "Thermal lens", "focal_mm": float(focal_mm)}
     new_elems = [*elems[:idx], first_half, lens, second_half, *elems[idx + 1:]]
     data = system.model_dump(mode="json")

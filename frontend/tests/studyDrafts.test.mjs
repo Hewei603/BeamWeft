@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {StudyDraftShelf, storedStudyForm, studyDraftOrigin, studyFormSlot} from '../src/components/studyDrafts.js';
+import {authoredInputs, StudyDraftShelf, storedStudyForm, studyDraftOrigin, studyFormSlot} from '../src/components/studyDrafts.js';
 import {clearDraft, draftStorageKey, previousDraftKey, readDraft} from '../src/components/projectDraft.js';
 import {inputWidget, isBuiltInProvider, previousBuiltInProvider, providerLabel, sameProvider} from '../src/brand.js';
 
@@ -18,6 +18,20 @@ function storage(t,fail=false) {
 const method={name:'external_solver',provider:'optics-lab',version:'2'};
 const form=token=>({values:{},raw:'{"reading":',revision:7,connections:{layout:{revision_id:7,port:'layout'}},choice:'',token});
 const slot=studyFormSlot(method,studyDraftOrigin({reference:{run_id:17,port:'beam'}}));
+
+test('editing a saved design releases only inherited material constants and leaves the archive untouched',()=>{
+  const design={medium_preset:'Yb:YAG',signal_nm:1030,pump_nm:940,lifetime_us:950};
+  const record={inputs:{design,layout:{id:4}},connections:{layout:{revision_id:4}},authored_aliases:{alternate:true}};
+  assert.deepEqual(authoredInputs(record),{design,alternate:true});
+  const edit=authoredInputs({...record,preset_fields:['design.signal_nm','design.lifetime_us']});
+  assert.deepEqual(edit,{design:{medium_preset:'Yb:YAG',pump_nm:940},alternate:true});
+  edit.design.medium_preset='Ti:Sapphire';
+  assert.equal(record.inputs.design.medium_preset,'Yb:YAG');
+  assert.equal(record.inputs.design.lifetime_us,950);
+  assert.deepEqual(authoredInputs({inputs:design,preset_fields:['signal_nm']}),{
+    medium_preset:'Yb:YAG',pump_nm:940,lifetime_us:950,
+  });
+});
 
 test('saved built-in forms resume under their current provider while other labs and accounts remain distinct',t=>{
   storage(t);

@@ -781,11 +781,35 @@ def preview_connected_study(db, case_id, study, provider, inputs, connections):
     return result
 
 
+def _preset_fields(model, prefix=""):
+    """Capture injected fields before serialization erases their origin."""
+    meta = getattr(model, "_preset_meta", None)
+    if meta:
+        yield from (prefix + key for key in meta.get("fields_applied", ()))
+    for key in model.model_fields_set:
+        child = getattr(model, key)
+        if isinstance(child, BaseModel):
+            yield from _preset_fields(child, prefix + key + ".")
+
+
 def recorded_study_inputs(record, *, resolved=None, varied=()):
     """Rebuild manual inputs without pinning defaults that were derived from a bound state."""
     inputs = record["inputs"] if resolved is None else resolved
     fields = set(record.get("authored_fields", inputs)) | set(varied)
     raw = {k: v for k, v in inputs.items() if k in fields and k not in record.get("connections", {})}
+    # Reapply the card on replay but preserve deliberate sweep overrides. Copy
+    # dictionaries along the path so the original frozen record stays immutable.
+    for path in record.get("preset_fields", ()):
+        *parents, field = path.split(".")
+        target, original = raw, record["inputs"]
+        for key in parents:
+            if not isinstance(target.get(key), dict) or not isinstance(original.get(key), dict):
+                break
+            target[key] = dict(target[key])
+            target, original = target[key], original[key]
+        else:
+            if target.get(field) == original.get(field):
+                target.pop(field, None)
     # A third-party model can accept an input alias or unpack an alternate prescription.
     raw.update(record.get("authored_aliases", {}))
     return raw
@@ -795,12 +819,13 @@ def _prior_inputs(db, case_id, study, provider, run_id):
     content = GeneratedContent.content
     definition = content["definition"]
     row = db.query(definition["name"].as_string(), definition["provider"].as_string(), definition["version"].as_string(),
-                   content["inputs"], content["connections"], content["authored_fields"], content["authored_aliases"], content["solver_receipt"]
+                   content["inputs"], content["connections"], content["authored_fields"], content["authored_aliases"],
+                   content["solver_receipt"], content["preset_fields"]
                    ).filter(GeneratedContent.case_id == case_id, GeneratedContent.id == run_id,
                             GeneratedContent.content_type == "scientific_study").one_or_none()
     if row is None:
         raise ValueError("在当前工程中找不到要复用输入的计算记录。")
-    name, owner, version, inputs, connections, fields, aliases, captured = row
+    name, owner, version, inputs, connections, fields, aliases, captured, preset_fields = row
     if name != study.name or not study.accepts_saved_inputs(provider, owner, version):
         raise ValueError("当前方法未声明兼容这份记录的输入定义、单位和参考面。请核对历史输入后建立新的计算。")
     if not isinstance(inputs, dict):
@@ -810,7 +835,8 @@ def _prior_inputs(db, case_id, study, provider, run_id):
     if (fields is not None and (not isinstance(fields, list) or not all(isinstance(key, str) for key in fields))
             or (aliases is not None and not isinstance(aliases, dict))):
         raise ValueError("历史记录中的手动输入信息不完整，无法还原原设置。请核对参数后另行计算。")
-    record = {"inputs":inputs, "connections":connections or {}, "authored_aliases":aliases or {}}
+    record = {"inputs":inputs, "connections":connections or {}, "authored_aliases":aliases or {},
+              "preset_fields":preset_fields or []}
     if fields is not None:
         record["authored_fields"] = fields
     origin = {"run_id":run_id, "name":name, "provider":owner, "version":version}
@@ -869,6 +895,10 @@ def run_study(bind, case_id, study, provider, args, task_id=None, *, connections
         captured = study_solver_receipt(study, provider, inputs=validated)
         identity = [study.name, provider, study.version, solver_cache_key(captured), inputs]
         authored = {}
+        preset_fields = sorted(_preset_fields(validated))
+        if preset_fields:
+            authored["preset_fields"] = preset_fields
+            identity.append({"preset_fields": preset_fields})
         if prior is not None:
             different = [k for k,v in prior["inputs"].items() if k not in inputs or not _same_saved_values(v, inputs[k])]
             if different:
@@ -903,10 +933,14 @@ def run_study(bind, case_id, study, provider, args, task_id=None, *, connections
             available = _available(study, output, conditions, assessments)
         except ValueError as exc:
             raise StudyFailure(f"「{study.title}」的输出与方法声明不一致（{provider_display_name(provider)}，v{study.version}）。{exc}") from exc
+        summary = numerical_input_summary(inputs, study.describe(provider)["inputs"], authored=raw, connections=recipe)
+        for item in summary:
+            if item["field"] in preset_fields:
+                item["origin"] = "材料预设"
         record = GeneratedContent(case_id=case_id, content_type="scientific_study", operation_key=key,
                                   content={"summary": study.title, "definition": study.describe(provider), "solver_receipt":captured,
                                            "inputs": inputs, "output": output, **authored,
-                                           "input_summary": numerical_input_summary(inputs, study.describe(provider)["inputs"], authored=raw, connections=recipe),
+                                           "input_summary": summary,
                                            "connections": recipe, "available_outputs": available,
                                            **({"originals": list(originals.values())} if originals else {}),
                                            **({"project_evidence": origins} if origins else {}),

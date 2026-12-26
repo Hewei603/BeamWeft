@@ -44,6 +44,8 @@ class Fact(StrictInput):
 class Finish(StrictInput):
     status: Literal["completed", "partial", "needs_input", "unsupported"]
     summary: str = Field(min_length=1, max_length=16000)
+    explanation_only: bool = Field(default=False, strict=True, exclude_if=lambda value: not value,
+        description="True only for a conceptual or help answer with no requested computation, measurement, or project change.")
     findings: list[str] = Field(default_factory=list, max_length=30)
     facts: list[Fact] = Field(default_factory=list, max_length=50)
     assumptions: list[str] = Field(default_factory=list, max_length=30)

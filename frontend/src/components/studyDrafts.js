@@ -4,6 +4,27 @@ import {sourceKey} from './studyConnections.js';
 
 const changes=new EventTarget();
 
+// Remove only documented card defaults. A calibrated value can equal a
+// reference value, and older records cannot tell us which one it was.
+export function authoredInputs(record) {
+  const keys=record.authored_fields || Object.keys(record.inputs);
+  const inputs=Object.fromEntries(keys.filter(key=>Object.hasOwn(record.inputs,key) && !record.connections?.[key])
+    .map(key=>[key,record.inputs[key]]));
+  for(const path of Array.isArray(record.preset_fields) ? record.preset_fields : []) {
+    if(typeof path!=='string')continue;
+    const parts=path.split('.'), field=parts.pop();
+    let parent=inputs;
+    for(const key of parts) {
+      const child=Object.hasOwn(parent,key) && parent[key];
+      if(!child || typeof child!=='object' || Array.isArray(child)) {parent=null;break;}
+      parent[key]={...child};
+      parent=parent[key];
+    }
+    if(parent)delete parent[field];
+  }
+  return {...inputs,...record.authored_aliases};
+}
+
 // A source handoff can be resumed without reusing inputs that belonged to another
 // file, project version or output. Labels and computed payloads are not identities.
 export function studyDraftOrigin(request) {

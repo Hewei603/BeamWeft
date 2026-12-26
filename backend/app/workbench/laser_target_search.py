@@ -2,6 +2,7 @@
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
+from ..physics.gain_medium import PRESET_TO_THERMAL_FIELDS, build_resolved_material
 from ..study_api import Port, StrictInput, Study
 from .thermo_laser_study import CoupledLaserScan, run_coupled_scan
 from .project_outputs import OUTGOING_POWER, at_wavelength
@@ -34,12 +35,17 @@ class LaserTargets(StrictInput):
     max_evaluations_per_candidate: int = Field(default=7,ge=3,le=12,title="每套几何最多调泵次数")
     candidates: list[CavityCandidate] = Field(default_factory=list,max_length=6,title="指定候选（留空时从起始设计生成）")
 
-    @field_validator("design", mode="before")
+    @field_validator("design", mode="wrap")
     @classmethod
-    def apply_design_overrides(cls, value):
+    def apply_design_overrides(cls, value, handler):
         if isinstance(value, dict):
-            return {**initial_design().model_dump(), **value}
-        return value
+            # Keep the published starting geometry. Its example material and source
+            # must not displace a requested card or a measured value.
+            excluded = set(PRESET_TO_THERMAL_FIELDS.values()) | {"basis"} if value.get("medium_preset") else set()
+            design = handler({**initial_design().model_dump(exclude_unset=True, exclude=excluded), **value})
+            design.model_fields_set.intersection_update(value)
+            return design
+        return handler(value)
 
     @model_validator(mode="after")
     def range_order(self):
@@ -62,6 +68,11 @@ def design_candidates(p):
 
 
 def search_laser_targets(p):
+    preset, material, applied = build_resolved_material(p.design, p.design._preset_meta)
+    signal_warning = material.get("signal_warning")
+    # The starting geometry belongs to the search, not to the standalone scan.
+    # Keep it frozen while retaining the distinction between card and overrides.
+    design = p.design.model_dump(exclude=set((applied or {}).get("fields_applied", ())) - p.design.model_fields_set)
     keys = ("status","publishable","output_w","pulse_energy_mj","pulse_fwhm_ns","output_m2","thermal_focal_mm",
             "stability_half_trace","residual","iterations","message","rate_warnings")
     rows, records = [], []
@@ -94,7 +105,7 @@ def search_laser_targets(p):
                     lo,hi = max(zip(points,points[1:]),key=lambda ab:ab[1]-ab[0])
                     pump = (lo+hi)/2
             try:
-                setup = CoupledLaserScan.model_validate({**p.design.model_dump(),**geometry,"pump_powers_w":[pump]})
+                setup = CoupledLaserScan.model_validate({**design,**geometry,"pump_powers_w":[pump]})
                 solved = run_coupled_scan(setup)["rows"][0]
             except ValueError as exc:
                 history.append({"pump_w":pump,"status":"invalid_geometry","message":str(exc)})
@@ -106,7 +117,7 @@ def search_laser_targets(p):
             quality_ok = solved.get("output_m2") is not None and solved["output_m2"] <= p.max_m2
             close = error is not None and error <= p.power_tolerance
             within = value is not None and (value >= target if p.target_kind == "minimum" else close)
-            passed = bool(within and width_ok and quality_ok)
+            passed = bool(within and width_ok and quality_ok and not signal_warning)
             if passed and q_switched and solved.get("power_waveform") is not None:
                 verified_waveforms[(index,pump)] = solved["power_waveform"]
             history.append({**data,"pump_w":pump,"target_relative_error":error,"meets_targets":passed})
@@ -126,7 +137,9 @@ def search_laser_targets(p):
     accepted = [r for r in rows if r.get("meets_targets")]
     winner = min(accepted,key=lambda r:r["pump_w"]) if accepted else None
     return {"status":"completed" if winner else "partial","rows":rows,"candidate_history":records,
-            "wavelength_nm":p.design.signal_nm,
+            "wavelength_nm":p.design.signal_nm, "medium_preset":preset, "resolved_material":material,
+            **({"warnings":[signal_warning + " 未自动推荐候选。"]} if signal_warning else {}),
+            **({"medium_preset_applied":applied} if applied else {}),
             "power_waveform":verified_waveforms.get((winner["candidate"],winner["pump_w"])) if winner else None,
             "cw_output_w":winner["output_w"] if winner and not q_switched else None,
             "winner":winner,"matching_candidates":len(accepted),"evaluations":sum(r["evaluations"] for r in rows),
@@ -134,7 +147,7 @@ def search_laser_targets(p):
                              "pump_powers_w":[winner["pump_w"]]} if winner else None,
             "summary":f"{len(rows)} 套几何中 {len(accepted)} 套满足能量或功率、脉宽及主横模质量的设定条件。"
                       + ("推荐达标候选中入射泵浦最低的一组。" if winner else "本轮有界搜索没有找到全部达标的候选。"),
-            "assumptions":[p.design.basis, "候选按有限参数范围比较；输出 M² 属于圆对称腔的主横模，调 Q 采用峰值时刻增益。",
+            "assumptions":[p.design.basis or material["basis"], "候选按有限参数范围比较；输出 M² 属于圆对称腔的主横模，调 Q 采用峰值时刻增益。",
                            "每次调泵均重新求解腔模、热源及速率方程；返回各次残差及终止依据。"]}
 
 
