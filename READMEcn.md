@@ -4,8 +4,8 @@
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-beamweft.com-0ea5e9.svg)](https://beamweft.com/)
-[![Agent Toolkit](https://img.shields.io/badge/AI_Agent_Toolkit-MCP_%2F_CLI_%E2%86%97-8b5cf6.svg)](https://github.com/Hewei603/BeamWeft-toolkit)
-[![Benchmarks](https://img.shields.io/badge/Benchmarks-beamweft--benchmarks-10b981.svg)](https://github.com/Hewei603/beamweft-benchmarks)
+[![Agent Toolkit](https://img.shields.io/badge/AI_Agent_Toolkit-MCP_%2F_CLI_%E2%86%97-8b5cf6.svg)](https://github.com/Tundracally/BeamWeft-toolkit)
+[![Benchmarks](https://img.shields.io/badge/Benchmarks-beamweft--benchmarks-10b981.svg)](https://github.com/Tundracally/beamweft-benchmarks)
 
 **开源确定性激光与光学系统全链路仿真工作台及 AI Agent 物理引擎（Apache-2.0）。**
 
@@ -13,15 +13,15 @@
 
 | 模块 | 简介 | 直达入口 |
 | --- | --- | --- |
-| **桌面 / 网页工作台** | 自由实验台、多级 `SystemChain` 整机链、64 项物理求解器、曜石暗/陶瓷亮双主题（本仓库） | [免费下载 Windows x64 安装包](https://github.com/Hewei603/BeamWeft/releases/latest) · [官网与在线计算器](https://beamweft.com/) |
-| **AI 工具箱（MCP + CLI + Skill）** | 将同一套 64 项求解器与出版级绘图封装为 **13 项对称 MCP/CLI 工具**，免费一键接入 Antigravity / Codex / Claude Code / WorkBuddy / TRAE / DeepSeek | **[直达 `BeamWeft-toolkit` 仓库 →](https://github.com/Hewei603/BeamWeft-toolkit)** · [免费下载 `.pyz`](https://github.com/Hewei603/BeamWeft/releases/latest) · [一键配置页](https://beamweft.com/skills/beamweft-agent-toolkit/) |
-| **独立数值基准验证** | 对标 reZonator 2、Manley–Rowe 守恒、被动调 Q 能量平衡、GNLSE 孤子与 12 站位 HeNe 实测的公开复现脚本 | [直达 `beamweft-benchmarks` 仓库 →](https://github.com/Hewei603/beamweft-benchmarks) |
+| **桌面 / 网页工作台** | 自由实验台、多级 `SystemChain` 整机链、64 项物理求解器、曜石暗/陶瓷亮双主题（本仓库） | [免费下载 Windows x64 安装包](https://github.com/Tundracally/BeamWeft/releases/latest) · [官网与在线计算器](https://beamweft.com/) |
+| **AI 工具箱（MCP + CLI + Skill）** | 将同一套 64 项求解器与出版级绘图封装为 **13 项对称 MCP/CLI 工具**，免费一键接入 Antigravity / Codex / Claude Code / WorkBuddy / TRAE / DeepSeek | **[直达 `BeamWeft-toolkit` 仓库 →](https://github.com/Tundracally/BeamWeft-toolkit)** · [免费下载 `.pyz`](https://github.com/Tundracally/BeamWeft/releases/latest) · [一键配置页](https://beamweft.com/skills/beamweft-agent-toolkit/) |
+| **独立数值基准验证** | 对标 reZonator 2、Manley–Rowe 守恒、被动调 Q 能量平衡、GNLSE 孤子与 12 站位 HeNe 实测的公开复现脚本 | [直达 `beamweft-benchmarks` 仓库 →](https://github.com/Tundracally/beamweft-benchmarks) |
 
-> **快捷跳转**：你也可以直接在上方文件列表中点击 [`toolkit`](https://github.com/Hewei603/BeamWeft-toolkit) 子模块一步跳转至 AI 工具箱仓库；使用 `git clone --recursive https://github.com/Hewei603/BeamWeft.git` 可一次性拉取主工作台与工具箱全部源码。
+> **快捷跳转**：你也可以直接在上方文件列表中点击 [`toolkit`](https://github.com/Tundracally/BeamWeft-toolkit) 子模块一步跳转至 AI 工具箱仓库；使用 `git clone --recursive https://github.com/Tundracally/BeamWeft.git` 可一次性拉取主工作台与工具箱全部源码。
 
 BeamWeft 将交互式**自由实验台**（单程、驻波腔、共面环形腔，配备 6 大类 27 种商用光学器件可视化面板、双模式连续滑拖参数条、一键旁路/泵浦耦合、可复用自定义组合与曜石暗/陶瓷亮双主题）和多段**全链路整机（`SystemChain`）**统一在 **64 项确定性双精度物理求解器** 与可编辑 `.beamweft` 工程文件之上。
 
-[官网与免费在线计算器](https://beamweft.com/) · [下载免费 Windows x64 安装包](https://github.com/Hewei603/BeamWeft/releases/latest) · [**AI 工具箱仓库 (MCP/CLI) ↗**](https://github.com/Hewei603/BeamWeft-toolkit) · [独立数值基准](https://github.com/Hewei603/beamweft-benchmarks) · [使用指南](docs/GUIDE_V2.md) · [物理模型与边界说明](docs/WORKBENCH.md) · [更新日志](CHANGELOG.md)
+[官网与免费在线计算器](https://beamweft.com/) · [下载免费 Windows x64 安装包](https://github.com/Tundracally/BeamWeft/releases/latest) · [**AI 工具箱仓库 (MCP/CLI) ↗**](https://github.com/Tundracally/BeamWeft-toolkit) · [独立数值基准](https://github.com/Tundracally/beamweft-benchmarks) · [使用指南](docs/GUIDE_V2.md) · [物理模型与边界说明](docs/WORKBENCH.md) · [更新日志](CHANGELOG.md)
 
 ## 独立数值基准验证
 
@@ -38,12 +38,12 @@ BeamWeft 将交互式**自由实验台**（单程、驻波腔、共面环形腔�
 ## 快速开始
 
 ### 方式 1：直接下载免费预编译 Windows x64 客户端（免配环境）
-前往 [GitHub Releases](https://github.com/Hewei603/BeamWeft/releases/latest) 或 [beamweft.com](https://beamweft.com/#downloads) 下载 `BeamWeft-Setup-x64.exe`，双击安装即可本地离线使用全部 64 项求解器，无需许可证或登录。
+前往 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 或 [beamweft.com](https://beamweft.com/#downloads) 下载 `BeamWeft-Setup-x64.exe`，双击安装即可本地离线使用全部 64 项求解器，无需许可证或登录。
 
 ### 方式 2：免费接入 AI 工具箱（MCP + CLI + Skill）
 把全部 64 项求解器与出版级绘图装进 Antigravity、Codex、Claude Code、WorkBuddy、TRAE 或 DeepSeek：
-- 查看源码与文档：**[github.com/Hewei603/BeamWeft-toolkit ↗](https://github.com/Hewei603/BeamWeft-toolkit)**
-- 从 [Releases](https://github.com/Hewei603/BeamWeft/releases/latest) 下载 `BeamWeft-Agent.pyz` 后一行接入：
+- 查看源码与文档：**[github.com/Tundracally/BeamWeft-toolkit ↗](https://github.com/Tundracally/BeamWeft-toolkit)**
+- 从 [Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `BeamWeft-Agent.pyz` 后一行接入：
   ```powershell
   py -3 .\BeamWeft-Agent.pyz --agent antigravity   # 可选：codex | claude | workbuddy | trae | deepseek | other
   ```
