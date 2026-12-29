@@ -1,0 +1,12 @@
+{
+  "name": "beamweft-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:scene": "esbuild tools/one-beam-stage.js --bundle --format=esm --target=es2022 --minify --legal-comments=eof --outfile=assets/hero/one-beam-renderer.js"
+  },
+  "devDependencies": {
+    "three": "0.187.0",
+    "esbuild": "0.25.12"
+  }
+}

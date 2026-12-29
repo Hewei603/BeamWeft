@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weft Agent 与外部 MCP · BeamWeft</title>
+  <meta name="description" content="从 Windows 安装目录将 BeamWeft 接入 Codex、Claude Code 等 MCP 宿主。选择同一工程，验证计算与版本同步，在无界面模式下操作资料库。">
+  <link rel="canonical" href="https://beamweft.com/docs/agent-toolkit/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">Weft Agent 与外部 MCP</span><span data-lang="en">Weft Agent and MCP</span></nav>
+      <h1><span data-lang="zh">Weft Agent 与外部 MCP</span><span data-lang="en">Weft Agent and MCP</span></h1>
+      <p class="docs-lead"><span data-lang="zh">使用 Codex 或 Claude Code 时，接入随 BeamWeft 安装的 MCP 服务即可。想直接在工作台里提问，跳到<a href="#desktop-agent">设置 Weft Agent</a>。两种方式都能读取同一份已保存工程。</span><span data-lang="en">Connect Codex or Claude Code using the MCP server included with BeamWeft. To work in the side panel, go to <a href="#desktop-agent">Set up Weft Agent</a>. Both paths use the same saved project.</span></p>
+
+      <h2 id="shared"><span data-lang="zh">1. 找到本机入口</span><span data-lang="en">1. Find the local launcher</span></h2>
+      <p><span data-lang="zh">先<a href="/docs/quickstart/#installation">安装 BeamWeft</a>。打开工程，在模型设置的「外部 Agent · MCP」中复制本机配置，或在 PowerShell 中运行下面的命令查看配置。自选安装目录时，请把引号内的路径换成实际路径。</span><span data-lang="en"><a href="/docs/quickstart/#installation">Install BeamWeft</a>. In an open project, copy the local configuration from Model settings → External Agent · MCP. You can also print it in PowerShell. Replace the quoted path if you chose a different installation folder.</span></p>
+      <pre><code>&amp; "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --config</code></pre>
+      <p><span data-lang="zh">这条命令只显示配置。外部助手使用自己的模型，可能把读到的工程数据发送给模型服务商。请选择可信的宿主。</span><span data-lang="en">This command only prints the configuration. Choose a trusted host. It uses its own model and may send project data to that provider.</span></p>
+      <h2 id="register"><span data-lang="zh">2. 选择一个宿主</span><span data-lang="en">2. Register with one host</span></h2>
+      <div class="doc-tabs"><div class="doc-tablist" role="tablist"><button type="button" role="tab" aria-selected="true">Codex</button><button type="button" role="tab" aria-selected="false">Claude Code</button><button type="button" role="tab" aria-selected="false"><span data-lang="zh">手动配置</span><span data-lang="en">Manual setup</span></button></div>
+      <div class="doc-tabpanel" role="tabpanel"><p><span data-lang="zh">确认能在 PowerShell 运行 <code>codex.exe</code>。下面的命令会将 <code>beamweft-workbench</code> 添加到宿主的用户配置。</span><span data-lang="en">Check that PowerShell can run <code>codex.exe</code>. This command adds <code>beamweft-workbench</code> to the host’s user configuration.</span></p><pre><code>&amp; "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --register codex</code></pre></div>
+      <div class="doc-tabpanel" role="tabpanel" hidden><p><span data-lang="zh">确认能在 PowerShell 运行 <code>claude.exe</code>。下面的命令会将 <code>beamweft-workbench</code> 添加到宿主的用户配置。</span><span data-lang="en">Check that PowerShell can run <code>claude.exe</code>. This command adds <code>beamweft-workbench</code> to the host’s user configuration.</span></p><pre><code>&amp; "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --register claude</code></pre></div>
+      <div class="doc-tabpanel" role="tabpanel" hidden><ol>
+      <li><span data-lang="zh">在宿主的 MCP 设置中添加本机 <code>stdio</code> 服务，名称填 <code>beamweft-workbench</code>。</span><span data-lang="en">Add a local <code>stdio</code> server named <code>beamweft-workbench</code> in the MCP settings of your host.</span></li>
+      <li><span data-lang="zh">命令选择安装目录下的 <code>BeamWeft-MCP.exe</code>，参数留空。</span><span data-lang="en">Set the command to the installed <code>BeamWeft-MCP.exe</code> and leave arguments empty.</span></li>
+      <li><span data-lang="zh">若宿主接受 <code>mcpServers</code> 格式，可把上一步输出的服务条目并入现有配置，保留其他服务。</span><span data-lang="en">If the host accepts <code>mcpServers</code>, merge the entry printed above into your existing configuration and keep other servers intact.</span></li>
+      </ol></div></div>
+      <p><span data-lang="zh">保存配置后重新打开宿主。若找不到命令行工具或已存在同名服务，请切换到「手动配置」核对路径。</span><span data-lang="en">Reopen the host after saving. If the command-line client is missing or a server with this name already exists, check the path under Manual setup.</span></p>
+      <h2 id="verify"><span data-lang="zh">3. 先确认连到了哪个工程</span><span data-lang="en">3. Verify the workspace and project</span></h2>
+      <div class="admon"><p><span data-lang="zh">“看看我在 BeamWeft 里开了哪些工程，分别叫什么。先别动它们。”</span><span data-lang="en">“Which projects do I have open in BeamWeft? Just list their names for now.”</span></p></div>
+      <p><span data-lang="zh">检查 <code>beamweft_workspaces</code> 的结果中是否有 <code>mode=live</code>。只看到工具列表时，还没有实际读取工程。首次连接可能需要几秒钟。</span><span data-lang="en">Look for <code>mode=live</code> in the response from <code>beamweft_workspaces</code>. Listing tools alone does not open a project. The first connection can take a few seconds.</span></p>
+      <ul>
+      <li><span data-lang="zh"><code>library</code> 是资料库，能列出已保存的工程，也能新建工程。</span><span data-lang="en"><code>library</code> contains saved projects and allows new ones.</span></li>
+      <li><span data-lang="zh"><code>document</code> 对应单独打开的 <code>.beamweft</code> 文件。先核对文件名，两个工作区可以有同号工程。</span><span data-lang="en"><code>document</code> refers to an open <code>.beamweft</code> file. Check the filename. Different workspaces can have the same project number.</span></li>
+      </ul>
+      <h2 id="first-run"><span data-lang="zh">4. 看一次修改和复算</span><span data-lang="en">4. Watch an edit and a calculation</span></h2>
+      <p><span data-lang="zh">在桌面打开一份<a href="/assets/workbench-2/Yb-YAG-1030.beamweft" download>折叠腔与中继示例</a>的副本，先保存当前方案。确认助手选中这份副本，再试试下面的说法。</span><span data-lang="en">Open a copy of the <a href="/assets/workbench-2/Yb-YAG-1030.beamweft" download>folded cavity and relay example</a> in BeamWeft. Save the model and check that the assistant selected this copy, then try this request.</span></p>
+      <div class="admon"><p><span data-lang="zh">“把中继最后那片透镜的焦距加长 2 mm，存一版跑一下，看看末端光斑变化了多少。”</span><span data-lang="en">“Increase the focal length of the last relay lens by 2 mm, save a new version and run it. How much did the spot size at the end change?”</span></p></div>
+      <p><span data-lang="zh">在宿主的授权提示里核对工程和参数。回到工作台查看变更位置、整机版本和计算状态，再对照同一观察面、同一轴向的光斑读数。若某段没有算完，先查对应节点的原因。</span><span data-lang="en">Review the project and parameters in your host’s approval prompt. In BeamWeft, check the changed optic, system revision and calculation status. Compare the same axis at the same observation plane. If a stage is incomplete, inspect its diagnostics first.</span></p>
+      <figure class="doc-figure"><img src="/assets/workbench-2/shared-mcp.png" alt="MCP · L2 · 102 → 100 mm" loading="lazy" decoding="async"><figcaption><span data-lang="zh">另一个双透镜示例中，外部助手把 L2 从 102 mm 调回 100 mm。开启跟拍可定位元件，手动移动视角即可接管。</span><span data-lang="en">In a separate two-lens example, the host restored L2 from 102 mm to 100 mm. Follow locates the edited component. Move the camera to take control.</span></figcaption></figure>
+      <h2 id="headless"><span data-lang="zh">无界面运行与文件保存</span><span data-lang="en">Headless runs and file persistence</span></h2>
+      <p><span data-lang="zh">没有桌面窗口时，首次查询工作区会按需启动本机资料库。<code>headless=true</code> 表示由后台进程提供服务。默认空闲 10 分钟后退出，下次调用可重连。如果只看到独立文档，查询工作区时传 <code>open_library=true</code>。</span><span data-lang="en">When the app is closed, the first workspace query can start the local library on demand. <code>headless=true</code> indicates a background process. It exits after 10 idle minutes by default and reconnects on the next call. If only documents are listed, pass <code>open_library=true</code> when querying workspaces.</span></p>
+      <p><span data-lang="zh">资料库自动保存工程记录。要把变更写回单独的 <code>.beamweft</code> 文件，先在桌面打开它，核对文档工作区，再明确要求写回。未保存的画布草稿仅在当前编辑器中可见。</span><span data-lang="en">The library persists project records automatically. To update a standalone <code>.beamweft</code> file, open it on the desktop, verify its document workspace and explicitly request a file save. Unsaved canvas drafts remain local to the editor.</span></p>
+      <h2 id="desktop-agent"><span data-lang="zh">设置 Weft Agent</span><span data-lang="en">Set up Weft Agent</span></h2>
+      <p><span data-lang="zh">在右侧 Weft Agent 打开「模型设置」，选择模型 API 服务。点输入框下方的「＋」上传附件、引用已归档资料或打开工作区。启用项目文件夹后可加入实验笔记、元件表和测量数据。模型服务可能收到任务相关材料。</span><span data-lang="en">Open Model settings in the Weft Agent panel and choose a model API provider. Use + to attach files, cite archived material or open the workspace. Enable a project folder for notes, component lists and measurements. Relevant material may be sent to the model provider.</span></p>
+      <div class="admon"><p><span data-lang="zh">“帮我跑一下，看看光过了后面这两片镜子，光斑变大了还是变小了？”</span><span data-lang="en">“Can you run this and see if the spot gets bigger or smaller after those last two lenses?”</span></p></div>
+      <figure class="doc-figure"><img src="/assets/workbench-2/weft-agent.png" alt="Weft Agent · Yb:YAG" loading="lazy" decoding="async"><figcaption><span data-lang="zh">在原始中继示例中，入口与第二片透镜后 100 mm 处的切向半径均约 0.4171 mm，弧矢半径均约 0.4438 mm。顶部能量读数来自连续光的 1 ns 积分窗。</span><span data-lang="en">In the original example, the relay entrance and a plane 100 mm after lens two both have radii of about 0.4171 mm tangentially and 0.4438 mm sagittally. The energy readout integrates 1 ns of continuous output.</span></figcaption></figure>
+      <p><span data-lang="zh">「本轮设置」可调整权限和用量预算。运行中可以「补充本轮」，结束后展开记录核对工具输入、输出和用量。工程导出前请归档需要随文件带走的资料。</span><span data-lang="en">Use Task settings to adjust permissions or a token budget. Steer an active task and expand its record to check inputs, outputs and usage. Archive the files you want to include before exporting a project.</span></p>
+      <h2 id="mcp-table"><span data-lang="zh">MCP 调用顺序</span><span data-lang="en">MCP operations</span></h2>
+      <div class="doc-table-wrap"><table class="doc-table">
+<thead><tr><th><span data-lang="zh">操作</span><span data-lang="en">Action</span></th><th><span data-lang="zh">工具</span><span data-lang="en">Tool</span></th><th><span data-lang="zh">要点</span><span data-lang="en">What to check</span></th></tr></thead>
+<tbody>
+<tr><td><span data-lang="zh">连接</span><span data-lang="en">Connect</span></td><td><code>beamweft_workspaces</code></td><td><span data-lang="zh">选定 <code>workspace_id</code>。</span><span data-lang="en">Select a <code>workspace_id</code>.</span></td></tr>
+<tr><td><span data-lang="zh">定位</span><span data-lang="en">Inspect</span></td><td><code>beamweft_cases</code><br><code>beamweft_case</code></td><td><span data-lang="zh">在选定工作区找到 <code>case_id</code>，回读工程的 <code>version</code>、光路修订和整机编号。</span><span data-lang="en">Find the <code>case_id</code> within that workspace and read the project <code>version</code>, optical revision and chain ID.</span></td></tr>
+<tr><td><span data-lang="zh">新建</span><span data-lang="en">Create</span></td><td><code>beamweft_create_case</code></td><td><span data-lang="zh">仅在资料库中使用。成功后立即保存。</span><span data-lang="en">Library only. Creates a persistent record.</span></td></tr>
+<tr><td><span data-lang="zh">查参数</span><span data-lang="en">Inspect inputs</span></td><td><code>beamweft_tools</code></td><td><span data-lang="zh">传操作名 <code>name</code> 查参数与 <code>preferred_tool</code>。</span><span data-lang="en">Pass <code>name</code> to inspect inputs and <code>preferred_tool</code>.</span></td></tr>
+<tr><td><span data-lang="zh">试算</span><span data-lang="en">Try</span></td><td><code>beamweft_try</code></td><td><span data-lang="zh">读取、计算或另存候选方案。可能追加记录，保留主光路。</span><span data-lang="en">Read, calculate or save a variant. This can append records while preserving the main design.</span></td></tr>
+<tr><td><span data-lang="zh">正式修改</span><span data-lang="en">Edit</span></td><td><code>beamweft_call</code></td><td><span data-lang="zh">写入主光路、整机或执行需要写入权限的操作。</span><span data-lang="en">Edit a design or system, or run an operation requiring write access.</span></td></tr>
+<tr><td><span data-lang="zh">翻页</span><span data-lang="en">Page</span></td><td><code>beamweft_page</code></td><td><span data-lang="zh">用 <code>page_id</code> 和 <code>offset=next_offset</code> 接续，直到 <code>next_offset</code> 为空。</span><span data-lang="en">Pass <code>page_id</code> and <code>offset=next_offset</code> until <code>next_offset</code> is null.</span></td></tr>
+<tr><td><span data-lang="zh">文件写回</span><span data-lang="en">Save file</span></td><td><code>beamweft_save_document</code></td><td><span data-lang="zh">仅用于明确要求写回的已打开独立文档。</span><span data-lang="en">Use only when asked to save an open standalone file.</span></td></tr>
+</tbody></table></div>
+      <p><span data-lang="zh">试算和正式修改都要传 <code>workspace_id</code>、<code>case_id</code>、<code>version</code>、<code>name</code> 和 <code>arguments</code>。修改主光路要提供对应的 <code>base_revision_id</code>，修改已有整机要提供 <code>parent_id</code>。运行时按 <code>chain_id</code> 选择整机。</span><span data-lang="en">Both trial and edit calls require <code>workspace_id</code>, <code>case_id</code>, <code>version</code>, <code>name</code> and <code>arguments</code>. Pass <code>base_revision_id</code> for an optical edit and <code>parent_id</code> for a system edit. Run the system specified by <code>chain_id</code>.</span></p>
+      <h2 id="troubleshooting"><span data-lang="zh">连接与恢复</span><span data-lang="en">Connection and recovery</span></h2>
+      <ul>
+      <li><span data-lang="zh"><strong>找不到服务。</strong> 检查安装路径、宿主是否重新加载、命令参数是否为空。若环境中有 <code>BEAMWEFT_MCP_ENABLED=0</code>，本机接入已被禁用。</span><span data-lang="en"><strong>Missing server.</strong> Check the launcher path, reload the host and verify that arguments are empty. <code>BEAMWEFT_MCP_ENABLED=0</code> disables local access.</span></li>
+      <li><span data-lang="zh"><strong>找不到工程。</strong> 核对工作区类型和文件名。独立文档关闭后要重新打开。自定义数据目录时，宿主与桌面需使用相同的 <code>BEAMWEFT_DATA_DIR</code>。</span><span data-lang="en"><strong>Missing project.</strong> Verify the workspace type and filename. Reopen a closed document. If you set a custom <code>BEAMWEFT_DATA_DIR</code>, both processes must use it.</span></li>
+      <li><span data-lang="zh"><strong>版本冲突 409。</strong> 重新读取保存的工程，核对最近改动后再决定如何合并。直接替换版本号可能覆盖他人的修改。</span><span data-lang="en"><strong>Conflict 409.</strong> Read the saved project again and reconcile recent changes. Simply replacing the version number risks overwriting edits.</span></li>
+      <li><span data-lang="zh"><strong>超时或分页过期。</strong> 先核对操作记录。原样重试试算或正式修改时可复用原 <code>request_id</code>。新建工程和写回文件没有这项保护。分页过期后从记录回读结果。</span><span data-lang="en"><strong>Timeout or expired page.</strong> Check the operation log first. Reuse the original <code>request_id</code> only for an identical trial or edit. Creation and file saves lack this safeguard. Read expired results from saved records.</span></li>
+      </ul>
+      <p><span data-lang="zh"><a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/MCP.md">源码接入说明</a> · <a href="/docs/architecture/#overview">共享工作台架构</a></span><span data-lang="en"><a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/MCP.md">Source setup</a> · <a href="/docs/architecture/#overview">Shared workbench architecture</a></span></p>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BeamWeft 技术文档与手册 · Documentation Center (v2.0.0)</title>
+  <meta name="description" content="BeamWeft v2.0.0 官方技术文档与用户手册：涵盖新手快速开始、自由实验台操作指南、多级整机系统链、物理符号约定、65 项确定性求解器参考手册、外部 MCP 接入与排障指南。">
+  <link rel="canonical" href="https://beamweft.com/docs/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <span data-lang="zh">技术文档</span><span data-lang="en">Documentation</span></nav>
+
+      <h1><span data-lang="zh">BeamWeft 技术文档</span><span data-lang="en">BeamWeft Documentation</span></h1>
+      <p class="docs-lead"><span data-lang="zh">BeamWeft 2.0.0 使用手册。学习独立谐振腔、多级整机、工作区和 Weft Agent，并按输入和单位查找 65 项物理方法。</span><span data-lang="en">BeamWeft 2.0.0 guides to resonators, multi-stage systems, project folders and Weft Agent, plus input fields and units for 65 physics studies.</span></p>
+
+      <h2 id="start-by-task"><span data-lang="zh">按任务选择入口</span><span data-lang="en">Start by Task</span></h2>
+      <div class="doc-grid-3">
+        <a class="doc-card" href="/docs/quickstart/">
+          <span class="doc-card-tag">GET STARTED</span>
+          <h3><span data-lang="zh">首次使用：搭建第一个谐振腔</span><span data-lang="en">First Model: Two-Mirror Cavity</span></h3>
+          <p><span data-lang="zh">安装桌面版，打开钛宝石四镜 Z 形腔，检查两轴稳定性和束腰，保存与导出工程。</span><span data-lang="en">Install BeamWeft, open the Ti:sapphire Z cavity, check stability and waists on both axes, then save and export the project.</span></p>
+          <span class="doc-card-foot"><span data-lang="zh">快速开始 →</span><span data-lang="en">Open Quickstart →</span></span>
+        </a>
+        <a class="doc-card" href="/docs/tutorials/">
+          <span class="doc-card-tag">TUTORIALS</span>
+          <h3><span data-lang="zh">实验对拍与复杂激光系统</span><span data-lang="en">Measured Data &amp; Complex Lasers</span></h3>
+          <p><span data-lang="zh">使用实测 CSV 或相机图像，检查热腔稳定性、4f 中继倍率与飞秒脉冲压缩。</span><span data-lang="en">Work with measured CSVs or camera images and investigate hot cavity stability, 4f relay magnification and pulse compression.</span></p>
+          <span class="doc-card-foot"><span data-lang="zh">查看 7 篇教程 →</span><span data-lang="en">View 7 Tutorials →</span></span>
+        </a>
+        <a class="doc-card" href="/docs/agent-toolkit/">
+          <span class="doc-card-tag">AGENT &amp; MCP</span>
+          <h3><span data-lang="zh">Weft Agent 与外部 MCP</span><span data-lang="en">Weft Agent and MCP</span></h3>
+          <p><span data-lang="zh">在桌面工作区读取资料、补充要求并核对计算。外部助手通过 MCP 操作同一份已保存工程。</span><span data-lang="en">Use project files, steer a run and inspect results. External assistants use MCP to edit the same saved project.</span></p>
+          <span class="doc-card-foot"><span data-lang="zh">接入教程 →</span><span data-lang="en">Agent &amp; MCP Guide →</span></span>
+        </a>
+      </div>
+
+      <h2 id="guide-matrix"><span data-lang="zh">手册板块索引</span><span data-lang="en">Documentation Sections</span></h2>
+      <div class="doc-grid-2">
+        <a class="doc-card" href="/docs/bench-guide/">
+          <span class="doc-card-tag">USER GUIDE · 01</span>
+          <h3><span data-lang="zh">自由实验台手册</span><span data-lang="en">Free Optical Bench Guide</span></h3>
+          <p><span data-lang="zh">建立单程、驻波或环形光路，编辑元件参数，比较不同方案，绑定库存并导出。</span><span data-lang="en">Build single-pass, standing-wave or ring paths, adjust optics, compare variants and link items to inventory.</span></p>
+        </a>
+        <a class="doc-card" href="/docs/multistage-chain/">
+          <span class="doc-card-tag">USER GUIDE · 02</span>
+          <h3><span data-lang="zh">多级整机系统链（SystemChain）</span><span data-lang="en">Multi-Stage SystemChain</span></h3>
+          <p><span data-lang="zh">跟随 940 nm 泵浦、1030 nm 热腔及 4f 中继，检查各级之间的连接与参考面。</span><span data-lang="en">Follow the 940 nm pump, 1030 nm hot cavity and 4f relay. Check the connections and reference planes between stages.</span></p>
+        </a>
+        <a class="doc-card" href="/docs/physics-conventions/">
+          <span class="doc-card-tag">CONCEPTS &amp; CONVENTIONS</span>
+          <h3><span data-lang="zh">物理约定、符号体系与模型边界</span><span data-lang="en">Physics Conventions &amp; Boundaries</span></h3>
+          <p><span data-lang="zh">单位制、曲率正负号、切向/弧矢分轴、冷腔与热腔区别、d90 两种定义对照，以及色散与非线性求解器的有效适用边界。</span><span data-lang="en">Units, curvature sign rules, T/S astigmatism, cold vs hot cavity scope, d90 diameter definitions, and solver validity limits.</span></p>
+        </a>
+        <a class="doc-card" href="/docs/solvers/">
+          <span class="doc-card-tag">REFERENCE · 65 SOLVERS</span>
+          <h3><span data-lang="zh">确定性物理求解器参考目录</span><span data-lang="en">Physics Solvers Reference (65)</span></h3>
+          <p><span data-lang="zh">按 8 大物理域检索全部 65 项已注册求解器，查看入参类型、默认值、单位与示例 JSON 与 MCP 调用方法。</span><span data-lang="en">Search and filter all 65 registered solvers across 8 domains with field types, defaults, units, and JSON examples and MCP operations.</span></p>
+        </a>
+        <a class="doc-card" href="/docs/troubleshooting/">
+          <span class="doc-card-tag">DIAGNOSTICS</span>
+          <h3><span data-lang="zh">常见报错、物理预警与排障</span><span data-lang="en">Troubleshooting &amp; Error Reference</span></h3>
+          <p><span data-lang="zh">按“现象 / 原因 / 解决方法”速查腔体失稳、µm 误填 mm 预警、CSV 列映射失败、全反射、缺少 waveform 与工程恢复问题。</span><span data-lang="en">Symptom-cause-resolution reference for instability, unit warnings, CSV mapping, TIR, missing waveform inputs, and project recovery.</span></p>
+        </a>
+        <a class="doc-card" href="/docs/architecture/">
+          <span class="doc-card-tag">PLATFORM · SOURCE MAP</span>
+          <h3><span data-lang="zh">系统架构与源码结构</span><span data-lang="en">Architecture &amp; Source Map</span></h3>
+          <p><span data-lang="zh">了解手动操作、Weft Agent 和外部助手如何共享工程、版本与计算结果。</span><span data-lang="en">See how manual edits, Weft Agent and external hosts share projects, revisions and results.</span></p>
+        </a>
+      </div>
+
+      <h2 id="domains"><span data-lang="zh">物理求解域覆盖总览</span><span data-lang="en">Physics Domains Overview</span></h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th><span data-lang="zh">物理域</span><span data-lang="en">Domain</span></th>
+              <th><span data-lang="zh">主要计算对象</span><span data-lang="en">Capabilities</span></th>
+              <th><span data-lang="zh">典型入口</span><span data-lang="en">Primary Entry</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong><span data-lang="zh">近轴光束与谐振腔</span><span data-lang="en">Paraxial &amp; Resonators</span></strong></td>
+              <td><span data-lang="zh">单程、驻波、环形腔 ABCD 矩阵、斜入射像散、1D/2D 稳区扫参、失调灵敏度、2D 端口网络</span><span data-lang="en">Single-pass, standing/ring ABCD eigenmodes, oblique astigmatism, 1D/2D stability scans, misalignment, 2D port networks</span></td>
+              <td><code>OpticalProject</code>, <code>analyze_cavity_misalignment</code></td>
+            </tr>
+            <tr>
+              <td><strong><span data-lang="zh">热-光闭环与横模选模</span><span data-lang="en">Thermal Lensing &amp; Modes</span></strong></td>
+              <td><span data-lang="zh">侧冷圆棒径向热传导、端面形变 OPD、热焦距定点迭代、任意 z 探针、Fox–Li 硬光阑 TEM₀₀/TEM₀₁* 损耗与 M²</span><span data-lang="en">Side-cooled rod heat conduction, OPD/thermal lens fixed point, intracavity probes, Fox–Li hard-aperture diffraction &amp; M²</span></td>
+              <td><code>coupled_laser_scan</code>, <code>scan_saved_thermal_cavity</code></td>
+            </tr>
+            <tr>
+              <td><strong><span data-lang="zh">激光动力学与放大</span><span data-lang="en">Dynamics &amp; MOPA</span></strong></td>
+              <td><span data-lang="zh">四能级/准三能级 CW 饱和输出、有限开关时间 Radau 主动调 Q、Cr:YAG 被动调 Q、Frantz–Nodvik 脉冲放大</span><span data-lang="en">4-level / quasi-3-level CW saturation, finite-switch Radau active Q-switch, passive Q-switch, Frantz–Nodvik MOPA</span></td>
+              <td><code>cw_saturated_output</code>, <code>active_q_switch</code>, <code>passive_q_switch</code></td>
+            </tr>
+            <tr>
+              <td><strong><span data-lang="zh">非线性频率转换</span><span data-lang="en">Nonlinear Optics</span></strong></td>
+              <td><span data-lang="zh">单轴/双轴晶体 I/II 类与 QPM 相位匹配、走离角、SHG/SFG/DFG/OPA/OPO、受激拉曼 SRS、内腔倍频</span><span data-lang="en">Uniaxial/biaxial Type-I/II &amp; QPM phase matching, walk-off, SHG/SFG/DFG/OPA/OPO, SRS, intracavity doubling</span></td>
+              <td><code>compute_phase_match</code>, <code>single_pass_shg</code>, <code>nanosecond_opo_model</code></td>
+            </tr>
+            <tr>
+              <td><strong><span data-lang="zh">超快色散、薄膜与衍射</span><span data-lang="en">Ultrafast, TMM &amp; Diffraction</span></strong></td>
+              <td><span data-lang="zh">Treacy 光栅对/棱镜对/材料 GDD·TOD、1D 分步傅里叶 GNLSE、多层薄膜 TMM 偏振光谱、2D 菲涅耳标量衍射</span><span data-lang="en">Treacy grating/prism/material GDD &amp; TOD, 1D split-step GNLSE, multilayer TMM coatings, 2D Fresnel diffraction</span></td>
+              <td><code>ultrafast_dispersion_compressor</code>, <code>compute_coating</code>, <code>propagate_coherent_field</code></td>
+            </tr>
+            <tr>
+              <td><strong><span data-lang="zh">实测数据与相机光斑</span><span data-lang="en">Measurements &amp; Fitting</span></strong></td>
+              <td><span data-lang="zh">功率曲线阈值/斜率拟合、ISO 11146 M² 焦散拟合、TIFF/PNG/PGM/NPY 暗场扣除与 D4σ 二阶矩</span><span data-lang="en">Power threshold/slope fitting, ISO 11146 M² caustic fit, TIFF/PNG/PGM/NPY dark subtraction &amp; D4σ moments</span></td>
+              <td><code>fit_power_curve</code>, <code>fit_beam_caustic</code>, <code>measure_image_moments</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="/kb/"><span data-lang="zh">激光工程深度算例百科 (/kb/)</span><span data-lang="en">Worked Case Notes (/kb/)</span></a>
+          <a href="/benchmarks/"><span data-lang="zh">独立物理精度基准 (/benchmarks/)</span><span data-lang="en">Verification Benchmarks (/benchmarks/)</span></a>
+          <a href="/tools/"><span data-lang="zh">浏览器免费在线计算器 (/tools/)</span><span data-lang="en">Online Calculators (/tools/)</span></a>
+          <a href="/docs/changelog/"><span data-lang="zh">v2.0.0 更新日志</span><span data-lang="en">v2.0.0 Release Notes</span></a>
+        </div>
+      </section>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

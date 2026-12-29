@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>自由实验台手册 · BeamWeft 文档</title>
+  <meta name="description" content="BeamWeft 自由实验台操作手册：单程/驻波/环形/2D 端口网络光路搭建、自定义元件与模板、滑轨微调、1D/2D 扫描应用、泵浦耦合臂、旁路移出、组件库、方案分叉、库存绑定与导出中心。">
+  <link rel="canonical" href="https://beamweft.com/docs/bench-guide/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">自由实验台手册</span><span data-lang="en">Free Optical Bench</span></nav>
+
+      <h1><span data-lang="zh">自由实验台手册</span><span data-lang="en">Free Optical Bench Guide</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">自由实验台在同一块可交互画布上统一支持单程光路、驻波腔、环形腔与 2D 分支端口网络，提供实时近轴求解、参数扫描、多光束交叠、方案分叉与库存硬件锁定。</span>
+        <span data-lang="en">The Free Optical Bench supports single-pass paths, standing-wave cavities, ring cavities, and 2D port networks on one canvas, with live paraxial solving, 1D/2D sweeps, pump arms, variant forks, and inventory hardware binding.</span>
+      </p>
+
+      <h2 id="topologies"><span data-lang="zh">1. 光路拓扑与光源控制</span><span data-lang="en">1. Topologies &amp; Beam Source</span></h2>
+      <p><span data-lang="zh">画布左上角下拉菜单可在三种顺序拓扑之间随时切换，无需新建工程或切换工作台：</span><span data-lang="en">Use the topology selector in the top-left of the bench to switch modes at any time without leaving the canvas:</span></p>
+      <ul>
+        <li><span data-lang="zh"><strong>单程传播（<code>single_pass</code>）</strong> 先按光源规格设置波长和初始半径，再添加元件或传播段。也可先放置单个器件，稍后补充光源。</span><span data-lang="en"><strong>Single pass (<code>single_pass</code>).</strong> Set the source wavelength and launch radius before adding components or propagation sections. You can also place an optic first and add a source later.</span></li>
+        <li><strong><span data-lang="zh">驻波腔（<code>standing_wave</code>）</span><span data-lang="en">Standing-wave cavity (<code>standing_wave</code>)</span></strong>：<span data-lang="zh">首尾默认为两面端镜，引擎按往返闭合 ABCD 矩阵自动求本征模。</span><span data-lang="en">Computes the round-trip self-consistent eigenmode between the two end mirrors.</span></li>
+        <li><strong><span data-lang="zh">环形腔 · 展开一周（<code>ring</code>）</span><span data-lang="en">Ring cavity · one round trip (<code>ring</code>)</span></strong>：<span data-lang="zh">按单向循环一周展开顺序元件（建议至少包含 2 面反射镜，否则画布显示建模警告），斜入射凹面镜自动计算 T/S 分轴像散与探针环路传播。</span><span data-lang="en">Unfolds one closed round trip; tilted curved mirrors split T and S eigenmodes automatically (warns if fewer than 2 mirrors exist).</span></li>
+      </ul>
+
+      <h2 id="palette"><span data-lang="zh">2. 添加光源、器件和组合</span><span data-lang="en">2. Add sources, optics and groups</span></h2>
+      <ul>
+        <li><span data-lang="zh">点击<strong>添加器件 / 组合 / 模板</strong>或<strong>器件与模板</strong>，用类别或搜索框选择器件。按实验填写波长、半径、曲率或焦距等条件，先检查默认值的单位。</span><span data-lang="en">Choose <strong>Add optic / combo / template</strong> or <strong>Optics &amp; Templates</strong>. Search the catalog or browse categories. Check units before accepting defaults for wavelength, radius, curvature or focal length.</span></li>
+        <li><span data-lang="zh">独立泵浦源可以先给出发射条件，再自行添加耦合镜或传播段。需要预测激光输出时，再建立增益与损耗模型。</span><span data-lang="en">Start with a pump source and its launch conditions, then add coupling optics or propagation sections. Include gain and losses when predicting laser output.</span></li>
+        <li><span data-lang="zh">可从<strong>整机模板</strong>起步，也可在<strong>我的组合</strong>中保存反复使用的镜组。</span><span data-lang="en">Use <strong>Templates</strong> for a starting design or save a reusable assembly under <strong>My Modules</strong>.</span></li>
+      </ul>
+      <h2 id="editing"><span data-lang="zh">3. 元件编辑、快捷键、旁路与模式匹配</span><span data-lang="en">3. Editing, Shortcuts, Bypass &amp; Mode Matching</span></h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead><tr><th><span data-lang="zh">操作</span><span data-lang="en">Action</span></th><th><span data-lang="zh">交互方式</span><span data-lang="en">How to Perform</span></th><th><span data-lang="zh">行为细节</span><span data-lang="en">Details</span></th></tr></thead>
+          <tbody>
+            <tr><td><span data-lang="zh">调整元件轴向位置</span><span data-lang="en">Move element along z</span></td><td><span data-lang="zh">在画布上直接左右拖动元件，或在右侧 <strong>位置 z</strong> 滑轨拖动 / 按 <code>← / →</code>（配 <code>Shift</code> 步长 10 mm）</span><span data-lang="en">Drag on canvas, scrub <strong>Position z</strong>, or press <code>← / →</code> (<code>Shift</code> for 10 mm steps)</span></td><td><span data-lang="zh">移动内部元件自动分配左右相邻空气间距，不改变总腔长；首镜可通过「首镜距下个元件」微调</span><span data-lang="en">Internal motion trades adjacent air gaps without changing total length; first mirror adjusts spacing to the next optic</span></td></tr>
+            <tr><td><span data-lang="zh">复制 / 删除 / 撤销重做</span><span data-lang="en">Duplicate / Delete / Undo</span></td><td><span data-lang="zh"><code>Ctrl+D</code> 复制，<code>Delete</code> 删除，<code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> 撤销重做</span><span data-lang="en">Duplicate with <code>Ctrl+D</code>, remove with <code>Delete</code>, undo with <code>Ctrl+Z</code> and redo with <code>Ctrl+Shift+Z</code>.</span></td><td><span data-lang="zh">删除有限厚度元件自动归还所占空气长度，保留已登记观察面坐标</span><span data-lang="en">Removing finite-thickness optics restores air space while preserving reference planes</span></td></tr>
+            <tr><td><span data-lang="zh">旁路移出（Bypass）</span><span data-lang="en">Element Bypass</span></td><td><span data-lang="zh">在右侧元件操作中点击 <strong>⊘ 旁路移出</strong> / <strong>↺ 恢复生效</strong></span><span data-lang="en">Click <strong>Bypass</strong> / <strong>Restore</strong> in the element inspector</span></td><td><span data-lang="zh">临时将透镜或晶体等效为空气段以对照影响；v1.9.2 起跨标签持久保留恢复快照，且禁止旁路已锁定库存实物或环形腔镜</span><span data-lang="en">Temporarily replaces an optic with air; v1.9.2 preserves snapshots per matching project and blocks bypassing locked hardware or ring mirrors</span></td></tr>
+            <tr><td><span data-lang="zh">前端泵浦耦合与观察面</span><span data-lang="en">Front Pump Arm &amp; Probes</span></td><td><span data-lang="zh">按实际光源填写泵浦波长和入射参数，在目标位置<strong>添加观察面</strong></span><span data-lang="en">Set the pump wavelength and launch parameters, then choose <strong>Add observation plane</strong></span></td><td><span data-lang="zh">选择两束光共用的截面，检查半径比与束心偏移。光场信息充分时可进一步比较重叠度。</span><span data-lang="en">At a shared plane, check the radius ratio and centroid offset. Compare overlap when the field data supports it.</span></td></tr>
+            <tr><td><span data-lang="zh">1D / 2D 参数扫描</span><span data-lang="en">1D / 2D Parameter Scans</span></td><td><span data-lang="zh">点击 <strong>参数扫描</strong>，选择一维曲线或二维稳定图并点击 <strong>计算扫描</strong></span><span data-lang="en">Click <strong>Scan</strong>, choose 1D sweep or 2D stability map, then click <strong>Run scan</strong></span></td><td><span data-lang="zh">点击 1D 曲线任意采样点或 2D 稳定图绿色稳区网格，点击 <strong>✓ 应用此参数到画布 / 一键应用到画布</strong> 直接回填元件参数并重算</span><span data-lang="en">Click any 1D point or 2D stable cell and click <strong>Apply to bench</strong> to update one or both scanned parameters live</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><span data-lang="zh">观察探针用于沿传播路径取样。没有绝对功率标定时，读数表示相对强度。要延长传播路径，请调整实际终点并查看复算状态。</span><span data-lang="en">Use a probe to sample the beam along its path. Without calibrated power the intensity is relative. To extend propagation, adjust the physical endpoint and check the new calculation.</span></p>
+
+      <h2 id="variants-stock"><span data-lang="zh">4. 方案分叉、组件模型与元件库实物绑定</span><span data-lang="en">4. Variants, Component Models &amp; Inventory Binding</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">方案与版本（<code>ProjectVariants</code>）</span><span data-lang="en">Variants &amp; Revisions</span></strong>：<span data-lang="zh">展开画布左上角 <strong>▶ 方案与版本</strong>，可基于当前已存版本创建独立草稿分支（Fork），在分支中尝试不同曲率或腔长并对照参数差异；确认满意后点击 <strong>采纳方案</strong> 写回主工程，不满意直接丢弃。</span><span data-lang="en">Fork an experimental variant from any saved revision, compare input differences side by side, and adopt it back into the main project only when verified.</span></li>
+        <li><strong><span data-lang="zh">我的元件与组件模型（<code>ComponentLibrary</code>）</span><span data-lang="en">Component Models</span></strong>：<span data-lang="zh">在画布右上角展开 <strong>▶ 我的元件与组件模型</strong>，可将多元件子段（如定制望远镜或组合晶体）按标定波长存入个人模型库，并在顺序光路或 2D 端口网络中插入预览。</span><span data-lang="en">Capture multi-element sub-assemblies with wavelength provenance and insert them into sequential paths or 2D port networks.</span></li>
+        <li><strong><span data-lang="zh">元件库（<code>/inventory</code>）实物替换</span><span data-lang="en">Inventory Stock Binding</span></strong>：<span data-lang="zh">在顶部菜单 <strong>资源 → 元件库</strong> 录入或导入实验室 Excel 镜片/晶体清单（支持曲率、口径、镀膜波长与借还状态管理）。回到画布选中镜片或透镜，点击 <strong>更换库存实物</strong> 即可匹配可用库存并锁定物理参数（防止被误改）。</span><span data-lang="en">Manage laboratory optics under <strong>Resources → Inventory</strong> (manual entry or Excel import with coating/aperture review). On the bench, select an optic and click <strong>Replace from inventory</strong> to bind and lock real stock parameters.</span></li>
+      </ul>
+
+      <h2 id="export"><span data-lang="zh">5. 导出中心与 <code>.beamweft</code> 工程文件</span><span data-lang="en">5. Export Hub &amp; <code>.beamweft</code> Project Files</span></h2>
+      <p><span data-lang="zh">点击工具条 <strong>↓ 导出</strong> 可导出五类交付物（顺序光路与纯 2D 端口网络均已支持）：</span><span data-lang="en">Click <strong>Export</strong> on the bench toolbar (enabled for both sequential and pure 2D port-network layouts) for five outputs:</span></p>
+      <ul>
+        <li><strong>SVG / 2× PNG</strong>：<span data-lang="zh">高分辨率光路包络图，直接用于组会 PPT 或论文插图。</span><span data-lang="en">High-resolution beam envelope plots for slides and manuscripts.</span></li>
+        <li><strong>BOM CSV</strong>：<span data-lang="zh">逐元件参数与实时求解的切向/弧矢光斑半径（<code>w_T (µm)</code>、<code>w_S (µm)</code>）。</span><span data-lang="en">Element-by-element bill of materials including live solved <code>w_T (µm)</code> and <code>w_S (µm)</code> spot radii.</span></li>
+        <li><strong>HTML / PDF 工程报告 &amp; JSON</strong>：<span data-lang="zh">包含 KPI 摘要、SVG 图件与完整 BOM 的独立单页报告，以及原始光路 JSON。</span><span data-lang="en">Standalone report bundling KPIs, SVG diagram, and BOM, plus raw layout JSON.</span></li>
+        <li><strong><code>.beamweft</code> 工程文件</strong>：<span data-lang="zh">点击页顶 <strong>保存工程文件</strong> 原地下载完整工程包（包含历史光路修订、65 项计算回执、多级整机链与所有上传原件的 SHA-256 拷贝）。在首页或工程库点击 <strong>打开工程文件…</strong> 可恢复为独立工作副本，不会覆盖现有工程库。</span><span data-lang="en">Click <strong>Save project file</strong> in the top bar to download a self-contained <code>.beamweft</code> archive (revisions, study receipts, chains, and SHA-256 attachments). Use <strong>Open project file…</strong> to restore an independent working copy.</span></li>
+      </ul>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="/docs/multistage-chain/"><span data-lang="zh">多级整机系统链手册</span><span data-lang="en">Multi-Stage SystemChain</span></a>
+          <a href="/docs/tutorials/"><span data-lang="zh">分步实战教程</span><span data-lang="en">Step-by-Step Tutorials</span></a>
+          <a href="/docs/physics-conventions/"><span data-lang="zh">物理约定与符号体系</span><span data-lang="en">Physics Conventions</span></a>
+        </div>
+      </section>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>分步实战教程（初级到科研级） · BeamWeft 文档</title>
+  <meta name="description" content="从透镜聚焦和单腔稳区，到测量拟合、热腔、4f 中继和超短脉冲的分步练习。">
+  <link rel="canonical" href="https://beamweft.com/docs/tutorials/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">分步实战教程</span><span data-lang="en">Tutorials</span></nav>
+
+      <h1><span data-lang="zh">分步实战教程</span><span data-lang="en">Step-by-Step Tutorials</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">按“基础随手算 → 实验数据对拍 → 复杂科研系统”三个梯度组织的 7 项端到端操作教程。每一节均列出前置条件、操作步骤、预期数值与物理判读要点。</span>
+        <span data-lang="en">Seven end-to-end tutorials progressing from quick paraxial checks to experimental data fitting and multi-physics laser system design.</span>
+      </p>
+
+      <h2 id="tut-single-pass"><span data-lang="zh">教程 1（基础）：单程高斯光束透镜聚焦与扩束</span><span data-lang="en">Tutorial 1 (Basic): Single-Pass Gaussian Focusing</span></h2>
+      <p><span data-lang="zh"><strong>目标</strong>：计算 <code>1064 nm</code>、初始束腰 <code>w₀ = 0.5 mm</code> 的准直激光经 <code>f = 100 mm</code> 薄透镜聚焦后的焦点位置与焦点光斑半径。</span><span data-lang="en"><strong>Goal</strong>: Compute focal spot radius and waist location for a <code>1064 nm</code>, <code>w₀ = 0.5 mm</code> beam focused by an <code>f = 100 mm</code> thin lens.</span></p>
+      <ol>
+        <li><span data-lang="zh">新建工程，在自由实验台左上角确认拓扑为 <strong>单程传播</strong>。</span><span data-lang="en">Create a project and confirm topology is set to <strong>Single pass</strong>.</span></li>
+        <li><span data-lang="zh">点击 <strong>＋ 器件与模板</strong>，添加 <code>薄透镜</code>（默认 <code>f = 100 mm</code>）。系统自动补齐前后自由空间（<code>50 mm</code> 与 <code>120 mm</code>）并开启主光源（<code>1064 nm</code>、<code>w₀ = 0.5 mm</code>）。</span><span data-lang="en">Open <strong>+ Optics &amp; Templates</strong> and insert a <code>Thin lens</code> (<code>f = 100 mm</code>). Entrance/exit air spaces and the default emitting source activate automatically.</span></li>
+        <li><span data-lang="zh">将底部 <strong>游标 z</strong> 移至 <code>150 mm</code>（透镜后 <code>100 mm</code> 处），读取焦点束腰 <code>w_f ≈ 67.6 µm</code>（与解析式 <code>λf / (π w₀)</code> 一致）。</span><span data-lang="en">Move <strong>Cursor z</strong> to <code>150 mm</code> (<code>100 mm</code> after the lens) and read the focal waist <code>w_f ≈ 67.6 µm</code>, matching <code>λf / (π w₀)</code>.</span></li>
+        <li><span data-lang="zh">如需 2× 扩束，直接在 <strong>＋ 器件与模板 → 组合与自定义</strong> 插入 <code>2f–2f 望远镜扩束组</code>，并通过 <strong>我的组合</strong> 命名保存以备复用。</span><span data-lang="en">For beam expansion, insert a <code>2f–2f Telescope</code> from the catalog and save it under <strong>My Modules</strong> for reuse.</span></li>
+      </ol>
+
+      <h2 id="tut-2d-scan"><span data-lang="zh">教程 2（基础）：含热透镜谐振腔的二维稳区图寻优</span><span data-lang="en">Tutorial 2 (Basic): 2D Stability Map Optimization</span></h2>
+      <p><span data-lang="zh"><strong>目标</strong>：在两镜腔内引入等效热透镜，绘制“腔长 × 热焦距”二维稳区图，定位宽热稳工作点并一键回填画布。</span><span data-lang="en"><strong>Goal</strong>: Map cavity length versus thermal focal length on a 2D stability grid and apply a robust operating point to the bench.</span></p>
+      <ol>
+        <li><span data-lang="zh">在自由实验台加载 <strong>整机模板 → 平–凹基础谐振腔</strong>，在腔内插入一枚 <code>等效热透镜</code>（默认 <code>f_th = 180 mm</code>）。</span><span data-lang="en">Load <strong>Plano-Concave Resonator</strong> and insert an <code>Equivalent thermal lens</code> (<code>f_th = 180 mm</code>).</span></li>
+        <li><span data-lang="zh">点击 <strong>参数扫描</strong>，切换至 <strong>二维稳定图</strong>：X 轴选后段空气间距 <code>length_mm</code>（<code>40–180 mm</code>），Y 轴选热透镜 <code>focal_mm</code>（<code>80–400 mm</code>），点数 <code>41 × 41</code>，点击 <strong>计算扫描</strong>。</span><span data-lang="en">Open <strong>Scan → 2D stability</strong>: set X to air gap <code>length_mm</code> (<code>40–180 mm</code>) and Y to thermal lens <code>focal_mm</code> (<code>80–400 mm</code>), <code>41 × 41</code> samples, then click <strong>Run scan</strong>.</span></li>
+        <li><span data-lang="zh">青绿色区域表示双轴严格稳定（<code>|m_T| &lt; 1</code> 且 <code>|m_S| &lt; 1</code>），深红区域为失稳区。点击宽稳区中心的网格点，点击 <strong>✓ 一键应用到画布</strong>，X 与 Y 两项元件参数将同步更新。</span><span data-lang="en">Teal cells mark dual-axis stability (<code>|m| &lt; 1</code>). Click a point well inside the stable island and click <strong>Apply point to bench</strong> to update both elements simultaneously.</span></li>
+      </ol>
+
+      <h2 id="tut-csv-fit"><span data-lang="zh">教程 3（中级）：上传实测 CSV 拟合功率曲线与 M² 焦散并接入画布</span><span data-lang="en">Tutorial 3 (Intermediate): Fit Measured CSVs &amp; Launch Beam</span></h2>
+      <p><span data-lang="zh"><strong>目标</strong>：从功率计 CSV 提取阈值和斜率效率；从光束轮廓仪焦散 CSV 拟合 <code>M²</code> 与束腰位置，并将实测光束直接注入自由实验台单程光路。</span><span data-lang="en"><strong>Goal</strong>: Extract threshold and slope efficiency from a power CSV, fit ISO 11146 <code>M²</code> from a caustic CSV, and bind the measured beam to a single-pass bench.</span></p>
+      <ol>
+        <li><span data-lang="zh">切换至工程顶部 <strong>实验资料</strong> 页签，上传实测功率文件（如 <code>lab_power_mw.csv</code>）或焦散测量文件（如 <code>iso11146_caustic.csv</code>，支持 UTF-8 / UTF-8 BOM / GB18030 编码）。</span><span data-lang="en">Open the <strong>Measurements</strong> tab and upload a power CSV (e.g., <code>lab_power_mw.csv</code>) or caustic CSV (<code>iso11146_caustic.csv</code>).</span></li>
+        <li><span data-lang="zh"><strong>功率曲线拟合</strong>：在 CSV 文件卡片上点击 <strong>用整份原件计算</strong>，系统自动列出所有兼容表格列映射方法（含 <code>泵浦与输出功率拟合 fit_power_curve</code> 与 <code>实测光束焦散拟合 fit_beam_caustic</code>）。绑定泵浦功率列与输出功率列，点击运行即可获得阈值功率、斜率效率与线性拟合残差。</span><span data-lang="en"><strong>Power curve fit</strong>: Click <strong>Use entire original file for calculation</strong> on the CSV card, select <code>fit_power_curve</code>, map pump and output columns, and run to obtain threshold, slope efficiency, and residuals.</span></li>
+        <li><span data-lang="zh"><strong>将实测光束接入画布</strong>：在 <strong>实验资料</strong> 顶部展开 <strong>▶ 用原件拟合光斑传播</strong>，选择焦散 CSV、指定轴向位置列与光斑宽度列、填入波长（如 <code>1064 nm</code>）并保存拟合记录。</span><span data-lang="en"><strong>Bind measured beam to bench</strong>: Expand <strong>Fit beam propagation from original data</strong> in <strong>Measurements</strong>, select the caustic CSV, map axial position and width columns, specify wavelength, and save the fit.</span></li>
+        <li><span data-lang="zh">回到 <strong>自由实验台</strong>（单程模式，先保存一个光路版本），展开 <strong>主光束参数</strong>，点击 <strong>从实测拟合接入光束</strong>，选择刚保存的拟合记录并指定源面坐标，即可在画布上以真实 <code>M²</code> 传播后续透镜组。</span><span data-lang="en">Return to the <strong>Free Optical Bench</strong> (saved single-pass revision), expand <strong>Main beam settings</strong>, click <strong>Launch beam from measurements</strong>, select the saved fit, and bind it to propagate through downstream optics.</span></li>
+      </ol>
+
+      <h2 id="tut-camera-spot"><span data-lang="zh">教程 4（中级）：相机原始光斑图暗场扣除与 D4σ 二阶矩分析</span><span data-lang="en">Tutorial 4 (Intermediate): Camera Spot D4σ Moments</span></h2>
+      <ol>
+        <li><span data-lang="zh">在 <strong>实验资料</strong> 上传单通道灰度光斑图（支持 8/16-bit TIFF、PNG、PGM、NPY；RGB 彩图会被拒绝以防色彩通道失真）。</span><span data-lang="en">Upload a single-channel grayscale image (8/16-bit TIFF, PNG, PGM, or NPY) under <strong>Measurements</strong>.</span></li>
+        <li><span data-lang="zh">点击 <strong>用整份原件计算</strong>，选择 <code>measure_image_moments</code>（图像矩与 D4σ 测量）。</span><span data-lang="en">Click <strong>Use entire original file for calculation</strong> and choose <code>measure_image_moments</code>.</span></li>
+        <li><span data-lang="zh">填写像元尺寸 <code>pitch_x_um</code>、<code>pitch_y_um</code>（例如 <code>5</code> µm）、背景暗电平 <code>background_level</code>（或绑定独立暗帧 <code>dark</code>）、线性响应确认 <code>response = "linear"</code> 与简短工况依据 <code>basis</code>。</span><span data-lang="en">Enter pixel pitch (<code>pitch_x_um</code>, <code>pitch_y_um</code>), <code>background_level</code> (or a separate <code>dark</code> frame), <code>response = "linear"</code>, and a brief <code>basis</code> note.</span></li>
+        <li><span data-lang="zh">运行后查看质心坐标（px / mm）、长短轴 <code>D4σ</code>（µm）、饱和像元计数及叠加了 <code>D4σ</code> 轮廓的二维强度伪彩图。</span><span data-lang="en">Inspect centroid (px/mm), major/minor <code>D4σ</code> (µm), saturated pixel count, and the 2D intensity map with D4σ ellipse overlay.</span></li>
+      </ol>
+
+      <h2 id="tut-thermal-cavity"><span data-lang="zh">教程 5（高级）：端泵固体激光热-光闭环、腔内探针与硬光阑选模</span><span data-lang="en">Tutorial 5 (Advanced): Thermal Cavity, Probes &amp; Hard-Aperture Mode Selection</span></h2>
+      <p><span data-lang="zh"><strong>目标</strong>：对 808 nm 端泵 <code>Nd:YVO4 (a-cut, 1 at%, π)</code> 连续波腔进行热-光自洽求解，读取气室中心（<code>z = 155 mm</code>）处双向循环功率与峰值光强，并评估 <code>2.4 mm</code> 圆形硬光阑对 <code>TEM₀₀</code> 与 <code>TEM₀₁*</code> 的衍射选模损耗差。</span><span data-lang="en"><strong>Goal</strong>: Solve a self-consistent 808 nm end-pumped CW <code>Nd:YVO4</code> thermal cavity, read intracavity probe irradiance at <code>z = 155 mm</code>, and evaluate TEM₀₀ vs. TEM₀₁* diffraction loss through a <code>2.4 mm</code> hard aperture.</span></p>
+      <ol>
+        <li><span data-lang="zh">打开 <strong>物理计算</strong>，检索并选择 <code>coupled_laser_scan</code>（端泵固体激光器光热闭环扫描）。</span><span data-lang="en">Open <strong>Solvers</strong> and select <code>coupled_laser_scan</code>.</span></li>
+        <li><span data-lang="zh">先点击 <strong>填入示例</strong> 加载基线字段，然后按实际系统修改：设 <code>operation = "cw"</code>（注意默认是 <code>active_q</code>），选 <code>medium_preset = "Nd:YVO4 (a-cut, 1 at%, π)"</code>，设 <code>cavity_length_mm = 200</code>、<code>pump_radius_mm = 0.35</code>（单位 mm）、<code>pump_powers_w = [10, 20, 30]</code>。</span><span data-lang="en">Click <strong>Fill example</strong>, then set <code>operation = "cw"</code>, <code>medium_preset = "Nd:YVO4 (a-cut, 1 at%, π)"</code>, <code>cavity_length_mm = 200</code>, <code>pump_radius_mm = 0.35</code>, and <code>pump_powers_w = [10, 20, 30]</code>.</span></li>
+        <li><span data-lang="zh">在高级 JSON 或对应字段加入 <code>"probe_positions_mm": [155]</code> 与 <code>"intracavity_apertures": [{"z_mm": 12, "diameter_mm": 2.4, "name": "mode_stop"}]</code>。</span><span data-lang="en">Specify <code>"probe_positions_mm": [155]</code> and <code>"intracavity_apertures": [{"z_mm": 12, "diameter_mm": 2.4, "name": "mode_stop"}]</code>.</span></li>
+        <li><span data-lang="zh">运行后优先核查结果顶部是否存在黄色物理预警（如单位异常或热失稳）；在结果表格与热截面图中读取各泵浦功率下的 <code>output_w</code>、<code>thermal_focal_mm</code>、<code>output_m2</code> 以及 <code>z = 155 mm</code> 处的 <code>d90_encircled_um</code> 与 <code>d_90pct_peak_um</code>。延伸阅读：<a href="/kb/thermal-lensing-resonator/">热透镜折叠腔算例</a>。</span><span data-lang="en">Check the top warning block first (for unit or stability warnings), then inspect <code>output_w</code>, <code>thermal_focal_mm</code>, <code>output_m2</code>, and probe metrics. Further reading: <a href="/kb/thermal-lensing-resonator/">Thermal Lensing Case Note</a>.</span></li>
+      </ol>
+
+      <h2 id="tut-relay"><span data-lang="zh">教程 6 · 复核 4f 中继的成像倍率</span><span data-lang="en">Tutorial 6 · Check the magnification of a 4f relay</span></h2>
+      <ol>
+        <li><span data-lang="zh"><a href="/assets/workbench-2/Yb-YAG-1030.beamweft" download>下载 1030 nm Yb:YAG 整机</a>，打开<strong>多级整机</strong>并运行。检查振荡源与两个接收面均完成求解。</span><span data-lang="en"><a href="/assets/workbench-2/Yb-YAG-1030.beamweft" download>Download the 1030 nm Yb:YAG system</a> and run the system. Check that the oscillator and both receivers have finished.</span></li>
+        <li><span data-lang="zh">检查两片中继透镜。焦距各 100 mm，间距 200 mm，物面与像面分别在前焦面和后焦面。</span><span data-lang="en">Check the two 100 mm focal-length relay lenses. They are 200 mm apart, with the object and image at the outer focal planes.</span></li>
+        <li><span data-lang="zh">比较近场和像面的二阶矩半径 D4σ/2。两处切向半径约为 417 µm，弧矢半径约为 444 µm，符合该工况下 1∶1 中继的预期。</span><span data-lang="en">Compare the second-moment radii D4σ/2. At both stations the tangential radius is about 417 µm and the sagittal radius about 444 µm, consistent with unit magnification for these inputs.</span></li>
+        <li><span data-lang="zh">更改一片透镜的焦距，另存为新方案，复算并比较两轴。先确认物像面位置与网格收敛，再判断光斑变化。</span><span data-lang="en">Change one focal length, save a variant and run it again. Verify the plane positions and grid convergence before interpreting any differences.</span></li>
+      </ol>
+      <h2 id="tut-cpa-tmm"><span data-lang="zh">教程 7（高级）：飞秒 Treacy 光栅压缩与多层薄膜 TMM 镀膜设计</span><span data-lang="en">Tutorial 7 (Advanced): Grating CPA &amp; Multilayer TMM Coatings</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">光栅对色散压缩</span><span data-lang="en">Treacy Grating Compression</span></strong>：<span data-lang="zh">在 <strong>物理计算</strong> 选择 <code>ultrafast_dispersion_compressor</code> 并点击 <strong>填入示例</strong>（800 nm / 50 fs 脉冲经 50 mm 熔石英展宽后，再经 600 line/mm 双程光栅对压缩回 50.93 fs）。修改光栅刻线密度、入射角或间距即可实时观察净 GDD/TOD 与压缩脉宽变化；完整推导见 <a href="/kb/femtosecond-grating-cpa/">飞秒光栅 CPA 算例</a>。</span><span data-lang="en">Select <code>ultrafast_dispersion_compressor</code> and click <strong>Fill example</strong> (50 fs / 800 nm pulse stretched in 50 mm fused silica and re-compressed to 50.93 fs with a 600 l/mm grating pair). See <a href="/kb/femtosecond-grating-cpa/">Grating CPA Case Note</a>.</span></li>
+        <li><strong><span data-lang="zh">多层薄膜传输矩阵（TMM）</span><span data-lang="en">Multilayer Thin-Film TMM</span></strong>：<span data-lang="zh">选择 <code>compute_coating</code>，设置 <code>mode = "exact_stack"</code>、入射角、基底材料及交替高低折射率膜层厚度（如 Ta₂O₅ / SiO₂ 四分之一波堆），即可计算任意波长扫描点上的 s/p 偏振反射率、透射率、吸收率与反射相位。</span><span data-lang="en">Select <code>compute_coating</code> with <code>mode = "exact_stack"</code>, AOI, substrate, and alternating dielectric/metal layers to evaluate exact s/p reflectance, transmittance, absorption, and phase spectra.</span></li>
+      </ul>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

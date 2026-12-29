@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>快速开始（安装与首次建模） · BeamWeft 文档</title>
+  <meta name="description" content="BeamWeft v2.0.0 快速开始：Windows 安装、离线启动说明、界面布局说明，以及独立谐振腔建模、调参、一维扫描应用与工程导出的分步操作。">
+  <link rel="canonical" href="https://beamweft.com/docs/quickstart/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">快速开始</span><span data-lang="en">Quickstart</span></nav>
+
+      <h1><span data-lang="zh">快速开始</span><span data-lang="en">Quickstart</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">安装 BeamWeft v2.0.0，认识工作台主要区域，并用独立四镜 Z 形腔熟悉参数调整与工程导出。</span>
+        <span data-lang="en">Install BeamWeft 2.0.0 and work through a four-mirror Z cavity, from parameter adjustments to project export.</span>
+      </p>
+
+      <h2 id="installation"><span data-lang="zh">1. 安装与运行环境</span><span data-lang="en">1. Installation &amp; Requirements</span></h2>
+      <ol>
+      <li><span data-lang="zh">下载 <a href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe" data-download="desktop"><code>BeamWeft-Setup-x64.exe</code></a>，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。</span><span data-lang="en">Download <a href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe" data-download="desktop"><code>BeamWeft-Setup-x64.exe</code></a> for Windows 10/11 x64. It includes the local runtime and MCP launcher.</span></li>
+      <li><span data-lang="zh">在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与<a href="https://github.com/Tundracally/BeamWeft/releases/latest">同一发行版的校验清单</a>核对。</span><span data-lang="en">Open PowerShell in your download folder and compare the SHA-256 returned below with the <a href="https://github.com/Tundracally/BeamWeft/releases/latest">checksums for this release</a>.</span><pre><code>Get-FileHash -Algorithm SHA256 .\BeamWeft-Setup-x64.exe</code></pre></li>
+      <li><span data-lang="zh">核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。</span><span data-lang="en">When the hashes match, run the installer and open BeamWeft from the Start menu. Manual simulation works offline.</span></li>
+      </ol>
+      <div class="admon"><p><span data-lang="zh">已经用 Codex 或 Claude Code？<a href="/docs/agent-toolkit/#shared">注册安装目录里的 MCP 服务</a>即可。使用右侧 Weft Agent 时，再<a href="/docs/agent-toolkit/#desktop-agent">设置模型 API</a>。</span><span data-lang="en">Already using Codex or Claude Code? <a href="/docs/agent-toolkit/#shared">Register the bundled MCP server</a>. To use the Weft Agent side panel, <a href="/docs/agent-toolkit/#desktop-agent">configure a model API</a>.</span></p></div>
+      <details><summary><span data-lang="zh">开发者 · 从源码启动</span><span data-lang="en">Developers · Run from source</span></summary>
+      <p><span data-lang="zh">在 Windows 上按<a href="https://github.com/Tundracally/BeamWeft#readme">主仓说明</a>准备开发环境，再运行启动脚本。</span><span data-lang="en">On Windows, prepare the development environment using the <a href="https://github.com/Tundracally/BeamWeft#readme">repository instructions</a>, then run the launcher.</span></p>
+      <pre><code>git clone https://github.com/Tundracally/BeamWeft.git
+cd BeamWeft
+.\Launch-BeamWeft.bat</code></pre>
+      </details>
+
+      <h2 id="workspace-anatomy"><span data-lang="zh">2. 从一个空白工程开始</span><span data-lang="en">2. Start with a blank project</span></h2>
+      <ul>
+        <li><span data-lang="zh">新建工程，在<strong>自由实验台</strong>选择单程或谐振腔。空白光路可以只放一个光源或光学元件。</span><span data-lang="en">Create a project and choose single-pass propagation or a resonator in the <strong>Free Optical Bench</strong>. You can start with a single source or optic.</span></li>
+        <li><span data-lang="zh">用 <strong>3D 实验台</strong> 检查布局，用 <strong>2D 光路</strong> 看光束包络，在观察面读数。</span><span data-lang="en">Check placement on the <strong>3D table</strong>. Switch to <strong>2D</strong> for envelopes and observation-plane values.</span></li>
+        <li><span data-lang="zh">选择 <strong>Weft Agent</strong> 打开右侧对话。在 <a href="/docs/agent-toolkit/#desktop-agent">工作区</a> 添加实验资料，或继续手工编辑。</span><span data-lang="en">Open <strong>Weft Agent</strong> on the right to add project files to your <a href="/docs/agent-toolkit/#desktop-agent">workspace</a>. You can also continue editing by hand.</span></li>
+      </ul>
+      <figure class="doc-figure">
+        <img src="/assets/workbench-2/system-3d.png" alt="BeamWeft 2.0 · 3D optical table" loading="lazy" decoding="async">
+        <figcaption><span data-lang="zh">在 3D 视图中查看泵浦与折叠腔。图中为连续波，顶部能量在 1 ns 时间窗内积分。</span><span data-lang="en">The 3D view shows the pump and folded cavity. Header energy is integrated over a 1 ns sampling window of CW output.</span></figcaption>
+      </figure>
+      <h2 id="first-cavity"><span data-lang="zh">3. 复算四镜 Z 形腔</span><span data-lang="en">3. Recalculate a four-mirror Z cavity</span></h2>
+      <ol>
+        <li><span data-lang="zh"><a href="/assets/workbench-2/Ti-Sapphire-800.beamweft" download>下载 800 nm 钛宝石 Z 形腔</a>。从工作台的<strong>文件</strong>菜单打开工程，选择 <strong>2D 光路</strong>。</span><span data-lang="en"><a href="/assets/workbench-2/Ti-Sapphire-800.beamweft" download>Download the 800 nm Ti:sapphire cavity</a>. Open the project from the <strong>File</strong> menu and select <strong>2D</strong>.</span></li>
+        <li><span data-lang="zh">核对波长 800 nm 与四面镜的位置。两面凹面镜之间放置 3 mm 的钛宝石。这个冷腔示例没有热透镜。</span><span data-lang="en">Check the 800 nm wavelength and the positions of all four mirrors. A 3 mm Ti:sapphire crystal lies between the curved mirrors. The cold-cavity example omits thermal lensing.</span></li>
+        <li><span data-lang="zh">检查切向 T 和弧矢 S 两个方向的稳定性。两轴最小束腰半径分别约为 31.87 µm 和 31.44 µm。单独选择镜面时，右侧读数为该镜所在位置的半径。</span><span data-lang="en">Check stability in both tangential and sagittal planes. The smallest waist radii are about 31.87 µm and 31.44 µm. Selecting a mirror shows the local radii at that mirror.</span></li>
+        <li><span data-lang="zh">更改一段臂长，比较束腰和稳定性的变化。保存新版本后，用<strong>保存工程文件</strong>导出副本。</span><span data-lang="en">Change one arm length and compare the mode waists and stability. Save the revision and choose <strong>Save project file</strong> to export a copy.</span></li>
+      </ol>
+      <figure class="doc-figure">
+        <img src="/assets/workbench-2/cavity.png" alt="800 nm Ti:sapphire · Z cavity" loading="lazy" decoding="async">
+        <figcaption><span data-lang="zh">选中 M1 后可检查镜面处的 T/S 半径和首段距离。</span><span data-lang="en">Select M1 to inspect the local T/S radii and first mirror spacing.</span></figcaption>
+      </figure>
+      <h2 id="next-steps"><span data-lang="zh">4. 下一步做什么</span><span data-lang="en">4. Next Steps</span></h2>
+      <div class="doc-grid-2">
+        <a class="doc-card" href="/docs/physics-conventions/">
+          <span class="doc-card-tag">RECOMMENDED NEXT</span>
+          <h3><span data-lang="zh">阅读物理约定与符号规则</span><span data-lang="en">Review Sign Conventions &amp; Units</span></h3>
+          <p><span data-lang="zh">在建立热腔或斜入射折叠腔前，确认曲率正负号、mm/nm 单位和冷腔适用边界。</span><span data-lang="en">Verify curvature sign conventions, mm/nm units, and cold- vs hot-cavity boundaries before modeling complex systems.</span></p>
+        </a>
+        <a class="doc-card" href="/docs/bench-guide/">
+          <span class="doc-card-tag">DEEP DIVE</span>
+          <h3><span data-lang="zh">掌握自由实验台全部操作</span><span data-lang="en">Full Free Optical Bench Guide</span></h3>
+          <p><span data-lang="zh">学习单程光源开关、泵浦耦合臂、观察面、自定义组合保存、方案分叉与库存实物绑定。</span><span data-lang="en">Learn source power toggles, front pump arms, observation probes, saved modules, variant forks, and stock binding.</span></p>
+        </a>
+      </div>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

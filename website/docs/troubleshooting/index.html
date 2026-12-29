@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>常见报错与排障指南 · BeamWeft 文档</title>
+  <meta name="description" content="BeamWeft 光学仿真常见诊断与排障手册：谐振腔失稳、单位误填（µm 误作 mm）、CSV 列映射与编码、倾斜厚透镜全反射、SystemChain 部分失败、材料外推、.beamweft 恢复与无大模型离线模式。">
+  <link rel="canonical" href="https://beamweft.com/docs/troubleshooting/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">常见报错与排障</span><span data-lang="en">Troubleshooting</span></nav>
+
+      <h1><span data-lang="zh">常见报错与排障指南</span><span data-lang="en">Troubleshooting &amp; Diagnostics</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">按现象查看计算诊断、适用范围与恢复方法。若外部助手找不到工程或提示版本冲突，请先查阅<a href="/docs/agent-toolkit/#troubleshooting">MCP 连接与恢复</a>。</span>
+        <span data-lang="en">Diagnose calculation issues, model limits and recovery steps. For missing projects or version conflicts, start with <a href="/docs/agent-toolkit/#troubleshooting">MCP connection and recovery</a>.</span>
+      </p>
+
+      <h2 id="quick-matrix"><span data-lang="zh">1. 诊断状态速查表</span><span data-lang="en">1. Status &amp; Diagnostic Quick Matrix</span></h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th><span data-lang="zh">状态 / 提示</span><span data-lang="en">Status / Indicator</span></th>
+              <th><span data-lang="zh">出现位置</span><span data-lang="en">Scope</span></th>
+              <th><span data-lang="zh">含义与处置方向</span><span data-lang="en">Meaning &amp; Primary Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>unstable</code> / <code>|m| &gt;= 1</code></td>
+              <td><span data-lang="zh">谐振腔 / 1D·2D 扫参</span><span data-lang="en">Resonator / 1D·2D Scan</span></td>
+              <td><span data-lang="zh">至少一个偏振轴（T 或 S）往返半迹 <code>|(A+D)/2| &gt;= 1</code>；见 <a href="#cavity-unstable">第 2 节</a>。</span><span data-lang="en">Round-trip half-trace <code>|(A+D)/2| &gt;= 1</code> on T or S axis; see <a href="#cavity-unstable">Section 2</a>.</span></td>
+            </tr>
+            <tr>
+              <td><code>unit_warning</code> / <code>pump_radius_mm &gt; rod_radius_mm</code></td>
+              <td><span data-lang="zh">热透镜 / 耦合激光研究</span><span data-lang="en">Thermal / Coupled Studies</span></td>
+              <td><span data-lang="zh">可能将微米值按毫米输入，或泵浦光斑超出晶体孔径；见 <a href="#unit-mismatch">第 3 节</a>。</span><span data-lang="en">Possible micrometer value entered in millimeters, or pump exceeds rod radius; see <a href="#unit-mismatch">Section 3</a>.</span></td>
+            </tr>
+            <tr>
+              <td><code>partial</code></td>
+              <td><span data-lang="zh">多级整机 SystemChain</span><span data-lang="en">Multi-Stage SystemChain</span></td>
+              <td><span data-lang="zh">上游级已成功，某一后级缺少必需输入（如脉冲波形）或触及物理限值；见 <a href="#chain-partial">第 5 节</a>。</span><span data-lang="en">Upstream stages succeeded; a downstream stage lacked a required input or hit a model bound; see <a href="#chain-partial">Section 5</a>.</span></td>
+            </tr>
+            <tr>
+              <td><code>unconverged</code> / <code>basis_edge_fraction</code></td>
+              <td><span data-lang="zh">热球差多横模 M²</span><span data-lang="en">Thermal M² Solver</span></td>
+              <td><span data-lang="zh">硬边光阑截断或极强热球差导致拉盖尔–高斯基展宽未达 0.5% 收敛阈值；见 <a href="#m2-unconverged">第 6 节</a>。</span><span data-lang="en">Hard-aperture clipping or severe aberration prevented LG basis convergence within 0.5%; see <a href="#m2-unconverged">Section 6</a>.</span></td>
+            </tr>
+            <tr>
+              <td><code>out_of_range</code> / <code>extrapolated</code></td>
+              <td><span data-lang="zh">材料折射率 / 晶体温控</span><span data-lang="en">Sellmeier / Crystal Temp</span></td>
+              <td><span data-lang="zh">波长或温度超出内置 Sellmeier / 热光公式标定区间；见 <a href="#material-extrapolation">第 7 节</a>。</span><span data-lang="en">Wavelength or temperature lies outside calibrated Sellmeier / thermo-optic bounds; see <a href="#material-extrapolation">Section 7</a>.</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="cavity-unstable"><span data-lang="zh">2. 谐振腔失稳或无本征模输出（<code>|m| &gt;= 1</code>）</span><span data-lang="en">2. Unstable Cavity or Missing Eigenmode (<code>|m| &gt;= 1</code>)</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">现象</span><span data-lang="en">Symptom</span></strong>：<span data-lang="zh">自由实验台顶栏显示「谐振腔失稳」，包络曲线空白或仅显示几何元件；或者 T 轴稳定而 S 轴失稳（像散半稳区）。</span><span data-lang="en">Top banner reports an unstable cavity with no Gaussian envelope, or T axis is stable while S axis is unstable (astigmatic half-stability).</span></li>
+        <li><strong><span data-lang="zh">原因</span><span data-lang="en">Cause</span></strong>：
+          <ol>
+            <li><span data-lang="zh">凹面镜曲率半径符号填写反了。BeamWeft 约定：<code>radius_mm &gt; 0</code> 为朝向腔内凹面（聚焦），<code>radius_mm = 0</code> 或留空为平面，<code>radius_mm &lt; 0</code> 为凸面（发散）。</span><span data-lang="en">Inverted mirror curvature sign. BeamWeft convention: <code>radius_mm &gt; 0</code> is concave toward the cavity, <code>0</code> or empty is flat, and <code>&lt; 0</code> is convex.</span></li>
+            <li><span data-lang="zh">两镜间距 <code>L</code> 大于单凹面镜曲率半径 <code>R</code>（平凹腔要求 <code>0 &lt; L &lt; R</code>）。</span><span data-lang="en">Cavity length <code>L</code> exceeds concave mirror radius <code>R</code> (a plano-concave cavity requires <code>0 &lt; L &lt; R</code>).</span></li>
+            <li><span data-lang="zh">折叠腔斜入射角过大，导致子午面焦距 <code>f_T = (R/2) cos θ</code> 与弧矢面焦距 <code>f_S = (R/2) / cos θ</code> 分离，其中一个轴先越过 <code>|(A+D)/2| = 1</code>。</span><span data-lang="en">Large fold angle splits tangential <code>f_T = (R/2) cos θ</code> and sagittal <code>f_S = (R/2) / cos θ</code> focal lengths, pushing one axis past <code>|(A+D)/2| = 1</code>.</span></li>
+            <li><span data-lang="zh">高泵浦功率下热透镜焦距 <code>f_th</code> 过短，腔体进入热失稳区（Thermal Rollover）。</span><span data-lang="en">Strong thermal lensing (short <code>f_th</code>) drives the cavity past the thermal stability boundary.</span></li>
+          </ol>
+        </li>
+        <li><strong><span data-lang="zh">处理步骤</span><span data-lang="en">Resolution</span></strong>：
+          <ol>
+            <li><span data-lang="zh">在右侧属性栏核对每面球面镜的 <code>radius_mm</code> 符号；参考 <a href="/docs/physics-conventions/#sign-rules">物理约定与符号体系</a>。</span><span data-lang="en">Verify the sign of <code>radius_mm</code> on each curved mirror against <a href="/docs/physics-conventions/#sign-rules">Conventions &amp; Sign Rules</a>.</span></li>
+            <li><span data-lang="zh">点击底部 <strong>1D / 2D 扫参</strong>，扫描关键臂长或热焦距 <code>f_th</code>；绿色区域对应 <code>|m_T| &lt; 1</code> 且 <code>|m_S| &lt; 1</code> 的双轴共同稳定岛。</span><span data-lang="en">Open <strong>1D / 2D Scan</strong> and sweep cavity arm length or <code>f_th</code>; green regions indicate simultaneous T and S stability.</span></li>
+            <li><span data-lang="zh">在 2D 稳区图上直接单击稳定岛内部坐标，点击 <strong>应用到实验台</strong> 将稳定参数回写画布。</span><span data-lang="en">Click inside the stable island on the 2D map and choose <strong>Apply to Bench</strong> to write the stable parameters back.</span></li>
+          </ol>
+        </li>
+      </ul>
+
+      <h2 id="unit-mismatch"><span data-lang="zh">3. 单位误填警告（<code>pump_radius_mm &gt; rod_radius_mm</code> 等）</span><span data-lang="en">3. Unit-Scale Warnings (<code>pump_radius_mm &gt; rod_radius_mm</code>)</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">现象</span><span data-lang="en">Symptom</span></strong>：<span data-lang="zh">运行 <code>coupled_laser_scan</code> 或端泵热透镜研究时，结果顶部出现黄色诊断横幅提示泵浦光斑半径大于晶体半径，或束腰/腔长数值相差 1000 倍。</span><span data-lang="en">A yellow diagnostic banner warns that the pump radius exceeds the crystal rod radius, or computed spot/cavity dimensions differ by a factor of 1000.</span></li>
+        <li><strong><span data-lang="zh">原因</span><span data-lang="en">Cause</span></strong>：<span data-lang="zh">BeamWeft 全部长度字段统一以毫米（<code>mm</code>）为基准单位（仅波长使用 <code>nm</code>，部分探针输出直径字段显式标注 <code>_um</code>）。将常见 <code>200 µm</code> 光斑直接填为 <code>200</code> 会被解释为 <code>200 mm</code>。</span><span data-lang="en">All spatial inputs in BeamWeft use millimeters (<code>mm</code>); wavelengths use <code>nm</code>, and micrometer outputs carry an explicit <code>_um</code> suffix. Entering <code>200</code> for a 200 µm spot is parsed as <code>200 mm</code>.</span></li>
+        <li><strong><span data-lang="zh">处理步骤</span><span data-lang="en">Resolution</span></strong>：<span data-lang="zh">将所有光斑半径、孔径与晶体尺寸换算为 <code>mm</code>（例如 <code>200 µm → 0.20 mm</code>，<code>Ø3 mm 晶体棒 → rod_radius_mm = 1.5</code>）后重新计算。若实验确实使用过填充泵浦（如侧面/广角泵浦），该警告为非阻断提示，确认物理意图后可保留结果。</span><span data-lang="en">Convert spot radii and crystal dimensions to <code>mm</code> (e.g., <code>200 µm → 0.20</code>; Ø3 mm rod → <code>rod_radius_mm = 1.5</code>) and re-run. If overfilled pumping is intentional, treat the non-blocking banner as confirmation.</span></li>
+      </ul>
+
+      <h2 id="csv-import"><span data-lang="zh">4. 实测 CSV / 相机数据导入与列映射失败</span><span data-lang="en">4. Measured CSV / Camera Import &amp; Column Mapping Errors</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">现象</span><span data-lang="en">Symptom</span></strong>：<span data-lang="zh">调用 <code>fit_power_curve</code> 或 <code>fit_beam_caustic</code> 读取本地 CSV 时，提示无法识别列名、解码失败或包含非有限行。</span><span data-lang="en">Importing a local CSV into <code>fit_power_curve</code> or <code>fit_beam_caustic</code> fails with unrecognized headers, decoding errors, or non-finite rows.</span></li>
+        <li><strong><span data-lang="zh">原因</span><span data-lang="en">Cause</span></strong>：
+          <ol>
+            <li><span data-lang="zh">表格缺少明确带物理含义或单位的表头（例如仅含 <code>col1, col2</code>），求解器拒绝猜测哪一列是泵浦功率、哪一列是输出功率或轴向坐标。</span><span data-lang="en">Ambiguous headers (e.g., <code>col1, col2</code>) are rejected rather than guessed.</span></li>
+            <li><span data-lang="zh">Windows Excel 导出的 CSV 常含 UTF-8 BOM、GB18030 中文表头、前导 <code>index</code> 序号列，或尾部夹带空行/文字备注行（如 <code>N/A</code>、<code>过饱和</code>）。</span><span data-lang="en">Excel exports often contain UTF-8 BOMs, GB18030 headers, leading <code>index</code> columns, or trailing comment/<code>N/A</code> rows.</span></li>
+            <li><span data-lang="zh">台账导入（库存管理）中几何规格列格式无法解析（如仅有纯文字备注）。</span><span data-lang="en">In Inventory import, unparseable geometry text is routed to the review queue rather than silently dropped.</span></li>
+          </ol>
+        </li>
+        <li><strong><span data-lang="zh">处理步骤</span><span data-lang="en">Resolution</span></strong>：
+          <ol>
+            <li><span data-lang="zh">确认首行为表头并包含清晰物理量与单位（例如 <code>pump_w, output_mw</code> 或 <code>z_mm, wx_um, wy_um</code>）；解析器会自动跳过 <code>index</code> / <code>Unnamed: 0</code> 列并将 <code>_mw</code>/<code>_um</code> 换算为 <code>W</code>/<code>mm</code>。</span><span data-lang="en">Use explicit header names with units (e.g., <code>pump_w, output_mw</code> or <code>z_mm, wx_um, wy_um</code>). Leading <code>index</code> columns are skipped and <code>_mw</code>/<code>_um</code> suffixes convert automatically.</span></li>
+            <li><span data-lang="zh">清除数据行中的合并单元格与非数值文字；若某行报错，按提示行号定位修正。</span><span data-lang="en">Remove merged cells and non-numeric strings in data rows using the reported line number.</span></li>
+            <li><span data-lang="zh">选择 X/Y 对应列，核对单位、方向及数据起始行。</span><span data-lang="en">Select the X and Y columns and check units, axis orientation and the first data row.</span></li>
+          </ol>
+        </li>
+      </ul>
+
+      <h2 id="chain-partial"><span data-lang="zh">5. 多级整机 SystemChain 返回 <code>partial</code> 或缺少输入端口</span><span data-lang="en">5. Multi-Stage SystemChain <code>partial</code> Status &amp; Missing Ports</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">现象</span><span data-lang="en">Symptom</span></strong>：<span data-lang="zh">整机运行后顶部显示 <code>partial</code> 诊断横幅，前级振荡器与放大器显示完成，但后级非线性转换或接收端未执行，提示缺少 <code>waveform</code> 或端口类型不匹配。</span><span data-lang="en">Chain execution ends in <code>partial</code>: upstream oscillator/amplifier nodes complete, while a downstream nonlinear or receiver stage reports a missing <code>waveform</code> or port mismatch.</span></li>
+        <li><strong><span data-lang="zh">原因</span><span data-lang="en">Cause</span></strong>：
+          <ol>
+            <li><span data-lang="zh">纯几何光路（ABCD）仅输出复光束参数 <code>q</code> 与束腰，不包含脉冲能量/时域波形（<code>waveform</code>），直接连接 <code>nonlinear_waveform_cascade</code> 或 <code>single_pass_shg</code> 时缺少驱动功率。</span><span data-lang="en">A pure paraxial ABCD stage emits beam geometry only, not a time-domain <code>waveform</code> or pulse energy required by nonlinear conversion stages.</span></li>
+            <li><span data-lang="zh">上游晶体的温度超出标定范围时，检查该级的警告和下游输入要求。先核实热光参数，再使用外推结果。</span><span data-lang="en">If the crystal temperature is outside its calibrated range, inspect the upstream warnings and downstream input requirements. Verify the thermo-optic data before using an extrapolation.</span></li>
+            <li><span data-lang="zh">2D+1D 走离非线性网格中，光束能量触及计算窗口边缘或空间频率超过近轴采样极限。</span><span data-lang="en">In 2D+1D walk-off propagation, optical energy reached the transverse grid boundary or exceeded paraxial spatial-frequency limits.</span></li>
+          </ol>
+        </li>
+        <li><strong><span data-lang="zh">处理步骤</span><span data-lang="en">Resolution</span></strong>：
+          <ol>
+            <li><span data-lang="zh">在纯光学段与非线性级之间插入动力学/波形适配级（<code>active_q_switch</code>、<code>passive_q_switch</code>、<code>continuous_power_waveform</code> 或 <code>transform_limited_input</code>）。</span><span data-lang="en">Insert a dynamics or waveform adapter stage (<code>active_q_switch</code>, <code>passive_q_switch</code>, <code>continuous_power_waveform</code>, or <code>transform_limited_input</code>) before nonlinear crystals.</span></li>
+            <li><span data-lang="zh">点击诊断横幅中的失败节点，展开查看具体缺失端口名或网格扩展建议（增大横向网格窗口或网格点数 <code>grid_n</code>）。</span><span data-lang="en">Select the failed node from the diagnostic banner to inspect missing port names or grid expansion guidance (increase window width or <code>grid_n</code>).</span></li>
+          </ol>
+        </li>
+      </ul>
+
+<h2 id="m2-unconverged"><span data-lang="zh">6. 热球差 M² 提示 <code>unconverged</code> 或倾斜元件全反射 / 掠射报错</span><span data-lang="en">6. Unconverged Thermal M², Oblique Lens TIR &amp; Grazing Grating Errors</span></h2>
+      <h3><span data-lang="zh">6.1 硬边孔径截断下的 M² 不收敛</span><span data-lang="en">6.1 Hard-Aperture Truncation &amp; M² Non-Convergence</span></h3>
+      <ul>
+        <li><strong><span data-lang="zh">原因</span><span data-lang="en">Cause</span></strong>：<span data-lang="zh">非零振幅场经过理想硬边光阑截断后，其角谱二阶矩在数学上发散，导致多横模基阶加密时 M² 随截断阶数单调增长，无法满足 0.5% 收敛准则。</span><span data-lang="en">An ideal hard aperture truncating nonzero field amplitude has a mathematically divergent angular second moment, causing LG basis-refinement M² to grow without converging below 0.5%.</span></li>
+        <li><strong><span data-lang="zh">处理步骤</span><span data-lang="en">Resolution</span></strong>：<span data-lang="zh">查看诊断中的 <code>basis_edge_fraction</code> 与加密历史；若研究高功率选模损耗，请使用 <code>coupled_laser_scan</code> 的 <code>intracavity_apertures</code>（LG Fox–Li 衍射选模）或 <code>propagate_coherent_field</code>（2D 菲涅耳标量衍射）替代理想硬边 M² 估算，或为孔径施加软边切趾（soft-edge apodization）。</span><span data-lang="en">Inspect <code>basis_edge_fraction</code> and the refinement trace. For mode-selection diffraction loss, use <code>intracavity_apertures</code> in <code>coupled_laser_scan</code> (LG Fox–Li eigenmodes) or 2D scalar Fresnel propagation (<code>propagate_coherent_field</code>), or apply soft-edge apodization.</span></li>
+      </ul>
+
+      <h3><span data-lang="zh">6.2 倾斜厚透镜全反射（TIR）或衍射光栅无实衍射级</span><span data-lang="en">6.2 Tilted Thick-Lens TIR or Non-Propagating Grating Order</span></h3>
+      <ul>
+        <li><strong><span data-lang="zh">原因</span><span data-lang="en">Cause</span></strong>：<span data-lang="zh">倾斜 <code>thick_lens</code> 内部光线出射角超过临界角 <code>arcsin(1/n)</code> 发生全反射；或 Treacy 光栅对参数满足 <code>|sin θ_i − m λ N| &gt;= 1</code>，不存在实数衍射角 <code>θ_d</code>。</span><span data-lang="en">An internal ray in a tilted <code>thick_lens</code> exceeds the critical angle <code>arcsin(1/n)</code>, or grating parameters satisfy <code>|sin θ_i − m λ N| &gt;= 1</code> with no real diffraction angle.</span></li>
+        <li><strong><span data-lang="zh">处理步骤</span><span data-lang="en">Resolution</span></strong>：<span data-lang="zh">减小元件倾斜角 <code>tilt_deg</code>，或降低光栅刻线密度 <code>N</code> / 调整入射角 <code>θ_i</code> 使光线位于 Littrow 角附近（<code>sin θ_L = λ N / 2</code>）。</span><span data-lang="en">Reduce element <code>tilt_deg</code>, or adjust grating groove density <code>N</code> and incidence angle <code>θ_i</code> closer to the Littrow angle (<code>sin θ_L = λ N / 2</code>).</span></li>
+      </ul>
+
+      <h3 id="coating-angle"><span data-lang="zh">6.3 镀膜查询提示 90° 时无法归一化</span><span data-lang="en">6.3 Coating power cannot be normalized at 90°</span></h3>
+      <p><span data-lang="zh">用膜层参数计算功率时，入射角范围为 0° ≤ θ &lt; 90°。如需查询已有测量值，可选用 <code>vendor_curve</code> 并填写实测波长与反射率或透射率。查询波长超出测量范围时，结果会留空。</span><span data-lang="en">For modelled coating power, use 0° ≤ θ &lt; 90°. To query existing measurements, select <code>vendor_curve</code> and supply wavelengths with reflectance or transmittance. Values outside the measured range stay blank.</span></p>
+
+            <h2 id="material-extrapolation"><span data-lang="zh">7. 材料 Sellmeier 区间外推与未知镀膜/库存匹配判定</span><span data-lang="en">7. Material Extrapolation &amp; Inventory Coating Diagnostics</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">材料波长或温度外推</span><span data-lang="en">Wavelength or temperature extrapolation</span></strong> <span data-lang="zh">从材料数据卡查看波长范围，并查阅材料数据来源中的标定温度。请单独核对这两项。工作点超出范围时，可使用已核实的实测折射率和热光系数。</span><span data-lang="en">Check the material data card for the wavelength range. Check the calibration temperature separately against the source data. Outside those limits, use verified refractive indices and thermo-optic coefficients.</span></li>
+        <li><strong><span data-lang="zh">库存台账「未标注镀膜」与「裸面」区分</span><span data-lang="en">Inventory missing coating vs. bare surface</span></strong>：<span data-lang="zh">工作台将表格中缺少镀膜信息的元件归类为「待复核 / 需实测」，不再将其等同于未镀膜裸面；偏离目标波段或规格不完整的元件也会在匹配列表中标出原因，避免误装到高功率腔内。</span><span data-lang="en">BeamWeft distinguishes missing coating fields from uncoated bare surfaces and flags off-band or inconclusive inventory items for physical verification.</span></li>
+      </ul>
+
+      <h2 id="package-and-offline"><span data-lang="zh">8. <code>.beamweft</code> 文件导入、缓存损坏与纯离线运行</span><span data-lang="en">8. <code>.beamweft</code> Recovery &amp; Offline Mode Without LLM</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">重新导入同名 <code>.beamweft</code> 或恢复历史版本</span><span data-lang="en">Re-importing <code>.beamweft</code> archives</span></strong>：<span data-lang="zh"><code>.beamweft</code> 是标准 ZIP 压缩归档（内含 <code>manifest.json</code>、修订快照、计算收据与附件）。若导入时提示归档不完整或被外部软件截断，可用系统解压工具检查 <code>manifest.json</code> 是否可读；正常修改后若误删元件，直接使用 <code>Ctrl+Z</code> 或在工程历史栏切回上一修订版本。</span><span data-lang="en">A <code>.beamweft</code> file is a standard ZIP archive containing <code>manifest.json</code>, revisions, solver receipts, and attachments. Verify archive integrity by inspecting <code>manifest.json</code> if an external tool truncated the file; for local editing mistakes, use <code>Ctrl+Z</code> or switch back in the revision history list.</span></li>
+        <li><strong><span data-lang="zh">旁路元件跨工程隔离</span><span data-lang="en">Bypassed element isolation</span></strong>：<span data-lang="zh">使用 <code>⊘ 旁路移出</code> 临时移除的元件仅绑定于当前工程 ID，切换或新建工程后不会误恢复到其他工程中。</span><span data-lang="en">Temporarily bypassed elements are scoped to the originating project ID and are never restored into a different project.</span></li>
+        <li><span data-lang="zh"><strong>未配置模型或无法联网。</strong> 手动搭建、运行光学仿真和导出工程均可离线进行。需要助手时，再设置模型服务或连接外部宿主。</span><span data-lang="en"><strong>No model or internet connection.</strong> You can build, simulate and export manually while offline. Configure a model or connect an external host when you want an assistant.</span></li>
+        <li><span data-lang="zh">若前后端版本不匹配，先保存工程、结束任务并关闭旧版服务，再从新版本的快捷方式或启动器重新打开。</span><span data-lang="en">For a version mismatch, save your project, finish active tasks and close older services before opening the updated shortcut or launcher.</span></li>
+      </ul>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="/docs/physics-conventions/"><span data-lang="zh">物理约定与符号体系</span><span data-lang="en">Conventions &amp; Boundaries</span></a>
+          <a href="/docs/solvers/"><span data-lang="zh">65 项确定性求解器目录</span><span data-lang="en">65 Physics Solvers Reference</span></a>
+          <a href="/docs/agent-toolkit/"><span data-lang="zh">内置 Agent 与 MCP 手册</span><span data-lang="en">Agent &amp; MCP Handbook</span></a>
+          <a href="https://github.com/Tundracally/BeamWeft/issues" target="_blank" rel="noreferrer">GitHub Issues ↗</a>
+        </div>
+      </section>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

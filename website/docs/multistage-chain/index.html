@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>多级整机系统链（SystemChain） · BeamWeft 文档</title>
+  <meta name="description" content="BeamWeft 多级整机系统工作台（SystemChain）手册：振荡源、MOPA 放大、SHG/THG/拉曼频率转换、超快色散压缩与远场接收面的强类型端口级联、光路图与计算接线图协同及局部失败诊断。">
+  <link rel="canonical" href="https://beamweft.com/docs/multistage-chain/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">多级整机系统链</span><span data-lang="en">SystemChain</span></nav>
+
+      <h1><span data-lang="zh">多级整机系统链（SystemChain）</span><span data-lang="en">Multi-Stage SystemChain</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">当激光系统包含多个物理耦合阶段（振荡源、放大级、非线性倍频/三倍频/拉曼转换、色散压缩与远场接收面）时，使用多级整机工作台以有向无环图（DAG）和强类型物理端口管理端到端仿真。</span>
+        <span data-lang="en">Use the Multi-Stage SystemChain workbench to model coupled optical architectures—oscillators, MOPA amplifiers, nonlinear converters, pulse compressors, and receivers—as a typed-port directed acyclic graph (DAG).</span>
+      </p>
+
+      <h2 id="when-to-use"><span data-lang="zh">1. 何时使用自由实验台 vs 多级整机</span><span data-lang="en">1. Free Optical Bench vs. SystemChain</span></h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead><tr><th><span data-lang="zh">工程需求</span><span data-lang="en">Use Case</span></th><th><span data-lang="zh">推荐工作台</span><span data-lang="en">Recommended Mode</span></th></tr></thead>
+          <tbody>
+            <tr><td><span data-lang="zh">单段光束整形、单腔冷腔模式、1D/2D 稳区扫参、泵浦耦合模式匹配</span><span data-lang="en">Single-pass beam shaping, cold cavity eigenmodes, 1D/2D stability scans, pump mode matching</span></td><td><strong><span data-lang="zh">自由实验台</span><span data-lang="en">Free Optical Bench</span></strong></td></tr>
+            <tr><td><span data-lang="zh">单腔热透镜、调 Q 输出、单次相位匹配、单个薄膜或实测 CSV/图像拟合</span><span data-lang="en">Single thermal cavity scan, rate equations, phase matching, TMM stack, CSV/image fitting</span></td><td><strong><span data-lang="zh">物理计算（65 项研究）</span><span data-lang="en">Solvers (65 Studies)</span></strong></td></tr>
+            <tr><td><span data-lang="zh">泵浦、热腔、近场监测和中继成像等多段耦合</span><span data-lang="en">Coupled stages such as pump imaging, a hot cavity, near-field monitoring and relay optics</span></td><td><span data-lang="zh">多级整机</span><span data-lang="en">Multi-stage system</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="building-a-chain"><span data-lang="zh">2. 组装与检查多级整机</span><span data-lang="en">2. Assemble and inspect the system</span></h2>
+      <ol>
+        <li><span data-lang="zh"><a href="/assets/workbench-2/Yb-YAG-1030.beamweft" download>下载 1030 nm Yb:YAG 整机</a>。在桌面端选择<strong>文件</strong>打开工程，查看多级链路。也可新建工程，用<strong>添加功能级</strong>建立各段。</span><span data-lang="en"><a href="/assets/workbench-2/Yb-YAG-1030.beamweft" download>Download the 1030 nm Yb:YAG system</a>. Open the project from the <strong>File</strong> menu. To begin from scratch, create a project and use <strong>Add stage</strong> to assemble the stages.</span></li>
+        <li><span data-lang="zh">泵浦段为 940 nm、35 W 的等效高斯光束，经两片透镜进入 Yb:YAG。每片功率透过率设为 99.5%，晶体入射泵浦功率约为 34.65 W。</span><span data-lang="en">A 940 nm, 35 W Gaussian pump passes through two lenses into Yb:YAG. With each lens set to 99.5% power transmission, about 34.65 W reaches the crystal.</span></li>
+        <li><span data-lang="zh">切到 3D 检查 V 形腔折叠方向，再切到 2D 检查 1030 nm 输出、近场监测和 4f 中继像面。</span><span data-lang="en">Inspect the V-fold orientation in 3D. Return to 2D to check the 1030 nm output, near-field monitor and 4f relay image plane.</span></li>
+      </ol>
+      <figure class="doc-figure">
+        <img src="/assets/workbench-2/system-2d.png" alt="Yb:YAG · 940 nm pump and 1030 nm 4f relay" loading="lazy" decoding="async">
+        <figcaption><span data-lang="zh">图中下方为泵浦支路，上方为谐振腔和中继。所示工况为连续波，顶部能量对应 1 ns 取样窗。</span><span data-lang="en">The lower path is the pump. The upper path contains the resonator and relay. In this continuous-wave example, the header energy covers a 1 ns sampling window.</span></figcaption>
+      </figure>
+      <div class="admon"><p><span data-lang="zh">连续输出约 3.58 W。取样窗内能量约 3.58 nJ，不能当作激光单脉冲能量。</span><span data-lang="en">The simulated CW output is 3.58 W. The 3.58 nJ integral describes the sampling window and does not identify a laser pulse.</span></p></div>
+      <h2 id="dual-views"><span data-lang="zh">3. 光路图与计算接线图双视图</span><span data-lang="en">3. Optical View vs. Calculation Wiring View</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">光路图（默认）</span><span data-lang="en">Optical layout (default)</span></strong>：<span data-lang="zh">按物理轴向比例展示各段光路、晶体、镜片与多波长束宽包络，支持 <code>Ctrl/⌘ + 滚轮</code> 缩放、拖空白平移与 <code>← / →</code> 微调所选元件。</span><span data-lang="en">Displays unfolded physical sections, elements, and multi-wavelength envelopes with zoom, pan, and arrow-key nudging.</span></li>
+        <li><strong><span data-lang="zh">计算接线图</span><span data-lang="en">Calculation connections</span></strong>：<span data-lang="zh">点击工具栏 <strong>计算接线</strong> 切换至节点有向图，清晰展示每个 <code>LayoutNode</code> 与 <code>StudyNode</code> 之间的强类型端口连接（如 <code>power_waveform → waveform</code>、<code>v1/primary/wavelength → wavelength_nm</code>）。在右侧 <strong>属性</strong> 面板可查看、断开或重连端口。</span><span data-lang="en">Click <strong>Calculation connections</strong> to inspect the DAG of <code>LayoutNode</code> and <code>StudyNode</code> blocks and their typed port edges; connect or disconnect ports in the right <strong>Properties</strong> panel.</span></li>
+      </ul>
+
+      <h2 id="diagnostics"><span data-lang="zh">4. 执行状态与局部失败定位</span><span data-lang="en">4. Execution Receipts &amp; Partial-Failure Diagnostics</span></h2>
+      <p><span data-lang="zh">点击 <strong>保存并执行全链路</strong> 后，引擎按拓扑顺序求解所有就绪节点，并在顶部横幅与底部 <strong>仿真结果</strong> 抽屉中严格区分三种状态：</span><span data-lang="en">Clicking <strong>Save and execute system</strong> evaluates nodes in topological order and reports one of three explicit states in the top banner and bottom <strong>Simulation results</strong> dock:</span></p>
+      <ul>
+        <li><code>已完成</code>（Completed）：<span data-lang="zh">全部节点收敛且端口数据完整传递。</span><span data-lang="en">All nodes converged and published outputs.</span></li>
+        <li><code>部分完成</code>（Partial）：<span data-lang="zh">上游节点已成功计算并落库，但有下游节点因缺参或上游未提供所需端口而失败或受阻；顶部琥珀色横幅会精确提示失败/受阻节点数，并自动展开底部结果页签列出具体报错原因。</span><span data-lang="en">Upstream stages succeeded while one or more downstream nodes failed or were blocked; the amber banner shows exact failed/blocked counts and opens the results dock.</span></li>
+        <li><code>失败</code>（Failed）：<span data-lang="zh">存在阻断性图结构问题或首级求解失败。</span><span data-lang="en">Graph validation issue or root-stage failure.</span></li>
+      </ul>
+
+      <h2 id="versioning-json"><span data-lang="zh">5. 定位区段和复核版本</span><span data-lang="en">5. Inspect a section and verify a revision</span></h2>
+      <p><span data-lang="zh">在 2D 或 3D 视图选择「区段」，可以只看一段，也可返回整机。切换视图保持原有连接。移动观察探针只改变取样位置，移动传播终点会改变模型。</span><span data-lang="en">Choose a section in 2D or 3D, then return to the whole system. Switching views preserves all connections. Moving the observation probe changes only the sampling position. Moving the endpoint changes the propagation model.</span></p>
+      <p><span data-lang="zh">修改下游参数时，可复用未受影响的上游区段。查看「仿真结果」中的节点来源，选择「全量复算」可重新求解并核对结果。</span><span data-lang="en">After a downstream edit, unaffected sections can be reused. Review the source of each node in Simulation results. Choose full recomputation to check the result with a fresh solve.</span></p>
+      <p><span data-lang="zh">每次保存都会生成系统版本。可在版本列表切换设计，在「保存、版本与导入导出」中查看系统图 JSON。通过 MCP 修改时，用 <code>save_system_chain</code> 指定父版本，再用 <code>run_system_chain</code> 运行新版本。</span><span data-lang="en">Each save creates a system revision. Switch designs in the revision picker or inspect graph JSON under Save, revisions &amp; JSON. For MCP edits, provide the parent revision to <code>save_system_chain</code> and run the new version with <code>run_system_chain</code>.</span></p>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="/docs/tutorials/#tut-relay"><span data-lang="zh">复核 4f 中继</span><span data-lang="en">Verify the 4f relay</span></a>
+          <a href="/docs/agent-toolkit/#mcp-table"><span data-lang="zh">通过 MCP 操作整机</span><span data-lang="en">System operations via MCP</span></a>
+          <a href="/kb/kgw-raman-yellow-laser/"><span data-lang="zh">算例：KGW 拉曼与黄光倍频级联</span><span data-lang="en">Case Note: KGW Raman Cascade</span></a>
+        </div>
+      </section>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

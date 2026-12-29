@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="./site.css">
+  <meta name="theme-color" content="#050807">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BeamWeft">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:title" content="BeamWeft 2.0 · Open-source laser and optical simulation">
+  <meta property="og:description" content="Design a laser on a 3D optical table, inspect 2D beam profiles, or study a resonator in isolation. Use Weft Agent or connect an external assistant via the included MCP bridge to work on the same saved project.">
+  <meta name="description" content="BeamWeft 2.0 是开源激光与光学仿真工作台。在 3D 实验台搭建光路，在 2D 视图检查光束，独立研究谐振腔或运行多级整机。Weft Agent 与通过 MCP 接入的外部助手均可操作同一份已保存工程。">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="BeamWeft 2.0 · Open-source laser and optical simulation">
+  <meta name="twitter:description" content="Design a laser on a 3D optical table, inspect 2D beam profiles, or study a resonator in isolation. Use Weft Agent or connect an external assistant via the included MCP bridge to work on the same saved project.">
+  <title>BeamWeft 2.0 · 开源激光与光学仿真工作台</title>
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" href="./assets/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/">
+  <link rel="alternate" hreflang="en" href="https://beamweft.com/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://beamweft.com/">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "name": "Tundrak",
+      "alternateName": "BeamWeft",
+      "url": "https://beamweft.com/",
+      "logo": "https://beamweft.com/assets/brand-logo.png",
+      "email": "mailto:contact@beamweft.com",
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "technical support and academic collaboration",
+        "email": "contact@beamweft.com",
+        "availableLanguage": [
+          "zh-CN",
+          "en"
+        ]
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "BeamWeft",
+      "alternateName": [
+        "BeamWeft Workbench"
+      ],
+      "publisher": {
+        "@type": "Organization",
+        "name": "Tundrak",
+        "url": "https://beamweft.com/"
+      },
+      "applicationCategory": "ScientificApplication",
+      "applicationSubCategory": "Laser and Optical Simulation Software",
+      "operatingSystem": "Windows 10, Windows 11 (x64)",
+      "softwareVersion": "2.0.0",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "isAccessibleForFree": true,
+      "codeRepository": "https://github.com/Tundracally/BeamWeft",
+      "url": "https://beamweft.com/",
+      "downloadUrl": "https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe",
+      "description": "Design a laser on a 3D optical table, inspect 2D beam profiles, or study a resonator in isolation. Use Weft Agent or connect an external assistant via the included MCP bridge to work on the same saved project.",
+      "featureList": [
+        "2D and 3D optical workbench for single-pass, resonator and multi-stage projects",
+        "Weft Agent with project folders, source-linked calculations and saved reports",
+        "65 local laser and optical studies",
+        "Freeform optical bench (single-pass / standing / ring topologies, customizable sources and optics, reusable subassemblies) & multi-stage SystemChain",
+        "Paraxial ABCD resonators, oblique astigmatism, thermal-lensing fixed point & 1D/2D stability scans",
+        "CW gain saturation, active/passive Q-switching rate equations & Frantz-Nodvik pulse amplification",
+        "General uniaxial/biaxial crystal phase matching & nonlinear conversion (SHG/SFG/DFG/OPA/OPO/SRS & 2D walk-off)",
+        "Ultrafast grating CPA dispersion, GNLSE propagation, TMM multilayer coatings & 2D scalar Fresnel diffraction",
+        "Experimental beam caustic M2 fitting, slope efficiency inversion & camera D4sigma analysis",
+        "Shared local workbench for interactive simulation, Weft Agent and external MCP clients",
+        "Local physics calculations, optional model providers for Weft Agent"
+      ],
+      "screenshot": [
+        "https://beamweft.com/assets/workbench-2/system-3d.png",
+        "https://beamweft.com/assets/workbench-2/system-2d.png",
+        "https://beamweft.com/assets/workbench-2/cavity.png",
+        "https://beamweft.com/assets/workbench-2/weft-agent.png",
+        "https://beamweft.com/assets/workbench-2/shared-mcp.png"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "可以只仿真谐振腔吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "可以。设置工作波长、腔镜和间距即可检查冷腔稳定性与本征模。要预测起振阈值或输出功率，需要补充增益和损耗等条件。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Weft Agent 如何使用项目资料？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "在桌面端为当前工程启用工作区，添加测量数据或元件库快照。Weft Agent 可以查阅资料、调用物理方法，按要求保存报告。可以展开对话里的操作记录复核输入和结果。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "如何用外部助手操作桌面工程？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "在 Codex 或 Claude Code 等宿主中，将桌面安装目录里的 BeamWeft-MCP.exe 注册为 stdio 服务。先列出工作区和工程，确认目标后再修改已保存版本。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "能离线使用吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "手工建模和物理计算在本机完成。启用 Weft Agent 时，所配置的模型服务可能接收任务内容和引用资料。"
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="preload" href="./assets/barlowcondensed-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/ibmplexmono-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/icon-192.png" as="image" type="image/png">
+  <link rel="stylesheet" href="./one-beam.css">
+  <link rel="stylesheet" href="./instrument.css">
+  <link rel="stylesheet" href="./home-mongolian.css">
+  <noscript><style>#laboratory { display: none }</style></noscript>
+  <script type="module" src="./i18n.js"></script>
+  <script type="module" src="./one-beam.js"></script>
+  <script type="module" src="./instrument.js"></script>
+  <script type="module" src="./site.js"></script>
+  <script type="module" src="./home-language.js"></script>
+</head>
+<body data-page="home">
+<a class="skip" href="#main" data-i18n="nav.skip">跳到主要内容</a>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="code-icon" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></symbol>
+  <symbol id="book-icon" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></symbol>
+  <symbol id="expand-icon" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+  <symbol id="play-icon" viewBox="0 0 24 24"><path d="m8 5 10 7-10 7z"/></symbol>
+  <symbol id="close-icon" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="menu-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="sound-on-icon" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></symbol>
+  <symbol id="sound-off-icon" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m16 9 5 6m0-6-5 6"/></symbol>
+</svg>
+<header class="top" id="top">
+  <div class="nav-shell">
+    <a class="wordmark" href="#top" aria-label="BeamWeft Home"><img class="wordmark-icon" src="./assets/icon-192.png" alt="" width="34" height="34" fetchpriority="high" decoding="sync"><span>BeamWeft</span></a>
+    <nav id="primary-nav" aria-label="Primary Navigation">
+      <a href="#workbench" data-i18n="nav.workbench">工作台</a>
+      <a href="#agents" data-i18n="nav.agents">Agent 与 MCP</a>
+      <a href="./docs/" data-i18n="nav.docs">技术文档</a>
+      <a href="./kb/" data-i18n="nav.kb">知识库</a>
+      <a href="./tools/" data-i18n="nav.tools">在线计算器</a>
+      <a href="./benchmarks/" data-i18n="nav.benchmarks">基准验证</a>
+      <a href="#downloads" data-i18n="nav.downloads">下载</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub</a>
+    </nav>
+    <div class="nav-actions">
+      <details data-home-language hidden>
+        <summary class="lang-control" aria-label="首页语言 / Homepage language"><span lang="zh-CN">中文</span></summary>
+        <div class="lang-options">
+          <button type="button" data-choice="zh"><span lang="zh-CN">中文</span></button>
+          <button type="button" data-choice="en"><span lang="en">English</span></button>
+          <button type="button" data-choice="mn-Mong"><span lang="mn-Mong">ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ</span></button>
+        </div>
+      </details>
+      <button class="audio-control" type="button" data-audio hidden aria-pressed="false" title="开启或关闭光学合成声景（默认关闭）"><svg class="icon" aria-hidden="true"><use href="#sound-off-icon"/></svg><span>声景</span></button>
+      <button class="motion-control" type="button" data-motion hidden aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pause-icon"/></svg><span>暂停动效</span></button>
+      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav" aria-label="展开导航菜单"><svg class="icon" aria-hidden="true"><use href="#menu-icon"/></svg><span data-i18n="nav.menu">菜单</span></button>
+    </div>
+  </div>
+</header>
+<main id="main">
+  <div class="beam-universe" data-beam-universe>
+    <div class="beam-sticky">
+      <div class="beam-stage" data-one-beam-stage aria-hidden="true"></div>
+      <div class="beam-veil" aria-hidden="true"></div>
+
+      <nav class="beam-rail" aria-label="Optical Chapters">
+        <button type="button" data-rail-chapter="0" aria-label="00 Coherent Ignition">00</button>
+        <button type="button" data-rail-chapter="1" aria-label="01 Paraxial ABCD">01</button>
+        <button type="button" data-rail-chapter="2" aria-label="02 Thermal Cavity">02</button>
+        <button type="button" data-rail-chapter="3" aria-label="03 Nonlinear Mixing">03</button>
+        <button type="button" data-rail-chapter="4" aria-label="04 Ultrafast CPA">04</button>
+        <button type="button" data-rail-chapter="5" aria-label="05 2D Airy Diffraction">05</button>
+      </nav>
+
+      <div class="beam-hud" data-beam-hud role="region" aria-label="Live Optical Physics Telemetry">
+        <div class="hud-formula" data-hud-formula role="tooltip" aria-live="polite"></div>
+        <div class="hud-chapter"><i class="hud-dot" aria-hidden="true"></i><span data-hud-chapter lang="en">00 · COHERENT IGNITION</span></div>
+        <div class="hud-metrics">
+          <button type="button" class="hud-metric" data-hud-metric data-formula="TEM₀₀ 基模相干光波长"><span class="hud-k" lang="en">λ</span><span class="hud-v" lang="en">532.0 nm</span></button>
+          <button type="button" class="hud-metric" data-hud-metric data-formula="薄透镜轴向坐标（焦距 f = 108 mm）"><span class="hud-k" lang="en">z_lens</span><span class="hud-v" lang="en">510 mm</span></button>
+          <button type="button" class="hud-metric" data-hud-metric data-formula="1/q′ = 1/q − 1/f · 聚焦后精确束腰半径"><span class="hud-k" lang="en">w₀′</span><span class="hud-v" lang="en">55.8 µm</span></button>
+          <button type="button" class="hud-metric" data-hud-metric data-formula="z_R′ = π w₀′² / λ · 聚焦瑞利长度"><span class="hud-k" lang="en">z_R′</span><span class="hud-v" lang="en">18.4 mm</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="beam-track">
+      <!-- Chapter 00: Hero -->
+      <section class="beam-hero" data-beam-chapter="0" aria-labelledby="hero-title">
+        <div class="container">
+          <div class="beam-hero-copy">
+            <p class="eyebrow" data-i18n-html="home.eyebrow"><span class="pulse-mark" aria-hidden="true"></span>BeamWeft 2.0.0 · Apache-2.0 开源 · 65 项物理研究</p>
+            <h1 id="hero-title" aria-label="BeamWeft — Open-Source Deterministic Laser &amp; Optical Simulation Workbench"><span aria-hidden="true">BEAM</span><i aria-hidden="true">WEFT</i></h1>
+            <p class="hero-lede" data-i18n="home.lede">从一束光，到一套光学系统。</p>
+            <p class="hero-desc" data-i18n="home.desc">在 3D 实验台搭光路，切到 2D 量光斑。自己动手，或请 Weft Agent 和外部助手一起调试。</p>
+            <div class="hero-actions">
+              <a class="btn primary" data-download="desktop" data-i18n-html="home.ctaDesktop" href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe"><svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>免费下载 Windows 版</a>
+              <a class="btn secondary" data-i18n-html="home.ctaMCP" href="./docs/agent-toolkit/"><svg class="icon" aria-hidden="true"><use href="#code-icon"/></svg>接入外部 Agent</a>
+              <a class="btn ghost" href="./docs/" data-i18n-html="home.ctaDocs"><svg class="icon" aria-hidden="true"><use href="#book-icon"/></svg>技术文档与手册</a>
+              <a class="hero-source-link" href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="home.ctaSource">GitHub 源码 ↗</a>
+            </div>
+            <p class="beam-hint" aria-hidden="true" data-i18n-html="home.hint"><i></i>移动鼠标滑动透镜 · 点击发射光学脉冲 · 向下滚动穿越 5 个物理域</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chapter 01: Paraxial ABCD -->
+      <article class="beam-chapter" id="story-abcd" data-beam-chapter="1" aria-labelledby="ch1-title">
+        <div class="container">
+          <div class="chapter-card">
+            <p class="chapter-index" lang="en">01 / 05 <span>· PARAXIAL ABCD</span></p>
+            <h2 id="ch1-title" data-i18n-html="ch1.title">近轴传播与高斯包络</h2>
+            <p data-i18n-html="ch1.desc">透镜、介质界面与自由空间改变复数 <code>q</code> 参数。通过 ABCD 矩阵可以计算 <code>1/e²</code> 束腰、瑞利长度与光束包络。</p>
+            <div class="chapter-tags"><span data-i18n="ch1.t1">ABCD 矩阵</span><span data-i18n="ch1.t2">复数 q 参数</span><span data-i18n="ch1.t3">斜入射像散</span><span data-i18n="ch1.t4">M² 焦散拟合</span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Chapter 02: Thermal Resonator -->
+      <article class="beam-chapter" id="story-resonator" data-beam-chapter="2" aria-labelledby="ch2-title">
+        <div class="container">
+          <div class="chapter-card">
+            <p class="chapter-index" lang="en">02 / 05 <span>· THERMAL RESONATOR</span></p>
+            <h2 id="ch2-title" data-i18n-html="ch2.title">谐振腔稳定区与热透镜</h2>
+            <p data-i18n-html="ch2.desc">腔镜间距、曲率与热透镜都会改变腔内基模。工作台可扫描几何稳定区，迭代计算热透镜与光斑尺寸，再结合增益条件研究调 Q 脉冲。</p>
+            <div class="chapter-tags"><span data-i18n="ch2.t1">驻波 / 环形腔</span><span data-i18n="ch2.t2">光热固定点</span><span data-i18n="ch2.t3">2D 稳区图</span><span data-i18n="ch2.t4">调 Q 速率方程</span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Chapter 03: Nonlinear Frequency Conversion -->
+      <article class="beam-chapter" id="story-nonlinear" data-beam-chapter="3" aria-labelledby="ch3-title">
+        <div class="container">
+          <div class="chapter-card">
+            <p class="chapter-index" lang="en">03 / 05 <span>· NONLINEAR OPTICS</span></p>
+            <h2 id="ch3-title" data-i18n-html="ch3.title">相位匹配与波长转换</h2>
+            <p data-i18n-html="ch3.desc">在有色散数据的晶体模型上搜索相位匹配角，再检查温度、空间走离、衍射与泵浦耗尽对转换的影响。</p>
+            <div class="chapter-tags"><span data-i18n="ch3.t1">SHG / SFG / DFG</span><span data-i18n="ch3.t2">OPA / OPO</span><span data-i18n="ch3.t3">受激拉曼</span><span data-i18n="ch3.t4">Manley–Rowe 守恒</span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Chapter 04: Ultrafast Dispersion & Coatings -->
+      <article class="beam-chapter" id="story-ultrafast" data-beam-chapter="4" aria-labelledby="ch4-title">
+        <div class="container">
+          <div class="chapter-card">
+            <p class="chapter-index" lang="en">04 / 05 <span>· ULTRAFAST &amp; COATINGS</span></p>
+            <h2 id="ch4-title" data-i18n-html="ch4.title">超快脉冲与薄膜色散</h2>
+            <p data-i18n-html="ch4.desc">用光栅对控制脉冲展宽与压缩。光谱相位、薄膜色散与放大后的脉冲能量都会影响最终的峰值功率。</p>
+            <div class="chapter-tags"><span data-i18n="ch4.t1">光栅 CPA</span><span data-i18n="ch4.t2">GNLSE 脉宽</span><span data-i18n="ch4.t3">TMM 薄膜镀膜</span><span data-i18n="ch4.t4">MOPA 脉冲放大</span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Chapter 05: 2D Scalar Diffraction -->
+      <article class="beam-chapter" id="story-diffraction" data-beam-chapter="5" aria-labelledby="ch5-title">
+        <div class="container">
+          <div class="chapter-card">
+            <p class="chapter-index" lang="en">05 / 05 <span>· SCALAR DIFFRACTION</span></p>
+            <h2 id="ch5-title" data-i18n-html="ch5.title">二维衍射光场</h2>
+            <p data-i18n-html="ch5.desc">圆孔远场呈现艾里斑与旁瓣。用二维标量传播检查光阑或相位掩模后的光场，并将计算得到的二阶矩宽度与相机测量结果比较。</p>
+            <div class="chapter-tags"><span data-i18n="ch5.t1">2D 菲涅耳 FFT</span><span data-i18n="ch5.t2">角谱传播</span><span data-i18n="ch5.t3">艾里衍射环</span><span data-i18n="ch5.t4">D4σ 光斑分析</span></div>
+            <a class="chapter-cta" href="#laboratory" data-i18n="ch5.cta">↓ 亲手调试下方互动谐振腔</a>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <section class="bench section" id="workbench" aria-labelledby="bench-title">
+    <div class="container">
+      <div class="section-top"><p class="section-label" lang="en">OPTICAL WORKBENCH</p><span class="section-rule"></span></div>
+      <div class="bench-grid">
+        <div class="bench-copy">
+          <h2 id="bench-title" data-i18n-html="bench.title">从独立谐振腔<br><span>到多级整机</span></h2>
+          <p class="body-intro" data-i18n="bench.desc">在同一份工程里切换 3D 布局和 2D 读数。单独选中一段，也能保留上下游的光路连接。</p>
+          <div class="views" role="group" aria-label="Workbench" hidden>
+            <button type="button" data-view="system-3d" aria-pressed="true" data-i18n-html="bench.view3D">3D 实验台<span lang="en">01 / LAYOUT</span></button>
+            <button type="button" data-view="system-2d" aria-pressed="false" data-i18n-html="bench.view2D">2D 光路<span lang="en">02 / BEAM</span></button>
+            <button type="button" data-view="cavity" aria-pressed="false" data-i18n-html="bench.viewCavity">独立谐振腔<span lang="en">03 / MODE</span></button>
+          </div>
+          <a class="text-link bench-guide" href="./docs/quickstart/" data-i18n="bench.guide">搭建第一个工程 ↗</a>
+        </div>
+        <figure class="bench-figure">
+          <a class="screen-link" href="./assets/workbench-2/system-3d.png" data-enlarge>
+            <img data-work-image src="./assets/workbench-2/system-3d.png" width="1585" height="951" loading="lazy" decoding="async" alt="BeamWeft 2.0 的 3D 实验台与 Yb:YAG 激光系统">
+            <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
+          </a>
+          <figcaption data-caption aria-live="polite" aria-atomic="true">查看 940 nm 泵浦与 Yb:YAG 折叠腔。1030 nm 连续输出，顶部能量对应 1 ns 时间窗。</figcaption>
+        </figure>
+      </div>
+      <div class="samples">
+        <a href="./assets/workbench-2/Ti-Sapphire-800.beamweft" download>
+          <span><strong data-i18n="sample.cavity">钛宝石四镜 Z 形腔</strong><small data-i18n="sample.cavityNote">800 nm · 冷腔稳定性与束腰</small></span>
+          <span class="sample-action" data-i18n-html="sample.download">下载工程<svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg></span>
+        </a>
+        <a href="./assets/workbench-2/Yb-YAG-1030.beamweft" download>
+          <span><strong data-i18n="sample.chain">Yb:YAG 折叠腔与 4f 中继</strong><small data-i18n="sample.chainNote">940 → 1030 nm · 泵浦、振荡与成像</small></span>
+          <span class="sample-action" data-i18n-html="sample.download">下载工程<svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg></span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="agents section" id="agents" aria-labelledby="agent-title">
+    <div class="container">
+      <div class="section-top"><p class="section-label" lang="en">WEFT AGENT &amp; MCP</p><span class="section-rule"></span></div>
+      <div class="section-intro">
+        <h2 id="agent-title" data-i18n-html="agent.title">和 AI 在<span>同一张实验台</span>上工作</h2>
+        <p data-i18n="agent.desc">手动编辑、内置 Agent 和外部助手共享已保存的工程和计算记录。你随时可以接手，尚未保存的草稿由你决定如何处理。</p>
+      </div>
+      <div class="agents-grid">
+        <article>
+          <a class="screen-link" href="./assets/workbench-2/weft-agent.png" data-zoom-view="weft-agent">
+            <img src="./assets/workbench-2/weft-agent.png" width="2544" height="1431" loading="lazy" decoding="async" alt="Weft Agent">
+            <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
+          </a>
+          <h3 data-i18n="agent.weft">内置 Weft Agent</h3>
+          <p data-i18n="agent.weftDesc">配置模型 API，在右侧对话里引用测量表或元件资料。让 Weft Agent 比较方案，再展开计算记录，核对每次采用的参数和结果。</p>
+          <a class="text-link" href="./docs/agent-toolkit/#desktop-agent" data-i18n="agent.weftLink">设置模型与工作区 ↗</a>
+        </article>
+        <article>
+          <a class="screen-link" href="./assets/workbench-2/shared-mcp.png" data-zoom-view="shared-mcp">
+            <img src="./assets/workbench-2/shared-mcp.png" width="1440" height="920" loading="lazy" decoding="async" alt="BeamWeft MCP">
+            <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
+          </a>
+          <h3 data-i18n="agent.mcp">通过 MCP 接入自己的助手</h3>
+          <p data-i18n-html="agent.mcpDesc">在 Codex 或 Claude Code 中注册随桌面版安装的 <code>BeamWeft-MCP.exe</code>，使用宿主模型。图中助手把第二片透镜的焦距从 102 mm 改到 100 mm，画布上能看到改动位置。</p>
+          <a class="text-link" href="./docs/agent-toolkit/" data-i18n="agent.mcpLink">接入外部助手 ↗</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="physics section" id="physics" aria-labelledby="physics-title">
+    <div class="container">
+      <div class="section-top"><p class="section-label" lang="en">PHYSICS &amp; VALIDATION</p><span class="section-rule"></span></div>
+      <div class="section-intro">
+        <h2 id="physics-title" data-i18n-html="physics.title">核对模型，<span>复现实验</span></h2>
+        <p data-i18n="physics.desc">从近轴传播、热透镜到非线性转换，查看每种模型的输入和适用条件。用公开的测试脚本和测量数据核验数值结果。</p>
+      </div>
+      <div class="metrics">
+        <a href="./docs/solvers/"><strong>65</strong><span data-i18n="physics.solvers">激光与光学研究方法 ↗</span></a>
+        <a href="./benchmarks/"><strong>≤ 8×10⁻¹⁶</strong><span data-i18n="physics.cavity">冷腔 ABCD 与 reZonator 2 的基准偏差 ↗</span></a>
+        <a href="https://github.com/Tundracally/beamweft-benchmarks"><strong>7.12 µm</strong><span data-i18n="physics.hene">HeNe 留出站位的切向半径均方根误差 ↗</span></a>
+      </div>
+      <div class="bench-studies">
+        <span data-i18n="bench.videos">计算演示</span>
+        <a href="./assets/demo-thermal.mp4" data-i18n="bench.thermal">热透镜与稳区</a>
+        <a href="./assets/demo-fresnel.mp4" data-i18n="bench.fresnel">菲涅耳衍射</a>
+        <a href="./assets/demo-pulse-tmm.mp4" data-i18n="bench.pulse">调 Q 放大与镀膜</a>
+        <a href="./assets/demo-raman.mp4" data-i18n="bench.raman">拉曼级联</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="lab section" id="laboratory" aria-labelledby="lab-title">
+    <div class="container">
+      <div class="section-top"><p class="section-label" lang="en">HANDS-ON RESONATOR LAB</p><span class="section-rule"></span></div>
+      <div class="section-intro">
+        <h2 id="lab-title" data-i18n-html="lab.title">在网页上调试<span>谐振腔</span></h2>
+        <p data-i18n-html="lab.desc">调整腔镜曲率、腔长与晶体位置，观察往返基模与稳定区。计算在当前浏览器中进行。</p>
+      </div>
+      <div data-instrument></div>
+    </div>
+  </section>
+
+  <section class="downloads section" id="downloads" aria-labelledby="downloads-title">
+    <div class="container">
+      <div class="section-top"><p class="section-label" lang="en">FREE &amp; OPEN SOURCE</p><span class="section-rule"></span></div>
+      <div class="release">
+        <div class="product-text">
+          <h2 id="downloads-title" data-i18n-html="dl.title">下载 <span>BeamWeft 2.0.0</span></h2>
+          <p data-i18n="dl.desc">Windows 10 / 11 x64。一次安装即可离线建模和仿真，内含 Weft Agent 与本机 MCP 入口。使用 AI 时可自行选择模型服务。</p>
+        </div>
+        <div class="product-foot">
+          <a class="btn primary" data-download="desktop" data-i18n-html="home.ctaDesktop" href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe"><svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>下载 BeamWeft</a>
+          <a class="text-link" href="./docs/quickstart/" data-i18n="dl.desktopDocs">安装与快速开始</a>
+          <a class="text-link" href="https://github.com/Tundracally/BeamWeft/releases/latest" data-i18n="dl.desktopFoot">发行说明与 SHA-256 校验值 ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="community section" id="community" aria-labelledby="community-title">
+    <div class="container">
+      <div class="section-top"><p class="section-label" lang="en">OPEN SOURCE &amp; COMMUNITY</p><span class="section-rule"></span></div>
+      <div class="section-intro">
+        <h2 id="community-title" data-i18n-html="comm.title">开源与<span>科研合作</span></h2>
+        <p data-i18n="comm.desc">物理引擎、桌面版与 MCP 源码在同一仓库维护。欢迎提交可公开的最小工程和复现步骤，或分享用于验证模型的实测数据。</p>
+      </div>
+      <div class="community-grid">
+        <div class="tier-list">
+          <article class="tier-card featured">
+            <p class="tier-tag" lang="en">MAIN REPOSITORY · APACHE-2.0</p>
+            <h3 data-i18n="comm.r1Title">BeamWeft 主工作台源码</h3>
+            <p data-i18n="comm.r1Desc">查看自由实验台、Weft Agent、65 项物理研究方法及其测试。</p>
+            <p><a class="text-link" href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer">github.com/Tundracally/BeamWeft ↗</a></p>
+          </article>
+          <article class="tier-card">
+            <p class="tier-tag" lang="en">PROJECT FEEDBACK</p>
+            <h3 data-i18n="comm.r2Title">问题反馈与功能建议</h3>
+            <p data-i18n="comm.r2Desc">查看已报告的问题，讨论模型、交互与外部助手接入。</p>
+            <p><a class="text-link" href="https://github.com/Tundracally/BeamWeft/issues" target="_blank" rel="noreferrer">github.com/Tundracally/BeamWeft/issues ↗</a></p>
+          </article>
+          <article class="tier-card">
+            <p class="tier-tag" lang="en">REPRODUCIBLE VERIFICATION</p>
+            <h3 data-i18n="comm.r3Title">独立数值与实验基准仓库</h3>
+            <p data-i18n="comm.r3Desc">复现冷腔传播、三波混频守恒、调 Q 能量平衡与 HeNe 光束拟合。</p>
+            <p><a class="text-link" href="https://github.com/Tundracally/beamweft-benchmarks" target="_blank" rel="noreferrer">github.com/Tundracally/beamweft-benchmarks ↗</a></p>
+          </article>
+        </div>
+        <aside class="wechat-card" aria-label="Feedback &amp; Research Collaboration">
+          <p class="product-meta" lang="en">COMMUNITY <span>/</span> FEEDBACK &amp; COLLABORATION</p>
+          <h3 data-i18n-html="comm.cardTitle">技术交流与科研合作</h3>
+          <p class="wechat-lead" data-i18n-html="comm.cardLead">如需讨论光学建模、实测验证或学术合作，欢迎直接联系。</p>
+          <div class="wecom-panel">
+            <button type="button" class="wecom-qr-btn" data-enlarge-qr aria-label="Zoom BeamWeft WeChat / WeCom QR">
+              <img class="wecom-qr" src="./assets/wecom-qr.png" alt="BeamWeft Community QR" width="152" height="152" loading="lazy">
+              <span class="wecom-zoom" data-i18n-html="comm.qrZoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>点击放大</span>
+            </button>
+            <div class="wecom-meta">
+              <span class="wecom-badge"><img src="./assets/icon-192.png" alt="" width="20" height="20"><span data-i18n="comm.badge">BeamWeft 开源作者交流</span></span>
+              <strong class="wecom-title" data-i18n="comm.wecomTitle">微信 / 企业微信扫一扫</strong>
+              <p class="wecom-sub" data-i18n="comm.wecomSub">技术交流、Bug 反馈、实测光路对拍探讨，或课题组科研合作与开源贡献讨论。</p>
+            </div>
+          </div>
+          <div class="email-box">
+            <div><span class="wechat-label" data-i18n="comm.emailLabel">技术交流与科研联系邮箱</span><a class="email-id" href="mailto:contact@beamweft.com">contact@beamweft.com</a></div>
+            <button type="button" class="btn secondary email-copy-btn" data-copy-email="contact@beamweft.com" data-i18n-html="comm.copyEmail"><svg class="icon" aria-hidden="true"><use href="#copy-icon"/></svg>复制邮箱</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><div class="container footer-inner"><div class="footer-brand"><a class="wordmark" href="#top"><img class="wordmark-icon" src="./assets/icon-192.png" alt="" width="30" height="30"><span>BeamWeft</span></a><span class="brand-sub" lang="en">APACHE-2.0 OPEN SOURCE</span></div><nav aria-label="Footer"><a href="#workbench" data-i18n="nav.workbench">工作台</a><a href="./docs/" data-i18n="nav.docs">技术文档</a><a href="./kb/" data-i18n="nav.kb">知识库</a><a href="./tools/" data-i18n="nav.tools">在线计算器</a><a href="./benchmarks/" data-i18n="nav.benchmarks">基准验证</a><a href="#downloads" data-i18n="nav.downloads">免费下载</a><a href="./docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a><a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub</a><a href="#community" data-i18n="nav.community">技术交流</a><a href="mailto:contact@beamweft.com" lang="en">contact@beamweft.com</a><a href="#top" data-i18n="nav.top">回到顶部</a></nav></div></footer>
+<div class="copy-toast" role="status" aria-live="polite" data-copy-toast></div>
+<dialog class="lightbox" aria-labelledby="view-caption">
+  <div class="lightbox-bar">
+    <div class="lightbox-views" role="group" aria-label="BeamWeft">
+      <button type="button" data-light-view="system-3d">3D</button>
+      <button type="button" data-light-view="system-2d">2D</button>
+      <button type="button" data-light-view="cavity" data-i18n="dialog.cavity">谐振腔</button>
+      <button type="button" data-light-view="weft-agent">Weft Agent</button>
+      <button type="button" data-light-view="shared-mcp">MCP</button>
+    </div>
+    <button type="button" class="dialog-close" autofocus data-i18n-html="dialog.close"><svg class="icon" aria-hidden="true"><use href="#close-icon"/></svg>关闭</button>
+  </div>
+  <a data-original target="_blank" rel="noopener"><img data-light-image alt=""></a>
+  <p id="view-caption" data-light-caption aria-live="polite"></p>
+</dialog>
+<dialog class="qr-dialog" aria-label="BeamWeft Community QR"><button type="button" class="dialog-close" data-i18n-html="dialog.close"><svg class="icon" aria-hidden="true"><use href="#close-icon"/></svg>关闭</button><div class="qr-dialog-body"><img src="./assets/wecom-qr.png" alt="BeamWeft Community QR" width="280" height="280"><strong data-i18n="dialog.qrTitle">BeamWeft 开源技术交流</strong><p data-i18n-html="dialog.qrDesc">微信 / 企业微信扫一扫，欢迎交流激光光路建模、反馈 Bug 或探讨科研合作；也可在 <a href="https://github.com/Tundracally/BeamWeft/issues" target="_blank" rel="noreferrer">GitHub Issues</a> 留言或发邮件至 <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>。</p></div></dialog>
+</body>
+</html>

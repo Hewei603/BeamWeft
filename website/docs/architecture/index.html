@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>共享工作台架构 · BeamWeft</title>
+  <meta name="description" content="BeamWeft 2.0.0 的桌面操作、Weft Agent 和外部 MCP 共享项目版本与计算记录。了解数据流、物理引擎和源码结构。">
+  <link rel="canonical" href="https://beamweft.com/docs/architecture/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">共享工作台架构</span><span data-lang="en">Shared workbench architecture</span></nav>
+      <h1><span data-lang="zh">共享工作台架构</span><span data-lang="en">Shared workbench architecture</span></h1>
+      <p class="docs-lead"><span data-lang="zh">从实验台调一片镜子的焦距，或让外部助手代为调整，核对结果时都可以回到同一份已保存工程。</span><span data-lang="en">Whether you change a lens by hand or ask an external assistant to do it, you can inspect the result in the same saved project.</span></p>
+
+      <span id="system-diagram"></span>
+      <h2 id="overview"><span data-lang="zh">从操作到计算结果</span><span data-lang="en">From an edit to a result</span></h2>
+      <figure class="doc-figure"><div class="architecture-flow"><div class="entry-row"><div><strong><span data-lang="zh">手动操作</span><span data-lang="en">Manual edits</span></strong><small><span data-lang="zh">2D 光路 · 3D 实验台</span><span data-lang="en">2D optics · 3D bench</span></small></div><div><strong><span data-lang="zh">Weft Agent</span><span data-lang="en">Weft Agent</span></strong><small><span data-lang="zh">模型 API · 工作区资料</span><span data-lang="en">Model API · Files</span></small></div><div><strong><span data-lang="zh">外部助手</span><span data-lang="en">External agents</span></strong><small><span data-lang="zh">MCP · 本机标准流</span><span data-lang="en">MCP · Local stdio</span></small></div></div><div class="bus" aria-hidden="true"></div><div class="core-row"><div><strong><span data-lang="zh">本机工作台服务</span><span data-lang="en">Local workbench service</span></strong><small><span data-lang="zh">工程 · 版本 · 操作记录 · 结果</span><span data-lang="en">Projects · Revisions · Operations · Results</span></small></div></div><div class="flow-link" aria-hidden="true"></div><div class="engine-row"><div><strong><span data-lang="zh">光学物理引擎</span><span data-lang="en">Optics engine</span></strong><small><span data-lang="zh">谐振腔 · 光束传播 · 多级耦合</span><span data-lang="en">Cavities · Propagation · Coupled stages</span></small></div></div></div><figcaption><span data-lang="zh">三种操作方式共用一套计算和记录。内置助手与外部助手各自管理模型会话。</span><span data-lang="en">The three paths share calculations and records. Each assistant manages its own model session.</span></figcaption></figure>
+      <button type="button" class="docs-ctrl-btn" id="docs-print"><span data-lang="zh">打印或保存为 PDF</span><span data-lang="en">Print or save as PDF</span></button>
+      <h2 id="module-boundaries"><span data-lang="zh">谁负责保存，谁负责计算</span><span data-lang="en">Who saves and who calculates</span></h2>
+      <ol>
+      <li><span data-lang="zh"><strong>选择工程。</strong> 在资料库或独立文档中确定要操作的工程。外部助手使用工作区与工程两个编号，先读取版本，再提出操作。</span><span data-lang="en"><strong>Select a project.</strong> Choose a project from the library or an open document. An external assistant reads its current version using both workspace and project IDs.</span></li>
+      <li><span data-lang="zh"><strong>保存修改。</strong> 工作台按权限与版本检查提交。用户刚刚保存过新版本时，外部操作需要先核对差异。编辑器中的草稿仍由用户决定何时保存。</span><span data-lang="en"><strong>Save an edit.</strong> The workbench checks permissions and versions. If the user saved an edit in the meantime, the external host must reconcile the difference. The user controls when to save an editor draft.</span></li>
+      <li><span data-lang="zh"><strong>运行模型。</strong> 整机沿连接关系逐段求解。符合条件的区段可以复用已有计算。需要独立核查时，选「全量复算」。切换观察区段不会断开物理连接。</span><span data-lang="en"><strong>Run the model.</strong> The solver follows the connections and reuses eligible stage results. Choose a full recomputation for an independent check. Focusing the view on a section preserves its physical connections.</span></li>
+      <li><span data-lang="zh"><strong>检查记录。</strong> 在画布上跟随变更，打开对应计算记录核对输入、单位和状态。模型服务连接中断时，先查已经保存的版本和计算结果。</span><span data-lang="en"><strong>Review the record.</strong> Follow the edit on the canvas. Open the associated calculation to check inputs, units and status. If the model provider disconnects, check which revisions and results were saved.</span></li>
+      </ol>
+      <h2 id="archive-format"><span data-lang="zh">本机、文件与模型服务</span><span data-lang="en">Local data, files and model providers</span></h2>
+      <p><span data-lang="zh">手动编辑和物理计算在本机运行。项目工作区是用于查阅资料的本机文件夹。MCP 的工作区编号则指向资料库或独立工程文档。</span><span data-lang="en">Manual editing and physics calculations run locally. A project folder holds research material. An MCP workspace ID identifies a library or standalone document.</span></p>
+      <p><span data-lang="zh">导出 <code>.beamweft</code> 前，归档要交给同事的资料。本机文件夹绑定留在原电脑。外部助手要写回独立文件时需明确调用保存操作。</span><span data-lang="en">Archive material you want to share before exporting a <code>.beamweft</code> file. Folder bindings stay on the local computer. An external assistant must explicitly save changes to a standalone file.</span></p>
+      <p><span data-lang="zh">使用 Weft Agent 时，相关输入和资料可能发送给配置的模型 API。外部助手由宿主管理模型、权限和用量。只需手动仿真时，无需配置模型服务。</span><span data-lang="en">Weft Agent may send relevant inputs and files to the configured model API. An external host manages its own model, permissions and usage. Manual simulation works without a model account.</span></p>
+      <h2 id="source-tree"><span data-lang="zh">源码导读</span><span data-lang="en">Source map</span></h2>
+      <div class="doc-table-wrap"><table class="doc-table">
+<thead><tr><th><span data-lang="zh">主仓路径</span><span data-lang="en">Repository path</span></th><th><span data-lang="zh">模块</span><span data-lang="en">Module</span></th><th><span data-lang="zh">职责</span><span data-lang="en">Purpose</span></th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/tree/main/frontend/src/components/"><code>frontend/src/components/</code></a></td><td><span data-lang="zh">实验台</span><span data-lang="en">Workbench</span></td><td><span data-lang="zh">2D、3D、观察面、右侧会话和变更提示。</span><span data-lang="en">2D and 3D views, observation planes, conversation and edit feedback.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/blob/main/backend/app/workbench/service.py"><code>backend/app/workbench/service.py</code></a></td><td><span data-lang="zh">Weft Agent</span><span data-lang="en">Weft Agent</span></td><td><span data-lang="zh">组织任务、调用工具、核对证据与完成状态。</span><span data-lang="en">Runs tasks, invokes tools and checks evidence and completion.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/tree/main/backend/app/providers/"><code>backend/app/providers/</code></a></td><td><span data-lang="zh">模型 API</span><span data-lang="en">Model APIs</span></td><td><span data-lang="zh">与配置的模型服务通信，按任务统计用量。</span><span data-lang="en">Communicates with model providers and tracks task usage.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/blob/main/desktop/windows/BeamWeftMcp.cs"><code>desktop/windows/BeamWeftMcp.cs</code></a></td><td><span data-lang="zh">本机启动器</span><span data-lang="en">Local launcher</span></td><td><span data-lang="zh">让宿主通过安装目录中的稳定路径启动服务。</span><span data-lang="en">Exposes a stable launcher path for external hosts.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/blob/main/backend/scripts/beamweft_mcp.py"><code>backend/scripts/beamweft_mcp.py</code></a></td><td><span data-lang="zh">MCP 接入</span><span data-lang="en">MCP bridge</span></td><td><span data-lang="zh">发现资料库与独立文档，将工具调用交给选定工作区。</span><span data-lang="en">Discovers libraries and documents and routes calls to the chosen workspace.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/blob/main/backend/app/workbench/external.py"><code>backend/app/workbench/external.py</code></a></td><td><span data-lang="zh">外部操作</span><span data-lang="en">External operations</span></td><td><span data-lang="zh">检查操作权限和版本，复用工作台校验规则。</span><span data-lang="en">Checks permissions and revisions using workbench validation rules.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/blob/main/backend/app/workbench/studies.py"><code>backend/app/workbench/studies.py</code></a></td><td><span data-lang="zh">计算方法</span><span data-lang="en">Studies</span></td><td><span data-lang="zh">登记方法、参数、输入输出端口及适用范围。</span><span data-lang="en">Registers methods, input parameters, ports and scope.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/tree/main/backend/app/physics/"><code>backend/app/physics/</code></a></td><td><span data-lang="zh">物理计算</span><span data-lang="en">Physics</span></td><td><span data-lang="zh">提供谐振腔、增益、衍射和非线性等数值模型。</span><span data-lang="en">Provides numerical models for cavities, gain, diffraction and nonlinear effects.</span></td></tr>
+<tr><td><a href="https://github.com/Tundracally/BeamWeft/tree/main/desktop/windows/"><code>desktop/windows/</code></a></td><td><span data-lang="zh">桌面与安装包</span><span data-lang="en">Desktop and installer</span></td><td><span data-lang="zh">启动本机服务，在 Windows 上显示工作台。</span><span data-lang="en">Starts the local service and hosts the Windows UI.</span></td></tr>
+</tbody></table></div>
+      <p><span data-lang="zh"><a href="/docs/agent-toolkit/">接入外部助手</a> · <a href="/docs/solvers/">求解器目录</a> · <a href="/benchmarks/">数值验证</a></span><span data-lang="en"><a href="/docs/agent-toolkit/">Connect an external assistant</a> · <a href="/docs/solvers/">Solver catalog</a> · <a href="/benchmarks/">Benchmarks</a></span></p>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

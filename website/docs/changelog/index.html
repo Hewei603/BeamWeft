@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>版本更新日志 · BeamWeft</title>
+  <meta name="description" content="BeamWeft 2.0.0 将手动仿真、Weft Agent 和 MCP 整合到一个安装包。查看版本变化、Windows 下载和校验信息。">
+  <link rel="canonical" href="https://beamweft.com/docs/changelog/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">版本更新日志</span><span data-lang="en">Release notes</span></nav>
+      <h1><span data-lang="zh">版本更新日志</span><span data-lang="en">Release notes</span></h1>
+      <p class="docs-lead"><span data-lang="zh">下载当前 Windows 版本，了解本次改动和早期版本的计算与交互改进。</span><span data-lang="en">Download the current Windows release and review changes to the workbench and its solvers.</span></p>
+
+      <h2 id="v2-0-0"><span data-lang="zh">2.0.0 · 共享工作台</span><span data-lang="en">2.0.0 · Shared workbench</span></h2>
+      <p><span data-lang="zh">Windows 10/11 x64 · <a href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe" data-download="desktop"><code>BeamWeft-Setup-x64.exe</code></a> · <a href="https://github.com/Tundracally/BeamWeft/releases/latest">发行说明与 SHA-256 校验清单</a></span><span data-lang="en">Windows 10/11 x64 · <a href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe" data-download="desktop"><code>BeamWeft-Setup-x64.exe</code></a> · <a href="https://github.com/Tundracally/BeamWeft/releases/latest">Release and SHA-256 checksums</a></span></p>
+      <ul>
+      <li><span data-lang="zh"><strong>安装一次。</strong> 桌面程序内含物理计算运行时和本机 MCP 入口。<a href="/docs/agent-toolkit/#register">连接外部助手</a>后，可以观察它在同一工程上的修改和计算。</span><span data-lang="en"><strong>Install once.</strong> The desktop installer includes the physics runtime and local MCP launcher. <a href="/docs/agent-toolkit/#register">Connect an external assistant</a> to follow its edits and calculations in the same project.</span></li>
+      <li><span data-lang="zh"><strong>自由实验台。</strong> 可单独放置泵浦和光学元件，按实际规格调参。在 3D 中检查空间布局，在 2D 中观察光束包络。</span><span data-lang="en"><strong>Optical bench.</strong> Place pumps and optics individually and enter their specifications. Inspect the layout in 3D and the beam envelope in 2D.</span></li>
+      <li><span data-lang="zh"><strong>整机与区段。</strong> 沿同一套系统定位区段、移动取样面。下游修改可以复用未受影响的计算，并支持全量复算。</span><span data-lang="en"><strong>Systems and sections.</strong> Focus on a section or move a sampling plane. Reuse unaffected results after downstream edits or run a full recomputation.</span></li>
+      <li><span data-lang="zh"><strong>Weft Agent。</strong> 通过模型 API 使用内置助手，引用项目工作区资料，在执行中补充要求，查看用量和工具记录。</span><span data-lang="en"><strong>Weft Agent.</strong> Connect a model API, cite project files, steer a running task and inspect usage and tool records.</span></li>
+      </ul>
+            <h2 id="v1-9-9"><span data-lang="zh">v1.9.9</span><span data-lang="en">v1.9.9</span></h2>
+      <ul>
+        <li><span data-lang="zh">修复长膜系和吸收膜分层后可能误报数值相消的问题。强反射镜对造成的相消仍会触发精度检查。</span><span data-lang="en">Long coating stacks and subdivided absorbing films now get a tighter numerical check. Strong cancellation in mirror pairs still triggers a precision check.</span></li>
+        <li><span data-lang="zh">纯相位色散压缩会核对输入和输出脉冲能量。仅有舍入误差时保留输入能量，差异超出数值容差时标记为 <code>partial</code>，提示复核采样和输入。</span><span data-lang="en">Phase-only pulse compression now checks input and output energy. It preserves the input energy within rounding tolerance and marks larger discrepancies as <code>partial</code> for review.</span></li>
+        <li><span data-lang="zh">自动模式下，膜层参数不全时可以读取已提供的实测曲线，包括入射角标为 90° 的数据。按膜层模型计算功率时，入射角仍需小于 90°。</span><span data-lang="en">Auto mode can use a measured curve when a stack specification is incomplete, including measurements labelled 90°. Power calculations from a layer model still require an angle below 90°.</span></li>
+      </ul>
+
+      <h2 id="v1-9-2"><span data-lang="zh">v1.9.2（2026-12-26）</span><span data-lang="en">v1.9.2 (2026-12-26)</span></h2>
+      <h3><span data-lang="zh">物理正确性与溯源硬化</span><span data-lang="en">Physics Correctness &amp; Provenance</span></h3>
+      <ul>
+        <li><span data-lang="zh"><strong>材料显式覆盖保留与恢复</strong>：跨表单、已保存热腔模型与目标参数搜索统一保留显式材料覆盖值；清除覆盖字段后自动恢复为所选材料预设常数。</span><span data-lang="en"><strong>Material override preservation</strong>: Explicit material overrides persist across forms, saved thermal models, and target searches; clearing an override restores the selected preset.</span></li>
+        <li><span data-lang="zh"><strong>孔径一致性与环形腔探针传播</strong>：在谐振腔计算中统一施加物理通光孔径约束，并修正环形腔内的探针双向传播逻辑。</span><span data-lang="en"><strong>Aperture consistency &amp; ring-cavity probes</strong>: Physical clear apertures apply consistently across cavity calculations, with corrected probe propagation around ring cavities.</span></li>
+        <li><span data-lang="zh"><strong>晶体温度外推显式阻断</strong>：在单次运行与参数扫描结果中保持晶体温度外推标识可见，阻止未经验证的外推结果静默流入下游非线性级联。</span><span data-lang="en"><strong>Crystal temperature extrapolation visibility</strong>: Extrapolation markers remain visible in individual calculations and parameter scans, preventing unsupported downstream cascade handoff.</span></li>
+        <li><span data-lang="zh"><strong>结构化非线性级联与 SHG→THG 串联</strong>：恢复结构化晶体级联表单编辑，支持 1064→532→355 nm 自动级联输入传递。</span><span data-lang="en"><strong>Structured nonlinear cascade editing</strong>: Restored structured crystal cascade forms and automatic SHG→THG stage handoff.</span></li>
+      </ul>
+
+      <h3><span data-lang="zh">工作台交互、导出与台账修复</span><span data-lang="en">Workbench, Export &amp; Inventory Fixes</span></h3>
+      <ul>
+        <li><span data-lang="zh"><strong>导出绑定当前活动视图与修订</strong>：ExportHub 导出的 SVG、PNG、BOM CSV（含 <code>w_T</code> / <code>w_S</code> 列）与报告严格绑定当前活动光学视图和最新计算修订版本。</span><span data-lang="en"><strong>Active-view export binding</strong>: SVG, PNG, BOM CSV (including <code>w_T</code> / <code>w_S</code>), and HTML/PDF reports bind strictly to the active optical view and calculation revision.</span></li>
+        <li><span data-lang="zh"><strong>跨工程隔离与 Agent 状态标识</strong>：旁路元件仅在所属工程内恢复；中断或未完成的 Agent 任务保持可识别状态，不与已完成结论混淆。</span><span data-lang="en"><strong>Project isolation &amp; incomplete Agent runs</strong>: Bypassed components restore only in the matching project; incomplete Agent runs remain explicitly marked.</span></li>
+        <li><span data-lang="zh"><strong>库存筛选同步与镀膜安全判定</strong>：保持库存筛选条件与结果表同步；将缺少镀膜数据的元件与未镀膜裸面明确区分，并对偏离波段或结论不明的规格标出复测提示。</span><span data-lang="en"><strong>Inventory synchronization &amp; coating guards</strong>: Filters stay synchronized with results; missing coating data is separated from bare surfaces, and off-band or inconclusive specs are flagged for verification.</span></li>
+        <li><span data-lang="zh"><strong>工程导入与附件索引优化</strong>：改进 <code>.beamweft</code> 重复导入与附件索引稳定性，在上传控件旁直接显示标签识别失败原因，消除陶瓷亮色模式下控件对比度缺陷。</span><span data-lang="en"><strong>Import, indexing &amp; Ceramic Light polish</strong>: Improved <code>.beamweft</code> re-import and attachment indexing, surfaced label-recognition failures inline beside the upload control, and balanced Ceramic Light contrast.</span></li>
+      </ul>
+
+      <ul>
+        <li><span data-lang="zh"><strong>腔内探针、双口径 <code>d90</code> 与 LG Fox–Li 硬光阑选模</strong>：<code>coupled_laser_scan</code> 与 <code>scan_saved_thermal_cavity</code> 支持任意 <code>probe_positions_mm</code>，同时输出 <code>d90_encircled_um</code> 与 <code>d_90pct_peak_um</code>，新增 <code>intracavity_apertures</code> 正交 LG Fox–Li 衍射选模（与 Slepian 1964 共焦积分核对误差 <code>&lt; 3e-4</code>），并支持直接导出热腔 <code>layout.svg</code> 与可编辑 <code>project.beamweft</code>。</span><span data-lang="en"><strong>Intracavity probes, dual <code>d90</code> &amp; LG Fox–Li mode selection</strong>: Added <code>probe_positions_mm</code> outputting both <code>d90_encircled_um</code> and <code>d_90pct_peak_um</code>, added <code>intracavity_apertures</code> LG Fox–Li diffraction discrimination (<code>&lt; 3e-4</code> vs Slepian 1964), and enabled hot-cavity <code>layout.svg</code> + <code>project.beamweft</code> export.</span></li>
+      </ul>
+      <h2 id="free-bench-overhaul"><span data-lang="zh">自由实验台与商业器件库重构（2026-12-13）</span><span data-lang="en">Free Optical Bench &amp; Catalog Overhaul (2026-12-13)</span></h2>
+      <ul>
+        <li><span data-lang="zh"><strong>统一自由实验台与多级整机启动页</strong>：支持在单张画布直接构建单程、驻波与环形拓扑，新增一键 <code>+ 泵浦耦合</code> 前置泵浦臂；空白整机页改为干净启动页，支持一键从自由实验台导入为 Stage 1。</span><span data-lang="en"><strong>Unified Free Optical Bench</strong>: Single canvas for single-pass, standing-wave, and ring layouts with 1-click <code>+ Pump Coupling</code> and clean SystemChain launchpad importing Stage 1 directly from the bench.</span></li>
+        <li><span data-lang="zh"><strong>6 类 27 器件目录、5 套模板与自定义组合</strong>：用可搜索分类器件面板替代纯下拉框，支持多选元件保存为「我的组合」跨工程复用。</span><span data-lang="en"><strong>27-optic catalog &amp; reusable sub-modules</strong>: Searchable 6-category palette, 5 starter templates, and local saved custom modules.</span></li>
+        <li><span data-lang="zh"><strong>连续滑拖参数条与本地离线优先</strong>：新增支持水平拖移与精确输入的双模参数条、首镜位置解锁、一键 <code>⊘ 旁路移出</code>、<code>Ctrl+D</code> 复制及 1D/2D 扫参点选回写；移除未配置可选模型服务 时的全局红色报错横幅。</span><span data-lang="en"><strong>Scrub-bar controls &amp; local-first UX</strong>: Continuous scrubbable parameter bars, unlocked M1 spacing, 1-click bypass, <code>Ctrl+D</code> duplicate, scan click-to-apply, and clean offline startup without global AI error banners.</span></li>
+      </ul>
+
+      <h2 id="v1-9-1"><span data-lang="zh">v1.9.1（2026-11-22）</span><span data-lang="en">v1.9.1 (2026-11-22)</span></h2>
+      <ul>
+        <li><span data-lang="zh">统一应用、启动/更新脚本、文档与 Windows 分发包命名为 <code>BeamWeft</code>。</span><span data-lang="en">Standardized application, launcher scripts, documentation, and Windows installer branding on <code>BeamWeft</code>.</span></li>
+        <li><span data-lang="zh">确立便携工程格式 <code>.beamweft</code>（兼容打开旧版工程并另存为 <code>.beamweft</code>）；新建本地数据库目录统一为 <code>BeamWeft-Data</code> 并自动发现升级前的已有库。</span><span data-lang="en">Standardized portable projects on <code>.beamweft</code> (backward-compatible with earlier files) and unified desktop library storage under <code>BeamWeft-Data</code> with automatic discovery on upgrade.</span></li>
+      </ul>
+
+      <h2 id="v1-9-0"><span data-lang="zh">v1.9.0（2026-11-22）</span><span data-lang="en">v1.9.0 (2026-11-22)</span></h2>
+      <ul>
+        <li><span data-lang="zh">支持在画布上继续编辑 Agent 构建的光路草稿，并保留按修订版本回溯历史问答记录与撤销/重做栈。</span><span data-lang="en">Direct canvas continuation for Agent-built optical drafts with revision-linked reply history and full undo/redo across saves.</span></li>
+        <li><span data-lang="zh">新增单程加权射线集合与扩展光源相空间边界传播、标定坐标系下的相机二维光强图配准对比，以及标量菲涅耳传播 v2（保留光阑后相位与累计截断损耗）。</span><span data-lang="en">Added weighted ray-bundle and incoherent phase-space propagation, registered 2D camera intensity-map comparison, and scalar Fresnel propagation v2 retaining post-aperture phase and cumulative clipping loss.</span></li>
+        <li><span data-lang="zh">支持原件字节校验与断点续传，并对中断任务显示已执行工具轨迹与所有权检测。</span><span data-lang="en">Added byte-level original attachment identity, resumable folder uploads, and saved tool-trace recovery for interrupted tasks.</span></li>
+      </ul>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="https://github.com/Tundracally/BeamWeft/releases/latest" target="_blank" rel="noreferrer">GitHub Release 2.0.0 ↗</a>
+          <a href="/docs/quickstart/"><span data-lang="zh">快速开始与安装</span><span data-lang="en">Quickstart &amp; Installation</span></a>
+          <a href="/docs/architecture/"><span data-lang="zh">系统架构与源码结构</span><span data-lang="en">Architecture &amp; Source Map</span></a>
+          <a href="/benchmarks/"><span data-lang="zh">独立物理验证基准</span><span data-lang="en">Verification Benchmarks</span></a>
+        </div>
+      </section>
+
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

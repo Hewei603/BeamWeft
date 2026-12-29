@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>800 nm 飞秒光栅 CPA：Treacy 光栅对 GDD/TOD 展宽压缩色散匹配指南 · BeamWeft 知识库</title>
+  <meta name="description" content="详解 800 nm 钛宝石飞秒啁啾脉冲放大（CPA）的色散管理方程、Treacy 平行光栅对 GDD/TOD 解析推导、Frantz–Nodvik 能量放大与 120 fs → 2.43 ps → 121 fs / 23.39 kW 5 段全链路实算结果。">
+  <link rel="canonical" href="https://beamweft.com/kb/femtosecond-grating-cpa/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="800 nm 飞秒光栅 CPA：Treacy 光栅对 GDD/TOD 展宽压缩色散匹配指南">
+  <meta property="og:description" content="从 120 fs 种子脉宽到 100 程啁啾镜展宽、3 mm Ti:Sapphire 放大、1200 line/mm Treacy 光栅压缩回 121 fs 的完整物理推导与实算图谱。">
+  <meta property="og:url" content="https://beamweft.com/kb/femtosecond-grating-cpa/">
+  <meta property="og:image" content="https://beamweft.com/kb/assets/grating-cpa-overview-dark.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/kb/kb.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "800 nm 飞秒光栅 CPA：Treacy 光栅对 GDD/TOD 展宽压缩色散匹配指南",
+        "alternativeHeadline": "800 nm Femtosecond Grating CPA: Treacy Grating Pair GDD/TOD Dispersion Management and Full-Chain Simulation",
+        "url": "https://beamweft.com/kb/femtosecond-grating-cpa/",
+        "datePublished": "2026-12-11",
+        "dateModified": "2026-12-11",
+        "author": {"@type": "Organization", "name": "Tundrak · BeamWeft"},
+        "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
+        "inLanguage": ["zh-CN", "en"],
+        "image": [
+          "https://beamweft.com/kb/assets/grating-cpa-overview-dark.png",
+          "https://beamweft.com/kb/assets/grating-cpa-overview-light.png"
+        ],
+        "about": ["Chirped Pulse Amplification", "Treacy Grating Compressor", "Group Delay Dispersion", "Third Order Dispersion", "Ti:Sapphire", "Femtosecond Laser"]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "为什么平行 Treacy 光栅对的群延迟色散（GDD）总是负的，而三阶色散（TOD）总是正的？",
+            "acceptedAnswer": {"@type": "Answer", "text": "在平行衍射光栅对中，长波（红光）的衍射角比短波（蓝光）更大，因此在两光栅之间穿行的斜程更长、群延迟更大，故 d(τ_g)/dω < 0，即 GDD < 0（反常色散）。对频率再求一阶导数可得 TOD/GDD = -(3λ/(2πc))[1 + (λ/d)sin(θ_i − θ_d)/cos²θ_d]，由于 GDD 为负，该项乘积恒使双程光栅压缩器的 TOD 为正，与常规透射材料（正 GDD + 正 TOD）叠加时会累积净正三阶色散。"}
+          },
+          {
+            "@type": "Question",
+            "name": "为什么飞秒 CPA 压缩后脉宽仍会略大于种子傅里叶极限脉宽（例如 120 fs → 121 fs）或出现前/后脉冲底座？",
+            "acceptedAnswer": {"@type": "Answer", "text": "当二阶色散（GDD）精确归零后，决定压缩残余展宽和脉冲不对称旁瓣（基座/前驱波纹）的主要因素是未补偿的净三阶色散（TOD）与非线性自相位调制累积的 B 积分。对于 120 fs 窄谱脉冲，残余 TOD 仅带来约 1% 脉宽微增（120→121 fs）；但若脉宽缩至 30 fs 以下，净 TOD 必须通过 Martinez 展宽器角度微调、棱镜/啁啾镜或声光可编程色散滤波器（Dazzler）精确抵消。"}
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+<header class="kb-top">
+  <div class="kb-nav-shell">
+    <a class="kb-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="30" height="30"><span>BeamWeft</span></a>
+    <nav class="kb-nav" aria-label="知识库导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/" aria-current="page">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer">GitHub 源码</a><a href="/#community">开源与交流</a>
+      <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
+    </nav>
+  </div>
+</header>
+
+<main class="kb-wrap">
+  <nav class="kb-crumb" aria-label="面包屑">
+    <a href="/">BeamWeft</a> <span>/</span> <a href="/kb/">知识库</a> <span>/</span> <span>800 nm 飞秒光栅 CPA</span>
+  </nav>
+
+  <section class="kb-hero">
+    <p class="kb-eyebrow">ULTRAFAST OPTICS · CHIRPED PULSE AMPLIFICATION (CPA)</p>
+    <h1>800 nm 飞秒光栅 CPA：Treacy 光栅对 GDD/TOD 展宽压缩色散匹配指南</h1>
+    <p class="kb-subtitle">啁啾脉冲放大（CPA，2018 年诺贝尔物理学奖）通过在放大前把飞秒脉冲在时域展宽数个量级、大幅压低放大介质内的峰值光强与非线性 B 积分，放大后再经反常色散压缩器把能量重新汇聚至百飞秒以内。本文给出 Treacy 平行光栅对的严格 GDD/TOD 解析式，并展示 BeamWeft 5 段 800 nm 钛宝石 CPA 全链路的确定性实算结果。</p>
+    <div class="kb-meta-strip">
+      <span class="kb-pill accent">中心波长：800 nm · 120 fs → 121 fs</span>
+      <span class="kb-pill">增益介质：3 mm Ti:Sapphire (sapphire_e)</span>
+      <span class="kb-pill">压缩器：1200 line/mm Treacy @ 34°</span>
+      <span class="kb-pill">更新：2026-12-11</span>
+    </div>
+  </section>
+
+  <div class="kb-layout">
+    <article class="kb-article">
+      <h2 id="sec-treacy">1. Treacy 平行光栅对 GDD 与 TOD 严格公式</h2>
+      <p>设平行反射光栅对的刻线周期为 <i>d</i> = 1/<i>N</i>（例如 <i>N</i> = 1200 lines/mm ⇒ <i>d</i> = 833.33 nm），入射角为 θ<sub>i</sub>，一阶衍射角为 θ<sub>d</sub>，两光栅平面间的垂直间距为 <i>G</i><sub>⊥</sub>。对于标准双程（double-pass，即光束经端镜原路返回以消除空间啁啾）配置，光栅方程与二阶、三阶群延迟色散（GDD / TOD）精确表达式为：</p>
+
+      <div class="eq-box">
+        光栅方程 (m = −1 级): &nbsp; sin θ_d = λ / d − sin θ_i<br>
+        双程群延迟色散 GDD: &nbsp; φ₂ = − [ λ³ · G_⊥ / (π · c² · d² · cos³ θ_d) ]<br>
+        双程三阶色散 TOD: &nbsp; φ₃ = − φ₂ · [ 3λ / (2π c) ] · [ 1 + (λ/d) · (sin θ_d / cos² θ_d) ]<br>
+        高斯脉冲展宽/压缩脉宽公式: &nbsp; τ_out = τ₀ · √( 1 + [ 4 ln(2) · GDD_net / τ₀² ]² )
+        <small>注意符号：双程 Treacy 光栅对的 GDD（φ₂）恒为负值，而 TOD（φ₃）恒为正值。你可以使用 <a href="/tools/">免费在线 Treacy 光栅计算器</a> 直接代入 1200 line/mm、34°、800 nm 实时验算每毫米光栅间距对应的 GDD 与 TOD。</small>
+      </div>
+
+      <h2 id="sec-chain">2. 800 nm 5 段飞秒 CPA 全链路实算与色散账本</h2>
+      <p>下图由 BeamWeft 的 5 段 <code>grating_cpa</code> 全链路求解器（10 个计算节点）实算生成：<strong>Stage 01</strong> 为 800 nm 飞秒振荡源（120 fs 高斯变换极限种子，1.0 nJ，8 mm 晶体 n=1.82 + R=250 mm 输出镜）；<strong>Stage 02</strong> 经 100 程正色散啁啾镜展宽器施加 <code>+100,000 fs²</code> GDD，将脉冲安全拉宽至约 <strong>2.31–2.43 ps</strong>；<strong>Stage 03</strong> 通过 3 mm 钛宝石增益晶体（<code>sapphire_e</code>, n=1.752）完成 Frantz–Nodvik 脉冲放大（<code>1.0 nJ → 3.000 nJ</code>）；<strong>Stage 04</strong> 经 1200 line/mm、入射角 34° 的 Treacy 平行光栅压缩器精确抵消展宽器与蓝宝石材料正色散；<strong>Stage 05</strong> 抵达准直探测面。</p>
+
+      <figure class="kb-fig">
+        <img src="/kb/assets/grating-cpa-overview-dark.png"
+             data-dark="/kb/assets/grating-cpa-overview-dark.png"
+             data-light="/kb/assets/grating-cpa-overview-light.png"
+             alt="BeamWeft 800 nm 飞秒光栅 CPA 5 段全链路光路图与沿程光束半径 w(z) 实算曲线"
+             width="1600" height="980" loading="lazy">
+        <figcaption>
+          <span>图 1：BeamWeft 800 nm 5 段飞秒光栅 CPA（振荡源 → 展宽器 → 钛宝石放大 → 光栅压缩器 → 准直探测）实算总览。</span>
+          <span>Solver: SystemChain · grating_cpa · sapphire_e</span>
+        </figcaption>
+      </figure>
+
+      <div class="kpi-row">
+        <div class="kpi-box"><strong>120 fs → 121 fs</strong><span>种子脉宽 vs 压缩输出脉宽</span></div>
+        <div class="kpi-box"><strong>3.000 nJ</strong><span>Frantz–Nodvik 放大后单脉冲能量</span></div>
+        <div class="kpi-box"><strong>23.39 kW</strong><span>压缩后输出峰值功率</span></div>
+        <div class="kpi-box"><strong>171 → 246 µm</strong><span>全链路 800 nm 光斑包络演化</span></div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>CPA 链路阶段</th>
+              <th>光学配置与物理求解器</th>
+              <th>GDD 贡献与时域/能量演变</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Stage 01 · 800 nm 振荡源</strong></td>
+              <td>平–凹腔，8 mm 晶体 (n=1.82)，R=250 mm 输出镜</td>
+              <td>输出 120 fs（Δλ ≈ 7.8 nm）、1.000 nJ 种子脉冲，光斑 w 从 171 µm 平滑展开至 ~192 µm。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 02 · 啁啾镜展宽器</strong></td>
+              <td>100 程正色散啁啾镜（+1,000 fs²/pass）</td>
+              <td>施加 <strong>+100,000 fs²</strong> GDD，120 fs 脉冲展宽 ~20 倍至 2.31 ps 级，峰值光强降至原来的 1/20，抑制放大级非线性自聚焦。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 03 · 钛宝石放大级</strong></td>
+              <td>3 mm Ti:Sapphire (<code>sapphire_e</code>, n=1.752)，Frantz–Nodvik 放大</td>
+              <td>单脉冲能量放大至 <strong>3.000 nJ (0.003 µJ)</strong>；材料自身按 Sellmeier 公式额外贡献约 +175 fs² 正 GDD 与 +125 fs³ 正 TOD。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 04 · Treacy 光栅压缩器</strong></td>
+              <td>1200 line/mm 平行光栅对，θ_i = 34°，双程自动色散配平</td>
+              <td>精确提供约 <strong>−100,175 fs²</strong> 负 GDD（垂直间距 G_⊥ ≈ 14.9 mm），净二阶色散归零，保留微量净 TOD，脉宽压缩回 <strong>121 fs</strong>。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 05 · 准直探测面</strong></td>
+              <td>自由空间传输至接收面（z ≈ 124 mm）</td>
+              <td>输出光斑半径 <strong>246 µm</strong>，压缩后峰值功率达 <strong>23.39 kW</strong>，空间近场保持干净高斯轮廓。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="sec-tips">3. 飞秒 CPA 色散与非线性设计的 4 个关键细节</h2>
+      <ol>
+        <li><strong>用在线计算器先锁定光栅角度与间距窗口</strong>：在 800 nm 波段，1200 line/mm 光栅的 Littrow 角为 θ<sub>L</sub> = arcsin(λ / 2<i>d</i>) = 28.69°。将入射角设在 32°–38°（略高于 Littrow 角）既能保证高一阶衍射效率，又能给双程返回反射镜留出物理避让空间。去 <a href="/tools/">免费 Treacy 光栅计算器</a> 滑动入射角即可立刻观察 GDD 与 TOD/GDD 比值的变化。</li>
+        <li><strong>盯紧 TOD 与 B 积分的耦合</strong>：对于 30–50 fs 的超短钛宝石系统，单纯调光栅间距只能让 GDD = 0，无法消除正 TOD 导致的脉冲后沿拖尾震荡；此时需要微调入射角 θ<sub>i</sub>（改变 TOD/GDD 比例），或在 BeamWeft 中耦合 <strong>GNLSE（广义非线性薛定谔方程）</strong>核算 B 积分对自相位调制谱宽的额外附加相位（BeamWeft 一阶孤子 1 L_D 基准误差仅 <code>7.27×10⁻⁷</code>）。</li>
+        <li><strong>关注多层介质膜（TMM）的色散纹波</strong>：宽带高反镜或二向色镜若在 800 nm 边缘出现陡峭 GDD 震荡，会直接恶化飞秒脉冲对比度。BeamWeft 内置 21 层 TMM 薄膜镀膜群延迟色散求解器，可直接把实测/设计膜系的反射相位注入超快链路。</li>
+        <li><strong>核算光栅通光口径与光束漂移</strong>：光栅间距 <i>G</i><sub>⊥</sub> 越大，红蓝两翼在第二块光栅表面的横向光谱展宽 Δ<i>x</i><sub>spec</sub> = <i>G</i><sub>⊥</sub>(tan θ<sub>d,red</sub> − tan θ<sub>d,blue</sub>) 越宽，务必检查第二块光栅宽度是否截断光谱边翼（光谱硬截断会在时域直接引入 sinc² 底座）。</li>
+      </ol>
+
+      <div class="kb-cta" aria-label="免费开源下载与技术交流">
+        <div>
+          <h3>正在设计飞秒 CPA 展宽/压缩器、啁啾镜色散或超短脉冲放大链路？</h3>
+          <p>先在 <a href="/tools/">免费在线 Treacy 光栅计算器</a> 中秒算您的 GDD/TOD；如需全链路 Frantz–Nodvik 放大、TMM 膜系色散与 GNLSE 脉冲演化，欢迎免费下载开源 BeamWeft 桌面版或在 GitHub 查看源码。</p>
+          <div class="kb-actions">
+            <a class="kb-btn primary" href="/tools/">打开在线光栅 GDD/TOD 计算器</a>
+            <a class="kb-btn" href="/#downloads">下载 BeamWeft 桌面版</a>
+            <button type="button" class="kb-btn" data-copy="contact@beamweft.com">复制联系邮箱 contact@beamweft.com</button>
+          </div>
+        </div>
+        <div class="kb-qr-mini">
+          <img src="/assets/wecom-qr.png" alt="Tundrak BeamWeft 企业微信联系二维码" width="104" height="104" loading="lazy">
+          <span>微信扫码<br>技术交流 / 反馈 Bug</span>
+        </div>
+      </div>
+    </article>
+
+    <aside class="kb-toc" aria-label="文章目录">
+      <h2>本页目录 · ON THIS PAGE</h2>
+      <ul>
+        <li><a href="#sec-treacy">1. Treacy 光栅 GDD/TOD 公式</a></li>
+        <li><a href="#sec-chain">2. 800 nm 5 段 CPA 实算账本</a></li>
+        <li><a href="#sec-tips">3. 色散与非线性 4 个细节</a></li>
+      </ul>
+      <h2 style="margin-top:18px;">关联百科与工具</h2>
+      <ul>
+        <li><a href="/tools/">→ 免费 Treacy 光栅计算器</a></li>
+        <li><a href="/kb/355nm-lbo-thg/">→ 355 nm LBO 紫外三倍频</a></li>
+        <li><a href="/kb/thermal-lensing-resonator/">→ 端泵热透镜折叠腔指南</a></li>
+        <li><a href="/kb/kgw-raman-yellow-laser/">→ KGW 拉曼与黄光级联</a></li>
+        <li><a href="/benchmarks/">→ 独立物理精度基准</a></li>
+      </ul>
+    </aside>
+  </div>
+</main>
+
+<footer class="kb-footer">
+  <div class="kb-footer-in">
+    <span>© 2026 Tundrak · BeamWeft 确定性激光与光学仿真引擎</span>
+    <nav aria-label="页脚导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>
+    </nav>
+  </div>
+</footer>
+<script src="/kb/kb.js" defer></script>
+</body>
+</html>

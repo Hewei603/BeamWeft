@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高功率端泵固体激光热透镜、像散折叠腔动态热稳区与 M² 收敛计算指南 · BeamWeft 知识库</title>
+  <meta name="description" content="深度解析高功率端泵固体激光器热透镜焦距公式、1030 nm Yb:YAG 14° 折叠腔在 f_th = 80–500 mm 下的 T/S 像散稳区错位、动态模斑漂移，以及 38 W 光热固定点与横模 M² 0.5% 收敛判据。">
+  <link rel="canonical" href="https://beamweft.com/kb/thermal-lensing-resonator/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="高功率端泵固体激光热透镜、像散折叠腔动态热稳区与 M² 收敛计算指南">
+  <meta property="og:description" content="定量呈现 14° 折叠热腔的 T/S 分轴稳定性曲线、晶体模斑随热焦距演变规律，以及光热闭环与硬孔径 M² 收敛边界诊断。">
+  <meta property="og:url" content="https://beamweft.com/kb/thermal-lensing-resonator/">
+  <meta property="og:image" content="https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/kb/kb.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "高功率端泵固体激光热透镜、像散折叠腔动态热稳区与 M² 收敛计算指南",
+        "alternativeHeadline": "Thermal Lensing, Astigmatic Folded Cavity Dynamic Stability, and Transverse-Mode M² Convergence in High-Power End-Pumped Solid-State Lasers",
+        "url": "https://beamweft.com/kb/thermal-lensing-resonator/",
+        "datePublished": "2026-12-11",
+        "dateModified": "2026-12-11",
+        "author": {"@type": "Organization", "name": "Tundrak · BeamWeft"},
+        "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
+        "inLanguage": ["zh-CN", "en"],
+        "image": [
+          "https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png",
+          "https://beamweft.com/kb/assets/thermal-cavity-stability-light.png"
+        ],
+        "about": ["Thermal Lensing", "Laser Resonator Stability", "Astigmatic Folded Cavity", "Yb:YAG", "Beam Quality M²", "ABCD Matrix"]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "为什么像散折叠腔在高泵浦功率下容易突然功率滚降（Thermal Rollover）？",
+            "acceptedAnswer": {"@type": "Answer", "text": "折叠腔中斜入射凹面镜在子午面（T）与弧矢面（S）的有效焦距不同（f_T = (R/2)cosθ, f_S = (R/2)/cosθ），导致 T 轴与 S 轴的热稳区边界并不重合。以 14° 1030 nm Yb:YAG 折叠腔为例，子午面在 f_th ≈ 137 mm 处就先触碰 (A+D)/2 = 1 的失稳边界，而弧矢面直到 ~110 mm 才失稳；进入 110–137 mm 半稳区前，晶体模斑 w_T 会急剧坍缩，引发模式失配、剧烈热球差与输出功率陡降。"}
+          },
+          {
+            "@type": "Question",
+            "name": "什么是激光腔的“动态稳定（Dynamically Stable）”设计点？",
+            "acceptedAnswer": {"@type": "Answer", "text": "动态稳定指通过优化腔臂长与曲率半径，使增益晶体处的基模光斑半径对热焦距导数满足 dw_c/d(1/f_th) ≈ 0。在这一平坦区间内，泵浦功率波动或热焦距估计误差 20% 也不会引起晶体模斑剧烈抖动，既保护腔膜免于光学损伤，又能维持稳定的泵浦-激光模匹配效率。"}
+          },
+          {
+            "@type": "Question",
+            "name": "BeamWeft 如何评估热球差与孔径截断对光束质量 M² 的影响？",
+            "acceptedAnswer": {"@type": "Answer", "text": "BeamWeft 在 38 W 端泵光热固定点求解器中结合径向温度场非抛物热球差与拉盖尔–高斯（LG）多横模基展开计算 M²，并自动执行基阶加密收敛校验（标准三腔残差 0.183%–0.482%，全部低于 0.5%）。若遇到理想硬边孔径强截断导致二阶矩角向发散，求解器会诚实保留 unconverged 状态与加密历史，绝不强行截断造数。"}
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+<header class="kb-top">
+  <div class="kb-nav-shell">
+    <a class="kb-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="30" height="30"><span>BeamWeft</span></a>
+    <nav class="kb-nav" aria-label="知识库导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/" aria-current="page">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer">GitHub 源码</a><a href="/#community">开源与交流</a>
+      <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
+    </nav>
+  </div>
+</header>
+
+<main class="kb-wrap">
+  <nav class="kb-crumb" aria-label="面包屑">
+    <a href="/">BeamWeft</a> <span>/</span> <a href="/kb/">知识库</a> <span>/</span> <span>热透镜与像散折叠腔</span>
+  </nav>
+
+  <section class="kb-hero">
+    <p class="kb-eyebrow">RESONATOR PHYSICS · THERMAL LENSING &amp; M² CONVERGENCE</p>
+    <h1>高功率端泵固体激光热透镜、像散折叠腔动态热稳区与 M² 收敛计算指南</h1>
+    <p class="kb-subtitle">端面泵浦固体激光器（Nd:YVO₄、Nd:YAG、Yb:YAG）在十瓦至百瓦量级工作时，量子亏损产热与边缘水冷在晶体内建立径向温度梯度，形成强随泵浦功率变化的<strong>热透镜效应（Thermal Lensing）</strong>与<strong>非抛物热球差（Thermal Spherical Aberration）</strong>。本文系统梳理折叠腔 T/S 分轴热稳区计算、动态模匹配设计，以及光热闭环固定点下的 M² 收敛诊断方法。</p>
+    <div class="kb-meta-strip">
+      <span class="kb-pill accent">核心案例：1030 nm Yb:YAG 14° 折叠腔</span>
+      <span class="kb-pill">热焦距扫参：80 – 500 mm</span>
+      <span class="kb-pill">光热闭环：38 W 端泵 M² &lt; 0.5% 收敛</span>
+      <span class="kb-pill">更新：2026-12-11</span>
+    </div>
+  </section>
+
+  <div class="kb-layout">
+    <article class="kb-article">
+      <h2 id="sec-thermal">1. 端泵热透镜焦距与折叠腔像散等效模型</h2>
+      <p>端泵晶体内的热屈光度（Thermal Dioptric Power, <i>D</i><sub>th</sub> = 1/<i>f</i><sub>th</sub>）由三部分叠加构成：热光系数 <i>dn</i>/<i>dT</i> 引起的折射率梯度（通常占主体）、端面热膨胀鼓包（End-Face Bulging）以及热应力双折射（Photoelastic Effect）。在轴对称高斯端泵近似下，中心区等效热透镜屈光度近似满足：</p>
+
+      <div class="eq-box">
+        1 / f_th ≈ [ η_h · P_abs / (π · K_c · w_p²) ] · [ dn/dT + (n − 1)(1 + ν) α_T + n³ α_T C_{r,φ} ]<br>
+        斜入射折叠镜有效焦距： &nbsp; f_T = (R / 2) · cos(θ_i) , &nbsp;&nbsp; f_S = (R / 2) / cos(θ_i)<br>
+        谐振腔往返稳定性判据： &nbsp; |m_{T,S}| = | (A_{T,S} + D_{T,S}) / 2 | &lt; 1
+        <small>其中 η_h 为产热效率（量子亏损 1 − λ_p/λ_l 及上转换产热），P_abs 为吸收泵浦功率，K_c 为热导率，w_p 为泵浦光斑半径，θ_i 为折叠镜半折角（入射角）。</small>
+      </div>
+
+      <p>从上式立即可以看出端泵腔设计的两个刚性约束：第一，热焦距 <i>f</i><sub>th</sub> 反比于泵浦功率并正比于泵浦面积 <i>w</i><sub>p</sub><sup>2</sup>，泵浦光斑稍小 20%，热屈光度就会暴增 56%；第二，只要腔内引入非零折角（例如 V 形或 Z 形折叠腔），子午面（Tangential, T）与弧矢面（Sagittal, S）的往返矩阵半迹 <i>m</i><sub>T</sub> = (<i>A</i><sub>T</sub> + <i>D</i><sub>T</sub>)/2 与 <i>m</i><sub>S</sub> = (<i>A</i><sub>S</sub> + <i>D</i><sub>S</sub>)/2 就必然分裂，导致两轴在不同泵浦功率下先后触碰失稳边界。</p>
+
+      <h2 id="sec-curve">2. 1030 nm Yb:YAG 14° 折叠腔热稳区与模斑漂移实算</h2>
+      <p>下图由 BeamWeft 的确定性分轴 ABCD 扫参内核直接计算：对象为一台 <strong>1030 nm Yb:YAG 14° 折叠热腔</strong>，连续扫描晶体热焦距 <i>f</i><sub>th</sub> ∈ [80, 500] mm，同时追踪子午/弧矢两轴的往返半迹 (<i>A</i> + <i>D</i>)/2 与增益晶体内部的 1/<i>e</i><sup>2</sup> 基模光斑半径 <i>w</i><sub>T</sub>, <i>w</i><sub>S</sub>。</p>
+
+      <figure class="kb-fig">
+        <img src="/kb/assets/thermal-cavity-stability-dark.png"
+             data-dark="/kb/assets/thermal-cavity-stability-dark.png"
+             data-light="/kb/assets/thermal-cavity-stability-light.png"
+             alt="BeamWeft 1030 nm Yb:YAG 14 度折叠热腔在 f_th=80 到 500 mm 范围内的子午与弧矢稳定性半迹及晶体模斑半径实算曲线"
+             width="1600" height="620" loading="lazy">
+        <figcaption>
+          <span>图 1：1030 nm Yb:YAG 14° 折叠热腔在热焦距 80–500 mm 下的 T/S 像散稳定窗口（左）与晶体模斑漂移敏感度（右）。</span>
+          <span>Solver: analyze_system · Dual-Axis T/S ABCD</span>
+        </figcaption>
+      </figure>
+
+      <div class="kpi-row">
+        <div class="kpi-box"><strong>137 mm</strong><span>子午面 T 轴失稳临界热焦距</span></div>
+        <div class="kpi-box"><strong>110 mm</strong><span>弧矢面 S 轴失稳临界热焦距</span></div>
+        <div class="kpi-box"><strong>101 / 121 µm</strong><span>设计点 f_th=180 mm 处 w_T / w_S</span></div>
+        <div class="kpi-box"><strong>1.20 : 1</strong><span>设计点晶体内模斑椭圆度</span></div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>热焦距区间 (f_th)</th>
+              <th>T / S 稳定性状态</th>
+              <th>晶体内基模半径变化特征</th>
+              <th>工程诊断与设计建议</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>&lt; 110 mm</strong></td>
+              <td>T 失稳，S 失稳</td>
+              <td>双轴均无自洽高斯本征模</td>
+              <td>完全热失稳区（Thermal Rollover 熄光）。</td>
+            </tr>
+            <tr>
+              <td><strong>110 – 137 mm</strong></td>
+              <td><strong>T 失稳，S 稳定（半稳区）</strong></td>
+              <td>w_T 崩溃，仅 S 轴残留准一维振荡</td>
+              <td>极其危险的像散半稳带：实机表现为输出功率断崖式下跌、光斑被压成细条，极易烧毁晶体或折叠镜。</td>
+            </tr>
+            <tr>
+              <td><strong>137 – 165 mm</strong></td>
+              <td>双轴稳定，但逼近边界</td>
+              <td>w_T 从 48 µm 陡升至 93 µm（斜率极大）</td>
+              <td>高敏感区：泵浦微波动会引发晶体峰值功率密度剧变，不适合作为额定工作点。</td>
+            </tr>
+            <tr>
+              <td><strong>180 mm（额定设计点）</strong></td>
+              <td>双轴稳健稳定（m_T≈0.81, m_S≈0.58）</td>
+              <td>w_T ≈ 101 µm，w_S ≈ 121 µm</td>
+              <td>落入温和过渡区且与常见 120–150 µm 端泵半径良好匹配，向上至 500 mm 具备宽广动态余量。</td>
+            </tr>
+            <tr>
+              <td><strong>250 – 500 mm（中低泵浦）</strong></td>
+              <td>深稳定区（m_T: 0.62→0.39）</td>
+              <td>w_T: 120→143 µm；w_S: 138→158 µm</td>
+              <td>模斑随功率升高仅缓慢温和收缩，确保从阈值出光到满功率爬坡过程平顺无跳模。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="sec-m2">3. 38 W 端泵光热固定点与横模 M² 的严格收敛判据</h2>
+      <p>真实端泵晶体并不是理想薄透镜：当基模半径 <i>w</i><sub>c</sub> 逼近甚至超过泵浦半径 <i>w</i><sub>p</sub> 时，泵浦区边缘的径向温度分布偏离抛物线，产生显著的<strong>四次项非抛物热球差（OPD ∝ <i>r</i><sup>4</sup>）</strong>。光斑越大，光热耦合越强；而模斑变化又反过来改变空间烧孔与提能分布——因此必须求解<strong>自洽光热固定点（Photo-Thermal Fixed Point）</strong>并用拉盖尔–高斯（LG）多横模基展开计算实际衍射光束质量 <i>M</i><sup>2</sup>。</p>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>38 W 端泵验收腔型</th>
+              <th>光热闭环状态</th>
+              <th>基阶加密后 M² 相对变化</th>
+              <th>精度判据（&lt; 0.5%）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>平–凹热腔（Plano-Concave）</strong></td>
+              <td>达到自洽光热固定点</td>
+              <td><strong>0.482%</strong></td>
+              <td>通过（Converged）</td>
+            </tr>
+            <tr>
+              <td><strong>凹–平热腔（Concave-Plano）</strong></td>
+              <td>达到自洽光热固定点</td>
+              <td><strong>0.394%</strong></td>
+              <td>通过（Converged）</td>
+            </tr>
+            <tr>
+              <td><strong>V 形折叠热腔（V-Folded）</strong></td>
+              <td>达到自洽光热固定点</td>
+              <td><strong>0.183%</strong></td>
+              <td>通过（Converged）</td>
+            </tr>
+            <tr>
+              <td><strong>强截断理想硬边孔径</strong></td>
+              <td>显式标记未收敛 + 保留加密历史</td>
+              <td>角向二阶矩理论发散（不伪造收敛）</td>
+              <td>物理诚实拒报（Honest Boundary）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="kb-note">
+        <strong>为什么“诚实报告硬孔径未收敛”是专业仿真软件的分水岭？</strong>
+        根据衍射物理，理想阶跃硬边孔径（Hard-Edge Circular Aperture）截断高斯光束后，远场角谱按 θ<sup>−3</sup> 衰减，严格意义上的 D4σ 二阶矩 <i>M</i><sup>2</sup> 在无限积分域上是<strong>发散的</strong>。许多粗制工具会偷偷截取固定低阶基并给出一个看似漂亮却严重依赖截断阶数的假 <i>M</i><sup>2</sup>；而 BeamWeft 会执行自动基阶加密，一旦检测到硬边截断导致残差超阈，便显式返回未收敛状态与加密历史，提醒工程师改用真实软边/倒角孔径模型或 2D 菲涅耳衍射分析。
+      </div>
+
+      <h2 id="sec-checklist">4. 折叠热腔工程设计快速自查清单</h2>
+      <ul>
+        <li><strong>先做单段冷/热腔快速摸底</strong>：可先在 <a href="/tools/">免费在线两镜谐振腔 g₁g₂ 稳区计算器</a> 验证等效臂长与曲率，再用 BeamWeft 2D 稳定区图扫描双镜距或热焦距。</li>
+        <li><strong>折角越小越好</strong>：将折叠镜半角 θ<sub>i</sub> 控制在 5°–8°（全角 10°–16°）以内，可将 T/S 像散半稳带压缩一半以上；若机械干涉迫使折角增大，可用成对正交折叠面或布儒斯特晶体像散相互抵消。</li>
+        <li><strong>额定功率留足至少 30% 热焦距余量</strong>：确保标称热焦距高于较早失稳轴临界值的 1.3–1.5 倍（例如图 1 中 T 轴临界 137 mm → 额定选 180 mm 以上），防止老化泵源波长漂移或水冷温升引发意外滚降。</li>
+        <li><strong>后级非线性耦合必看 T/S 椭圆度</strong>：若该热腔将驱动 <a href="/kb/355nm-lbo-thg/">355 nm LBO 紫外三倍频</a> 或 <a href="/kb/kgw-raman-yellow-laser/">KGW 拉曼转换</a>，务必把完整 T/S 复参数传入后级全链路，避免把椭圆光斑错当圆斑计算。</li>
+      </ul>
+
+      <div class="kb-cta" aria-label="免费开源下载与技术交流">
+        <div>
+          <h3>需要为您的 Nd:YVO₄ / Yb:YAG / Nd:YAG 高功率热腔绘制 2D 热稳区与 M² 曲线？</h3>
+          <p>BeamWeft 内置完整 T/S 像散热腔、38 W 级光热闭环固定点、2D 参数稳区热力图与一键论文白底导出，下载即可本地离线使用。</p>
+          <div class="kb-actions">
+            <a class="kb-btn primary" href="/#downloads">下载 BeamWeft 桌面版</a>
+            <a class="kb-btn" href="/tools/">打开在线 g₁g₂ 稳区计算器</a>
+            <button type="button" class="kb-btn" data-copy="contact@beamweft.com">复制联系邮箱 contact@beamweft.com</button>
+          </div>
+        </div>
+        <div class="kb-qr-mini">
+          <img src="/assets/wecom-qr.png" alt="Tundrak BeamWeft 企业微信联系二维码" width="104" height="104" loading="lazy">
+          <span>微信扫码<br>技术交流 / 反馈 Bug</span>
+        </div>
+      </div>
+    </article>
+
+    <aside class="kb-toc" aria-label="文章目录">
+      <h2>本页目录 · ON THIS PAGE</h2>
+      <ul>
+        <li><a href="#sec-thermal">1. 端泵热透镜与折叠像散</a></li>
+        <li><a href="#sec-curve">2. 14° Yb:YAG 折叠腔实算</a></li>
+        <li><a href="#sec-m2">3. 38 W 光热固定点与 M²</a></li>
+        <li><a href="#sec-checklist">4. 折叠热腔 4 条自查清单</a></li>
+      </ul>
+      <h2 style="margin-top:18px;">关联百科与工具</h2>
+      <ul>
+        <li><a href="/kb/355nm-lbo-thg/">→ 355 nm LBO 紫外三倍频</a></li>
+        <li><a href="/kb/kgw-raman-yellow-laser/">→ KGW 拉曼与黄光级联</a></li>
+        <li><a href="/kb/femtosecond-grating-cpa/">→ 800 nm 飞秒光栅 CPA</a></li>
+        <li><a href="/tools/">→ 免费 g₁g₂ 稳区计算器</a></li>
+        <li><a href="/benchmarks/">→ 独立物理精度基准</a></li>
+      </ul>
+    </aside>
+  </div>
+</main>
+
+<footer class="kb-footer">
+  <div class="kb-footer-in">
+    <span>© 2026 Tundrak · BeamWeft 确定性激光与光学仿真引擎</span>
+    <nav aria-label="页脚导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>
+    </nav>
+  </div>
+</footer>
+<script src="/kb/kb.js" defer></script>
+</body>
+</html>

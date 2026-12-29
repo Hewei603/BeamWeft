@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>激光物理与光学仿真知识库 · BeamWeft Photonics Knowledge Base</title>
+  <meta name="description" content="BeamWeft 开源通用激光物理与光学仿真百科（中英双语）：涵盖谐振腔与热透镜建模、高斯光束传播与衍射、超快色散管理、非线性频率转换典型算例、独立物理基准与免费在线计算器。">
+  <link rel="canonical" href="https://beamweft.com/kb/">
+  <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/kb/">
+  <link rel="alternate" hreflang="en" href="https://beamweft.com/kb/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://beamweft.com/kb/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BeamWeft Laser Physics &amp; Optical Simulation Knowledge Base">
+  <meta property="og:description" content="Worked laser engineering case notes, physical models, and independent verification benchmarks powered by 65 deterministic optical solvers.">
+  <meta property="og:url" content="https://beamweft.com/kb/">
+  <meta property="og:image" content="https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/kb/kb.css">
+  <script type="module" src="/i18n.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "name": "BeamWeft 激光物理与光学仿真知识库",
+    "alternateName": "BeamWeft Photonics & Laser Simulation Knowledge Base",
+    "url": "https://beamweft.com/kb/",
+    "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
+    "inLanguage": ["zh-CN", "en"],
+    "description": "通用确定性激光与光学系统仿真知识库：覆盖谐振腔与热光效应、高斯光束、超快色散、非线性转换、薄膜镀膜与衍射的实算工程算例。"
+  }
+  </script>
+</head>
+<body data-page="kb">
+<header class="kb-top">
+  <div class="kb-nav-shell">
+    <a class="kb-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="30" height="30"><span>BeamWeft</span></a>
+    <nav class="kb-nav" aria-label="Knowledge Base Navigation">
+      <a href="/" data-i18n="nav.home">首页</a>
+      <a href="/docs/" data-i18n="nav.docs">技术文档</a>
+      <a href="/kb/" aria-current="page" data-i18n="nav.kb">知识库</a>
+      <a href="/tools/" data-i18n="nav.tools">在线计算器</a>
+      <a href="/benchmarks/" data-i18n="nav.benchmarks">基准验证</a>
+      <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub 源码</a>
+      <a href="/#community" data-i18n="nav.community">开源与交流</a>
+      <button type="button" class="kb-lang-btn" data-lang-toggle aria-label="Switch to English" lang="en">EN</button>
+      <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
+    </nav>
+  </div>
+</header>
+
+<main class="kb-wrap">
+  <nav class="kb-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <span data-i18n="kb.crumb">知识库 · Knowledge Base</span></nav>
+
+  <section class="kb-hero">
+    <p class="kb-eyebrow">PHOTONICS ENCYCLOPEDIA &amp; WORKED CASE NOTES</p>
+    <h1 data-i18n-html="kb.h1">激光物理与光学系统仿真知识库</h1>
+    <p class="kb-subtitle" data-i18n="kb.sub">每一篇工程算例与物理指南均由 BeamWeft 65 项双精度确定性求解器真实计算生成——包含完整数学模型、适用边界、实算暗色/论文白底双版图表与独立守恒检验。适合固体激光器工程师、光电课题组硕博生及 AI4Science 研究者查阅与复现。</p>
+    <div class="kb-meta-strip">
+      <span class="kb-pill accent" data-i18n="kb.p1">100% 确定性引擎实算图表</span>
+      <span class="kb-pill" data-i18n="kb.p2">中英双语工程术语</span>
+      <span class="kb-pill" data-i18n="kb.p3">支持暗色 / 纸白双模式阅读</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="kb-articles">
+    <h2 id="kb-articles" style="margin:0 0 8px;font-size:21px;" data-i18n="kb.sec1">代表性工程算例 · Representative Worked Examples</h2>
+    <p style="margin:0 0 18px;color:var(--muted);font-size:14.5px;" data-i18n="kb.sec1p">BeamWeft 是面向任意波长与光路拓扑的通用激光与光学仿真平台；以下 4 篇为跨不同物理域的典型完整工程算例，用于展示端到端建模流程与误差边界。</p>
+    <div class="kb-grid">
+      <a class="kb-card" href="/kb/thermal-lensing-resonator/">
+        <span class="kb-card-tag">RESONATOR · THERMAL LENSING</span>
+        <h3 data-i18n-html="kb.c1t">高功率端泵固体激光热透镜、像散折叠腔动态热稳区与 M² 收敛计算指南</h3>
+        <p data-i18n-html="kb.c1p">定量分析 1030 nm Yb:YAG 14° 折叠腔在热焦距 80–500 mm 变化下的 T/S 分轴稳定性、晶体模斑漂移，以及 38 W 端泵热球差导致的高阶横模 M² 收敛判据（&lt; 0.5%）。</p>
+        <span class="kb-card-foot" data-i18n="kb.c1f">阅读全文与稳区曲线 →</span>
+      </a>
+
+      <a class="kb-card" href="/kb/femtosecond-grating-cpa/">
+        <span class="kb-card-tag">ULTRAFAST · GRATING CPA</span>
+        <h3 data-i18n="kb.c2t">800 nm 飞秒光栅 CPA：Treacy 光栅对 GDD/TOD 展宽压缩色散匹配指南</h3>
+        <p data-i18n="kb.c2p">从 120 fs 种子脉宽出发，定量推导 100 程啁啾镜展宽（+100,000 fs²）→ 钛宝石（sapphire_e）Frantz–Nodvik 放大 → 1200 line/mm 光栅压缩回 121 fs / 23.39 kW 峰值的全过程。</p>
+        <span class="kb-card-foot" data-i18n="kb.c2f">阅读全文与色散公式 →</span>
+      </a>
+
+      <a class="kb-card" href="/kb/kgw-raman-yellow-laser/">
+        <span class="kb-card-tag">STIMULATED RAMAN · NONLINEAR</span>
+        <h3 data-i18n-html="kb.c3t">1064→1176.8 nm KGW 受激拉曼转换与 588.4 nm 黄光倍频级联仿真</h3>
+        <p data-i18n="kb.c3p">详解 KGW 晶体 901 cm⁻¹（E∥Nm）受激拉曼增益与稳态/准连续泵浦耗尽、20 mm 晶体聚焦模匹配，以及接续 LBO-I 倍频输出 588.4 nm 黄光时的旁观波色散与高频边界诊断。</p>
+        <span class="kb-card-foot" data-i18n="kb.c3f">阅读全文与级联图谱 →</span>
+      </a>
+
+      <a class="kb-card" href="/kb/355nm-lbo-thg/">
+        <span class="kb-card-tag">NONLINEAR · UV THG EXAMPLE</span>
+        <h3 data-i18n-html="kb.c4t">1064→532→355 nm LBO 紫外三倍频相位匹配、空间走离与二维光斑全链路仿真</h3>
+        <p data-i18n="kb.c4p">作为非线性级联应用示例之一，完整拆解折叠主动调 Q 1064 nm 热腔 → LBO-I 倍频（532 nm）→ LBO-II 和频（355 nm）的时空耦合、走离角非对称光斑与能量预算。</p>
+        <span class="kb-card-foot" data-i18n="kb.c4f">阅读全文与实算图表 →</span>
+      </a>
+    </div>
+  </section>
+
+  <section aria-labelledby="kb-hubs">
+    <h2 id="kb-hubs" style="margin:28px 0 8px;font-size:21px;" data-i18n-html="kb.sec2">在线计算工具与独立物理基准 · Calculators &amp; Verification</h2>
+    <div class="kb-grid">
+      <a class="kb-card" href="/tools/">
+        <span class="kb-card-tag">FREE ONLINE CALCULATORS · 4-IN-1</span>
+        <h3 data-i18n-html="kb.h1t">免费在线光学与激光计算器套件（高斯光束 / g₁g₂ 稳区 / 光栅色散 / 非线性换算）</h3>
+        <p data-i18n="kb.h1p">无需登录、零服务器延迟。支持高斯光束单透镜变换实时 SVG 包络图、两镜谐振腔稳区定位、Treacy 光栅对 GDD/TOD 与展宽脉宽计算、以及倍频/和频/差频/拉曼量子极限速算。</p>
+        <span class="kb-card-foot" data-i18n="kb.h1f">立即免费使用在线工具 →</span>
+      </a>
+
+      <a class="kb-card" href="/benchmarks/">
+        <span class="kb-card-tag">VERIFICATION · PEER-LEVEL ACCURACY</span>
+        <h3 data-i18n-html="kb.h2t">独立物理验证与精度基准白皮书（reZonator 对拍 / Manley–Rowe / 实测光斑）</h3>
+        <p data-i18n="kb.h2p">公开 BeamWeft 全部独立交叉检验数据：与 reZonator2 对拍偏差 ≤ 8×10⁻¹⁶、Manley–Rowe 残差 5.06×10⁻¹⁶、被动调 Q 残差 1.44×10⁻⁹、一阶孤子误差 7.27×10⁻⁷ 与 HeNe 实测光斑留出验证。</p>
+        <span class="kb-card-foot" data-i18n="kb.h2f">查看完整验证与软件对比 →</span>
+      </a>
+
+      <a class="kb-card" href="/docs/agent-toolkit/">
+        <span class="kb-card-tag">MCP · SHARED WORKBENCH</span>
+        <h3 data-i18n="kb.h3t">用 Codex 或 Claude Code 操作 BeamWeft 工程</h3>
+        <p data-i18n-html="kb.h3p">接入桌面自带的 MCP，选定工作区和工程，观察助手如何修改镜片、运行计算，并核对保存的版本。</p>
+        <span class="kb-card-foot" data-i18n="kb.h3f">查看 MCP 接入步骤 →</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="kb-cta" aria-label="Open Source &amp; Community">
+    <div>
+      <h3 data-i18n="kb.ctaTitle">需要复现以上全链路算例，或定制您的激光系统仿真方案？</h3>
+      <p data-i18n="kb.ctaDesc">用 BeamWeft 设计、仿真和复核光路。Windows 安装包内含工作台、物理引擎与 MCP 入口，项目按 Apache-2.0 协议开源。</p>
+      <div class="kb-actions">
+        <a class="kb-btn primary" href="/#downloads" data-i18n="kb.ctaBtn1">下载 Windows 版 BeamWeft</a>
+        <a class="kb-btn" href="/tools/" data-i18n="kb.ctaBtn2">打开在线计算器</a>
+        <button type="button" class="kb-btn" data-copy="contact@beamweft.com" data-i18n="kb.ctaBtn3">复制联系邮箱 contact@beamweft.com</button>
+      </div>
+    </div>
+    <div class="kb-qr-mini">
+      <img src="/assets/wecom-qr.png" alt="BeamWeft Community QR" width="104" height="104" loading="lazy">
+      <span data-i18n-html="kb.qrCaption">微信扫码<br>技术交流 / 反馈 Bug</span>
+    </div>
+  </section>
+</main>
+
+<footer class="kb-footer">
+  <div class="kb-footer-in">
+    <span data-i18n-html="kb.footerBrand">© 2026 Tundrak · BeamWeft 确定性激光与光学仿真引擎</span>
+    <nav aria-label="Footer">
+      <a href="/" data-i18n="nav.home">首页</a>
+      <a href="/docs/" data-i18n="nav.docs">技术文档</a>
+      <a href="/kb/" data-i18n="nav.kb">知识库</a>
+      <a href="/tools/" data-i18n="nav.tools">在线计算器</a>
+      <a href="/benchmarks/" data-i18n="nav.benchmarks">基准验证</a>
+      <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
+      <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>
+    </nav>
+  </div>
+</footer>
+<script src="/kb/kb.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>物理约定、符号体系与模型边界 · BeamWeft 文档</title>
+  <meta name="description" content="BeamWeft 统一物理约定：全局单位制、反射镜与透镜曲率正负号规则、切向/弧矢分轴矩阵、冷腔与热腔边界、d90 直径双定义、非线性相位匹配与受激拉曼有效范围。">
+  <link rel="canonical" href="https://beamweft.com/docs/physics-conventions/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">物理约定与边界</span><span data-lang="en">Conventions</span></nav>
+
+      <h1><span data-lang="zh">物理约定、符号体系与模型边界</span><span data-lang="en">Physics Conventions &amp; Model Boundaries</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">本页定义 BeamWeft 手动操作、Weft Agent 与外部 MCP 共用的单位制、几何符号约定、可观测量定义以及各确定性求解器的物理适用范围。</span>
+        <span data-lang="en">Global unit conventions, geometric sign rules, observable definitions, and validity limits shared by the workbench, Weft Agent and MCP clients.</span>
+      </p>
+
+      <h2 id="units"><span data-lang="zh">1. 全局物理单位表</span><span data-lang="en">1. Global Unit System</span></h2>
+      <p><span data-lang="zh">除参数名显式标注后缀（如 <code>_um</code>、<code>_cm2</code>、<code>_ns</code>、<code>_fs</code>、<code>_mrad</code>）外，所有几何与光学接口统一遵循下表单位：</span><span data-lang="en">Unless a field suffix explicitly specifies otherwise (such as <code>_um</code>, <code>_cm2</code>, <code>_ns</code>, <code>_fs</code>, <code>_mrad</code>), all interfaces use the units below:</span></p>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead>
+            <tr><th><span data-lang="zh">物理量</span><span data-lang="en">Quantity</span></th><th><span data-lang="zh">标准单位</span><span data-lang="en">Standard Unit</span></th><th><span data-lang="zh">典型字段名</span><span data-lang="en">Typical Fields</span></th><th><span data-lang="zh">常见误填提示</span><span data-lang="en">Common Pitfalls</span></th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span data-lang="zh">轴向长度、焦距、曲率半径、光斑半径</span><span data-lang="en">Lengths, focal length, RoC, beam radii</span></td><td><code>mm</code></td><td><code>length_mm</code>, <code>focal_mm</code>, <code>radius_mm</code>, <code>pump_radius_mm</code>, <code>rod_radius_mm</code></td><td><span data-lang="zh">300 µm 须填 <code>0.3</code>，不可填 <code>300</code>；输入半径大于晶体棒半径时会触发单位警告</span><span data-lang="en">Enter 300 µm as <code>0.3</code>, not <code>300</code>; pump radius &gt; rod radius triggers an explicit unit warning</span></td></tr>
+            <tr><td><span data-lang="zh">真空波长</span><span data-lang="en">Vacuum wavelength</span></td><td><code>nm</code></td><td><code>wavelength_nm</code>, <code>pump_nm</code>, <code>signal_nm</code></td><td><span data-lang="zh">1.064 µm 须填 <code>1064</code></span><span data-lang="en">Enter 1.064 µm as <code>1064</code></span></td></tr>
+            <tr><td><span data-lang="zh">入射角与相位匹配角</span><span data-lang="en">Angles (AOI, phase matching)</span></td><td><code>deg</code> (°)</td><td><code>aoi_deg</code>, <code>theta_deg</code>, <code>phi_deg</code></td><td><span data-lang="zh">光栅/倾斜元件入射角区间为 <code>(-90, 90)</code>；倾角误差支持 <code>tilt_t_mrad</code> / <code>tilt_t_urad</code></span><span data-lang="en">Grating/tilted AOI bounded to <code>(-90, 90)</code>; mirror tilts accept <code>tilt_t_mrad</code> or <code>tilt_t_urad</code></span></td></tr>
+            <tr><td><span data-lang="zh">透过率、损耗、吸收份额、产额</span><span data-lang="en">Transmission, loss, absorption, yield</span></td><td><span data-lang="zh">无量纲比例 <code>[0, 1]</code></span><span data-lang="en">Dimensionless fraction <code>[0, 1]</code></span></td><td><code>output_transmission</code>, <code>roundtrip_passive_loss</code>, <code>absorption_fraction</code></td><td><span data-lang="zh">2% 损耗须填 <code>0.02</code>，不可填 <code>2</code></span><span data-lang="en">Enter 2% loss as <code>0.02</code>, not <code>2</code></span></td></tr>
+            <tr><td><span data-lang="zh">功率、脉冲能量、重复频率</span><span data-lang="en">Power, pulse energy, repetition rate</span></td><td><code>W</code>, <code>J</code>, <code>Hz</code></td><td><code>pump_powers_w</code>, <code>pump_energy_j</code>, <code>repetition_rate_hz</code></td><td><span data-lang="zh">25 mJ 须填 <code>0.025</code>（除非字段后缀为 <code>_mj</code>）；10 kHz 填 <code>10000</code></span><span data-lang="en">Enter 25 mJ as <code>0.025</code> (unless suffixed <code>_mj</code>); 10 kHz as <code>10000</code></span></td></tr>
+            <tr><td><span data-lang="zh">晶体温度</span><span data-lang="en">Crystal temperature</span></td><td><code>°C</code> / <code>K</code></td><td><code>temperature_c</code> (°C), <code>coolant_k</code> (K)</td><td><span data-lang="zh">冷却液温度以开尔文计（20 °C = <code>293.15</code>）；相位匹配温度以摄氏度计</span><span data-lang="en">Coolant temperature is in Kelvin (20 °C = <code>293.15</code>); phase matching uses Celsius</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="sign-rules"><span data-lang="zh">2. 几何光学与曲率符号约定</span><span data-lang="en">2. Geometric &amp; Curvature Sign Rules</span></h2>
+      <ul>
+        <li><strong><span data-lang="zh">球面腔镜曲率半径 <code>radius_mm</code></span><span data-lang="en">Mirror radius of curvature <code>radius_mm</code></span></strong>：<span data-lang="zh">朝向腔内（或反射侧）凹陷取正值（<code>R &gt; 0</code>，等效会聚焦距 <code>f = R/2</code>）；凸面镜取负值（<code>R &lt; 0</code>，发散）；平面镜留空（<code>null</code>）。</span><span data-lang="en">Concave mirrors facing the beam/cavity use <code>R &gt; 0</code> (converging, <code>f = R/2</code>); convex mirrors use <code>R &lt; 0</code>; flat mirrors use <code>null</code>.</span></li>
+        <li><strong><span data-lang="zh">斜入射切向（T）与弧矢（S）分轴</span><span data-lang="en">Oblique incidence tangential (T) and sagittal (S) axes</span></strong>：<span data-lang="zh">反射镜在入射角 <code>θ = aoi_deg</code> 下的有效焦距为 <code>f_T = (R/2) cos θ</code>、<code>f_S = (R/2) / cos θ</code>；倾斜平行介质片、倾斜薄透镜与倾斜厚透镜均按斯涅尔折射后的真实内主光线光程与分轴 ABCD 矩阵求解。将介质片设 <code>brewster: true</code> 时，系统自动按折射率 <code>n</code> 推导布儒斯特角 <code>arctan(n)</code>。</span><span data-lang="en">For a curved mirror at incidence angle <code>θ</code>, effective focal lengths are <code>f_T = (R/2) cos θ</code> and <code>f_S = (R/2) / cos θ</code>. Tilted plates, thin lenses, and thick lenses use separate T/S ABCD matrices along the internal chief ray. Setting <code>brewster: true</code> derives <code>arctan(n)</code> automatically.</span></li>
+        <li><strong><span data-lang="zh">输出镜衬底折射率 <code>substrate_n</code></span><span data-lang="en">Output coupler substrate <code>substrate_n</code></span></strong>：<span data-lang="zh">曲面输出镜填写 <code>substrate_n</code> 后，腔外透射场自动计入弯月/平凹衬底的折射透镜效应；腔内反射波仍按前表面镜面曲率计算。</span><span data-lang="en">Specifying <code>substrate_n</code> on a curved OC includes substrate refraction in the transmitted beam while preserving mirror curvature for the intracavity reflection.</span></li>
+        <li><strong><span data-lang="zh">往返稳定性判据 <code>m = (A + D) / 2</code></span><span data-lang="en">Round-trip stability parameter <code>m = (A + D) / 2</code></span></strong>：<span data-lang="zh">严格稳定区为 <code>|m| &lt; 1</code>；<code>|m| = 1</code> 为临界边界；<code>|m| &gt; 1</code> 为失稳（不存在自再现有限高斯腔模）。切向 T 与弧矢 S 须同时满足 <code>|m| &lt; 1</code> 才判定为双平面稳定。</span><span data-lang="en">Strictly stable when <code>|m| &lt; 1</code>, marginal at <code>|m| = 1</code>, and unstable when <code>|m| &gt; 1</code>. Dual-axis stability requires both T and S planes inside <code>(-1, 1)</code>.</span></li>
+        <li><strong><span data-lang="zh">驻波腔输出面相位说明</span><span data-lang="en">Standing-wave output node convention</span></strong>：<span data-lang="zh">冷腔 <code>analyze_system</code> 的末尾 <code>output</code> 节点位于末镜反射之后（波前曲率符号翻转，光斑半径 <code>w</code> 不变）；热腔空间出射与多级链交接使用反射前的前向行波波前（<code>+R₂</code>）。</span><span data-lang="en">In cold-cavity <code>analyze_system</code>, the final <code>output</code> node is evaluated after M2 reflection (sign-flipped curvature, identical radius <code>w</code>); hot-cavity spatial emission and chain handoffs use the pre-reflection forward wavefront (<code>+R₂</code>).</span></li>
+      </ul>
+
+      <h2 id="diameters"><span data-lang="zh">3. 高斯光束半径、D4σ 与 d90 定义对照</span><span data-lang="en">3. Beam Radius, D4σ, and d90 Definitions</span></h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead>
+            <tr><th><span data-lang="zh">字段 / 符号</span><span data-lang="en">Field / Symbol</span></th><th><span data-lang="zh">数学定义</span><span data-lang="en">Definition</span></th><th><span data-lang="zh">说明</span><span data-lang="en">Notes</span></th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>w</code> / <code>radius_mm</code> / <code>d_1e2_um</code></td><td><span data-lang="zh">光强降至峰值 <code>1/e²</code>（13.5%）处半径；<code>d_1e2 = 2w</code></span><span data-lang="en">Radius at <code>1/e²</code> (13.5%) peak irradiance; <code>d_1e2 = 2w</code></span></td><td><span data-lang="zh">自由实验台画布纵轴与游标默认显示单侧半径 <code>w</code>（µm）</span><span data-lang="en">Default quantity plotted on the Free Optical Bench canvas and cursor (µm)</span></td></tr>
+            <tr><td><code>d_fwhm_um</code></td><td><code>√(2 ln 2) · w ≈ 1.1774 · w</code></td><td><span data-lang="zh">半高全宽直径（光强 50% 处宽度）</span><span data-lang="en">Full width at half maximum irradiance</span></td></tr>
+            <tr><td><code>d90_encircled_um</code></td><td><code>2 · √(0.5 ln 10) · w = √(2 ln 10) · w ≈ 2.1460 · w</code></td><td><span data-lang="zh">包含 90% 总能量的环围能量直径（别名 <code>d90_um</code>）</span><span data-lang="en">90% encircled-energy diameter (alias <code>d90_um</code>)</span></td></tr>
+            <tr><td><code>d_90pct_peak_um</code></td><td><code>2 · √(-0.5 ln 0.90) · w ≈ 0.4590 · w</code></td><td><span data-lang="zh">光强高于峰值 90% 的平顶核心区宽度（单颗粒光度计 SP2 等腔内探测常用口径，与 <code>d90_encircled_um</code> 相差约 4.68 倍）</span><span data-lang="en">Width above 90% of peak irradiance (SP2 intracavity convention; ~4.68× narrower than <code>d90_encircled_um</code>)</span></td></tr>
+            <tr><td><code>D4σ</code> / <code>second_moment</code></td><td><code>4 σ_x = 4 √(⟨(x - x̄)²⟩)</code></td><td><span data-lang="zh">ISO 11146 标准二阶矩直径；理想基模高斯光束下 <code>D4σ = 2w</code>，多横模或像差场下 <code>field.radii_mm = D4σ / 2</code></span><span data-lang="en">ISO 11146 second-moment diameter; equals <code>2w</code> for pure TEM₀₀; <code>field.radii_mm = D4σ / 2</code></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="boundaries"><span data-lang="zh">4. 物理模型适用边界与限制（Limitations）</span><span data-lang="en">4. Physical Boundaries &amp; Limitations</span></h2>
+      <div class="admon warn">
+        <div class="admon-title"><span data-lang="zh">核心边界 · 请勿混用不同物理层次的结论</span><span data-lang="en">Scope Boundary · Do Not Conflate Model Regimes</span></div>
+        <ul>
+          <li><strong><span data-lang="zh">冷腔稳定 ≠ 能够出光</span><span data-lang="en">Cold-cavity stability does not prove lasing</span></strong>：<span data-lang="zh">近轴 ABCD <code>|m| &lt; 1</code> 仅说明几何光路存在自再现高斯模，不代表达到反转阈值、热稳态收敛或具备良好 <code>M²</code>。需评估输出功率与热透镜时，使用 <code>coupled_laser_scan</code>、<code>scan_saved_thermal_cavity</code> 或速率方程求解器。</span><span data-lang="en">Paraxial stability (<code>|m| &lt; 1</code>) establishes geometric mode existence only—not threshold, output power, or beam quality. Use <code>coupled_laser_scan</code> or rate-equation solvers for lasing performance.</span></li>
+          <li><strong><span data-lang="zh">热腔模型假设</span><span data-lang="en">Thermal rod assumptions</span></strong>：<span data-lang="zh"><code>coupled_laser_scan</code> 采用轴对称高斯泵浦、沿棒长平均、常热导率与侧壁对流模型；自由端面伸长与输入等效应力项已计入 OPD，但复杂非对称晶体封装或三维张量应力需外部有限元复核。</span><span data-lang="en"><code>coupled_laser_scan</code> assumes axisymmetric Gaussian end-pumping, axially averaged heating, constant conductivity, and barrel cooling. Full 3D stress tensors require external FEA.</span></li>
+          <li><strong><span data-lang="zh">受激拉曼零种子行为</span><span data-lang="en">Stimulated Raman zero-seed behavior</span></strong>：<span data-lang="zh"><code>single_pass_raman</code> 与多级拉曼级联为相干耦合波方程，不含自发拉曼噪声起振；输入 <code>stokes_seed_w = 0</code> 将返回零 Stokes 输出。</span><span data-lang="en"><code>single_pass_raman</code> solves coherent coupled-wave equations without spontaneous noise buildup; setting <code>stokes_seed_w = 0</code> yields zero Stokes output.</span></li>
+          <li><strong><span data-lang="zh">空间走离与时间走离分离</span><span data-lang="en">Spatial vs temporal walk-off</span></strong>：<span data-lang="zh">多级整机链中的空间非线性转换在脉冲峰值时间片求解双折射空间走离与泵浦耗尽；若涉及飞秒群速度失配、色散与自相位调制，使用 <code>ultrafast_pulse_propagation</code>（1D GNLSE）。</span><span data-lang="en">Chain spatial nonlinear stages evaluate spatial walk-off at the pulse-peak slice. For ultrafast temporal walk-off and dispersion, use <code>ultrafast_pulse_propagation</code> (GNLSE).</span></li>
+          <li><strong><span data-lang="zh">色散与热光外推警告</span><span data-lang="en">Dispersion &amp; thermo-optic extrapolation</span></strong>：<span data-lang="zh">当输入波长超出 <code>materials.json</code> 的 Sellmeier 标定范围（<code>in_range = false</code>）或温度超出 <code>[-50, 300] °C</code> 常规标定区间时，求解器会在 <code>warnings</code> 中显式标注外推风险，结果不可作为标定精度依据；在吸收极点附近将拒绝计算并报错。</span><span data-lang="en">Wavelengths outside <code>materials.json</code> Sellmeier bounds or temperatures outside <code>[-50, 300] °C</code> emit explicit extrapolation warnings; absorption poles are rejected with validation errors.</span></li>
+        </ul>
+      </div>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="/docs/solvers/"><span data-lang="zh">65 项物理求解器参考</span><span data-lang="en">65 Solvers Reference</span></a>
+          <a href="/benchmarks/"><span data-lang="zh">独立守恒律与对拍精度基准</span><span data-lang="en">Verification Benchmarks</span></a>
+          <a href="/docs/troubleshooting/"><span data-lang="zh">常见物理预警与报错排查</span><span data-lang="en">Troubleshooting &amp; Warnings</span></a>
+        </div>
+      </section>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

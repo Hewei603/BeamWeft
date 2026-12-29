@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>1064→532→355 nm LBO 紫外三倍频相位匹配、空间走离与二维光斑全链路仿真 · BeamWeft 知识库</title>
+  <meta name="description" content="系统解析 1064 nm 经 LBO-I 倍频（532 nm）与 LBO-II 和频（354.67 nm）产生紫外三倍频的相位匹配角、双折射空间走离、时间/空间耦合损耗与非对称二维光斑演化的完整工程指南与 BeamWeft 实算结果。">
+  <link rel="canonical" href="https://beamweft.com/kb/355nm-lbo-thg/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1064→532→355 nm LBO 紫外三倍频相位匹配、空间走离与二维光斑全链路仿真">
+  <meta property="og:description" content="LBO-I xy + LBO-II yz 级联紫外三倍频的物理模型、走离角计算、光斑匹配权衡与 4 段全链路实算数据（354.67 nm · 733.9 µJ · w=146.1 µm）。">
+  <meta property="og:url" content="https://beamweft.com/kb/355nm-lbo-thg/">
+  <meta property="og:image" content="https://beamweft.com/kb/assets/thg-355-overview-dark.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/kb/kb.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "1064→532→355 nm LBO 紫外三倍频相位匹配、空间走离与二维光斑全链路仿真",
+        "alternativeHeadline": "Full-Chain Simulation of 1064→532→355 nm LBO UV Third-Harmonic Generation with Spatial Walkoff and 2D Beam Profile",
+        "url": "https://beamweft.com/kb/355nm-lbo-thg/",
+        "datePublished": "2026-12-11",
+        "dateModified": "2026-12-11",
+        "author": {"@type": "Organization", "name": "Tundrak · BeamWeft"},
+        "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
+        "inLanguage": ["zh-CN", "en"],
+        "image": [
+          "https://beamweft.com/kb/assets/thg-355-overview-dark.png",
+          "https://beamweft.com/kb/assets/thg-355-overview-light.png"
+        ],
+        "about": ["Third Harmonic Generation", "355 nm UV Laser", "LBO Crystal", "Spatial Walkoff", "Sum Frequency Generation", "Nonlinear Optics"]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "355 nm LBO 三倍频为什么通常采用 LBO-I（SHG）+ LBO-II（THG）组合？",
+            "acceptedAnswer": {"@type": "Answer", "text": "在 1064→532 nm 倍频阶段采用 xy 平面 I 类临界相位匹配（θ=90°, φ≈11.6°）可直接利用较高有效非线性系数 d_eff 并使倍频绿光与基频红光偏振正交；正好匹配后续 LBO-II yz 平面（θ≈42.2°, φ=90°）1064(o)+532(e)→355(o) 和频对两束泵浦光正交偏振的要求，从而省去双波长半波片，简化光路并降低镀膜损耗。"}
+          },
+          {
+            "@type": "Question",
+            "name": "为什么 355 nm 三倍频的实际转化效率往往远低于理想平面波估算，且光斑容易出现椭圆或拖尾？",
+            "acceptedAnswer": {"@type": "Answer", "text": "核心受限于三项三维耦合效应：第一，LBO-II yz 平面存在约 9–10 mrad 的双折射空间走离角，在 12 mm 晶体中走离位移可达 110 µm 以上，与 80–120 µm 级聚焦腰斑相当，导致基频与倍频空间重叠度下降并产生非对称椭圆/旁瓣紫外光斑；第二，SHG 阶段若把 1064 nm 过度耗尽（超过 67% 能量比），会破坏 THG 所需的 1:1 光子数配比；第三，纳秒脉冲前后沿光强不同，强峰回流与边翼低转化同时存在。"}
+          },
+          {
+            "@type": "Question",
+            "name": "如何用确定性引擎同时仿真谐振腔输出光束与两级非线性晶体里的空间走离？",
+            "acceptedAnswer": {"@type": "Answer", "text": "在 BeamWeft 中可通过多段 SystemChain 把 Stage 01 谐振腔（或主振荡器）、Stage 02 LBO-I SHG 与 Stage 03 LBO-II SFG/THG 串联求解：谐振腔出口的复光束参数 q、脉冲能量与脉宽自动交接至两级分步傅里叶（2D+t）三波耦合求解器，直接输出沿程 T/S 轴光斑半径 w(z) 及接收面 354.67 nm 二维近场强度分布。"}
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+<header class="kb-top">
+  <div class="kb-nav-shell">
+    <a class="kb-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="30" height="30"><span>BeamWeft</span></a>
+    <nav class="kb-nav" aria-label="知识库导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/" aria-current="page">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer">GitHub 源码</a><a href="/#community">开源与交流</a>
+      <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
+    </nav>
+  </div>
+</header>
+
+<main class="kb-wrap">
+  <nav class="kb-crumb" aria-label="面包屑">
+    <a href="/">BeamWeft</a> <span>/</span> <a href="/kb/">知识库</a> <span>/</span> <span>355 nm LBO 紫外三倍频</span>
+  </nav>
+
+  <section class="kb-hero">
+    <p class="kb-eyebrow">NONLINEAR OPTICS · UV 355 NM FULL-CHAIN CASE NOTE</p>
+    <h1>1064→532→355 nm LBO 紫外三倍频相位匹配、空间走离与二维光斑全链路仿真</h1>
+    <p class="kb-subtitle">355 nm 纳秒/皮秒全固态紫外激光器是微电子加工、晶圆切割、PCB 钻孔与精密标刻的工业主力光源。本文以标准公共基准参数拆解从 1064 nm 振荡源到 LBO-I 倍频与 LBO-II 和频的三波耦合数学模型、光子数 1:1 匹配准则、双折射空间走离导致的 2D 紫外光斑畸变，并展示 BeamWeft 4 段全链路确定性求解器的实算结果。</p>
+    <div class="kb-meta-strip">
+      <span class="kb-pill accent">波长：1064 → 532 → 354.67 nm</span>
+      <span class="kb-pill">晶体：LBO-I (xy) + LBO-II (yz)</span>
+      <span class="kb-pill">求解器：SystemChain + 2D 走离三波耦合</span>
+      <span class="kb-pill">更新：2026-12-11</span>
+    </div>
+  </section>
+
+  <div class="kb-layout">
+    <article class="kb-article">
+      <h2 id="sec-physics">1. 三倍频的级联物理机制与 1:1 光子数配比</h2>
+      <p>自然界中不存在能直接高效完成三阶直出三倍频（χ<sup>(3)</sup>）的固体激光方案；工程上几乎全部采用两级二阶非线性（χ<sup>(2)</sup>）级联：先通过<strong>倍频（SHG）</strong>把一部分 1064 nm 基频光转换为 532 nm 绿光，再通过<strong>和频（SFG / THG）</strong>把剩余的 1064 nm 基频光与生成的 532 nm 绿光合并为 354.67 nm 紫外光。</p>
+
+      <div class="eq-box">
+        SHG: &nbsp; ω₁ + ω₁ → ω₂ &nbsp; (1064.0 nm + 1064.0 nm → 532.0 nm)<br>
+        THG: &nbsp; ω₁ + ω₂ → ω₃ &nbsp; (1064.0 nm + 532.0 nm → 354.667 nm)<br>
+        最优光子数配比（无损耗理想极限）: &nbsp; N(ω₁) : N(ω₂) = 1 : 1 &nbsp; ⇒ &nbsp; P(ω₂) / P_total = 2/3 ≈ 66.7%
+        <small>由于每个 532 nm 光子携带的能量是 1064 nm 光子的 2 倍，和频级入口处若要将两束泵浦光同步消耗殆尽，绿光与剩余红外光的能量（功率）比理论上应接近 2:1，即第一级 SHG 的目标转换效率不应盲目追求 80%+，而需控制在约 55%–67% 区间（考虑高斯时空翼部耗尽差异后，工程最优常落在 52%–62%）。</small>
+      </div>
+
+      <p>在慢变包络近似下，包含衍射、双折射空间走离（spatial walkoff, ρ<sub>j</sub>）与波矢失配 Δ<i>k</i> = <i>k</i><sub>3</sub> − <i>k</i><sub>2</sub> − <i>k</i><sub>1</sub> 的三波耦合方程为：</p>
+      <div class="eq-box">
+        (∂/∂z + tan ρ₁ ∂/∂x − i/(2k₁) ∇⊥²) A₁ = i (ω₁ d_eff / n₁ c) A₃ A₂* exp(i Δk z)<br>
+        (∂/∂z + tan ρ₂ ∂/∂x − i/(2k₂) ∇⊥²) A₂ = i (ω₂ d_eff / n₂ c) A₃ A₁* exp(i Δk z)<br>
+        (∂/∂z + tan ρ₃ ∂/∂x − i/(2k₃) ∇⊥²) A₃ = i (ω₃ d_eff / n₃ c) A₁ A₂ exp(−i Δk z)
+        <small>在无吸收晶体中，上述方程严格满足 Manley–Rowe 光子通量守恒：d(Φ₁ + Φ₃)/dz = 0 与 d(Φ₂ + Φ₃)/dz = 0。BeamWeft 求解器在 DFG/OPA 与 SFG 基准上的 Manley–Rowe 数值守恒残差达 5.06×10⁻¹⁶（详见 <a href="/benchmarks/">独立物理验证白皮书</a>）。</small>
+      </div>
+
+      <h2 id="sec-lbo">2. 为什么工业 355 nm 普遍选用 LBO-I + LBO-II？</h2>
+      <p>相较于 BBO（走离角极大，约 70 mrad，紫外光斑严重拉成条状）和 KTP（在 355 nm 强吸收且灰迹损伤严重），<strong>三硼酸锂（LiB₃O₅, LBO）</strong>具有高抗损伤阈值（&gt; 10 GW/cm² 级别）、深紫外透过截止（160 nm）与极小的空间走离角（7–10 mrad），成为中大功率 355 nm 激光器的首选非线性晶体。</p>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>级联阶段</th>
+              <th>典型 LBO 匹配类型与主平面</th>
+              <th>典型室温匹配角 (θ, φ)</th>
+              <th>偏振配置</th>
+              <th>空间走离特性与工程角色</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Stage 02 · SHG</strong><br>1064 → 532 nm</td>
+              <td>Type-I 临界相位匹配（xy 平面）<br>（或 ~148 °C NCPM 非临界匹配）</td>
+              <td>θ = 90°, φ ≈ 11.6°</td>
+              <td>o(1064) + o(1064) → e(532)</td>
+              <td>走离角约 7 mrad；输出 532 nm 与残余 1064 nm <strong>天然正交偏振</strong>，直接馈入后级 LBO-II，无需额外双波长波片。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 03 · THG / SFG</strong><br>1064 + 532 → 355 nm</td>
+              <td>Type-II 临界相位匹配（yz 平面）</td>
+              <td>θ ≈ 42.2°, φ = 90°</td>
+              <td>o(1064) + e(532) → o(355)</td>
+              <td>走离角约 9.3 mrad（沿 532 nm 偏振主面）；较 Type-I 具有更大的温度/角度接收带宽，是高重频 355 nm 工业机型的经典构型。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="kb-note">
+        <strong>工程陷阱 · 走离长度 L_w 与聚焦瑞利长度 z_R 的博弈：</strong>
+        在 12 mm 长的 LBO-II 晶体中，9.3 mrad 走离角导致的 532 nm 与 1064 nm 横向错位高达 Δx ≈ 112 µm。若为了追求更高峰值光强而把腰斑压到 w₀ &lt; 60 µm，两束泵浦光在晶体中半段即完全分离，转化效率不升反降，且生成的 355 nm 光斑沿走离轴被拉宽、产生非对称旁瓣并显著劣化 M²。因此仅用 1D 平面波公式（忽略空间走离与 2D 衍射）往往会高估 355 nm 效率 20%–45%。
+      </div>
+
+      <h2 id="sec-sim">3. BeamWeft 4 段全链路实算结果与 2D 走离光斑分析</h2>
+      <p>下图为 BeamWeft 确定性引擎在公共基准构型下的 4 段全链路实算输出：<strong>Stage 01</strong> 为 1064 nm 平–凹谐振腔振荡源（平面后腔镜 + 8 mm 增益晶体 n=1.82 + R=250 mm 输出镜，12 W 平均输出级），经出口自然收缩至 w ≈ 80 µm 后直接依次进入 <strong>Stage 02（12 mm LBO-I, n=1.605）</strong> 与 <strong>Stage 03（12 mm LBO-II, n=1.613）</strong>，并在 <strong>Stage 04 紫外接收面</strong> 完整求解 354.67 nm 的二维近场强度分布。</p>
+
+      <figure class="kb-fig">
+        <img src="/kb/assets/thg-355-overview-dark.png"
+             data-dark="/kb/assets/thg-355-overview-dark.png"
+             data-light="/kb/assets/thg-355-overview-light.png"
+             alt="BeamWeft 1064 到 532 到 354.67 nm LBO 紫外三倍频 4 段全链路光路、多波长沿程光斑半径 w(z) 及 354.67 nm 二维走离光斑实算图"
+             width="1600" height="980" loading="lazy">
+        <figcaption>
+          <span>图 1：BeamWeft 4 段全链路 1064→532→354.67 nm 实算总览（右上角点击「纸白阅读 / 暗色阅读」可实时切换论文白底与暗底双版图表）。</span>
+          <span>Solver: SystemChain · 2D Walkoff + Diffraction</span>
+        </figcaption>
+      </figure>
+
+      <div class="kpi-row">
+        <div class="kpi-box"><strong>354.67 nm</strong><span>精确紫外三倍频中心波长</span></div>
+        <div class="kpi-box"><strong>733.9 µJ</strong><span>4 段基准链单脉冲紫外能量</span></div>
+        <div class="kpi-box"><strong>44.33 kW</strong><span>接收面紫外峰值功率</span></div>
+        <div class="kpi-box"><strong>146.1 µm</strong><span>接收面 354.67 nm 1/e² 半径</span></div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>全链路节点</th>
+              <th>物理参数与模型配置</th>
+              <th>关键实算读数与物理现象</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Stage 01 · 1064 nm 振荡源</strong></td>
+              <td>平面后腔镜 + 8 mm 增益晶体 (n=1.82) + R=250 mm 输出镜</td>
+              <td>基频光斑从增益晶体内约 303 µm 平滑收缩至腔出口 80 µm 级，向 SHG 晶体递交精确复参数 q 与脉冲包络。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 02 · LBO-I 倍频</strong></td>
+              <td>12 mm 晶体 (n=1.605)，2D 空间走离 + 衍射分步求解</td>
+              <td>532 nm 绿光自 w ≈ 58 µm 生长至 ~81 µm；1064 nm 因中心强泵浦耗尽呈现明显 T/S 轴等效二阶矩半径分化（图 1 左下实线与虚线分叉）。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 03 · LBO-II 和频</strong></td>
+              <td>12 mm 晶体 (n=1.613)，1064 + 532 → 354.667 nm</td>
+              <td>354.67 nm 在晶体后半段迅速建立，沿走离轴（x 方向）产生局部高强核心与低强拖尾，T/S 半径保持分离并随传播自然展开。</td>
+            </tr>
+            <tr>
+              <td><strong>Stage 04 · 355 nm 接收面</strong></td>
+              <td>自由空间传输至紫外探测面，2D 强度重建与二阶矩统计</td>
+              <td><strong>733.9 µJ · 44.33 kW 峰值 · w = 146.1 µm</strong>；二维斑图（图 1 右下）直观揭示出双折射走离诱导的横向偏心峰值，为后续柱面整形镜设计提供直接依据。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>在更复杂的 14° 像散折叠主动调 Q 热腔级联三倍频盲测中（收录于 <a href="/benchmarks/">基准验证白皮书 8 项盲测表</a>），BeamWeft 在保留完整 T/S 像散折叠腔输出光束的基础上，经同一 2D 走离三倍频求解器稳定收敛并输出 <strong>709.7 µJ / 105.8 kW 峰值功率</strong>，证明了折叠热腔与非线性级联在统一 <code>.beamweft</code> 工程下无缝交接的可靠性。</p>
+
+      <h2 id="sec-design">4. 紫外三倍频光路设计的 4 条实操优化法则</h2>
+      <ol>
+        <li><strong>先控倍频转换比，再追紫外效率</strong>：利用温控失谐或轻微角度偏置，将 Stage 02 的 SHG 转化率锁定在 55%–62%，为 Stage 03 留足 1064 nm 光子数，避免过转换回流。</li>
+        <li><strong>走离补偿与腰斑折中</strong>：把基频聚焦束腰选在走离位移 Δx ≈ L·tan(ρ) 的 0.8–1.5 倍范围；若追求 M² &lt; 1.2 的圆形紫外光斑，可在 Stage 02 与 Stage 03 之间引入短焦柱面/球面中继镜，或在两块 LBO 之间采用双晶体走离补偿排布。</li>
+        <li><strong>关注 355 nm 紫外光斑的峰值通量余量</strong>：由图 1 右下可见，由于走离叠加与非线性空间变锐（gain sharpening），355 nm 局部峰值光强可能高出理想高斯估算 30% 以上，务必按 2D 实算峰值而非平均口径校核 LBO 出口面 AR 膜层损伤阈值。</li>
+        <li><strong>配合热透镜动态校核</strong>：端泵振荡器功率变化会引起出口光斑和发散角漂移（详见 <a href="/kb/thermal-lensing-resonator/">热透镜折叠腔指南</a>），建议先在 <a href="/tools/">免费在线高斯聚焦计算器</a> 中校验中继透镜焦距，再在 BeamWeft 全链路引擎中做泵浦功率—紫外效率联合扫参。</li>
+      </ol>
+
+      <h2 id="sec-faq">5. 常见问题（FAQ）</h2>
+      <h3>Q1：可以在在线工具里先快速换算 1064+532→355 nm 的能量与光子配比吗？</h3>
+      <p>可以。访问 <a href="/tools/">BeamWeft 免费在线计算器</a> 的「非线性频率转换（SHG/SFG/DFG/拉曼）」标签页，直接输入 <code>1064 nm</code> 与 <code>532 nm</code> 即可秒算精确和频波长 <code>354.667 nm</code>、光子能量（3.496 eV）与理论量子效率上限；若需计算 2D 空间走离光斑与全链路腔镜耦合，请使用 BeamWeft 工作台。</p>
+
+      <h3>Q2：为什么图 1 左下角的 1064 nm 曲线在进入非线性晶体后实线（T）与虚线（S）会分叉？</h3>
+      <p>这正是 2D 走离耦合的物理信号：当双折射走离沿某一横向轴（例如 x/T 轴）发生时，基频光中心被优先消耗的位置与横向拖尾呈轴向不对称，导致原本圆对称的 1064 nm 高斯光束在晶体出口处沿 T 轴和 S 轴的二阶矩等效宽度不再相等。仅靠 1D 近轴 ABCD 矩阵完全看不到这一效应。</p>
+
+      <div class="kb-cta" aria-label="免费开源下载与技术交流">
+        <div>
+          <h3>正在调试 355 nm 紫外三倍频或设计高重频 UV 激光器？</h3>
+          <p>用 BeamWeft 构建 1064→532→355 nm 全链路模型，核对 2D 空间走离和输出光束。</p>
+          <div class="kb-actions">
+            <a class="kb-btn primary" href="/#downloads">下载 BeamWeft 桌面版</a>
+            <a class="kb-btn" href="/tools/">使用免费在线计算器</a>
+            <button type="button" class="kb-btn" data-copy="contact@beamweft.com">复制联系邮箱 contact@beamweft.com</button>
+          </div>
+        </div>
+        <div class="kb-qr-mini">
+          <img src="/assets/wecom-qr.png" alt="Tundrak BeamWeft 企业微信联系二维码" width="104" height="104" loading="lazy">
+          <span>微信扫码<br>技术交流 / 反馈 Bug</span>
+        </div>
+      </div>
+    </article>
+
+    <aside class="kb-toc" aria-label="文章目录">
+      <h2>本页目录 · ON THIS PAGE</h2>
+      <ul>
+        <li><a href="#sec-physics">1. 级联物理与 1:1 光子配比</a></li>
+        <li><a href="#sec-lbo">2. LBO-I + LBO-II 相位匹配</a></li>
+        <li><a href="#sec-sim">3. 4 段全链路实算与 2D 光斑</a></li>
+        <li><a href="#sec-design">4. 紫外光路 4 条优化法则</a></li>
+        <li><a href="#sec-faq">5. 常见问题（FAQ）</a></li>
+      </ul>
+      <h2 style="margin-top:18px;">关联百科与工具</h2>
+      <ul>
+        <li><a href="/kb/thermal-lensing-resonator/">→ 端泵热透镜折叠腔指南</a></li>
+        <li><a href="/kb/kgw-raman-yellow-laser/">→ KGW 拉曼与黄光级联</a></li>
+        <li><a href="/kb/femtosecond-grating-cpa/">→ 800 nm 飞秒光栅 CPA</a></li>
+        <li><a href="/tools/">→ 免费 4 合 1 在线计算器</a></li>
+        <li><a href="/benchmarks/">→ 独立物理精度基准</a></li>
+      </ul>
+    </aside>
+  </div>
+</main>
+
+<footer class="kb-footer">
+  <div class="kb-footer-in">
+    <span>© 2026 Tundrak · BeamWeft 确定性激光与光学仿真引擎</span>
+    <nav aria-label="页脚导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>
+    </nav>
+  </div>
+</footer>
+<script src="/kb/kb.js" defer></script>
+</body>
+</html>

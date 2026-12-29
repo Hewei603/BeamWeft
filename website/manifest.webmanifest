@@ -1,0 +1,26 @@
+{
+  "name": "BeamWeft · 激光光学仿真工作台 (by Tundrak)",
+  "short_name": "BeamWeft",
+  "description": "在 3D 实验台搭建光路，在 2D 量光斑。手动操作、Weft Agent 与外部 MCP 共用同一份工程。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a100f",
+  "theme_color": "#0a100f",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/brand-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon.ico",
+      "sizes": "16x16 32x32 48x48 64x64",
+      "type": "image/x-icon"
+    }
+  ]
+}

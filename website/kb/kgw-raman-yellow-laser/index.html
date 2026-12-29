@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>1064→1176.8 nm KGW 受激拉曼转换与 588.4 nm 黄光倍频级联仿真 · BeamWeft 知识库</title>
+  <meta name="description" content="详述 KGW 晶体 901 cm⁻¹ (E∥Nm, g_R = 3.3 cm/GW) 1064→1176.82 nm 受激拉曼激光的增益导引光斑压缩、能量与泵浦耗尽机制，以及级联 LBO-I 输出 588.4 nm 黄光的工程建模边界与 BeamWeft 全链路实算结果。">
+  <link rel="canonical" href="https://beamweft.com/kb/kgw-raman-yellow-laser/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1064→1176.8 nm KGW 受激拉曼转换与 588.4 nm 黄光倍频级联仿真">
+  <meta property="og:description" content="KGW 901 cm⁻¹ 受激拉曼全链路实算：1064→1176.82 nm 增益导引光斑演化、量子亏损热负荷与 588.4 nm 黄光级联要点。">
+  <meta property="og:url" content="https://beamweft.com/kb/kgw-raman-yellow-laser/">
+  <meta property="og:image" content="https://beamweft.com/kb/assets/kgw-raman-overview-dark.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/kb/kb.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "1064→1176.8 nm KGW 受激拉曼转换与 588.4 nm 黄光倍频级联仿真",
+        "alternativeHeadline": "Full-Chain Simulation of 1064→1176.8 nm KGW Stimulated Raman Conversion and Cascaded 588.4 nm Yellow SHG Laser",
+        "url": "https://beamweft.com/kb/kgw-raman-yellow-laser/",
+        "datePublished": "2026-12-11",
+        "dateModified": "2026-12-11",
+        "author": {"@type": "Organization", "name": "Tundrak · BeamWeft"},
+        "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
+        "inLanguage": ["zh-CN", "en"],
+        "image": [
+          "https://beamweft.com/kb/assets/kgw-raman-overview-dark.png",
+          "https://beamweft.com/kb/assets/kgw-raman-overview-light.png"
+        ],
+        "about": ["Stimulated Raman Scattering", "KGW Crystal", "Yellow Laser 588 nm", "Raman Beam Cleanup", "Nonlinear Optics"]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "KGW 晶体 901 cm⁻¹ 和 768 cm⁻¹ 两条拉曼频移线分别对应什么偏振和一阶 Stokes 波长？",
+            "acceptedAnswer": {"@type": "Answer", "text": "对于 1064.0 nm 泵浦光，沿 Np 轴通光的单斜 KGW 晶体在 E∥Nm 偏振下主拉曼峰为 901 cm⁻¹（稳态增益系数 g_R ≈ 3.3–3.5 cm/GW），对应一阶 Stokes 波长 1176.82 nm，倍频后得 588.41 nm 黄光；在 E∥Ng 偏振下主拉曼峰为 768 cm⁻¹（g_R ≈ 4.4 cm/GW），对应一阶 Stokes 波长 1158.7 nm，倍频后得 579.4 nm 黄光。"}
+          },
+          {
+            "@type": "Question",
+            "name": "为什么实算图里 1176.82 nm 拉曼 Stokes 光束在 KGW 晶体中后段的光斑半径比 1064 nm 泵浦光束还要窄？",
+            "acceptedAnswer": {"@type": "Answer", "text": "这是受激拉曼散射典型的增益导引（Raman Gain Guiding）与光束净化（Beam Cleanup）物理效应：因为拉曼局域指数增益正比于泵浦光强 I_p(r) ∝ exp(-2r²/w_p²)，光轴中心处的 Stokes 光获得远高于边缘的放大倍数，从而在晶体内部迅速收束成更细、空间相干性更好的高斯光束。"}
+          },
+          {
+            "@type": "Question",
+            "name": "把 KGW 拉曼输出继续级联到 LBO-I 倍频做 588.4 nm 黄光时，最容易忽略哪两项仿真细节？",
+            "acceptedAnswer": {"@type": "Answer", "text": "第一，拉曼晶体出口处 Stokes 束腰更窄、发散角更大，若未重新设计准直/聚焦中继镜而直接送入 LBO，极易造成 LBO 内光斑过散；第二，当残余 1064 nm 作为旁观波一同穿过后级晶体时，必须按其自身 1064 nm 折射率分别追踪光程与像散，并在 2D 网格中留足空间带宽余量以防高发散角 Stokes 波触碰网格边界。"}
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+<header class="kb-top">
+  <div class="kb-nav-shell">
+    <a class="kb-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="30" height="30"><span>BeamWeft</span></a>
+    <nav class="kb-nav" aria-label="知识库导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/" aria-current="page">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer">GitHub 源码</a><a href="/#community">开源与交流</a>
+      <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
+    </nav>
+  </div>
+</header>
+
+<main class="kb-wrap">
+  <nav class="kb-crumb" aria-label="面包屑">
+    <a href="/">BeamWeft</a> <span>/</span> <a href="/kb/">知识库</a> <span>/</span> <span>KGW 受激拉曼与黄光级联</span>
+  </nav>
+
+  <section class="kb-hero">
+    <p class="kb-eyebrow">STIMULATED RAMAN SCATTERING · 1176.8 NM &amp; 588.4 NM YELLOW LASER</p>
+    <h1>1064→1176.8 nm KGW 受激拉曼转换与 588.4 nm 黄光倍频级联仿真</h1>
+    <p class="kb-subtitle">575–595 nm 黄橙光波段在眼科光凝治疗、皮肤血管病变医疗、荧光流式细胞仪及天文钠导星中需求旺盛，却恰好落在稀土固体激光器的“黄光发射空白带”。利用 <strong>KGW（KGd(WO₄)₂）晶体的受激拉曼散射（SRS）</strong>将成熟高效的 1064 nm 激光频移至 1176.82 nm，再经 LBO 倍频输出 <strong>588.4 nm 黄光</strong>，已成为最可靠的全固态黄光技术路线之一。</p>
+    <div class="kb-meta-strip">
+      <span class="kb-pill accent">频移：901 cm⁻¹ (E∥Nm) → 1176.82 nm</span>
+      <span class="kb-pill">级联黄光：LBO-I SHG → 588.41 nm</span>
+      <span class="kb-pill">晶体：20 mm KGW (n = 2.01)</span>
+      <span class="kb-pill">更新：2026-12-11</span>
+    </div>
+  </section>
+
+  <div class="kb-layout">
+    <article class="kb-article">
+      <h2 id="sec-srs">1. KGW 受激拉曼频移方程与增益参数</h2>
+      <p>不同于依赖角度/温度严格相位匹配的二阶非线性倍频，三阶非线性<strong>受激拉曼散射（SRS）</strong>是一个自动相位匹配过程：泵浦光子与晶体晶格光学声子耦合，释放出一个声子能量 ℏΩ<sub>R</sub> 并产生红移的一阶 Stokes 光子。</p>
+
+      <div class="eq-box">
+        波数频移关系： &nbsp; 1 / λ_S = 1 / λ_P − Δν_R<br>
+        代入 λ_P = 1064.0 nm, Δν_R = 901 cm⁻¹： &nbsp; λ_S = 1 / (9398.50 − 901) cm⁻¹ = 1176.82 nm<br>
+        稳态小信号拉曼指数增益： &nbsp; I_S(L) = I_S(0) · exp( g_R · I_P · L_eff )<br>
+        泵浦–Stokes 耦合能量方程： &nbsp; dI_S/dz = g_R I_P I_S − α_S I_S , &nbsp;&nbsp; dI_P/dz = −(ω_P/ω_S) g_R I_P I_S − α_P I_P
+        <small>其中 g_R 为稳态拉曼增益系数（单位 cm/GW），量子效率极限 η_q = λ_P / λ_S = 1064.0 / 1176.82 = 90.41%，剩余 9.59% 的拉曼量子亏损以晶格声子形式转化为 KGW 晶体热负荷。</small>
+      </div>
+
+      <div class="table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>KGW 偏振取向（Np 通光）</th>
+              <th>拉曼频移 Δν_R</th>
+              <th>增益系数 g_R (@1064 nm)</th>
+              <th>一阶 Stokes 波长</th>
+              <th>LBO 倍频后黄光波长</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>E ∥ Nm（本案例）</strong></td>
+              <td><strong>901 cm⁻¹</strong></td>
+              <td>~3.3 – 3.5 cm/GW</td>
+              <td><strong>1176.82 nm</strong></td>
+              <td><strong>588.41 nm（橙黄光）</strong></td>
+            </tr>
+            <tr>
+              <td><strong>E ∥ Ng</strong></td>
+              <td>768 cm⁻¹</td>
+              <td>~4.4 cm/GW</td>
+              <td>1158.70 nm</td>
+              <td>579.35 nm（明黄光）</td>
+            </tr>
+            <tr>
+              <td>对照：YVO₄ 自拉曼 (E ∥ c)</td>
+              <td>890 cm⁻¹</td>
+              <td>~4.5 cm/GW</td>
+              <td>1175.30 nm</td>
+              <td>587.65 nm（热透镜更强）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>读者可以随时在 <a href="/tools/">BeamWeft 免费在线计算器</a>（非线性换算标签页）中切换不同泵浦波长与拉曼晶体频移（KGW 901 / 768 cm⁻¹、YVO₄ 890 cm⁻¹、Diamond 1332 cm⁻¹、BaWO₄ 925 cm⁻¹），即时计算精确 Stokes 波长与量子亏损热负荷比例。</p>
+
+      <h2 id="sec-sim">2. BeamWeft 3 段 KGW 受激拉曼全链路实算与增益导引效应</h2>
+      <p>下图展示了 BeamWeft 全链路求解器对标准 3 段 KGW 受激拉曼链（7 个计算节点）的实算结果：<strong>Stage 01</strong> 为 1064 nm 主动调 Q 振荡源（平面镜 + 8 mm 增益晶体 n=1.82 + R=250 mm 输出镜，出口收缩至 w ≈ 80 µm），随后直接泵浦 <strong>Stage 02 的 20 mm KGW 晶体（n = 2.01, 901 cm⁻¹）</strong>，并在 <strong>Stage 03</strong> 对产生的 1176.82 nm 一阶 Stokes 光束执行自由空间发散传播探测。</p>
+
+      <figure class="kb-fig">
+        <img src="/kb/assets/kgw-raman-overview-dark.png"
+             data-dark="/kb/assets/kgw-raman-overview-dark.png"
+             data-light="/kb/assets/kgw-raman-overview-light.png"
+             alt="BeamWeft 1064 到 1176.82 nm KGW 受激拉曼 3 段全链路光路与沿程多波长光斑半径 w(z) 实算图"
+             width="1600" height="980" loading="lazy">
+        <figcaption>
+          <span>图 1：BeamWeft 1064 → 1176.82 nm KGW 受激拉曼 3 段全链路实算总览（可点击页面右上角切换暗色/纸白双版图）。</span>
+          <span>Solver: SystemChain · active_q_raman · 20 mm KGW</span>
+        </figcaption>
+      </figure>
+
+      <div class="kpi-row">
+        <div class="kpi-box"><strong>1176.82 nm</strong><span>一阶 Stokes 精确波长</span></div>
+        <div class="kpi-box"><strong>90.41%</strong><span>拉曼转换理论量子效率上限</span></div>
+        <div class="kpi-box"><strong>~46 µm</strong><span>KGW 内增益导引 Stokes 最小束腰</span></div>
+        <div class="kpi-box"><strong>588.41 nm</strong><span>接续 LBO-I 倍频目标黄光</span></div>
+      </div>
+
+      <p><strong>图 1 最值得工程师细读的物理现象：Stokes 曲线在 KGW 晶体内部戏剧性地“跌破”泵浦曲线。</strong>在 z = 80 mm 进入 20 mm KGW 晶体之初，初始种子/等效噪声束宽较宽；但随着拉曼转换沿着 1064 nm 高斯泵浦光强中心 <i>I</i><sub>p</sub>(<i>r</i>) ∝ exp(−2<i>r</i><sup>2</sup>/<i>w</i><sub>p</sub><sup>2</sup>) 指数起振，轴心处放大倍率比 <i>r</i> = <i>w</i><sub>p</sub> 边缘高出数个数量级，强制将 1176.82 nm Stokes 束腰压缩至约 <strong>46–52 µm</strong>（显著细于同期约 82–93 µm 的 1064 nm 泵浦光束）。这正是实验界熟知的<strong>拉曼光束净化与增益导引效应（Raman Beam Cleanup &amp; Gain Guiding）</strong>。</p>
+
+      <h2 id="sec-yellow">3. 级联 LBO-I 输出 588.4 nm 黄光的 3 项关键工程边界</h2>
+      <p>在 1176.82 nm 拉曼输出后接续 LBO-I 倍频晶体（室温 xy 平面或 ~40–60 °C 临界/非临界匹配）即可产生 <strong>588.41 nm 黄光</strong>，但在高功率工业化和全链路建模中，必须妥善处理以下三个易错点：</p>
+      <ol>
+        <li><strong>Stokes 束腰窄化带来的强发散问题</strong>：如图 1 Stage 03 所示，1176.82 nm 离开 KGW 出口面（z = 100 mm）后因束腰仅 ~50 µm，仅传播 10 mm 半径就迅速扩张至 &gt; 160 µm。因此在 KGW 与 LBO 之间通常需要一片精确匹配焦距的消色差/双波长中继镜，将 1176.82 nm 重新塑形至 LBO 所需的 100–150 µm 准直腰斑。</li>
+        <li><strong>旁观波（Spectator Wave）折射率与色散的独立追踪</strong>：当未完全耗尽的 1064 nm 泵浦光随 1176.82 nm 一同穿过中继镜与 LBO 晶体时，1064 nm 在各光学元件中的色散折射率 <i>n</i>(1064) 与 Stokes 光 <i>n</i>(1176.8) 存在差异。BeamWeft 全链路多波长求解器对每一段中的所有存续波长分别查表计算 Sellmeier 折射率与传输矩阵，防止把所有波长混用单一折射率。</li>
+        <li><strong>KGW 非对称负热透镜与二阶 Stokes 抑制</strong>：KGW 晶体（尤其 Np 切型）在 <i>N</i><sub>m</sub> 方向具有负 <i>dn</i>/<i>dT</i>，其拉曼产热热透镜往往呈强像散甚至负透镜特征；同时若单程泵浦强度过高（<i>g</i><sub>R</sub><i>I</i><sub>P</sub><i>L</i> ≫ 30），能量会继续级联跃迁到二阶 Stokes（1316 nm），因此需要在腔镜镀膜反射率（HR@1177 nm, AR@1316 nm）与泵浦峰值功率之间做精确窗口优化。</li>
+      </ol>
+
+      <div class="kb-note">
+        <strong>关于 2D 数值网格与高频截断的物理提醒：</strong>
+        当受激拉曼产生强增益导引超细束腰（如 45 µm 级）并进入后级自由空间或倍频晶体时，其空间角谱显著展宽。若仿真软件的 2D 横向网格窗口过窄或采样步长过大，会产生混叠假反射。BeamWeft 求解器会自动监控边界能量泄出比与采样率，帮助工程师一眼识别网格不足或中继失配。
+      </div>
+
+      <div class="kb-cta" aria-label="免费开源下载与技术交流">
+        <div>
+          <h3>正在研发 KGW / YVO₄ / 金刚石拉曼激光器或 588 nm 黄光系统？</h3>
+          <p>BeamWeft 同时支持外腔单程拉曼、内腔自拉曼与拉曼→LBO 黄光/紫外级联全链路，并可在首页 <a href="/#workbench">全链路实验台</a> 直接观看动态拉曼实算演示。</p>
+          <div class="kb-actions">
+            <a class="kb-btn primary" href="/#downloads">下载 BeamWeft 桌面版</a>
+            <a class="kb-btn" href="/tools/">免费拉曼波长与量子极限速算</a>
+            <button type="button" class="kb-btn" data-copy="contact@beamweft.com">复制联系邮箱 contact@beamweft.com</button>
+          </div>
+        </div>
+        <div class="kb-qr-mini">
+          <img src="/assets/wecom-qr.png" alt="Tundrak BeamWeft 企业微信联系二维码" width="104" height="104" loading="lazy">
+          <span>微信扫码<br>技术交流 / 反馈 Bug</span>
+        </div>
+      </div>
+    </article>
+
+    <aside class="kb-toc" aria-label="文章目录">
+      <h2>本页目录 · ON THIS PAGE</h2>
+      <ul>
+        <li><a href="#sec-srs">1. KGW 拉曼频移与增益参数</a></li>
+        <li><a href="#sec-sim">2. 3 段全链路实算与增益导引</a></li>
+        <li><a href="#sec-yellow">3. 级联 588.4 nm 黄光边界</a></li>
+      </ul>
+      <h2 style="margin-top:18px;">关联百科与工具</h2>
+      <ul>
+        <li><a href="/kb/355nm-lbo-thg/">→ 355 nm LBO 紫外三倍频</a></li>
+        <li><a href="/kb/thermal-lensing-resonator/">→ 端泵热透镜折叠腔指南</a></li>
+        <li><a href="/kb/femtosecond-grating-cpa/">→ 800 nm 飞秒光栅 CPA</a></li>
+        <li><a href="/tools/">→ 免费非线性与拉曼计算器</a></li>
+        <li><a href="/benchmarks/">→ 独立物理精度基准</a></li>
+      </ul>
+    </aside>
+  </div>
+</main>
+
+<footer class="kb-footer">
+  <div class="kb-footer-in">
+    <span>© 2026 Tundrak · BeamWeft 确定性激光与光学仿真引擎</span>
+    <nav aria-label="页脚导航">
+      <a href="/">首页</a>
+      <a href="/docs/">技术文档</a>
+      <a href="/kb/">知识库</a>
+      <a href="/tools/">在线计算器</a>
+      <a href="/benchmarks/">基准验证</a>
+      <a href="/docs/agent-toolkit/">MCP 接入</a>
+      <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>
+    </nav>
+  </div>
+</footer>
+<script src="/kb/kb.js" defer></script>
+</body>
+</html>

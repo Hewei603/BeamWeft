@@ -1,0 +1,27 @@
+# BeamWeft 2.0.0
+
+> BeamWeft is an open-source laser and optics workbench for Windows x64. The 3D optical table and 2D measurements show one project. Manual editing, the built-in Weft Agent and external MCP clients use the same local workbench service and saved versions.
+
+## Install and run
+
+- [Windows 10/11 x64 installer](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) includes the physics engine, Weft Agent and BeamWeft-MCP.exe.
+- [Release notes and checksums](https://github.com/Tundracally/BeamWeft/releases/latest) and [machine-readable release metadata](https://beamweft.com/release.json).
+- [First project](https://beamweft.com/docs/quickstart/) covers installation and manual design. The physics engine runs locally without an AI account or API key.
+- [Weft Agent](https://beamweft.com/docs/agent-toolkit/#desktop-agent) uses a configured model API. Reference workspace files and review tool results in the right-hand conversation.
+- [External agents](https://beamweft.com/docs/agent-toolkit/) connect through the installed BeamWeft-MCP.exe via stdio. A host such as Codex or Claude Code supplies the model. Select a workspace and project explicitly. The desktop displays changes to saved versions. Unsaved drafts remain in the editor.
+- [Headless operation](https://beamweft.com/docs/agent-toolkit/#headless) uses the same workbench service. Model providers may receive task prompts, file contents or project data, depending on the files selected and the host configuration.
+
+## Examples
+
+- [Yb:YAG folded cavity and 4f relay](https://beamweft.com/assets/workbench-2/Yb-YAG-1030.beamweft) connects the 940 nm pump, 1030 nm oscillator and relay. [Multi-stage guide](https://beamweft.com/docs/multistage-chain/).
+- [Ti:sapphire four-mirror Z cavity](https://beamweft.com/assets/workbench-2/Ti-Sapphire-800.beamweft) studies the 800 nm cold-cavity stability and mode waists without a pump.
+- [Thermal lensing in a folded cavity](https://beamweft.com/kb/thermal-lensing-resonator/), [femtosecond grating CPA](https://beamweft.com/kb/femtosecond-grating-cpa/) and [KGW Raman conversion](https://beamweft.com/kb/kgw-raman-yellow-laser/) are worked studies.
+
+## Learn and verify
+
+- [Homepage](https://beamweft.com/) features real application screenshots, simulation videos and a browser-based resonator.
+- [Manual](https://beamweft.com/docs/), [model conventions](https://beamweft.com/docs/physics-conventions/), [65 optical studies](https://beamweft.com/docs/solvers/) and [architecture](https://beamweft.com/docs/architecture/).
+- [Knowledge base](https://beamweft.com/kb/) and [online calculators](https://beamweft.com/tools/) for Gaussian focusing, cavity stability, grating dispersion and wavelength conversion.
+- [Benchmark results](https://beamweft.com/benchmarks/) and [independent scripts](https://github.com/Tundracally/beamweft-benchmarks) cover cavity propagation, three-wave mixing, Q-switch energy balance, soliton propagation and measured HeNe beam profiles.
+- [Detailed reference](https://beamweft.com/llms-full.txt) lists studies, model limits and external MCP operations.
+- [Apache-2.0 source](https://github.com/Tundracally/BeamWeft), [report an issue](https://github.com/Tundracally/BeamWeft/issues) or [contact the project](https://beamweft.com/#community).

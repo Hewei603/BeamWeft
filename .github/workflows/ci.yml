@@ -6,6 +6,28 @@ on:
   pull_request:
 
 jobs:
+  website:
+    name: Website and example downloads
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m unittest discover -s tools -p 'test_*.py'
+      - run: node --test tools/test_*.mjs
+      - run: python tools/site.py build --base-url https://beamweft.com/ --output release/site.zip
+      - name: Compare sample projects with the desktop sources
+        run: |
+          cmp assets/workbench-2/Ti-Sapphire-800.beamweft ../examples/v2/Ti-Sapphire-800.beamweft
+          cmp assets/workbench-2/Yb-YAG-1030.beamweft ../examples/v2/Yb-YAG-1030.beamweft
+
   backend:
     name: Backend tests
     runs-on: ubuntu-latest

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>免费在线光学与激光计算器（高斯光束 / 谐振腔稳区 / 光栅色散 / 非线性波长）· BeamWeft Tools</title>
+  <meta name="description" content="免费在线激光与光学计算器套件：高斯光束传播与单透镜聚焦 SVG 仿真、两镜谐振腔 g1·g2 稳区与腔模半径计算、Treacy 衍射光栅对 GDD/TOD 飞秒脉冲展宽压缩计算、以及 SHG/SFG/DFG/拉曼波长与量子极限速算。">
+  <link rel="canonical" href="https://beamweft.com/tools/">
+  <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/tools/">
+  <link rel="alternate" hreflang="en" href="https://beamweft.com/tools/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://beamweft.com/tools/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BeamWeft Free Online Laser &amp; Optical Calculators (4-in-1 Photonics Suite)">
+  <meta property="og:description" content="Zero login browser calculators: Gaussian beam thin-lens focusing, two-mirror cavity g1*g2 stability, Treacy grating pair GDD/TOD, and nonlinear/Raman wavelengths.">
+  <meta property="og:url" content="https://beamweft.com/tools/">
+  <meta property="og:image" content="https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/kb/kb.css">
+  <script type="module" src="/i18n.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "BeamWeft Online Laser & Photonics Calculators",
+    "alternateName": "BeamWeft 免费在线光学与激光计算器套件",
+    "url": "https://beamweft.com/tools/",
+    "applicationCategory": "ScientificApplication",
+    "operatingSystem": "Web Browser",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+    "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
+    "featureList": [
+      "Gaussian Beam Propagation & Thin-Lens Focusing Calculator with Live SVG Profile",
+      "Two-Mirror Laser Resonator g1*g2 Stability Diagram & Eigenmode Radius Calculator",
+      "Treacy Diffraction Grating Pair GDD, TOD & Femtosecond Pulse Stretching Calculator",
+      "SHG, SFG, DFG, OPO & Stimulated Raman Wavelength & Manley-Rowe Quantum Limit Calculator"
+    ]
+  }
+  </script>
+</head>
+<body data-page="tools">
+<header class="kb-top">
+  <div class="kb-nav-shell">
+    <a class="kb-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="30" height="30"><span>BeamWeft</span></a>
+    <nav class="kb-nav" aria-label="Primary Navigation">
+      <a href="/" data-i18n="nav.home">首页</a>
+      <a href="/docs/" data-i18n="nav.docs">技术文档</a>
+      <a href="/kb/" data-i18n="nav.kb">知识库</a>
+      <a href="/tools/" aria-current="page" data-i18n="nav.tools">在线计算器</a>
+      <a href="/benchmarks/" data-i18n="nav.benchmarks">基准验证</a>
+      <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
+      <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub 源码</a>
+      <a href="/#community" data-i18n="nav.community">开源与交流</a>
+      <button type="button" class="kb-lang-btn" data-lang-toggle aria-label="Switch to English" lang="en">EN</button>
+      <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
+    </nav>
+  </div>
+</header>
+
+<main class="kb-wrap">
+  <nav class="kb-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <span data-i18n="tools.crumb">免费在线计算器 · Calculators</span></nav>
+
+  <section class="kb-hero">
+    <p class="kb-eyebrow">FREE INTERACTIVE PHOTONICS CALCULATORS · ZERO LOGIN</p>
+    <h1 data-i18n-html="tools.h1">免费在线光学与激光计算器套件</h1>
+    <p class="kb-subtitle" data-i18n="tools.sub">在浏览器中计算高斯光束聚焦、两镜谐振腔稳定区、Treacy 光栅对色散，以及非线性变频和拉曼波长。要检查多镜热腔像散、调 Q、二维走离或多级系统，可在 BeamWeft 中继续建模。</p>
+  </section>
+
+  <div class="calc-tabs" role="tablist" aria-label="Select Calculator">
+    <button type="button" class="calc-tab" role="tab" id="tab-gaussian" aria-controls="panel-gaussian" aria-selected="true" data-i18n="tools.tab1">1. 高斯光束与单透镜聚焦</button>
+    <button type="button" class="calc-tab" role="tab" id="tab-cavity" aria-controls="panel-cavity" aria-selected="false" data-i18n="tools.tab2">2. 两镜谐振腔 g₁g₂ 稳区</button>
+    <button type="button" class="calc-tab" role="tab" id="tab-grating" aria-controls="panel-grating" aria-selected="false" data-i18n="tools.tab3">3. Treacy 光栅对 GDD / TOD</button>
+    <button type="button" class="calc-tab" role="tab" id="tab-nonlinear" aria-controls="panel-nonlinear" aria-selected="false" data-i18n="tools.tab4">4. 非线性变频与拉曼波长</button>
+  </div>
+
+  <!-- 1. Gaussian Beam Propagation & Focusing -->
+  <section class="calc-panel" id="panel-gaussian" role="tabpanel" aria-labelledby="tab-gaussian">
+    <div class="calc-form">
+      <h2 data-i18n-html="tools.gTitle">高斯光束与单透镜输入参数</h2>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.gWl">波长 λ (nm)</span><input type="number" id="g-wl" value="1064" min="150" max="20000" step="1"></label>
+        <label class="calc-field"><span data-i18n="tools.gM2">光束质量 M²</span><input type="number" id="g-m2" value="1.0" min="1.0" max="50" step="0.05"></label>
+      </div>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.gW0">输入束腰 w₀ (mm)</span><input type="number" id="g-w0" value="0.50" min="0.005" max="100" step="0.02"></label>
+        <label class="calc-field"><span data-i18n="tools.gD1">物距 d₁ (束腰到透镜, mm)</span><input type="number" id="g-d1" value="150" min="0" max="10000" step="5"></label>
+      </div>
+      <label class="calc-field"><span data-i18n="tools.gF">薄透镜焦距 f (mm，负数为凹透镜)</span><input type="number" id="g-f" value="100" min="-5000" max="5000" step="5"></label>
+      <div class="eq-box" style="margin-bottom:0;">
+        z_R = π w₀² / (M² λ) &nbsp;|&nbsp; q' = (q + d₁) / [1 − (q + d₁)/f]
+        <small data-i18n="tools.gEqNote">精确复光束参数 q 矩阵传播（含任意 M² 有效波长修正）。</small>
+      </div>
+    </div>
+    <div class="calc-out">
+      <h2 data-i18n-html="tools.gOutTitle">实时传播与像方聚焦结果</h2>
+      <div class="kpi-row" id="g-kpis"></div>
+      <div class="calc-svg-box" id="g-svg"></div>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);" data-i18n-html="tools.gOutFoot">需要考虑厚透镜、布儒斯特晶体、热透镜色散或 10+ 元件折叠光路？在 <a href="/#downloads">BeamWeft 桌面端</a> 中可拖拽元件实时查看沿程 T/S 双向包络与公差扫描。</p>
+    </div>
+  </section>
+
+  <!-- 2. Two-Mirror Cavity Stability -->
+  <section class="calc-panel" id="panel-cavity" role="tabpanel" aria-labelledby="tab-cavity" hidden>
+    <div class="calc-form">
+      <h2 data-i18n="tools.cTitle">两镜驻波腔参数</h2>
+      <label class="calc-field"><span data-i18n="tools.cWl">激光波长 λ (nm)</span><input type="number" id="c-wl" value="1064" min="150" max="20000" step="1"></label>
+      <label class="calc-field"><span data-i18n="tools.cL">谐振腔总腔长 L (mm)</span><input type="number" id="c-L" value="150" min="1" max="20000" step="5"></label>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.cR1">腔镜 M1 曲率半径 R₁ (mm，0 表示平面镜)</span><input type="number" id="c-R1" value="0" step="10"></label>
+        <label class="calc-field"><span data-i18n="tools.cR2">腔镜 M2 曲率半径 R₂ (mm，0 表示平面镜)</span><input type="number" id="c-R2" value="250" step="10"></label>
+      </div>
+      <div class="eq-box" style="margin-bottom:0;">
+        g₁ = 1 − L/R₁,&nbsp; g₂ = 1 − L/R₂,&nbsp; 0 &lt; g₁ g₂ &lt; 1
+        <small data-i18n-html="tools.cEqNote">约定：R &gt; 0 为凹面镜（向腔内凹），R = 0 或 ∞ 为平面镜，R &lt; 0 为凸面镜。</small>
+      </div>
+    </div>
+    <div class="calc-out">
+      <h2 data-i18n-html="tools.cOutTitle">稳定性判据与基模光斑半径</h2>
+      <div id="c-status"></div>
+      <div class="kpi-row" id="c-kpis"></div>
+      <div class="calc-svg-box" id="c-svg"></div>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);" data-i18n-html="tools.cOutFoot">真实高功率端泵激光存在热透镜与像散折叠，请阅读 <a href="/kb/thermal-lensing-resonator/">《38 W 端泵折叠热腔动态热稳区指南》</a> 或使用 BeamWeft 2D 热稳区实时扫参。</p>
+    </div>
+  </section>
+
+  <!-- 3. Treacy Grating Pair GDD / TOD -->
+  <section class="calc-panel" id="panel-grating" role="tabpanel" aria-labelledby="tab-grating" hidden>
+    <div class="calc-form">
+      <h2 data-i18n="tools.tTitle">Treacy 平行光栅对参数（双程压缩器）</h2>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.tWl">中心波长 λ₀ (nm)</span><input type="number" id="t-wl" value="800" min="200" max="5000" step="1"></label>
+        <label class="calc-field"><span data-i18n="tools.tN">光栅刻线密度 N (lines/mm)</span><input type="number" id="t-N" value="1200" min="100" max="3600" step="50"></label>
+      </div>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.tAoi">入射角 θ_i (deg)</span><input type="number" id="t-aoi" value="34" min="0" max="85" step="0.5"></label>
+        <label class="calc-field"><span data-i18n="tools.tSep">光栅垂直间距 G (mm)</span><input type="number" id="t-sep" value="25.0" min="0.1" max="2000" step="1"></label>
+      </div>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.tTau">变换极限脉宽 τ₀ (FWHM, fs)</span><input type="number" id="t-tau" value="120" min="5" max="10000" step="5"></label>
+        <label class="calc-field"><span data-i18n="tools.tPass">程数（标准双程压缩器 = 2）</span><select id="t-pass"><option value="2" selected data-i18n="tools.tPass2">双程（标准压缩器）</option><option value="1" data-i18n="tools.tPass1">单程</option></select></label>
+      </div>
+      <div class="eq-box" style="margin-bottom:0;">
+        sin θ_d = m λ / d − sin θ_i &nbsp;(m = 1)<br>
+        GDD = −(m² λ³ G / (π c² d² cos³ θ_d)) · passes
+        <small data-i18n="tools.tEqNote">精确 Treacy (1969) 解析二阶群延迟色散（GDD）与三阶色散（TOD）公式。</small>
+      </div>
+    </div>
+    <div class="calc-out">
+      <h2 data-i18n-html="tools.tOutTitle">衍射角、色散量与展宽脉宽</h2>
+      <div id="t-status"></div>
+      <div class="kpi-row" id="t-kpis"></div>
+      <p style="margin:14px 0 0;font-size:13.5px;color:var(--muted);" data-i18n-html="tools.tOutFoot">进一步仿真完整 120 fs 展宽 → 钛宝石放大 → 压缩全链路与高阶色散残差，请看 <a href="/kb/femtosecond-grating-cpa/">《800 nm 飞秒光栅 CPA 指南》</a>。</p>
+    </div>
+  </section>
+
+  <!-- 4. Nonlinear & Raman Wavelength Converter -->
+  <section class="calc-panel" id="panel-nonlinear" role="tabpanel" aria-labelledby="tab-nonlinear" hidden>
+    <div class="calc-form">
+      <h2 data-i18n="tools.nTitle">非线性变频 / 受激拉曼参数</h2>
+      <label class="calc-field"><span data-i18n="tools.nProc">非线性光学过程</span>
+        <select id="n-proc">
+          <option value="shg" data-i18n="tools.nShg">倍频 SHG (ω + ω → 2ω)</option>
+          <option value="sfg" selected data-i18n="tools.nSfg">和频 / 三倍频 SFG / THG (ω₁ + ω₂ → ω₃)</option>
+          <option value="dfg" data-i18n="tools.nDfg">差频 / 参量放大 DFG / OPA (ω_p − ω_s → ω_i)</option>
+          <option value="raman" data-i18n="tools.nRaman">受激拉曼频移 SRS (1/λ_s = 1/λ_p − Δν)</option>
+        </select>
+      </label>
+      <div class="calc-row-2">
+        <label class="calc-field"><span data-i18n="tools.nWl1">主光 / 泵浦波长 λ₁ (nm)</span><input type="number" id="n-wl1" value="1064" min="150" max="20000" step="0.1"></label>
+        <label class="calc-field" id="n-wl2-wrap"><span data-i18n="tools.nWl2">第二波长 λ₂ (nm)</span><input type="number" id="n-wl2" value="532" min="150" max="20000" step="0.1"></label>
+      </div>
+      <label class="calc-field" id="n-shift-wrap" hidden><span data-i18n="tools.nShift">拉曼频移 Δν (cm⁻¹，KGW Nm=901 / Ng=767 / 金刚石=1332 / YVO₄=890)</span>
+        <input type="number" id="n-shift" value="901" min="10" max="5000" step="1">
+      </label>
+      <div class="eq-box" style="margin-bottom:0;">
+        SHG: λ_out = λ₁/2 &nbsp;|&nbsp; SFG: 1/λ₃ = 1/λ₁ + 1/λ₂<br>
+        DFG: 1/λ_i = 1/λ_p − 1/λ_s &nbsp;|&nbsp; SRS: 1/λ_S = 1/λ_p − Δν
+        <small data-i18n="tools.nEqNote">基于能量守恒与 Manley–Rowe 单光子量子效率上限。</small>
+      </div>
+    </div>
+    <div class="calc-out">
+      <h2 data-i18n-html="tools.nOutTitle">输出波长、光子能量与量子转换上限</h2>
+      <div id="n-status"></div>
+      <div class="kpi-row" id="n-kpis"></div>
+      <p style="margin:14px 0 0;font-size:13.5px;color:var(--muted);" data-i18n-html="tools.nOutFoot">完整计算 LBO / BBO / BiBO / KTP / MgO:PPLN 的精确温度调谐切角、有效非线性系数 d_eff、空间走离与 2D+1D 转换效率，请参阅 <a href="/kb/355nm-lbo-thg/">《355 nm 紫外三倍频指南》</a> 与 <a href="/kb/kgw-raman-yellow-laser/">《KGW 拉曼黄光指南》</a>。</p>
+    </div>
+  </section>
+
+  <section class="kb-cta">
+    <div>
+      <h3 data-i18n="tools.ctaTitle">在 BeamWeft 中仿真完整光路</h3>
+      <p data-i18n="tools.ctaDesc">BeamWeft 提供 65 项物理计算，支持热透镜自洽迭代、调 Q、二维衍射、薄膜和超快脉冲传播。桌面端可离线计算，也可用 Weft Agent 或通过 MCP 接入外部助手，在同一工程里调整光路和复核结果。</p>
+      <div class="kb-actions">
+        <a class="kb-btn primary" href="/#downloads" data-i18n="tools.ctaBtn1">下载 BeamWeft</a>
+        <a class="kb-btn" href="/benchmarks/" data-i18n="tools.ctaBtn2">查看独立物理验证基准</a>
+        <button type="button" class="kb-btn" data-copy="contact@beamweft.com" data-i18n="tools.ctaBtn3">复制联系邮箱 contact@beamweft.com</button>
+      </div>
+    </div>
+    <div class="kb-qr-mini">
+      <img src="/assets/wecom-qr.png" alt="BeamWeft Community QR" width="104" height="104" loading="lazy">
+      <span data-i18n-html="tools.qrCaption">微信扫码<br>技术交流 / 反馈 Bug</span>
+    </div>
+  </section>
+</main>
+
+<footer class="kb-footer">
+  <div class="kb-footer-in">
+    <span>© 2026 Tundrak · BeamWeft Online Photonics Tools</span>
+    <nav>
+      <a href="/" data-i18n="nav.home">首页</a>
+      <a href="/docs/" data-i18n="nav.docs">技术文档</a>
+      <a href="/kb/" data-i18n="nav.kb">知识库</a>
+      <a href="/tools/" data-i18n="nav.tools">在线计算器</a>
+      <a href="/benchmarks/" data-i18n="nav.benchmarks">基准验证</a>
+      <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
+    </nav>
+  </div>
+</footer>
+<script src="/kb/kb.js" defer></script>
+<script src="/tools/calculators.js" defer></script>
+</body>
+</html>

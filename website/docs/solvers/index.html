@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>确定性物理求解器参考手册（65 项） · BeamWeft 文档</title>
+  <meta name="description" content="BeamWeft v2.0.0 全部 65 项确定性激光与光学物理求解器完整参考手册：按 8 大物理域实时检索，查看每项研究的方法名、输入字段类型、默认值、单位及示例 JSON 与 MCP 用法。">
+  <link rel="canonical" href="https://beamweft.com/docs/solvers/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/docs/docs.css">
+  <script src="/docs/docs.js" defer></script>
+</head>
+<body>
+<div id="docs-header-slot"></div>
+<div class="docs-shell">
+  <aside id="docs-sidebar-slot"></aside>
+  <main class="docs-main">
+    <article class="docs-article">
+      <nav class="docs-crumb" aria-label="Breadcrumb"><a href="/">BeamWeft</a> <span>/</span> <a href="/docs/"><span data-lang="zh">技术文档</span><span data-lang="en">Docs</span></a> <span>/</span> <span data-lang="zh">求解器参考目录</span><span data-lang="en">Solvers Reference</span></nav>
+
+      <h1><span data-lang="zh">确定性物理求解器参考手册</span><span data-lang="en">Deterministic Physics Solvers Reference</span></h1>
+      <p class="docs-lead">
+        <span data-lang="zh">本目录直接由 BeamWeft v2.0.0 后端注册表自动生成，收录全部 65 项确定性物理研究。展开任意条目即可查看精确字段名、类型、默认值、物理单位、示例 JSON 与 MCP 用法。</span>
+        <span data-lang="en">Auto-generated directly from the BeamWeft v2.0.0 backend registry. Expand any of the 65 deterministic studies to inspect exact field names, types, defaults, units, example JSON and MCP usage.</span>
+      </p>
+
+      <h2 id="usage-syntax"><span data-lang="zh">通用调用语法</span><span data-lang="en">Invocation Syntax</span></h2>
+      <div class="syntax-box">
+        <div class="syntax-row">
+          <div class="syntax-sig">Workbench GUI</div>
+          <div class="syntax-desc"><span data-lang="zh">打开工程 → <strong>物理计算</strong> → 搜索方法名 → 点击 <strong>填入示例</strong> → 修改参数并运行。</span><span data-lang="en">Open project → <strong>Solvers</strong> → search method name → click <strong>Fill example</strong> → edit and run.</span></div>
+        </div>
+        <div class="syntax-row">
+          <div class="syntax-sig">MCP</div>
+          <div class="syntax-desc"><span data-lang="zh">先通过 <code>beamweft_tools</code> 查询方法，再将核对过的输入作为 <code>arguments</code> 交给 <code>beamweft_try</code>。详见<a href="/docs/agent-toolkit/#mcp-table">工程和版本参数</a>。</span><span data-lang="en">Look up a method with <code>beamweft_tools</code> and pass verified inputs as <code>arguments</code> to <code>beamweft_try</code>. Include the <a href="/docs/agent-toolkit/#mcp-table">project and revision parameters</a>.</span></div>
+        </div>
+        <div class="syntax-row">
+          <div class="syntax-sig">REST API</div>
+          <div class="syntax-desc"><code>POST /api/cases/{case_id}/studies/run/{method}</code></div>
+        </div>
+      </div>
+
+      <h2 id="catalog"><span data-lang="zh">65 项求解器分类检索</span><span data-lang="en">Searchable Catalog (65 Solvers)</span></h2>
+      <div id="solver-catalog-root">
+        <p><span data-lang="zh">正在加载 65 项物理求解器元数据…</span><span data-lang="en">Loading 65 solver definitions…</span></p>
+      </div>
+
+      <section class="see-also">
+        <h3>See Also</h3>
+        <div class="see-also-links">
+          <a href="/docs/physics-conventions/"><span data-lang="zh">全局单位制与物理边界</span><span data-lang="en">Units &amp; Physics Boundaries</span></a>
+          <a href="/docs/agent-toolkit/"><span data-lang="zh">连接外部助手</span><span data-lang="en">Connect an external assistant</span></a>
+          <a href="/docs/troubleshooting/"><span data-lang="zh">常见报错与单位警告排查</span><span data-lang="en">Validation &amp; Unit Warnings</span></a>
+        </div>
+      </section>
+    </article>
+  </main>
+  <aside id="docs-toc-slot"></aside>
+</div>
+</body>
+</html>

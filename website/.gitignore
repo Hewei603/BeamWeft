@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+release/
+node_modules/
+.ruff_cache/
