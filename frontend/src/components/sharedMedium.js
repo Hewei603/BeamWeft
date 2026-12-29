@@ -1,3 +1,5 @@
+import {tuneSourcePower} from './sourcePlacement.js';
+
 // An old explicit path stores its geometry in downstream. An endpoint-bound
 // path uses the same array only for independently supplied optical values.
 export function withSharedIndex(path, uid, value, independent = true) {
@@ -21,6 +23,7 @@ export function withIncidentWavelength(path, wavelength) {
     if (Number.isFinite(stage.n)) independent.add(stage.target_uid);
   }
   return {...path, wavelength_nm:wavelength, shared_index_wavelength_nm:wavelength,
+    ...(path.power_budget && {power_budget:tuneSourcePower(path.power_budget,path.wavelength_nm,wavelength,path.elements || [])}),
     ...(path.shared_interactions && {shared_interactions:Object.fromEntries(
       Object.entries(path.shared_interactions).filter(([,action])=>action!=='legacy_reflect'))}),
     independent_index_uids:[...independent], target_n:null,

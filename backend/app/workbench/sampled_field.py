@@ -234,14 +234,26 @@ def cavity_mode_profile(layout, gain_uid, thermal_power_dioptres, *, samples_per
              "power_w": None, "edge_fraction": None} for z in positions]
 
 
+class FieldSamplingInputError(MissingStudyInput):
+    """A valid optical model requires a different transverse sampling grid."""
+
+    WINDOW = "field_window_too_small"
+    SOURCE = "source_undersampled"
+    PROPAGATION = "propagated_field_undersampled"
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def _check_gaussian_window(cells, spacing_mm, radius_t, radius_s, center_t, center_s):
     if not 16 <= cells <= MAX_CELLS or not math.isfinite(spacing_mm) or spacing_mm <= 0:
         raise ValueError("横向光场网格尺寸或采样间距无效。")
     if min(radius_t, radius_s) < 3 * spacing_mm:
-        raise MissingStudyInput("网格未充分解析出射光斑。请提高横向采样数或缩小计算窗口。")
+        raise FieldSamplingInputError(FieldSamplingInputError.SOURCE, "网格未充分解析出射光斑。请提高横向采样数或缩小计算窗口。")
     required = max(abs(center_t) + 3 * radius_t, abs(center_s) + 3 * radius_s)
     if cells * spacing_mm / 2 < required:
-        raise MissingStudyInput("横向计算窗口未包含完整束宽。请增大窗口或提高采样数。")
+        raise FieldSamplingInputError(FieldSamplingInputError.WINDOW, "横向计算窗口未包含完整束宽。请增大窗口或提高采样数。")
 
 
 @dataclass(frozen=True)
@@ -270,7 +282,12 @@ def _plane_for(layout, train, positions, uid):
         z = plane.z_mm
         boundaries = [i for i, where in enumerate(positions) if math.isclose(z, where, abs_tol=COORD_TOL_MM, rel_tol=0)]
         if len(boundaries) > 1 and not plane.boundary_side:
-            raise MissingStudyInput("定轴坐标处连续有多个光学面，请选择上游或下游侧。")
+            # A single-pass stage's outer reference planes include its thin
+            # entrance and exit optics. Interior or coincident ends need a side.
+            first, last = boundaries[0] == 0, boundaries[-1] == len(train)
+            if layout.system.mode != "single_pass" or first == last:
+                raise MissingStudyInput("定轴坐标处连续有多个光学面，请选择上游或下游侧。")
+            return _Boundary(0 if first else len(train), 0., positions[boundaries[0]], plane_uid=uid)
         if boundaries:
             index = boundaries[-1] if plane.boundary_side == "downstream" else boundaries[0]
             return _Boundary(index, 0., positions[index], plane_uid=uid)
@@ -334,7 +351,7 @@ def _resolve_element(element, index, wavelength_nm, other_color):
 def propagate_sampled_field(
     field, layout, *, layout_uid, path_uid="primary",
     start_element_uid=None, start_face="entrance", start_plane_uid=None,
-    end_element_uid=None, end_face="exit", end_plane_uid=None, samples_per_segment=6,
+    end_element_uid=None, end_face="exit", end_plane_uid=None, samples_per_segment=6, require_resolved=False,
 ):
     """Continue one numerical field, retaining physical z and transverse samples."""
     if field.plane.layout_uid != layout_uid:
@@ -382,14 +399,17 @@ def propagate_sampled_field(
     wavelength_mm = field.wavelength_nm * 1e-6
     samples = []
     warnings = []
+    sampling_issues = set()
     used_medium = field.medium_n
 
     def save(z, side=None):
         measurement = field_measurement(values, dx)
         if measurement["edge_fraction"] > 1e-3:
+            sampling_issues.add(FieldSamplingInputError.WINDOW)
             warnings.append("横向网格边缘留有显著功率，有限窗口可能影响传播和光斑计量。")
         radii = measurement["radii_mm"]
         if radii and min(radii.values()) < 2 * dx:
+            sampling_issues.add(FieldSamplingInputError.PROPAGATION)
             warnings.append("横向网格未充分解析最窄光斑的二阶矩。")
         samples.append({"z_mm": float(z), "side": side, **measurement})
 
@@ -450,4 +470,10 @@ def propagate_sampled_field(
                                      plane=SampledPlane(layout_uid=layout_uid, path_uid=path_uid, z_mm=stop.z,
                                                         element_uid=stop.element_uid, face=stop.face, plane_uid=stop.plane_uid),
                                      model_notes=notes)
+    # Standalone propagation returns diagnostics. Chain publication requires both
+    # tests to pass, with the window check taking precedence if both failed.
+    if require_resolved and FieldSamplingInputError.WINDOW in sampling_issues:
+        raise FieldSamplingInputError(FieldSamplingInputError.WINDOW, "空间传播未通过横向采样和视场检查。光场抵达边缘。")
+    if require_resolved and FieldSamplingInputError.PROPAGATION in sampling_issues:
+        raise FieldSamplingInputError(FieldSamplingInputError.PROPAGATION, "空间传播未通过横向采样和视场检查。采样间距过大。")
     return result, samples, list(dict.fromkeys(warnings))

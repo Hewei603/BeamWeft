@@ -24,6 +24,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, us
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api/workbench';
+import {localId} from '../api/localId';
 import {API_BASE_URL} from '../api/client';
 import { chainsApi } from '../api/chains';
 import {useErrorText,useUiText} from '../LanguageContext';
@@ -41,7 +42,10 @@ import {AgentRunProfile, AgentSettingsLauncher} from './AgentSettings';
 import TaskHandoff, {HandoffMessage, ResumeTask} from './TaskHandoff';
 import { appendDraft, distinctObjects, objectKey, objectLabel } from './draftComposer';
 import AgentActivity from './AgentActivity.jsx';
-import {acceptActivity,activityLabel} from './agentRunActivity.js';
+import AgentAvatar from './AgentAvatar';
+import {acceptActivity,activityLabel,resultChainId,steerState} from './agentRunActivity.js';
+import TaskProgress from './TaskProgress';
+import DesignHistory, {DesignReceipt} from './DesignReceipt';
 import {correctionDraft,taskState,linkedTaskId} from './taskControl';
 import {mergeLatestMessages, prependMessages} from './conversationHistory';
 import { StudyResult } from './BeamStudy';
@@ -66,6 +70,20 @@ function positionLatestReply(box, tailId) {
   if (reply?.matches('article.assistant') && reply.dataset.messageId!==tailId && reply.offsetHeight>box.clientHeight-20) {
     box.scrollTop+=reply.getBoundingClientRect().top-box.getBoundingClientRect().top-10;
   } else box.scrollTop=box.scrollHeight;
+}
+
+function CopyReply({text}) {
+  const ui=useUiText();
+  const [status,setStatus]=useState(null);
+  useEffect(()=>{
+    if(!status)return;
+    const timer=setTimeout(()=>setStatus(null),1800);
+    return ()=>clearTimeout(timer);
+  },[status]);
+  return <button type="button" className="agent-copy" onClick={async()=>{
+    try { await navigator.clipboard.writeText(text); setStatus('copied'); }
+    catch { setStatus('failed'); }
+  }}>{status==='copied' ? ui('已复制','Copied') : status==='failed' ? ui('请手动复制','Select to copy') : ui('复制','Copy')}</button>;
 }
 
 const ConversationText = React.memo(function ConversationText({content, canExpand}) {
@@ -230,6 +248,7 @@ function ToolTrace({ caseId, call, onAsk, highlighted, onOpenStudy, onUseFit }) 
   return <details ref={node} onToggle={event => { if (event.currentTarget === event.target) setOpen(event.currentTarget.open); }} className={`wb-tool ${call.status}`}><summary><span>{call.status === 'running' ? '◌' : call.status === 'failed' ? '!' : call.status === 'partial' || call.status === 'needs_input' ? '◐' : '✓'}</span><strong>{call.output?.study_record?.title || call.label || call.name}</strong><small>#{call.id} · {stateText(call.status,ui)}{call.latency_ms != null ? ` · ${(call.latency_ms / 1000).toFixed(1)} s` : ''}</small></summary>
     {open && <><p>{call.input?.purpose}</p>{typeof problem === 'string' && problem && <p className="wb-error">{problem}</p>}<StudyLink call={call} onOpenStudy={onOpenStudy}/>{numericalView(call,caseId,onUseFit,onAsk)}
     <div className="wb-row"><small>{ui('输入、输出及来源均保留，可复核','Inputs, outputs and sources are retained for review')}</small>{onAsk && <button className="btn btn-secondary" onClick={() => onAsk('关于这条执行记录：\n', resultReferences(call))}>{ui('引用并提问','Reference and ask')}</button>}<button className="btn btn-secondary" onClick={() => saveJSON(`tool-${call.id}.json`, call)}>{ui('下载计算记录','Download calculation record')}</button></div>
+    <DesignReceipt call={call} caseId={caseId}/>
     <JsonDetails title={ui("输入参数","Input parameters")} value={call.input}/><JsonDetails title={ui("完整工具输出","Complete tool output")} value={call.output}/>
   </>}</details>;
 }
@@ -301,6 +320,8 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
   const [taskAccess, setTaskAccess] = useState('auto');
   const [contextRefs, setContextRefs] = useState(emptyReferences);
   const [sending, setSending] = useState(false);
+  const [steering, setSteering] = useState(false);
+  const steerRequest = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [composerError, setComposerError] = useState('');
@@ -442,16 +463,16 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
   const availableModels = canvasModels(state);
   const otherModels = availableModels.filter(model=>model.revision_id!==viewRevision);
   const agentActive = latest?.active || ['pending', 'running'].includes(latest?.status);
-  const messageBasis = ui('下一条消息使用','Next message uses ');
+  const messageBasis = ui('使用','Using ');
   const viewLabel = modelView?.rawPending ? ui('完整模型中的文本待应用','Model text edits have not been applied') :
     modelView?.positionPending ? ui('发送时将核对输入的位置，并随问题附上画布草稿','Positions will be validated and the canvas draft attached when sending') :
     modelView?.dirty ? ui('随问题附上画布草稿','Attach canvas draft to this message') + (viewRevision ? ui(' · 源自',' · based on ') + sourceLabel : '') :
-    viewRevision ? messageBasis + sourceLabel : modelView ? ui('当前画布尚未建立光路','The current canvas has no optical path') : ui('正在读取光路','Loading optical path');
+    viewRevision ? messageBasis + sourceLabel : modelView ? ui('空白光路','Empty layout') : ui('正在读取光路','Loading optical path');
   const needsLatestTools = ['analysis','result','tools'].includes(tab) && (!runId || runId===latest?.id);
   const fetchLatestTools = useRef(false);
   useLayoutEffect(()=>{ fetchLatestTools.current=needsLatestTools; },[needsLatestTools]);
   const workspace = state?.workspace || {};
-  const busy = sending || agentActive;
+  const busy = sending || steering || agentActive;
   const unknownOwner = latest?.execution_owner_state === 'unverified';
   const current = runId == null || runId === latest?.id ? latest :
     runDetail?.id === runId ? runDetail : state?.runs?.find(run => run.id === runId);
@@ -509,8 +530,7 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
   const interrupted = !current?.stop_pending && (systemReceipt || ['failed','cancelled'].includes(current?.status));
   const shownStatus = current?.execution_owner_state === 'unverified' ? 'unverified' : interrupted ? current.status : result?.status;
   const tools = current?.tools?.filter(call => call.name !== 'finish') || [];
-  const resultChain = tools.findLast(call=>call.name==='run_system_chain' && Number.isSafeInteger(call.output?.chain_view?.chain_id))
-    ?? tools.findLast(call=>Number.isSafeInteger(call.output?.chain_view?.chain_id));
+  const resultChain = resultChainId(tools,current?.result_model);
   const factsRun = state?.runs?.find(run => run.result);
   const workbenchFiles = state?.attachments ?? workspace.attachments;
   const filesKnown = fileListReady || workbenchFiles != null;
@@ -642,7 +662,8 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
     if(!conversationOpen || !scroll.current || typeof ResizeObserver==='undefined')return;
     const box=scroll.current;
     const observer=new ResizeObserver(()=>{
-      if(followMessages.current && box.clientHeight)positionLatestReply(box,tailId.current);
+      if(followMessages.current && box.clientHeight && !box.querySelector('.agent-activity:last-child details[open]'))
+        positionLatestReply(box,tailId.current);
     });
     observer.observe(box);
     if(box.lastElementChild)observer.observe(box.lastElementChild);
@@ -876,7 +897,8 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
     const fitKeyboard=()=>{
       if (!narrow.matches) {
         const top=Math.max(0,Math.round(host.getBoundingClientRect().top));
-        host.style.setProperty('--bench-chat-top',top+'px');
+        if (host.style.getPropertyValue('--bench-chat-top')!==top+'px')
+          host.style.setProperty('--bench-chat-top',top+'px');
       }
       if (narrow.matches && viewport?.scale===1) {
         const covered=Math.max(0,window.innerHeight-viewport.offsetTop-viewport.height);
@@ -888,12 +910,24 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
       }
     };
     fitKeyboard();
-    if (!viewport) return;
-    viewport.addEventListener('resize',fitKeyboard);
-    viewport.addEventListener('scroll',fitKeyboard);
+    // The sticky dock moves on desktop document scroll, including when a
+    // toolbar takes focus. That scroll need not move the visual viewport.
+    let frame;
+    const refit=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=null;fitKeyboard();});};
+    window.addEventListener('scroll',refit,{passive:true});
+    window.addEventListener('resize',refit);
+    viewport?.addEventListener('resize',refit);
+    viewport?.addEventListener('scroll',refit);
+    const observer=typeof ResizeObserver==='undefined' ? null : new ResizeObserver(refit);
+    if(host.parentElement)observer?.observe(host.parentElement);
     return ()=>{
-      viewport.removeEventListener('resize',fitKeyboard);
-      viewport.removeEventListener('scroll',fitKeyboard);
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll',refit);
+      window.removeEventListener('resize',refit);
+      viewport?.removeEventListener('resize',refit);
+      viewport?.removeEventListener('scroll',refit);
+      host.style.removeProperty('--bench-chat-top');
       host.style.removeProperty('--bench-keyboard-inset');
       host.style.removeProperty('--bench-chat-height');
     };
@@ -915,13 +949,50 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         ? trigger : bench?.querySelector('.bench-agent') || bench)?.focus({preventScroll:true});
     });
   };
+  const steerBlocked = basisTokens.length || referenceTokens.length || taskAccess !== 'auto'
+    ? ui('新引用和权限需另开一轮。','New references or permissions require a new run.')
+    : message.trim().length > 2000 ? ui('本轮补充限 2000 字。','Keep updates within 2,000 characters.') : '';
+  const steer = async () => {
+    const text=message.trim();
+    if(!text || steerBlocked || !agentActive || unknownOwner || stopSending || latest.stop_pending ||
+        steering || sending || uploading || !composerLoaded || steerRequest.current?.busy)return;
+    const token=composerCache.token.current;
+    const last=steerRequest.current;
+    const clientId=last?.taskId===latest.id && last.text===text ? last.clientId : localId();
+    steerRequest.current={taskId:latest.id,text,clientId,busy:true};
+    setSteering(true); setComposerError('');
+    try {
+      await workbenchApi.steer(id,latest.id,text,clientId);
+      steerRequest.current=null;
+      if (!alive.current) { composerCache.clear(token); return; }
+      if(token===composerCache.token.current) {
+        composerCache.clear(token);
+        setMessage(''); setRestoredMessage('');
+      }
+      followMessages.current=true;
+      await refresh().catch(setError);
+    } catch (cause) {
+      if (steerRequest.current) steerRequest.current.busy=false;
+      setComposerError(cause);
+      await refresh().catch(setError);
+    } finally { setSteering(false); }
+  };
+  const chatRuns=new Map((state?.runs || []).map(task=>[task.id,task]));
+  const noFinalReply=latest && !state?.messages?.some(item=>item.role==='assistant' && item.metadata?.workbench_run_id===latest.id);
+  const processFor=(task,live=false)=><AgentActivity key={task.id} task={task} active={live} activity={activity}
+    stateText={stateText} onResult={live || !noFinalReply || task!==latest ? null : ()=>showRun(task.id)}
+    onRecord={record=>showRun(task.id,'tools',record)}/>;
   const conversationLabel = ui(`${assistantName} 工程对话`,`Project chat with ${assistantName}`);
   const conversation = <aside ref={chat} className="wb-conversation agent-dock" hidden={!conversationOpen} aria-label={conversationLabel} onKeyDown={event=>{
     if (conversationOpen && event.key==='Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing &&
        !event.target.closest('dialog')) {
       event.preventDefault(); closeComposer();
     }
-  }}><div className="wb-heading"><h2>{assistantName}</h2><div className="wb-chat-actions">
+  }}><div className="wb-heading"><h2>
+    <AgentSettingsLauncher className="agent-profile-link" label={ui(`${assistantName} 资料与模型设置`,`${assistantName} profile and model settings`)}>
+      <AgentAvatar size={30}/><span>{assistantName}</span>
+    </AgentSettingsLauncher>
+  </h2><div className="wb-chat-actions">
     <AgentSettingsLauncher className="bench-text-btn"/>
     <button type="button" className="bench-text-btn" title={ui('收起工程对话','Close conversation')} onClick={closeComposer}>{ui('收起 ×','Close ×')}</button></div></div>
       <div className="wb-messages" ref={scroll} aria-live="polite"
@@ -938,14 +1009,23 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         {historyError && <p role="alert">{ui('较早对话读取失败。','Earlier messages could not be loaded. ')}{errorLabel(historyError)}</p>}
         {!state?.messages?.length && <div className="wb-welcome">
           <strong>{ui('想验证什么？','What would you like to test?')}</strong>
-          <p>{ui('光路、腔模、扫参和内置物理计算均可在本地运行。需要 AI 辅助建模时，可在右上角「模型设置」接入大模型。','Optical design, cavity modes, sweeps and built-in physics solvers run locally. Connect an AI model in Model Settings for help with modeling.')}</p>
+          <p>{ui('告诉我实验目标，或在光路上选中元件来提问。','Describe your goal or select a component on the bench to ask about it.')}</p>
           {(caseData.goal?.trim() || caseData.description?.trim()) && <button className="btn btn-secondary" onClick={() => seed([caseData.goal, caseData.description].filter(Boolean).join('\n'),{},docked)}>{ui('引用工程资料 →','Use project context →')}</button>}
         </div>}
-        {state?.messages?.map(item => <article className={`wb-message ${item.role}`} key={item.id} data-message-id={item.id}><small>{messageAuthor(item, current,ui)}</small>
+        {state?.messages?.map(item => {
+          const task=chatRuns.get(item.metadata?.workbench_run_id);
+          const delivery=steerState(item,task,ui);
+          const author=messageAuthor(item,task || current,ui);
+          return <React.Fragment key={item.id}>
+          {item.role==='assistant' && task && conversationOpen && processFor(task)}
+          <article className={`wb-message ${item.role}`} data-message-id={item.id}><small className="agent-author">
+            {author===assistantName && <AgentAvatar size={22}/>}{author}
+          </small>
           {item.role === 'assistant' && item.metadata?.workbench_run_id === current?.id && systemReceipt && handoff
             ? <HandoffMessage handoff={handoff}/>
             : <ConversationText content={item.content} canExpand={item.role==='assistant' && Boolean(item.metadata?.workbench_run_id)}/>}
           {!!item.metadata?.attachment_ids?.length && <small>{ui('引用附件','Referenced files')} · {item.metadata.attachment_ids.length}</small>}
+          {delivery && <small className="agent-delivery">{ui('补充','Update')} · {delivery}</small>}
           {item.role === 'assistant' && editableModels(item.metadata).length > 0 && (hasWholeSystem
             ? <details className="wb-standalone-archive"><summary>{ui('本轮单段光路存档','Standalone layouts archived in this run')}</summary>
               <div className="wb-model-choices">{canvasLinks(editableModels(item.metadata))}</div></details>
@@ -953,8 +1033,16 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
           {item.role==='assistant' && !!item.metadata?.study_views?.length &&
             <div className="wb-message-studies" aria-label={ui('这条答复引用的计算','Calculations referenced by this reply')}>{item.metadata.study_views.map(view=>
               <StudyRecordLink key={view.tool_call_id} view={view} title={view.title} onOpenStudy={(...args)=>openMessageStudy(item.metadata.workbench_run_id,...args)}/>)}</div>}
-          {item.metadata?.workbench_run_id && item.role === 'assistant' && <button onClick={() => showRun(item.metadata.workbench_run_id)}>
-            {item.metadata?.result_origin === 'system_receipt' ? ui('查看任务回执','View task receipt') : ui('查看本轮结果 ↗','View run results ↗')}</button>}</article>)}
+          {item.role==='assistant' && item.metadata?.workspace_files?.map(file=>
+            <button type="button" className="agent-file" key={file.attachment_id}
+              onClick={()=>openFiles(file.attachment_id)}>{file.path} ↗</button>)}
+          {item.metadata?.workbench_run_id && item.role === 'assistant' && <div className="agent-reply-actions">
+            <button type="button" onClick={() => showRun(item.metadata.workbench_run_id)}>
+              {item.metadata?.result_origin === 'system_receipt' ? ui('查看任务回执','View task receipt') : ui('查看结果 ↗','View result ↗')}</button>
+            {item.metadata.result_origin!=='system_receipt' && <CopyReply text={item.content}/>}
+          </div>}</article></React.Fragment>;
+        })}
+        {conversationOpen && noFinalReply && processFor(latest,agentActive)}
       </div>
       {showJump && <button type="button" className="agent-jump" onClick={()=>{
         followMessages.current=true;
@@ -962,17 +1050,22 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         scroll.current.scrollTop=scroll.current.scrollHeight;
         setShowJump(false);
       }}>↓ {ui('回到最新消息', 'Latest message')}</button>}
-      {sending ? <p className="wb-progress" role="status">{ui('正在提交本次任务…','Submitting this task…')}</p>
-        : latest && conversationOpen && <AgentActivity key={latest.id} task={latest} active={agentActive} activity={activity}
-          stateText={stateText} stopping={stopSending} stop={()=>stopLatest()} recheck={()=>refresh().catch(setError)}
-          onResult={()=>showRun(latest.id)} onRecord={record=>showRun(latest.id,'tools',record)}/>}
+      {sending && <p className="wb-progress" role="status">{ui('正在提交…','Sending…')}</p>}
+      {conversationOpen && agentActive && <div className="wb-progress agent-controls">
+        {unknownOwner ? <button type="button" onClick={()=>refresh().catch(setError)}>{ui('重新检查状态','Check status again')}</button>
+          : <TaskProgress task={latest}/>}
+        <button type="button" disabled={stopSending || latest.stop_pending || steering} onClick={()=>stopLatest()}>
+          {stopSending || latest.stop_pending ? ui('停止中…','Stopping…') : unknownOwner ? ui('结束任务 #','End task #')+latest.id : ui('停止','Stop')}
+        </button>
+      </div>}
       {restoredMessage && <p className="wb-engine" role="status">{restoredMessage}</p>}
       {composerCache.warning && <p className="wb-error" role="alert">{composerCache.warning}</p>}
       <form onSubmit={send} className="wb-composer">
+        {(!agentActive || basisTokens.length>0 || referenceTokens.length>0 || taskAccess!=='auto') &&
         <section className="wb-message-context wb-reference-chips" aria-label={ui('下一条消息引用','References for next message')}>
-          <div><strong>{ui('输入光路','Input path')}</strong><span>{inputBasis}</span>{basisTokens.map(referenceChip)}</div>
-          <div><label htmlFor={`wb-task-access-${id}`}>{ui('本轮权限','Task access')}</label>
-            <select id={`wb-task-access-${id}`} disabled={sending || !composerLoaded} value={taskAccess}
+          <div><span className="agent-basis" title={inputBasis}>{inputBasis}</span>{basisTokens.map(referenceChip)}</div>
+          <div className="agent-access"><label htmlFor={`wb-task-access-${id}`}>{ui('本轮权限','Task access')}</label>
+            <select id={`wb-task-access-${id}`} disabled={sending || steering || !composerLoaded} value={taskAccess}
               onChange={event=>setTaskAccess(event.target.value)}>
               <option value="auto">{ui('按本轮要求','Follow request')}</option>
               <option value="inspect">{ui('只查阅','Inspect only')}</option>
@@ -981,8 +1074,8 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
             </select>
           </div>
           {referenceTokens.length>0 && <div><strong>{ui('随附引用','Attached references')}</strong>{referenceTokens.map(referenceChip)}</div>}
-        </section>
-        <textarea id={`wb-message-${id}`} ref={input} disabled={sending || !composerLoaded} rows={3} value={message} maxLength={24000}
+        </section>}
+        <textarea id={`wb-message-${id}`} ref={input} disabled={sending || steering || !composerLoaded} rows={2} value={message} maxLength={24000}
           aria-label={ui('需求、补充信息或追问','Requirements, context or follow-up')} aria-keyshortcuts="Control+Enter Meta+Enter"
           onKeyDown={event=>{
             if (event.key==='Enter' && (event.ctrlKey||event.metaKey) && !event.repeat && !event.nativeEvent.isComposing) {
@@ -991,15 +1084,22 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
             }
           }}
           onChange={event=>{setComposerError('');setMessage(event.target.value);}}
-          placeholder={agentActive ? ui('下一轮草稿，不会自动发送','Draft for next run. Not sent automatically.')
+          placeholder={agentActive ? ui('补充本轮要求，或写下次要问的内容…','Add instructions or draft your next question…')
             : ui('描述实验目标或追问当前光路…','Describe a goal or ask about this layout…')}/>
-        {agentActive && message.trim() && <div className="wb-pending-draft"><p>{ui('草稿不会自动发送，也不会改变当前任务。','This draft will not send automatically or change the active run.')}</p>
-          <button type="button" disabled={stopSending || latest.stop_pending || !message.trim() || unknownOwner} onClick={()=>stopLatest(true)}>{ui('停止当前轮并准备这条更正','Stop current run and prepare this correction')}</button></div>}
+        {agentActive && message.trim() && <div className="wb-pending-draft">
+          {steerBlocked && <p>{steerBlocked}</p>}
+          <button type="button" disabled={steering || stopSending || latest.stop_pending || unknownOwner} onClick={()=>stopLatest(true)}>{ui('停止并转为新一轮草稿','Stop and prepare a new run')}</button>
+        </div>}
         {composerError && <p className="wb-error" role="alert">{errorLabel(composerError)}</p>}
         {!!attachments.length && <details><summary>{ui('引用已归档资料 · 本条消息','Reference archived files · this message')} {selected.length}/8</summary><div className="wb-attachments"><ArchiveList files={attachments} label={ui('引用已归档资料','Reference archived files')}>{attachment => <label key={attachment.id}><input type="checkbox" checked={selected.includes(attachment.id)} disabled={busy || uploading || (!selected.includes(attachment.id) && selected.length >= 8)} onChange={() => setSelected(previous => previous.includes(attachment.id) ? previous.filter(value => value !== attachment.id) : [...previous, attachment.id])} />{attachment.relative_path || attachment.filename} <small>#{attachment.id}</small></label>}</ArchiveList></div></details>}
         <div className="wb-row"><FileUpload composer caseId={id} onBusyChange={setUploading} transfers={transfers} disabled={busy} />
-          <button type="submit" title={ui('发送 · Ctrl + Enter','Send · Ctrl + Enter')} className="btn btn-primary"
-            disabled={busy || !composerLoaded || uploading || !message.trim()}>{unknownOwner ? ui('请先核实上一轮','Verify the previous run first') : busy ? ui('工作中…','Working…') : ui(`交给 ${assistantName} →`,`Send to ${assistantName} →`)}</button></div>
+          <button type="button" className="btn btn-secondary agent-workspace-link"
+            onClick={()=>openFiles(null,null,'workspace')}>{ui('工作区','Workspace')}</button>
+          {agentActive ? <button type="button" key="steer" className="btn btn-primary" onClick={steer}
+            disabled={!!steerBlocked || stopSending || steering || latest.stop_pending || unknownOwner || !composerLoaded || uploading || !message.trim()}>
+            {steering ? ui('发送中…','Sending…') : ui('补充本轮 ↑','Steer ↑')}</button>
+          : <button type="submit" key="send" title={ui('发送 · Ctrl + Enter','Send · Ctrl + Enter')} className="btn btn-primary"
+            disabled={busy || !composerLoaded || uploading || !message.trim()}>{sending ? ui('发送中…','Sending…') : ui('发送 ↑','Send ↑')}</button>}</div>
       </form>{editorError && <div className="wb-error" role="alert">{errorLabel(editorError)} <button onClick={()=>{
         if(useSystemCanvas)returnToBench();
         else {setConversationOpen(false); fileActions.current?.focusEditor();}
@@ -1022,7 +1122,7 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
       <button type="button" className={'wb-seg'+(['result','evidence','tools'].includes(tab)?' active':'')} aria-pressed={['result','evidence','tools'].includes(tab)} onClick={()=>setTab('result')}>{ui('任务与证据','Tasks & evidence')}</button>
       <button type="button" className={'wb-seg wb-seg-agent'+(conversationOpen?' active':'')} aria-pressed={conversationOpen}
         title={liveAction || conversationLabel} onClick={()=>conversationOpen?closeComposer():openComposer()}>
-        <span aria-hidden="true">✦</span> {assistantName}{agentActive&&<i className="wb-live-dot" aria-label={ui('任务进行中','Task running')}/>}
+        <AgentAvatar size={19}/> {assistantName}{agentActive&&<i className="wb-live-dot" aria-label={ui('任务进行中','Task running')}/>}
         {!conversationOpen && liveAction && <small aria-hidden="true" className="agent-nav-action">{liveAction}</small>}
       </button>
       {hasWholeSystem&&<details className="wb-workbench-menu" ref={workbenchMenu} onKeyDown={event=>{
@@ -1093,8 +1193,8 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         {!current && !runId && <section className="wb-empty"><div className="wb-orbit">λ</div><h3>从实验目标开始。</h3><p>向 {assistantName} 描述目标，或上传实物标签、测量数据和资料。它可以建立模型、比较方案，并说明还需要哪些信息。</p><div className="wb-capability-grid">{[['设计与建模', '单程光路、谐振腔、参数扫描'], ['元件与方案', '查库存、核规格、保留实物约束'], ['实验与数据', '拟合数据、诊断问题、指导补测'], ['证据与研究', '读取附件、查阅依据、识别缺口']].map(([title, description]) => <div key={title}><strong>{title}</strong><small>{description}</small></div>)}</div><Link to="/inventory">查阅元件库 →</Link></section>}
         <div ref={resultBody} tabIndex={-1} role="region" aria-label={current || runId ? ui(`任务 #${runId ?? current.id} 的结果`,`Result for run #${runId ?? current.id}`) : ui('任务结果','Task result')}>
         {current?.agent_profile && <AgentRunProfile profile={current.agent_profile}/>}
-        {resultChain && <Link className="btn btn-secondary" to={`/cases/${id}?chain=${resultChain.output.chain_view.chain_id}`}>
-          {ui('打开本轮全链路系统','Open the system from this run')} #{resultChain.output.chain_view.chain_id}
+        {resultChain && <Link className="btn btn-secondary" to={`/cases/${id}?chain=${resultChain}`}>
+          {ui('打开本轮全链路系统','Open the system from this run')} #{resultChain}
         </Link>}
         {!current && runId && <p role={historicalError ? 'alert' : 'status'}>{historicalError ? <>{ui(`读取任务 #${runId} 失败。`,`Could not load run #${runId}. `)}{errorLabel(historicalError)} <button type="button" onClick={retryDetails}>{ui('重新读取','Reload')}</button></> : ui(`正在读取任务 #${runId}…`,`Loading run #${runId}…`)}</p>}
         {current && !result && <section className="wb-pending"><span className="wb-eyebrow">{stateText(taskState(current),ui)}</span><h3>{current.goal.split('\n')[0].slice(0, 140)}</h3><details className="wb-goal"><summary>{ui('展开完整任务与约束','Expand full task and constraints')}</summary><p>{current.goal}</p></details><p>{interrupted ? (current.steps?.at(-1)?.summary || stateText(taskState(current),ui)) : (current.steps?.at(-1)?.purpose || ui(`${assistantName} 正在读取工程资料。`,`${assistantName} is reading the project and available context.`))}</p>{tools.map(call => <ToolTrace onUseFit={useFit} caseId={id} key={call.id} call={call} onAsk={seed} onOpenStudy={openStudy} highlighted={tab === 'tools' && evidenceTarget === call.id} />)}{interrupted && <ResumeTask key={current.id} bases={resumeBases} onResume={resumeRun} disabled={resumeBlocked}/>}</section>}
@@ -1110,6 +1210,7 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
           <details className="wb-goal"><summary>{ui('本轮目标','Run goal')}</summary><p>{current.goal}</p></details>
           {handoff && systemReceipt ? <details className="wb-goal"><summary>{ui('完整回执原文','Complete original receipt')}</summary><AgentText>{result.summary}</AgentText></details>
             : <AgentText>{result.summary}</AgentText>}
+          <DesignHistory calls={tools} caseId={id} afterUpdate={current?.latest_steering_step} onRecord={value=>{setEvidenceTarget(value);setTab('tools');}}/>
           <EngineeringParameters calls={tools} onRecord={value=>{setEvidenceTarget(value);setTab('tools');}}/>
           {bullets(result.findings, 'wb-findings')}
           {handoff && <>{!systemReceipt && <h3>{ui('系统整理的任务交接','System task handoff')}</h3>}<TaskHandoff handoff={handoff}

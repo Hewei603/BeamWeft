@@ -137,12 +137,16 @@ def _progress(call):
             kind, summary = "discovery", "已查阅归档文件目录。"
     elif name == "save_system_chain" and out.get("id"):
         kind, summary = "snapshot", f"已保存系统链 #{out['id']}；保存方案本身不代表已执行计算。"
-    elif name == "run_system_chain" and isinstance(out.get("nodes"), list):
+    elif name in {"run_system_chain", "resume_design"} and isinstance(out.get("nodes"), list):
         nodes = out["nodes"]
         completed = sum(node.get("status") in {"completed", "ok", "converged"} for node in nodes)
-        kind, summary = "calculation", f"系统链 #{out.get('chain_id')} 已保存执行记录 #{out.get('id')}，{completed}/{len(nodes)} 个阶段完成。"
+        verb = "复用已有" if name == "resume_design" else "已保存"
+        kind, summary = "calculation", f"系统链 #{out.get('chain_id')} {verb}执行记录 #{out.get('id')}，{completed}/{len(nodes)} 个阶段完成。"
+        summary += _spatial_problems(out)
         if out.get("warnings"):
             summary += " 仍有范围或部分结果提示："+"、".join(map(str,out["warnings"][:6]))+"。"
+    elif name in {"compare_designs", "review_design"}:
+        kind, summary = "operation", _label(out.get("summary"), summary)
     elif isinstance(out.get("study_record"), dict) and out["study_record"].get("id"):
         study = out["study_record"]
         verb = {"reused":"已复用", "computed":"已保存"}.get(study.get("execution"), "工具返回")
@@ -180,6 +184,17 @@ def summary_progress(progress):
     return " ".join(f"{r['summary']}（记录 #{r['tool_call_id']}）" for r in ordered[:3])
 
 
+def _spatial_problems(out):
+    spatial = out.get("spatial")
+    if not isinstance(spatial, dict) or not isinstance(spatial.get("issues"), list):
+        return ""
+    issues = [item for item in spatial["issues"] if isinstance(item, dict) and item.get("message")]
+    if not issues:
+        return ""
+    example = issues[0]
+    return f" 横向光场仍有 {len(issues)} 项待核对。{_label(example.get('uid'), '接收面')} · {_label(example['message'], '')}"
+
+
 def _row_problems(out):
     rows = out.get("nodes", out.get("rows"))
     if not isinstance(rows, list):
@@ -213,7 +228,8 @@ def build_handoff(task, cause, *, remaining=None, actions=(), diagnostic_ids=Non
         out = call.output_json if isinstance(call.output_json, dict) else {}
         if call.status in {"completed", "partial"} and out:
             progress.append(_progress(call))
-        row_problems = _row_problems(out) if call.status in {"partial", "needs_input", "failed"} else ""
+        row_problems = (_row_problems(out) + _spatial_problems(out)
+                        if call.status in {"partial", "needs_input", "failed"} else "")
         if (call.status in {"failed", "needs_input", "cancelled", "running"} or row_problems) and (diagnostic_ids is None or call.id in diagnostic_ids):
             summary = f"「{capability_title(call.tool_name)}」尚无确认完成的结果。"
             if call.status == "partial":

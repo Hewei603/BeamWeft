@@ -2,6 +2,7 @@ import {benchLayout} from './benchGeometry.js';
 import {profileSegments} from './opticalProfile.js';
 import {differentAtSameZ} from './plotViewport.js';
 import {chainOpticalInputRoles} from './chainOpticalInputs.js';
+import {conversionPorts} from './chainConversion.js';
 
 // All longitudinal coordinates are unfolded millimetres. A lane is only a
 // drawing row: neither a transverse position nor a propagation distance.
@@ -42,43 +43,23 @@ export function chainReferencePlane(project, endpoint) {
 }
 
 // The primary wavelength describes the input of a conversion stage. At its
-// exit the declared generated channel can share that axis with the residual
-// input. This validates a geometric handoff only, never a field or its power.
+// exit the declared generated channel and both residual input waves can
+// share the axis. This validates geometry only, never a field or its power.
 function matchesGeneratedExit(nodes,layout,geometry,from,to) {
   const out=layout.stage_output;
   if(layout.stage_type!=='frequency_conversion_stage'||layout.project.system.mode!=='single_pass'||
     from.path_uid!=='primary'||!samePosition(from.z_mm,geometry.positions.at(-1)?.end)||
-    !out?.channel_uid||!finite(out.wavelength_nm)||!sameWavelength(out.wavelength_nm,to.wavelength_nm))return false;
+    !out?.channel_uid||!finite(out.wavelength_nm))return false;
   const study=nodes.find(n=>n.uid===out.node);
   if(study?.kind!=='study'||study.section!==layout.uid||
-    !geometry.positions.some(row=>row.element.uid&&row.element.uid===study.crystal_field?.element_uid))return false;
-  let incident,generated;
-  if(study.method==='nonlinear_waveform_cascade'&&out.port==='waveform') {
-    const stages=study.inputs?.stages;
-    if(!Array.isArray(stages)||stages.length!==1)return false;
-    const {ports,model}=stages[0]||{};
-    if(!model||!Array.isArray(ports)||ports.some(p=>typeof p!=='string'||!p)||ports.at(-1)!==out.channel_uid||
-      ports.length!==(['sfg','dfg'].includes(model.process)?3:2)||new Set(ports).size!==ports.length)return false;
-    if(model.process==='shg'){
-      incident=model.fundamental_nm;
-      generated=incident/2;
-    }else if(model.process==='sfg'&&finite(model.second_nm)&&model.second_nm>0){
-      incident=model.first_nm;
-      generated=1/(1/incident+1/model.second_nm);
-    }else if(model.process==='dfg'&&finite(model.signal_nm)&&model.signal_nm>model.pump_nm){
-      incident=model.pump_nm;
-      generated=1/(1/incident-1/model.signal_nm);
-    }else if(model.process==='raman'&&finite(model.raman_shift_cm1)&&model.raman_shift_cm1>0){
-      incident=model.pump_nm;
-      generated=1e7/(1e7/incident-model.raman_shift_cm1);
-    }
-  }else if(study.method==='nanosecond_opo_model'&&out.port==='power_waveform'&&out.channel_uid==='idler'){
-    incident=study.inputs?.pump_nm;
-    const signal=study.inputs?.signal_nm;
-    if(finite(signal)&&signal>incident)generated=1/(1/incident-1/signal);
-  }
-  return finite(incident)&&sameWavelength(incident,from.wavelength_nm)&&
-    finite(generated)&&generated>0&&sameWavelength(generated,out.wavelength_nm);
+    !geometry.positions.some(({element})=>element.uid&&element.uid===study.crystal_field?.element_uid&&
+      element.kind==='space'&&element.length_mm>0))return false;
+  const stages=conversionPorts(study,out.port);
+  if(stages.length!==1||!stages[0].length)return false;
+  const ports=stages[0], generated=ports.at(-1);
+  if(generated.channel!==out.channel_uid||!sameWavelength(generated.wavelength,out.wavelength_nm)||
+     !sameWavelength(ports[0].wavelength,from.wavelength_nm))return false;
+  return ports.some(wave=>sameWavelength(wave.wavelength,to.wavelength_nm));
 }
 
 function savedSegments(plane, offset) {
@@ -190,7 +171,7 @@ export function chainOpticalGeometry(graph, analysesByNode={}, spatial=null) {
       from.wavelength_nm>0&&to.wavelength_nm>0;
     if(known&&!sameWavelength(from.wavelength_nm,to.wavelength_nm)&&
       matchesGeneratedExit(nodes,byUid.get(from.node),geometry.get(from.node),from,to)){
-      from.wavelength_nm=byUid.get(from.node).stage_output.wavelength_nm;
+      from.wavelength_nm=to.wavelength_nm;
     }
     const compatible = known&&sameWavelength(from.wavelength_nm,to.wavelength_nm);
     if (!compatible) {

@@ -1,7 +1,7 @@
 import {benchLayout, incidentControl, moveAlongAxis, moveIncidentElement, moveObservationPlane, observationControl, positionControl} from './benchGeometry.js';
 import {opticalMedia} from './opticalMedia.js';
 import {displayProfile, profileInView} from './plotViewport.js';
-import {sourceFromScalars} from './mainBeamSource.js';
+import {isSourceActive,sourceFromScalars} from './mainBeamSource.js';
 import {wavelengthColor} from './BeamLight.js';
 import {enteredPosition} from './positionIntent.js';
 import {equalValues} from './projectDraft.js';
@@ -118,7 +118,12 @@ export function benchScene(project, analysis, {pathUid, suppressSource=false, pr
     const other=labSegments(axes?.sagittal,start,end);
     if(launch && !suppressed){
       const radius=launch.tangential?.radius_mm;
-      items.push({key,kind:'source',z:start,label,pathUid:uid,radius});
+      const supply = uid==='primary' ? project.single_pass_power : launch.power_budget;
+      const input = supply?.input_w;
+      // An inferred or measured reference plane is not a physical emitter.
+      const emitter = Number.isFinite(input?.low) && (!input.basis || input.basis==='assumed') &&
+        !input.source && input.high == null && supply.wavelength_nm === wavelength;
+      items.push({key,kind:'source',z:start,label,pathUid:uid,radius,emitter});
       if(!parts.length && finite(radius) && radius>0){
         parts.push([[start,radius]]);
         const s=(launch.sagittal??launch.tangential)?.radius_mm;
@@ -133,7 +138,7 @@ export function benchScene(project, analysis, {pathUid, suppressSource=false, pr
   }
   const hot=analysis?.planes?.tangential?.solution_basis==='hot-cavity-mode';
   const cavityLabel=hot?ui('热腔采样','Hot cavity samples'):ui('冷腔模式','Cold cavity');
-  addChannel('source',cavity?'cavity':'beam',cavity?cavityLabel:ui('输入面','Input plane'),
+  if(cavity || isSourceActive(system))addChannel('source',cavity?'cavity':'beam',cavity?cavityLabel:ui('输入面','Input plane'),
     system.wavelength_nm,0,max,analysis?.planes,launchAt(system),'primary');
   addTrain(positions,project,0,'main:','primary');
   const arm=route?.path;

@@ -7,6 +7,47 @@ from app.workbench.studies import BUILTINS, static_study_outputs
 from app.workbench.project_outputs import static_layout_outputs
 
 
+@pytest.mark.parametrize("side, optic", [
+    ("entry", {"kind":"mirror", "radius_mm":100.}),
+    ("exit", {"kind":"lens", "focal_mm":50.}),
+])
+def test_single_pass_boundary_optic_is_applied_once_unless_explicitly_bypassed(client, side, optic):
+    # The same thin focusing power at either end of the junction must give the
+    # same Gaussian spot. An explicit after/before plane excludes that optic.
+    lens = {"uid":"focus", "name":"focus", **optic}
+    before = [{"uid":"in", "kind":"space", "name":"in", "length_mm":10.}]
+    after = [{"uid":"out", "kind":"space", "name":"out", "length_mm":25.}]
+    if side == "entry":
+        after.insert(0, lens)
+    else:
+        before.append(lens)
+    stages = [{"type":OSC, "uid":"source", "operation":"injected", "wavelength_nm":1064.,
+               "input_radius_mm":.18, "inputs":{"power_w":.5}, "elements":before},
+              {"type":DETECT, "uid":"detector", "elements":after}]
+    case = client.post("/api/cases", json={"title":"stage boundary"}).json()["id"]
+    root = f"/api/cases/{case}/chains"
+
+    def spot(graph):
+        saved = client.post(root, json={"graph":graph})
+        assert saved.status_code == 200, saved.text[:500]
+        result = client.post(f"{root}/{saved.json()['id']}/run").json()
+        assert result["status"] == "completed", result.get("spatial",{}).get("issues")
+        return result["spatial"]["receivers"][0]["field"]["radii_mm"]["tangential"]
+
+    # ABCD propagation from the waist through 10 mm, f = 50 mm and 25 mm.
+    rayleigh = math.pi * .18**2 / .001064
+    assert spot({"stages":stages}) == pytest.approx(.18 * math.hypot(.5, 30/rayleigh), rel=1e-5)
+    compiled = compile_laser_chain({"stages":stages}).model_dump(mode="json", by_alias=True)
+    index = 1 if side == "entry" else 0
+    project = [n["project"] for n in compiled["nodes"] if n["kind"] == "layout"][index]
+    plane = next(p for p in project["observation_planes"] if p["uid"].endswith("-"+side))
+    plane["boundary_side"] = "downstream" if side == "entry" else "upstream"
+    assert spot(compiled) == pytest.approx(.18 * math.hypot(1, 35/rayleigh), rel=1e-5)
+    stages[index]["project"] = project
+    del stages[index]["elements"]
+    assert compile_laser_chain({"stages":stages}).model_dump(mode="json", by_alias=True) == compiled
+
+
 def test_stage_compilation_roundtrips_and_advertises_ports_before_any_run():
     spec = {"title": "可复算试验", "stages":[{"type":OSC,"thermal":False},
                                             {"type":AMP,"operation":"cw"},{"type":DETECT}]}

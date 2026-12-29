@@ -156,6 +156,22 @@ export function buildHardware(items,light,board=boardSize) {
     pose=item.pose;
     stretch = item.stretch;
     const h = axisHeight;
+    if(item.kind==='source' && item.emitter){
+      // Symbolic launch aperture. The front rim ends exactly at the input plane.
+      // Reuse existing batches so emitters need no extra material or draw pass.
+      block(black,-12,1.3,0,17,2.6,22);
+      block(edge,-12,2.85,0,16,.5,21);
+      add(body,black,-12,9.3,0,4.6,12.5,4.6);
+      add(body,steel,-12,22,0,2.7,13.2,2.7);
+      block(black,-12,h-8.5,0,11,4.6,11);
+      shaft(dark,-12,h,0,8.2,14);
+      for(const x of [-18.5,-16,-13.5,-11,-8.5,-6])shaft(edge,x,h,0,8.8,.85);
+      shaft(0x458e8d,-6,h,0,8.85,1.3);
+      shaft(black,-2.5,h,0,6.1,5);
+      shaft(steel,-.7,h,0,5.8,1.4,bore);
+      shaft(0x77d4cd,-.28,h,0,3.8,.54,lens);
+      continue;
+    }
     if(item.kind==='source' || item.kind==='probe'){
       const ink = light ? 0x2d685f : 0xa3d8d1;
       add(plane,ink,0,h,0,27,27,1,0,0,halfTurn);

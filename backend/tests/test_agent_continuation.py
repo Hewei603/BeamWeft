@@ -11,6 +11,36 @@ from app.workbench.continuation import Continuation, compact_old_discovery, cont
 from app.workbench.tools import compact, schemas
 
 
+def test_exit_reference_follows_length_only_on_explicit_request(db):
+    from app.workbench.chain_agent import UpdateSystemChainLayout, update_chain_layout
+    from app.workbench.chain_graph import ChainSubmission, read_chain, save_chain
+    case = ExperimentCase(title="Section edit", goal="test", cavity_type="custom")
+    db.add(case)
+    db.commit()
+    project = {"title": "section", "system": {"mode": "single_pass", "input_radius_mm": .4,
+        "elements": [{"kind": "space", "name": "gap", "uid": "gap", "length_mm": 35}]},
+        "observation_planes": [
+            {"uid": "meter", "name": "meter", "position_reference": "fixed_z", "z_mm": 3},
+            {"uid": "out", "name": "end", "position_reference": "fixed_z", "z_mm": 35}]}
+    original = save_chain(db, case.id, ChainSubmission(graph={
+        "title": "bench", "nodes": [{"kind": "layout", "uid": "arm", "label": "arm", "project": project}]}))
+    def apply(**kwargs):
+        return update_chain_layout(db, case.id, UpdateSystemChainLayout(
+            chain_id=original["id"], node_uid="arm", **kwargs,
+            edits=[{"element_uid": "gap", "parameter": "length_mm", "value": 20}]), None)
+    with pytest.raises(ValueError, match="follow_exit_planes"):
+        apply()
+    with pytest.raises(ValueError, match="原来不在"):
+        apply(follow_exit_planes=["meter"])
+    with pytest.raises(ValueError, match="同时"):
+        apply(follow_exit_planes=["out"], keep_planes=["out"])
+    child = apply(follow_exit_planes=["out"], keep_planes=["meter"])
+    def positions(record):
+        return [p["z_mm"] for p in record["graph"]["nodes"][0]["project"]["observation_planes"]]
+    assert positions(child) == [3,20]
+    assert positions(read_chain(db, case.id, original["id"])) == [3,35]
+
+
 def cavity(length=50):
     return {"mode":"standing_wave","wavelength_nm":1064,"elements":[
         {"name":"M1","kind":"mirror"},{"name":"air","kind":"space","length_mm":length},
@@ -214,6 +244,28 @@ def test_same_immutable_chain_is_not_executed_twice(runner,db):
         return "run_system_chain",{"chain_id":saved}
     run,_,_=runner([('save_system_chain',{'graph':graph}),execute_graph,execute_graph,lambda m:finish(m,"partial")])
     assert run["tools"][2]["status"]=="failed" and "already attempted" in run["tools"][2]["error"]
+    assert db.query(GeneratedContent).filter_by(content_type="system_chain_run").count()==1
+
+
+def test_explicit_resume_relinks_one_case_owned_run_without_solving_again(runner, db):
+    from app.workbench.design_harness import ResumeDesign, resume_receipt
+    graph={"title":"已有工程","nodes":[{"uid":"cavity","label":"腔","kind":"layout",
+        "project":{"title":"腔","system":cavity(82),"parts":[],"assumptions":[]}}],"edges":[]}
+    def execute_graph(messages):
+        saved=next(json.loads(m["content"])["result"]["id"] for m in messages if m["role"]=="tool")
+        return "run_system_chain",{"chain_id":saved}
+    run,_,_=runner([("save_system_chain",{"graph":graph}),execute_graph,finish])
+    trace=run["tools"][1]
+    case_id=db.get(AgentTask,run["id"]).case_id
+    args=ResumeDesign(tool_call_id=trace["id"])
+    refs={"tool_call_ids":[trace["id"]]}
+    chain_id=trace["output"]["chain_id"]
+    result=resume_receipt(db,case_id,chain_id,refs,args)
+    assert result["reused_from"]["run_id"]==trace["output"]["id"]
+    assert result["reused_from"]["task_id"]==run["id"]
+    for owner,chain,selected in ((case_id+1,chain_id,refs),(case_id,chain_id+1,refs),(case_id,chain_id,{})):
+        with pytest.raises(ValueError):
+            resume_receipt(db,owner,chain,selected,args)
     assert db.query(GeneratedContent).filter_by(content_type="system_chain_run").count()==1
 
 

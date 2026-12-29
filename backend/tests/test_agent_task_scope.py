@@ -6,6 +6,49 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models import AgentToolCall, GeneratedContent
 from app.workbench import service
+from app.workbench.task_scope import ScopeError, TaskScope
+
+
+@pytest.mark.parametrize("message", [
+    "我放了篇资料在文件夹里，帮我把里面那套系统搭出来，看看效果怎么样",
+    "请从零设计一台扩束器",
+    "帮我搭一条成像光路看看效果怎么样",
+    "照着图把这套东西搭起来",
+    "复现工作区那篇论文",
+    "Please reproduce this optical system and simulate it.",
+])
+def test_plain_language_build_allows_revisions_and_runs_only_in_scope(message):
+    from types import SimpleNamespace
+
+    scope = TaskScope(message, workspace=True)
+    assert scope.persist_design
+    scope.check("save_system_chain", None)
+    scope.check("run_system_chain", SimpleNamespace(chain_id=1))
+    for tool in ("write_workspace", "create_inventory_item", "adopt_optical_snapshot"):
+        with pytest.raises(ScopeError):
+            scope.check(tool, None)
+    for mode in ("inspect", "run_only"):
+        with pytest.raises(ScopeError):
+            TaskScope(message, mode).check("save_system_chain", None)
+
+
+@pytest.mark.parametrize("message", [
+    "怎么把图里的东西搭出来？", "只读，帮我搭一个系统", "搭起来之前能否解释一下？",
+    "把论文的设计思路概括一下", "按论文设计的是什么腔？", "看看怎么复现",
+    "根据材料的搭配给点建议", "复现方法有哪些", "帮我把这套东西搭起来，先别改工程",
+    "不用复现，只解释", "帮我搭一套，取消", "翻译“请帮我搭一个系统”",
+])
+def test_description_inquiry_or_veto_is_not_a_build_request(message):
+    with pytest.raises(ScopeError):
+        TaskScope(message, workspace=True).check("save_system_chain", None)
+
+
+def test_run_existing_design_in_natural_language_is_not_a_write_request():
+    from types import SimpleNamespace
+
+    scope = TaskScope("请实际执行已保存的整机，看看效果怎么样")
+    scope.check("run_system_chain", SimpleNamespace(chain_id=1))
+    assert not scope.write
 
 
 def save(title, material="Nd:YAG"):

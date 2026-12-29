@@ -67,9 +67,14 @@ from .contracts import (ArtifactQuery, AttachmentQuery, ComponentMatch, Finish, 
                         SavedAnalysis, ToolHelp, ToolResultQuery, CreateInventoryItem, UpdateInventoryItem)
 from .chain_graph import ChainSubmission, read_chain, run_chain, save_chain
 from .chain_agent import (SPATIAL_SEARCH_ALIASES, ReadSystemChain, RunSystemChain, UpdateSystemChainLayout,
-                          inspect_chain, spatial_chain_contract, update_chain_layout)
+                          compact_stage_contract, inspect_chain, spatial_chain_contract, update_chain_layout)
+from .design_harness import DESIGN_TOOLS, ResumeDesign, Variant
+from .workspace_tools import WORKSPACE_TOOLS, run_workspace_tool
 
 REGISTRY = {
+    **WORKSPACE_TOOLS,
+    **DESIGN_TOOLS,
+    "resume_design": (ResumeDesign, "Reuse a verified run of the attached chain as baseline or diagnose a prior partial run without repeating it. Use the new receipt ID for comparisons. Edits to this version address the compiled graph.nodes, not stages."),
     "read_system_chain": (ReadSystemChain,"Read this question's exact attached whole system. Returns each section's latest recorded layout or study revision, registered observation planes, typed edges and physical links. Use read_optical_project(revision_id) to inspect a section's optics."),
     "update_system_chain_layout": (UpdateSystemChainLayout,"Save a child revision of the bound whole system by changing named physical parameters in one layout section. Keeps other sections, nodes, typed edges, physical links and component identities. For a fixed receiver, give both compensating gap lengths and include its plane UID in keep_planes. Then call run_system_chain on the returned id."),
     "save_system_chain": (ChainSubmission,"Save an editable optical system. Supply graph with title and stages for automatic physical-stage wiring, or nodes, edges and physical_links for manual DAG authoring. 全链路、物理级拼装、泵浦到输出。 Execute the saved ID with run_system_chain. Corrections use parent_id."),
@@ -140,7 +145,7 @@ _LABELS = json.loads(Path(__file__).with_name("action_labels.json").read_text(en
 DIRECTORY = CapabilityDirectory(REGISTRY, STUDIES, _LABELS, search_aliases=SPATIAL_SEARCH_ALIASES)
 STARTING_TOOLS = ("search_capabilities", "inspect_tool", "read_optical_project", "read_artifact",
                   "read_attachment", "read_tool_result", "read_system_chain", "update_system_chain_layout",
-                  "save_system_chain", "run_system_chain", "finish")
+                  "save_system_chain", "run_system_chain", *DESIGN_TOOLS, "finish")
 
 
 def capability_title(name):
@@ -151,13 +156,20 @@ def capability_title(name):
 def _schema(name):
     model, description = REGISTRY[name]
     schema = model.model_json_schema()
+    if name == "save_system_chain":
+        variant = Variant.model_json_schema()
+        schema.setdefault("$defs", {}).update(variant["$defs"])
+        schema["properties"]["edits"] = {**variant["properties"]["edits"],
+            "description": "Instead of graph, provide parent_id and edits of existing scalars in this task's original graph, using paths relative to graph (arrays zero-based)."}
+        schema.pop("required", None)
+        schema["oneOf"] = [{"required": ["graph"]}, {"required": ["parent_id", "edits"]}]
     if name in STUDIES and STUDIES[name][0].column_series:
         description += " For archived table columns use run_connected_study to preserve units, row identity and provenance."
     if name in STUDIES and any(port.shape == "state" for port in STUDIES[name][0].input_ports.values()):
         description += " To cite a saved model or upstream field, bind its state port with run_connected_study; submitting inline values records those values alone."
     if name in STUDIES and STUDIES[name][0].uses_original_files:
         description += " Pass the case attachment_id and optional expected sha256 for verified original files."
-    schema["properties"]["purpose"] = {"type": "string", "description": "Short user-visible reason for this operation"}
+    schema["properties"]["purpose"] = {"type": "string", "description": "One public progress sentence in the user's language naming the object and next action."}
     return {"name": name, "description": description, "parameters": schema}
 
 
@@ -346,7 +358,10 @@ def _inventory_write_input(args, *, case, task, db, creating):
 
 
 async def execute(name, args, *, db, case, task, provider, session_id, attachment_ids, working=None, system_binding=None,
-                  persist_design=True):
+                  persist_design=True, workspace_capture=False):
+    if name in WORKSPACE_TOOLS:
+        return await asyncio.to_thread(run_workspace_tool, db.get_bind(), task.id,
+                                       _workbench_principal(db, task), args, workspace_capture)
     system_view = working.get("chain_id") if working and working.get("kind") == "system_chain" else None
     bound_chain = system_binding or system_view
     if name == "read_system_chain":
@@ -741,6 +756,8 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         result = {"name": args.name, "description": help_text, "parameters": REGISTRY[args.name][0].model_json_schema()}
         if args.name in {"save_system_chain", "run_system_chain", "resolved_crystal_pulse", "nonlinear_waveform_cascade"}:
             result["system_field_contract"] = spatial_chain_contract(STUDIES)
+        if args.name == "save_system_chain":
+            result["stage_contract"] = compact_stage_contract()
         if args.name in STUDIES:
             study, provider_name = STUDIES[args.name]
             result["study"] = study.presentation(provider_name)

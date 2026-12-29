@@ -9,8 +9,8 @@ export default function TaskProgress({task,event}) {
   const elapsed=elapsedSeconds(task.progress?.started_at || task.created_at,now);
   const step=elapsedSeconds(task.progress?.current_step_started_at,now);
   const checkpoint=task.execution_receipt?.checkpoints?.filter(item=>item.decision==='continue').at(-1);
-  return <p aria-live="off">{elapsed!=null && <>{ui('已等待','Elapsed')} {Math.floor(elapsed/60)} min {elapsed%60} s · </>}
-    {ui('已完成执行步骤','Completed steps')}: {task.progress?.completed_steps ?? 0}{step!=null && <> · {ui('当前步骤','Current step')} {step} s</>}
+  return <p aria-live="off">{elapsed!=null && <>{ui('用时','Elapsed')} {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,'0')}</>}
+    {step!=null && <> · {ui('当前步骤','Current step')} {step} s</>}
     {checkpoint?.extension>0 && <small style={{display:'block'}}>{ui(
       `已根据新增计算记录自动续跑，仍是同一个任务（第 ${checkpoint.extension+1} 段）。`,
       `Continuing phase ${checkpoint.extension+1} of the same task using newly saved evidence.`

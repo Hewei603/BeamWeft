@@ -5,6 +5,8 @@ from threading import Condition, Event, Lock, Thread
 
 _registry = {}
 _lock = Lock()
+# Each accepted update can invalidate at most one in-flight model request.
+MAX_STEERING = 8
 
 
 class RunProgress:
@@ -17,6 +19,28 @@ class RunProgress:
         self.active = None
         self.client = None
         self.closed = False
+        # Separate the decision gate from SSE and cancellation. Only the POST
+        # handler holds it across an insert. The worker never waits on a model,
+        # a tool or a database transaction with the gate held.
+        self.steering_gate = Lock()
+        self.steering = []
+        self.sealed = False
+
+    def updates_since(self, cursor):
+        with self.steering_gate:
+            return self.steering[cursor:]
+
+    def claim_decision(self, cursor, *, final):
+        """Linearization point for starting a tool or accepting the final reply."""
+        with self.steering_gate:
+            if len(self.steering) != cursor:
+                return False
+            self.sealed = final
+            return True
+
+    def seal(self, value=True):
+        with self.steering_gate:
+            self.sealed = value
 
     def send(self, kind, **data):
         with self.changed:

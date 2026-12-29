@@ -70,4 +70,6 @@ export const workbenchApi = {
   getRun: async (id, taskId) => (await apiClient.get(`/api/cases/${id}/workbench/runs/${taskId}`)).data,
   run: async (id, message, attachmentIds, contextRefs = {}, model = {}) => (await apiClient.post(`/api/cases/${id}/workbench/runs`, { message, attachment_ids: attachmentIds, context_refs: contextRefs, ...model })).data,
   stop: async (id, taskId) => (await apiClient.post(`/api/cases/${id}/workbench/runs/${taskId}/stop`)).data,
+  steer: async (id, taskId, message, clientId) => (await apiClient.post(
+    `/api/cases/${id}/workbench/runs/${taskId}/steer`, {message, client_id:clientId})).data,
 };

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from app.physics.constants import C_LIGHT, EPSILON_0
-from app.physics.nonlinear_field import propagate_field
+from app.physics.nonlinear_field import NonlinearFieldSamplingError, propagate_field
 from app.workbench.nonlinear_power import RamanParameters, SFGParameters, SHGParameters
 
 
@@ -140,7 +140,8 @@ def test_seeded_raman_transfers_pump_power_without_inventing_seed():
 
 
 def test_clipped_or_unregistered_input_must_not_publish():
-    with pytest.raises(ValueError, match="网格边缘"):
+    with pytest.raises(ValueError, match="网格边缘") as error:
         propagate_field(_shg(), [_gaussian(1., x0=1.5), None], DX)
+    assert isinstance(error.value, NonlinearFieldSamplingError)
     with pytest.raises(ValueError, match="尺寸"):
         propagate_field(_sfg(), [_gaussian(1.), np.ones((64, 64)), None], DX)

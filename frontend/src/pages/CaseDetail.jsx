@@ -12,6 +12,7 @@ import { ModuleFile } from '../components/ModuleFile';
 import { legacyDiagnostic, legacyModuleTitle, legacyReadMode, legacyState } from '../components/legacyLabels';
 import ExperimentWorkbench from '../components/ExperimentWorkbench';
 import { ArchiveList, FilePreview, FileUpload } from '../components/CaseFiles';
+import ResearchWorkspace from '../components/ResearchWorkspace';
 import BeamStudy from '../components/BeamStudy';
 import StudyUsage from '../components/StudyUsage';
 import { useCaseRead } from './useCaseRead';
@@ -243,8 +244,16 @@ function CaseDetail() {
     }
   };
 
-  const openFiles = (fileId, selection) => {
+  const openFiles = (fileId, selection, target) => {
     setActiveTab('attachments');
+    if (target === 'workspace') {
+      requestAnimationFrame(() => {
+        const panel = document.getElementById('case-research-workspace');
+        panel?.focus({preventScroll:true});
+        panel?.scrollIntoView({block:'start'});
+      });
+      return;
+    }
     if (Number.isInteger(fileId)) {
       if (filesRecord.data && !attachments.some(item=>item.id===fileId)) {
         setActionError({fileId});
@@ -259,9 +268,17 @@ function CaseDetail() {
       requestAnimationFrame(() => document.getElementById('case-file-'+fileId)?.scrollIntoView({block:'start'}));
     }
   };
-  const quoteFile = (text, fileId) => {
+  const askWithFiles = (text, refs) => {
     setActiveTab('plan');
-    composerActions.current?.quote(text, {attachment_ids:[fileId]});
+    // Focus the composer once the workbench is visible, even if the dock was
+    // already open when the user switched to project files.
+    requestAnimationFrame(() => composerActions.current?.quote(text, refs));
+  };
+  const quoteFile = (text, fileId) => askWithFiles(text, {attachment_ids:[fileId]});
+  const focusUpload = () => {
+    const target = document.getElementById('case-upload-files');
+    target?.scrollIntoView({block:'start'});
+    target?.querySelector('.case-file-upload button')?.focus({preventScroll:true});
   };
 
   const handleAnalyzeAttachment = async (attachmentId) => {
@@ -934,10 +951,12 @@ function CaseDetail() {
             <FileUpload caseId={caseId} transfers={transfers} />
             <p className="muted">{t('caseDetail.attachmentsTab.formats')}</p>
             <button type="button" className="btn btn-secondary" onClick={()=>setActiveTab('modules')}>{q('查看已归档文献与模块','View saved papers and modules')}</button>
+            <ResearchWorkspace caseId={caseId} active={activeTab === 'attachments'} attachments={attachments} refreshFiles={filesRecord.refresh}
+              onPreview={openFiles} onAsk={askWithFiles} onUpload={focusUpload} />
           </div>
           <ReadStatus record={filesRecord} label={q('实验资料','project files')} />
           <BeamStudy key={caseId} caseId={caseId} files={attachments} refreshToken={artifactVersion}
-            onAddFiles={()=>{const target=document.getElementById('case-upload-files');target?.scrollIntoView({block:'start'});target?.querySelector('button')?.focus({preventScroll:true});}}
+            onAddFiles={focusUpload}
             onUseFit={fit=>{setActiveTab('plan');composerActions.current?.useFit(fit);}}/>
           <ArchiveList key={'archive-'+archiveVisit.key} files={attachments} initialId={archiveVisit.fileId} label={t('caseDetail.archivedFiles')}>{attachment => (
             <div key={attachment.id} id={'case-file-'+attachment.id} className="card attachment-row">

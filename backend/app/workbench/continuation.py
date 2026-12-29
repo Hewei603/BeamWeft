@@ -8,7 +8,7 @@ from copy import deepcopy
 
 
 DISCOVERY = {"search_capabilities", "inspect_tool", "read_project_outputs"}
-NON_PROGRESS = {"finish", "begin_optical_study", "edit_project_details", *DISCOVERY}
+NON_PROGRESS = {"finish", "begin_optical_study", "edit_project_details", "resume_design", *DISCOVERY}
 
 
 def _digest(value):
@@ -75,6 +75,8 @@ class Continuation:
             if chain_id is not None:
                 self.pending_chains.pop(chain_id, None)
                 self.attempted_chains[chain_id] = call_id
+        if name == "resume_design" and successful and output.get("chain_id"):
+            self.attempted_chains[output["chain_id"]] = call_id
         if self.repetitions[key] >= 3:
             self.stop_reason = "repeated_request"
 
@@ -129,11 +131,52 @@ class Continuation:
 
 def context_result(name, output, call_id, compact):
     """Keep declarations in callable schemas rather than duplicating their full JSON in messages."""
+    if name == "run_system_chain" and output.get("id") and output.get("nodes"):
+        from .design_metrics import chain_snapshot
+        return {**chain_snapshot(output), "full_record": {"tool_call_id": call_id},
+                **({"design_proofs": output["design_proofs"]} if output.get("design_proofs") else {})}
+    if name == "save_system_chain" and output.get("graph") and len(json.dumps(output["graph"])) > 16000:
+        return {"status": "completed", "id": output["id"], "parent_id": output.get("parent_id"),
+                "nodes": [node["uid"] for node in output["graph"]["nodes"]],
+                "full_record": {"tool_call_id": call_id}, "next": "run_system_chain using id as chain_id"}
+    if name == "read_tool_result" and isinstance(output.get("output"), dict):
+        payload = output["output"]
+        if output.get("name") == "inspect_tool" and payload.get("parameters") and payload.get("name"):
+            # A whole-record read must not duplicate every schema on every later turn.
+            # Reading a specific field (including parameters itself) remains lossless.
+            output = {**output, "output": {k:v for k,v in payload.items() if k != "parameters"},
+                      "schema_path": ["parameters"], "note": "For exact schema use path=['parameters'] on the original call."}
     value = compact(output, tool_call_id=call_id)
     if name == "inspect_tool" and isinstance(value, dict) and output.get("name") and "parameters" in output:
         value.pop("parameters", None)
         value["parameter_contract"] = "The complete parameter schema is in this tool's callable definition on the next turn. Full original help remains in read_tool_result."
     return value
+
+
+def bound_design_history(messages):
+    """Keep the latest result intact. Retain tool pairing and re-read handles for old large results."""
+    remaining = 56000
+    for message in reversed(messages):
+        if message.get("role") != "tool":
+            continue
+        content = message.get("content", "")
+        size = len(content)
+        if size <= 3000 or remaining == 56000 or remaining >= size:
+            remaining -= size
+            continue
+        body = json.loads(content)
+        result = body.get("result")
+        if not isinstance(result, dict) or not body.get("tool_call_id"):
+            continue
+        summary = {k:result[k] for k in ("status", "id", "name", "chain_id", "parent_id", "source_tool_call_id",
+                     "summary", "message", "error", "verdict", "best_call_id", "baseline_call_id") if k in result}
+        if result.get("metrics") and result.get("chain_id"):
+            summary["metrics"] = {k:v["value"] for k,v in result["metrics"].items()
+                                  if isinstance(v,dict) and "value" in v}
+            summary["spatial"] = {k:result["spatial"][k] for k in ("status", "grid_passed", "issues")
+                                  if k in (result.get("spatial") or {})}
+        summary.update(archived=True, read_full={"tool_call_id":body["tool_call_id"]})
+        message["content"] = json.dumps({**body, "result":summary}, ensure_ascii=False)
 
 
 def compact_old_discovery(messages, keep=2):

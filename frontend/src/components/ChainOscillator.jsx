@@ -23,10 +23,12 @@ export default function ChainOscillator({caseId,graph,selected,busy,onApply,onCa
   const choices=cavityChoices(graph);
   const current=choices.find(c=>c.node.uid===(selected?.section||selected?.uid));
   const initial=current||choices.find(c=>!c.reason)||choices[0];
-  const [uid,setUid]=useState(initial.node.uid);
-  const [separate,setSeparate]=useState(false);
+  const [uid,setUid]=useState(initial?.node.uid);
+  const [separate,setSeparate]=useState(!initial);
   const [gainId,setGainId]=useState('');
-  const [medium,setMedium]=useState('');
+  const [mediumId,setMedium]=useState('');
+  const [signal,setSignal]=useState(null);
+  const [pump,setPump]=useState(null);
   const [operation,setOperation]=useState('cw');
   const [confirmed,setConfirmed]=useState(false);
   const [values,setValues]=useState({});
@@ -34,6 +36,7 @@ export default function ChainOscillator({caseId,graph,selected,busy,onApply,onCa
   const [error,setError]=useState(null),[attempt,retry]=useState(0);
   const choice=separate?null:choices.find(c=>c.node.uid===uid);
   const gain=choice?.gains.find(el=>el.uid===gainId)||choice?.gains[0];
+  const medium=mediumId||(separate?Object.keys(cards)[0]||'':'');
   const card=cards[medium];
   const blocked=Boolean(choice?.reason);
   const lenses=choice?.lenses||[];
@@ -58,21 +61,27 @@ export default function ChainOscillator({caseId,graph,selected,busy,onApply,onCa
     }).catch(cause=>{if(!controller.signal.aborted)setError(cause);});
     return ()=>controller.abort();
   },[caseId,attempt]);
-  const reset=()=>{setConfirmed(false);setMedium('');setGainId('');if(fields)setError(null);};
-  const wave=choice?.node.project.system.wavelength_nm;
-  const invalidWave=card&&wave<=card.pump_nm;
+  const chooseMedium=name=>{setMedium(name);setSignal(null);setPump(null);};
+  const reset=()=>{setConfirmed(false);chooseMedium('');setGainId('');if(fields)setError(null);};
+  const wave=choice?choice.node.project.system.wavelength_nm:signal??card?.signal_nm;
+  const pumpWave=pump??card?.pump_nm;
+  const invalidWave=wave!=null&&pumpWave!=null&&Number(wave)<=Number(pumpWave);
+  // The thermal solver's default operating point comes from a list factory,
+  // which older JSON schemas cannot expose as a field default.
+  const pumpPower=values.pump_powers_w??(separate?fields?.pump_powers_w?.default?.[0]??30:'');
   const ready=fields&&!blocked&&!invalidWave&&medium.trim()&&(!lenses.length||confirmed);
   async function apply(event){
     event.preventDefault();
     if(!ready||busy)return;
     setError(null);
     try{
-      await onApply({target:choice?.node,gain,operation,medium,values});
+      await onApply({target:choice?.node,gain,operation,medium,wavelength_nm:wave,
+        values:{...values,pump_powers_w:pumpPower,...(pump!=null?{pump_nm:pump}:{})}});
     }catch(cause){setError(cause);}
   }
   const row=key=>{
     const parameter=fields[key],field=parameter?.items||parameter;
-    const value=values[key]??(key==='pump_powers_w'?'':parameter?.default??'');
+    const value=key==='pump_powers_w'?pumpPower:values[key]??parameter?.default??'';
     return <label key={key}>{ui(...fieldLabels[key])}
       <input type="number" step="any" min={field?.minimum??field?.exclusiveMinimum} max={field?.maximum??field?.exclusiveMaximum}
         value={value} required onChange={event=>setValues({...values,[key]:event.target.value})}/>
@@ -85,7 +94,7 @@ export default function ChainOscillator({caseId,graph,selected,busy,onApply,onCa
         <button type="button" disabled={busy} aria-label={ui('关闭','Close')} onClick={onCancel}>×</button>
       </header>
       <fieldset disabled={busy}>
-        {promote?<p>{ui('将当前草稿和下列振荡工况保存为独立的多级链路。自由实验台仍保留原稿。','Save a new chain from this draft and these operating conditions. The bench draft is retained.')}</p>:<div className="osc-choice">
+        {promote?<p>{ui('将当前草稿和下列振荡工况保存为独立的多级链路。自由实验台仍保留原稿。','Save a new chain from this draft and these operating conditions. The bench draft is retained.')}</p>:choices.length>0&&<div className="osc-choice">
           {[[false,ui('使用当前腔','Use existing cavity')],[true,ui('新建独立腔','New independent cavity')]].map(([value,text])=>
             <button type="button" key={String(value)} aria-pressed={separate===value} onClick={()=>{if(separate!==value){reset();setSeparate(value);}}}>{text}</button>)}
         </div>}
@@ -96,16 +105,16 @@ export default function ChainOscillator({caseId,graph,selected,busy,onApply,onCa
             </select>
           </label>
           {gain&&<label>{ui('增益段','Gain segment')}
-            <select value={gain.uid} onChange={e=>{setGainId(e.target.value);setConfirmed(false);setMedium('');}}>
+            <select value={gain.uid} onChange={e=>{setGainId(e.target.value);setConfirmed(false);chooseMedium('');}}>
               {choice.gains.map(el=><option key={el.uid} value={el.uid}>{el.name||el.uid} · {el.length_mm} mm · n {el.n}</option>)}
             </select>
           </label>}
-        </div>:<p>{ui('将建立独立的模板腔，不与已有腔自动配准。','The new template cavity will be independent, without a physical link to any existing cavity.')}</p>}
+        </div>:graph.nodes.length>0&&<p>{ui('新腔独立放置，已有光路保持原样。','The new cavity is independent of existing layouts.')}</p>}
         {blocked?<p role="status">{reasons[choice.reason]} <button type="button" onClick={()=>onInspect(choice.existing||choice.node)}>{ui('检查现有阶段','Inspect stage')}</button></p>:
         fields?<><div className="osc-grid">
           <label>{ui('热模型介质预设','Thermal medium preset')}
-            {Object.keys(cards).length?<select value={medium} required onChange={e=>setMedium(e.target.value)}>
-              <option value="">{ui('按材料、切向和偏振选择','Choose material, cut and polarization')}</option>
+            {Object.keys(cards).length?<select value={medium} required onChange={e=>chooseMedium(e.target.value)}>
+              {!separate&&<option value="">{ui('按材料、切向和偏振选择','Choose material, cut and polarization')}</option>}
               {Object.keys(cards).map(name=><option key={name} value={name}>{name}</option>)}
             </select>:<input type="text" required value={medium} placeholder={ui('填写已安装介质卡名','Installed card name')} onChange={e=>setMedium(e.target.value)}/>}
           </label>
@@ -117,12 +126,18 @@ export default function ChainOscillator({caseId,graph,selected,busy,onApply,onCa
             </select>
           </label>
         </div>
+        <div className="osc-grid">
+          <label>{ui('泵浦波长 / nm','Pump wavelength / nm')}
+            <input type="number" min="0" step="any" required value={pumpWave??''} onChange={e=>setPump(e.target.value)}/>
+          </label>
+          <label>{ui('腔内信号波长 / nm','Cavity wavelength / nm')}
+            <input type="number" min="0" step="any" required readOnly={Boolean(choice)} value={wave??''} onChange={e=>setSignal(e.target.value)}/>
+          </label>
+        </div>
         {card&&<p>{ui('介质卡参考值','Card reference')} · {card.pump_nm} → {card.signal_nm} nm · n {card.crystal_index}
-          {choice?<> · {ui('计算使用原腔波长和折射率，请核对差异。','Check against the retained cavity wavelength and index.')}</>:
-            <> · {ui('新腔采用该卡的信号波长与折射率。','The new cavity uses this card’s signal wavelength and index.')}</>}</p>}
+          {choice&&<> · {ui('沿用原腔波长和折射率。','Retains the cavity wavelength and index.')}</>}</p>}
         {invalidWave&&<p role="alert">{ui('该热模型要求腔波长大于泵浦波长。请核对介质卡或原腔。','The cavity wavelength must exceed the pump wavelength. Check the medium and layout.')}</p>}
-        <p>{ui('请核对工况。预填值来自方法默认设置，泵浦工况需单独给定。','Check the method defaults. Pump conditions are independent inputs.')}
-          {operation==='passive_q'&&ui('吸收体按方法默认值，可在热腔属性修改。','Absorber defaults can be edited in the thermal stage.')}</p>
+        {operation==='passive_q'&&<p>{ui('吸收体按方法默认值，可在热腔属性修改。','Absorber defaults can be edited in the thermal stage.')}</p>}
         <div className="osc-grid">
           {['pump_powers_w','pump_radius_mm','output_transmission','roundtrip_passive_loss'].map(row)}
           {operation==='active_q'&&row('repetition_rate_hz')}

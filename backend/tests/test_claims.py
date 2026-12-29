@@ -49,3 +49,54 @@ def test_never_mix_channel_and_energy_from_distinct_observations():
         raw = dict(status="completed", summary=f"Channel {channel} energy is 2 nJ", evidence_tool_call_ids=[1])
         assert validate_finish(raw, {1: "completed"}, tools={1: "run_system_chain"},
                                quantities={1: values}).status == status
+
+
+def test_unsupported_next_step_does_not_hide_separately_supported_results():
+    result = report("Channel blue energy 9 nJ", findings=["Peak power 3 W."],
+                    next_steps=["Output power 34 W.", "Check the receiver."])
+    assert result.status == "partial"
+    assert "未经验证" in result.summary and "9 nJ" in result.summary
+    assert result.findings == ["Peak power 3 W."] and result.next_steps == ["Check the receiver."]
+
+
+def test_mixed_report_keeps_independent_claims_but_never_detaches_a_table_cell():
+    result = report("完成了计算。平均功率 34 W。仍需复核。\n\n"
+                    "| Channel | Peak |\n|---|---|\n| red | 34 W |\n| unknown | 3 W |\n\n"
+                    "Channel blue energy 9 nJ. Output power 99 W.")
+    assert result.status == "partial"
+    assert all(s in result.summary for s in ("完成了计算", "仍需复核", "9 nJ", "未经验证"))
+    assert all(s not in result.summary for s in ("34 W", "99 W", "unknown", "3 W", "|"))
+
+
+def test_partial_diagnostic_cannot_supply_an_unverified_measurement_or_complete_a_task():
+    raw = dict(status="completed", summary="Checked the beam. Peak power 3 W.", diagnostic_tool_call_ids=[7])
+    result = validate_finish(raw, {7: "partial"}, tools={7: "run_system_chain"},
+                             quantities={7: tuple(_reported_quantities({"peak_power_w": 3.}))})
+    assert result.status == "partial" and result.diagnostic_tool_call_ids == [7]
+    assert result.evidence_tool_call_ids == [] and "3 W" not in result.summary
+    assert "Checked the beam." in result.summary
+    for recorded in ({}, {7: "completed"}, {7: "running"}):
+        with pytest.raises(ValueError):
+            validate_finish(raw, recorded)
+
+
+def test_frozen_study_observables_and_field_snapshot_remain_distinct():
+    row = dict(publishable=True, converged=True, heat_w=4., absorbed_w=11., pulse_energy_mj=.7)
+    window = {"channels": [{"uid": "blue", "wavelength_nm": 445., "window_energy_j": .0004}]}
+    study = dict(uid="source", study_run_id=17, status="completed", rows=[row], output_window=window)
+    field = dict(uid="t", channel_uid="blue", wavelength_nm=445., field={"power_w": 14.})
+    record = dict(chain_id=6, nodes=[dict(uid="source", study_run_id=17, status="completed")],
+                  spatial=dict(status="completed", grid_convergence={"passed": True}, receivers=[field]),
+                  design_proofs={"studies": [study]})
+
+    def check(text):
+        return validate_finish(dict(status="completed", summary=text, evidence_tool_call_ids=[4]),
+                               {4: "completed"}, tools={4: "run_system_chain"},
+                               quantities={4: tuple(_reported_quantities(record))}).status
+
+    for text in ("热负荷 4 W，吸收 11 W", "脉冲能量 700 µJ", "Channel blue energy 400 µJ", "空间场功率 14 W"):
+        assert check(text) == "completed"
+    for text in ("输出功率 4 W", "热负荷 11 W", "输出峰值 14 W", "Channel red energy 400 µJ"):
+        assert check(text) == "partial"
+    study["study_run_id"] = 18
+    assert check("热负荷 4 W") == "partial"

@@ -30,10 +30,14 @@ import OpticalElementFields from './OpticalElementFields';
 import SystemBeamFields from './SystemBeamFields';
 import {emittingSource, isSourceActive, mainBeamStatus, setMainSource, unspecifiedSource} from './mainBeamSource';
 import ScrubNumber from './ScrubNumber';
+import {isAirGap} from './opticPrescription.js';
 import OpticCatalogPalette from './OpticCatalogPalette';
+import CustomSourceForm from './CustomSourceForm';
+import {placeSource, changeMainBeam} from './sourcePlacement';
 import {
   appendElementGroup,
   attachFrontPumpArm,
+  benchSourceOptions,
   canBypassElement,
   duplicateOptic,
   firstElementShiftControl,
@@ -43,11 +47,11 @@ import {
   toggleElementBypass,
 } from './benchPresets';
 import { useBeamReadings } from './useBeamReadings';
-import { ElementPowerReading } from './PathPower';
+import { ElementPowerReading, Quantity } from './PathPower';
 import RegisteredSections from './RegisteredSections';
 import {SharedMediumReadings} from './SharedMediumIndices';
 import {actionLabel,mirrorAction} from './sharedInteractions.js';
-import { adjustableGap, appendOptic, benchLayout, freeSpace, incidentControl, insertOptic, moveAlongAxis, moveIncidentElement, newIncidentPath, observationControl, positionControl, savedPreview, starterProject, withElementParameter } from './benchGeometry';
+import { adjustableGap, placeOnBench, benchLayout, freeSpace, incidentControl, insertOptic, moveAlongAxis, moveIncidentElement, observationControl, positionControl, savedPreview, starterProject, withElementParameter } from './benchGeometry';
 import { useBenchPreview } from './useBenchPreview';
 import { createBenchLayoutSelector } from './benchSolverLayout';
 import { equalValues } from './projectDraft';
@@ -175,13 +179,14 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const [insertKind, setInsertKind] = useState('lens');
   const [scanOpen,setScanOpen]=useState(false);
   const [paletteOpen,setPaletteOpen]=useState(false);
+  const [sourceJoin,setSourceJoin]=useState(null);
   const paletteDrawerRef = useRef(null);
   const closeBenchTools = () => {
     for (const tool of panel.current?.querySelectorAll('details.bench-tool[open]') || []) {
       tool.open = false;
     }
   };
-  const togglePalette = nextOpen => {
+  const togglePalette = (nextOpen,sourceOnly=false,join=null) => {
     const target = typeof nextOpen === 'boolean' ? nextOpen : !paletteOpen;
     if (target) {
       if (networkView) setRepresentation('path');
@@ -190,7 +195,8 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       closeBenchTools();
       requestAnimationFrame(() => paletteDrawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
     }
-    setPaletteOpen(target);
+    setSourceJoin(join);
+    setPaletteOpen(target && sourceOnly ? 'source' : target);
   };
   const toggleScan = nextOpen => {
     if (!draft.system.elements.length) {
@@ -208,15 +214,9 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   };
   const [launchFit,setLaunchFit] = useState(null);
   const savedSourceRef = useRef(null);
-  const ensureEmitting = nextProject => {
-    if (nextProject.system.mode === 'single_pass' && !isSourceActive(nextProject.system)) {
-      const lit = savedSourceRef.current || emittingSource();
-      return { ...nextProject, system: setMainSource({ ...nextProject.system, wavelength_nm: nextProject.system.wavelength_nm ?? 1064 }, lit) };
-    }
-    return nextProject;
-  };
   const sourceOn = isSourceActive(draft.system);
-  const toggleSourcePower = () => {
+  const sourceOptions = benchSourceOptions(draft);
+  const toggleSourcePower = event => {
     if (cavity) return;
     if (sourceOn) {
       if (draft.system.source) savedSourceRef.current = draft.system.source;
@@ -229,9 +229,20 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
         });
       }
       onEdit({ ...draft, system: setMainSource(draft.system, unspecifiedSource()) });
+    } else if (savedSourceRef.current) {
+      onEdit({ ...draft, system: setMainSource(draft.system, savedSourceRef.current) });
+    } else if (sourceOptions.allowPrimary) {
+      togglePalette(true,true);
     } else {
-      const restored = savedSourceRef.current || emittingSource();
-      onEdit({ ...draft, system: setMainSource({ ...draft.system, wavelength_nm: draft.system.wavelength_nm ?? 1064 }, restored) });
+      // An existing power budget may hold measured data. Complete this source
+      // in place instead of replacing its power or inferring its wavelength.
+      setInspectArm(false);
+      setPlotTarget({kind:'source',reveal:true});
+      inspector.open(event.currentTarget);
+      requestAnimationFrame(()=>{
+        const fields=panel.current?.querySelector('.bench-source');
+        if (fields) { fields.open=true; fields.querySelector('input')?.focus(); }
+      });
     }
   };
   useEffect(() => {
@@ -260,15 +271,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
     setPlotTarget({kind:'optic',reveal});
   };
   const selectProbe=uid=>{setPlaneUid(uid);setPlotTarget({kind:'probe',reveal:true});};
-  const addPath=(targetUid,open)=>{
-    const path=newIncidentPath(draft,targetUid);
-    if(!path)return;
-    onEdit({...draft,incident_paths:[...(draft.incident_paths||[]),path]});
-    setPathUid(path.uid);setArmKey(null);
-    setInspectArm(open);
-    if (open) setPlotTarget({kind:'optic',reveal:true});
-    setOpenRequest(open ? {uid:path.uid} : null);
-  };
+  const addPath=targetUid=>togglePalette(true,true,targetUid);
   const selected = positions.find(p => rowKey(p) === selection) || positions[0];
   const control = viewingArm ? (armRow && incidentControl(activeRoute,armRow.index)) : (selected && positionControl(draft, selected.index, positions));
   const selectedKey=viewingArm ? armKey : selected && rowKey(selected);
@@ -476,8 +479,8 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const beamName = viewingArm ? activeRoute.path.name : (cavity ? ui('腔模','Cavity mode') : ui('主光束','Main beam'));
   const wavelength = viewingArm ? activeRoute.path.wavelength_nm : draft.system.wavelength_nm;
   const hasPupil=draft.system.elements.some(el=>el.clear_aperture) || activeRoute?.path.elements?.some(el=>el.clear_aperture);
-  const insert = (gap=selected,kind=insertKind,depth,incidence) => {
-    const optic=benchCatalog[kind];
+  const insert = (gap=selected,kind=insertKind,depth,incidence,custom) => {
+    const optic=custom??benchCatalog[kind];
     const model=optic?.kind==='mirror'&&Number.isFinite(incidence)?{...optic,aoi_deg:incidence}:optic;
     const next = insertOptic(draft, gap.index,model,depth);
     if (next !== draft) {
@@ -531,26 +534,28 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   };
   const addPaletteItem = item => {
     if (!item || disabled) return;
-    if (item.action === 'activate_source') {
-      const base = draft.system.elements.length === 0
-        ? { ...draft, system: { ...draft.system, mode: 'single_pass', wavelength_nm: draft.system.wavelength_nm ?? 1064, elements: [freeSpace('自由传播', 120)] } }
-        : { ...draft, system: { ...draft.system, mode: 'single_pass', wavelength_nm: draft.system.wavelength_nm ?? 1064 } };
-      setInspectArm(false);
-      setOpenRequest(null);
-      onEdit({ ...base, system: setMainSource(base.system, emittingSource()) });
+    if (item.action === 'custom_source') {
+      if (!item.settings || (item.settings.main && !sourceOptions.allowPrimary)) return;
+      const result = placeSource(draft,item.settings);
+      if (!result) return;
+      onEdit(result.project);
+      if (result.pathUid) {
+        selectArm(result.pathUid,null,true);
+      } else {
+        savedSourceRef.current = null;
+        setInspectArm(false);
+        setOpenRequest(null);
+        setPlotTarget({kind:'source',reveal:true});
+      }
       setPaletteOpen(false);
       return;
     }
     if (item.action === 'attach_pump') {
-      const targetUid = (!viewingArm ? selected?.element?.uid : null) || draft.system.elements[0]?.uid || null;
-      const attached = attachFrontPumpArm(draft, targetUid);
+      if (!item.settings?.target_uid) return;
+      const attached = attachFrontPumpArm(draft, item.settings.target_uid, item.settings);
+      if (!attached.pathUid) return;
       onEdit(attached.project);
-      if (attached.pathUid) {
-        selectArm(attached.pathUid, null, true);
-      } else {
-        const firstPump = attached.project.incident_paths?.[0]?.uid;
-        if (firstPump) selectArm(firstPump, null, true);
-      }
+      selectArm(attached.pathUid, null, true);
       setPaletteOpen(false);
       return;
     }
@@ -577,7 +582,6 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       if (draft.system.elements.length === 0 && draft.system.mode === 'single_pass') {
         next = { ...next, system: { ...next.system, elements: [freeSpace('入射自由空间', 40), ...next.system.elements, freeSpace('出射自由空间', 80)] } };
       }
-      next = ensureEmitting(next);
       setInspectArm(false);
       setOpenRequest(null);
       onEdit(next);
@@ -586,12 +590,8 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
     }
     const spec = palettePrescription(item, benchCatalog);
     if (!spec) return;
-    let next = appendOptic(draft, spec);
-    const addedUid = next.system.elements.find(e => !draft.system.elements.some(old => old.uid === e.uid))?.uid;
-    if (draft.system.elements.length === 0 && draft.system.mode === 'single_pass' && !(spec.length_mm > 0)) {
-      next = { ...next, system: { ...next.system, elements: [freeSpace('入射自由空间', 50), ...next.system.elements, freeSpace('出射自由空间', 120)] } };
-    }
-    next = ensureEmitting(next);
+    const {project:next,uid:addedUid}=placeOnBench(draft,spec,{gap:isAirGap(spec)});
+    if(!addedUid)return;
     setInspectArm(false);
     setOpenRequest(null);
     select(addedUid);
@@ -603,6 +603,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const applyTemplate = tpl => {
     if (!tpl || disabled) return;
     const built = tpl.build();
+    savedSourceRef.current = null;
     setPlotTarget({kind:'optic',reveal:true});
     setInspectArm(false);
     setOpenRequest(null);
@@ -614,8 +615,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const insertSavedGroup = group => {
     if (!group?.elements?.length || disabled) return;
     setPlotTarget({kind:'optic',reveal:true});
-    let next = appendElementGroup(draft, group.elements);
-    next = ensureEmitting(next);
+    const next = appendElementGroup(draft, group.elements);
     setInspectArm(false);
     setOpenRequest(null);
     onEdit(next);
@@ -676,7 +676,9 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
     {!cavity && (source?.sagittal ? ` · T ${fmt(sourceRadius)} / S ${fmt(source.sagittal.radius_mm)} mm`
       : sourceRadius == null ? ui(' · 待补入射半径',' · Input radius missing') : ui(' · 入射半径 ',' · Input radius ')+fmt(sourceRadius)+' mm')}</summary>
     <fieldset className="bench-parameter-grid" disabled={disabled}>
-      <SystemBeamFields system={draft.system} prefix={ui('画布主光路 ','Main path ')} change={system=>onEdit({...draft,system})}/>
+      <SystemBeamFields system={draft.system} prefix={ui('画布主光路 ','Main path ')} change={system=>onEdit(changeMainBeam(draft,system))}/>
+      {!cavity && <Quantity label={ui('主光源功率 / W','Main source power / W')} value={draft.single_pass_power?.input_w}
+        change={input_w=>onEdit({...draft,single_pass_power:{wavelength_nm:draft.system.wavelength_nm,stages:[],...draft.single_pass_power,input_w}})}/>}
     </fieldset>
     {!cavity && !source && draft.system.input_curvature_mm == null && <p className="bench-hint">{ui('入射面按束腰计算。','The entrance plane is treated as a waist.')}</p>}
     {!cavity && source && [[t,'T'],[s,'S']].map(([axis,label])=>axis?.message &&
@@ -734,19 +736,16 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
         aria-label={conversationOpen?ui(`收起 ${assistantName} 对话`,`Close ${assistantName} chat`):ui(`打开 ${assistantName} 对话`,`Open ${assistantName} chat`)}>{assistantName}</button>}
       </div><div className="bench-actions">
       {networkView && <button type="button" className="btn btn-secondary" onClick={()=>{inspector.dismiss();setRepresentation('path');}}>{ui('← 返回顺序光路','← Back to path')}</button>}
-      {!networkView && positions.length>0 && <button type="button" className="btn btn-secondary bench-palette-toggle" aria-expanded={paletteOpen} disabled={disabled} onClick={()=>togglePalette()}>{ui('＋ 器件与模板','＋ Optics & Templates')}</button>}
+      {!networkView && positions.length>0 && <button type="button" className="btn btn-secondary bench-palette-toggle" aria-expanded={Boolean(paletteOpen)} disabled={disabled} onClick={()=>togglePalette()}>{ui('＋ 器件与模板','＋ Optics & Templates')}</button>}
       <BenchIcon icon="undo" label={ui('撤销','Undo')} onClick={onUndo} disabled={disabled || !canUndo}
         aria-keyshortcuts="Control+Z Meta+Z" title={[ui('撤销','Undo'),undoLabel,'(Ctrl / ⌘ Z)'].filter(Boolean).join(' ')}/>
       <BenchIcon icon="redo" label={ui('重做','Redo')} onClick={onRedo} disabled={disabled || !canRedo}
         aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" title={[ui('重做','Redo'),redoLabel,'(Ctrl / ⌘ Shift Z)'].filter(Boolean).join(' ')}/>
       {document.fullscreenEnabled && <BenchIcon icon={full?'restore':'expand'} onClick={fullscreen} label={full?ui('退出全屏','Exit full screen'):ui('全屏','Full screen')}/>}
       {positions.length>0 && <BenchTools>
-      {!networkView && positions.length > 0 && <button type="button" className="btn btn-secondary" disabled={disabled || routes.length >= 12} title={ui('在当前光路前端一键挂载 808 nm 泵浦源与耦合聚焦镜组','Attach an 808 nm front pump source & coupling lens')} onClick={() => {
-        const targetUid = selected?.element?.uid || draft.system.elements[0]?.uid || null;
-        const attached = attachFrontPumpArm(draft, targetUid);
-        onEdit(attached.project);
-        if (attached.pathUid) selectArm(attached.pathUid, null, true);
-      }}>{ui('＋ 泵浦耦合','＋ Pump Arm')}</button>}
+      {!networkView && <button type="button" className="btn btn-secondary"
+        disabled={disabled || (sourceOptions.pathLimit && !sourceOptions.allowPrimary)}
+        onClick={()=>togglePalette(true,true)}>{ui('＋ 添加光源','＋ Add light source')}</button>}
       <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} aria-expanded={scanOpen && positions.length > 0} onClick={()=>toggleScan()}>{ui('参数扫描','Scan')}</button>
         <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} title={ui('将当前实验台作为第 1 级，核对后创建并保存独立链路','Review this bench as Stage 1 before saving a new chain')} onClick={onPromote}>{ui('▶ 多级链路','▶ Multi-Stage')}</button>
       </BenchTools>}
@@ -801,14 +800,21 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
           <div className="draft-scan-title"><strong>{ui('光学器件库、整机模板与常用组合','Optical Devices, System Templates & Reusable Modules')}</strong></div>
           <button type="button" className="draft-scan-close" aria-label={ui('关闭器件库','Close catalog')} onClick={()=>setPaletteOpen(false)}>×</button>
         </header>
-        <OpticCatalogPalette
+        {paletteOpen==='source' ? <CustomSourceForm key={sourceJoin || 'main'} selected={sourceJoin || selected?.element.uid}
+          elements={draft.system.elements} preferBranch={Boolean(sourceJoin)} defaultWave={draft.system.wavelength_nm}
+          {...sourceOptions} disabled={disabled} onCancel={()=>setPaletteOpen(false)}
+          onAdd={settings=>addPaletteItem({action:'custom_source',settings})}/> : <OpticCatalogPalette
           mode="bench"
           disabled={disabled}
           currentElements={draft.system.elements}
+          wavelengthNm={draft.system.wavelength_nm}
+          presets={benchCatalog} models={catalog.models}
+          sourceTarget={selected?.element.uid}
+          {...sourceOptions}
           onSelectItem={addPaletteItem}
           onApplyTemplate={applyTemplate}
           onInsertCustomGroup={insertSavedGroup}
-        />
+        />}
       </section>
     )}
     {scanOpen && positions.length > 0 && <DraftScan key={JSON.stringify(draft.system.elements.map(e=>[e.uid,e.kind]))} caseId={caseId} catalog={catalog}
@@ -865,6 +871,9 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
           mode="bench"
           disabled={disabled}
           currentElements={draft.system.elements}
+          wavelengthNm={draft.system.wavelength_nm}
+          presets={benchCatalog} models={catalog.models}
+          {...sourceOptions}
           onSelectItem={addPaletteItem}
           onApplyTemplate={applyTemplate}
           onInsertCustomGroup={insertSavedGroup}
@@ -900,7 +909,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       <div id="current-optical-canvas" tabIndex={-1} role="group" aria-label={ui('光路图','Optical path plot')}>
       {spatial && <LabViewport project={draft} analysis={result||pendingProfile} stale={!!pendingProfile} selectedKey={tableKey}
         pathUid={activeRoute?.path.uid} onSelect={pickTableItem} {...labActions} onReturn={()=>setView('2d')}
-        placement={!disabled && !unapplied && positions.length<=78 ? {catalog:benchCatalog,positions,insert}:null}/>}
+        placement={!disabled && !unapplied && positions.length<=78 ? {catalog:benchCatalog,models:catalog.models,positions,insert}:null}/>}
       <div className="lab-plot-plane" hidden={spatial}>
       <div className="bench-plot-scroll"><BeamBenchPlot key={caseId} project={draft} positions={positions} activeIndex={viewingArm?null:selected?.index} onSelect={selectMain}
         onInspect={inspector.open} plotTarget={plotTarget} onSelectProbe={()=>setPlotTarget({kind:'probe',reveal:false})}
@@ -1033,15 +1042,11 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
             {selected.element.uid && (
               <button
                 type="button"
-                disabled={disabled || routes.length >= 12}
-                title={ui('在此元件处接入 808 nm 前端泵浦与聚焦耦合镜组','Attach 808 nm front pump + coupling lens here')}
-                onClick={() => {
-                  const attached = attachFrontPumpArm(draft, selected.element.uid);
-                  onEdit(attached.project);
-                  if (attached.pathUid) selectArm(attached.pathUid, null, true);
-                }}
+                disabled={disabled || (sourceOptions.pathLimit && !sourceOptions.allowPrimary)}
+                title={ui('选择光源接入位置','Choose where to launch the source')}
+                onClick={() => addPath(selected.element.uid)}
               >
-                {ui('＋ 泵浦/光束','＋ Pump')}
+                {ui('＋ 光源','＋ Source')}
               </button>
             )}
           </div>
@@ -1092,7 +1097,6 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
             )}
             {focusElement && <><ElementOrder project={draft} pathUid={ownerUid} index={viewingArm ? armRow.index : selected.index} disabled={disabled} onEdit={onEdit}/>
               <ElementRemoval project={draft} pathUid={ownerUid} index={viewingArm ? armRow.index : selected.index} unlocked={unlock} disabled={disabled} onEdit={onEdit}/></>}
-            {!viewingArm && selected.element.uid && <button type="button" className="btn btn-secondary btn-compact" disabled={disabled || routes.length>=12} onClick={()=>addPath(selected.element.uid,true)}>{ui('＋ 在此接入泵浦 / 外部光束','＋ Attach pump / beam here')}</button>}
             {stockObject?.category && <button type="button" className="bench-text-btn" disabled={disabled || Boolean(inventoryBlock)}
               onClick={()=>{inspector.dismiss();onPickStock(stockObject);}}>{ui('更换库存实物','Replace with stock item')}</button>}
             {viewingArm ? <button type="button" className="bench-text-btn" onClick={()=>{inspector.dismiss();setOpenRequest({uid:ownerUid,index:armRow?.index});}}>{ui('编辑支路参数 ↘','Edit branch ↘')}</button> :

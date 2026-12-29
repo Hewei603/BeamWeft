@@ -17,6 +17,37 @@ SPATIAL_SEARCH_ALIASES = {
 }
 
 
+def compact_stage_contract():
+    """Use the installed builder's vocabulary; the caller chooses the actual system."""
+    from ..physics.gain_medium import available_medium_presets
+    from ..physics.materials import load_materials
+    from .chain_builder import OSC, AMP, CONVERT, COMPRESS, DETECT, StagePump
+    return {
+        "save_system_chain": "Supply graph={title,wavelength_nm (signal),stages:[...]}. Optional parent_id alongside graph. Re-submit all stages in a revision, retaining stage uids. The compiler creates editable layouts, solver ports, physical links, field bindings and entrance/exit planes. This is an alternative to explicit nodes/edges.",
+        "stage": "Required type (keys below). Optional uid (short unique ASCII letter first), label, operation, inputs (solver options), elements (replace default train) or project (complete layout instead). Leave downstream wavelength_nm unset to inherit the actual incident channel.",
+        "elements": "Ordered optics, each {uid,name,kind}. space: length_mm, optional n, medium_role=gain|nonlinear for active media. lens: focal_mm. mirror: optional radius_mm (omit for flat), aoi_deg. Give real gaps as spaces. Leave elements unset for generated geometry.",
+        OSC: {
+            "operation": "cw | active_q | passive_q | injected (inputs.power_w) | ultrafast (inputs.energy_j,fwhm_fs). Injected and unspecified ultrafast layouts default to single_pass. Cavities default to standing_wave, ring requires suitable elements. stage.channel_uid names the cw, injected or ultrafast output (default fundamental). Q-switched output is fixed to fundamental.",
+            "thermal": "Default true for cavity. Default geometry includes gain. Optional gain_uid. inputs are thermal conditions directly, e.g. medium_preset, output_transmission, roundtrip_passive_loss, repetition_rate_hz, q_hold_open_ns, basis. Without pump use inputs.pump_powers_w (array), pump_nm, pump_radius_mm, absorption_fraction and stage.pump_row (zero based).",
+            "medium_preset": available_medium_presets(),
+            "pump": {
+                "required": [k for k,v in StagePump.model_fields.items() if v.is_required()],
+                "usage": "Optional stage.pump object for a real incident path into the hot cavity. power_w and circular waist radius_mm at source, target_n at pump wavelength in the gain, alpha_per_mm bulk intensity absorption. Optional elements ordered from source to gain, retained (power fractions in order, default lossless), entry/exit surface transmission, basis, m2 (default 1, otherwise supply equivalent_radius_basis). Propagates to gain midpoint for heat radius and binds actual absorption and power. Omit the four pump conditions from inputs.",
+            },
+        },
+        AMP: "operation cw or pulsed (default infer). passes 1..12, relay_focal_mm, gain_uid. inputs use cw_traveling_amplifier or frantz_nodvik_amplifier.",
+        CONVERT: {
+            "passive_channels": "For any waves traversing a crystal outside its interaction ports, specify crystal.spectator_index_model consistent with the material and polarization. Reuse only actual published channels. A projection replaces the incident channel with its two named components. Use inputs for the solver, not for optical geometry.",
+            "index_models": sorted(k for k in load_materials() if not k.startswith("_")),
+            "operation": "shg | sfg | dfg | opa | opo | raman | thg | 4hg. Specify explicitly. Optional stage.channel_uid names the generated output. OPO idler output is fixed to idler. Automatic crystal layout if elements omitted.",
+            "crystal": "stage.crystal fields: material, length_mm, effective_area_mm2 (power model), temperature_c, pm_type I|II, optional plane, angle_deg, phi_deg, poling_period_um, spectator_index_model. Phase matching computed if angle omitted. Raman requires raman_shift_cm1, gain_m_per_w, dephasing_time_ps and index_model or n_pump,n_stokes.",
+            "channels": "For mixing set first_channel (defaults to the preceding main output) and second_channel to distinct upstream channel names. wavelength_nm and second_nm must match their respective channels. channel_uid names the generated output. These are stage fields, not inputs. Preserve residual channels. seeds:[{uid,wavelength_nm,power_w}] only for distinct injected sources. Optional projection:{source,angle_deg,x_channel,y_channel}, drive_basis. inputs use nonlinear_waveform_cascade or nanosecond_opo_model.",
+        },
+        COMPRESS: "inputs use ultrafast_dispersion_compressor; distinguish its inputs.elements from layout elements.",
+        DETECT: "Reads the inherited channel at exit, or select channel_uid; optional inputs.spectral_transmission. monitor_only:true preserves all waveform channels onward. Default republishes selected channel only. Optional fiber or surface_load (requires republishing). Verify energy in receiver readout and radii in spatial.receivers separately, including grid convergence.",
+    }
+
+
 def spatial_chain_contract(studies):
     """Advertise the installed contracts used by the actual field dispatcher."""
     methods = {
@@ -63,6 +94,9 @@ class UpdateSystemChainLayout(StrictInput):
     node_uid: str = Field(min_length=1, max_length=64, description="Identity of one editable layout section in that system.")
     edits: list[LayoutParameter] = Field(min_length=1, max_length=32, description="Apply together before validation. To move an optic at fixed total length, give both compensating air distances.")
     keep_planes: list[str] = Field(default_factory=list, max_length=32, description="Observation-plane UIDs to retain at their original axial locations within this section. Bound depths are recomputed inside the same element.")
+    follow_exit_planes: list[str] = Field(default_factory=list, max_length=32, description=(
+        "Explicitly move specified existing exit references to the new section end after a length edit. "
+        "Only for reference planes that should move with the exit. Never use for a fixed detector."))
 
 
 def system_basis(record, *, run_id=None):
@@ -154,12 +188,25 @@ def update_chain_layout(db, case_id, request, registry):
 
     bounds, end = _element_bounds(project)
     keep = set(request.keep_planes)
+    follow = set(request.follow_exit_planes)
     planes = project["observation_planes"]
-    if keep - {plane["uid"] for plane in planes}:
-        raise ValueError("找不到需保持位置的观察面。")
+    if keep & follow:
+        raise ValueError("同一观察面不能同时固定位置和跟随出口。")
+    if (keep | follow) - {plane["uid"] for plane in planes}:
+        raise ValueError("找不到指定的观察面。")
     for plane in planes:
         previous = _plane_position(plane, old_bounds, old_end)
-        if plane["uid"] in keep:
+        if plane["uid"] in follow:
+            if old_end <= 0 or previous is None or not isclose(previous, old_end, rel_tol=0., abs_tol=1e-9):
+                raise ValueError(f"观察面 {plane['uid']} 原来不在区段出口。")
+            if plane["position_reference"] == "fixed_z":
+                plane["z_mm"] = end
+            else:
+                start, stop = bounds[plane["target_uid"]]
+                if not isclose(end, stop, rel_tol=0., abs_tol=1e-9):
+                    raise ValueError(f"观察面 {plane['uid']} 绑定的元件未延伸到出口。")
+                plane["depth_mm"] = stop - start
+        elif plane["uid"] in keep:
             if previous is None:
                 raise ValueError(f"观察面 {plane['uid']} 的原位置无效。")
             if plane["position_reference"] == "element_depth":
@@ -168,7 +215,8 @@ def update_chain_layout(db, case_id, request, registry):
             if (current := _plane_position(plane, bounds, end)) is None or not isclose(current, previous, rel_tol=0., abs_tol=1e-9):
                 raise ValueError(f"这组改动无法在同一定位段保留观察面 {plane['uid']}。")
         elif previous is not None and _plane_position(plane,bounds,end) is None:
-            raise ValueError(f"这组改动会使观察面 {plane['uid']} 失效。若位置固定，请用 keep_planes。")
+            raise ValueError(f"这组改动会使观察面 {plane['uid']} 失效。若该面随区段出口移动，请指定 follow_exit_planes。"
+                             "若位置固定，请补偿相邻间距并使用 keep_planes。")
     if graph == source["graph"]:
         raise ValueError("指定参数与现有整机完全一致。")
     return save_chain(db,case_id,ChainSubmission(graph=graph,parent_id=request.chain_id),registry=registry)

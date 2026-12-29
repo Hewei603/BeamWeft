@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chainPlacementTarget,placeChainOptic} from '../src/components/chainOpticalPlacement.js';
+import {chainPlacementTarget,placeChainBranch,placeChainOptic} from '../src/components/chainOpticalPlacement.js';
+import {chainOpticalInputRoles} from '../src/components/chainOpticalInputs.js';
 import {chainOpticalGeometry} from '../src/components/chainOpticalGeometry.js';
 import {benchLayout} from '../src/components/benchGeometry.js';
 
@@ -14,6 +15,60 @@ const layout=(uid,elements,options={})=>({uid,label:uid,kind:'layout',project:{
 }});
 const choose=(node,uid,path='primary')=>({node:node.uid,uid,path,kind:'element'});
 const graph=(nodes,additional={})=>({nodes,edges:[],physical_links:[],...additional});
+
+const launch={
+  target_uid:'L',wavelength_nm:915,power_w:6.25,length_mm:0,main:false,
+  source:{tangential:{radius_mm:.24,m2:1.9,wavefront:'waist'},sagittal:{radius_mm:.35,m2:3,wavefront:'waist'}},
+};
+
+test('a configured chain branch leaves the upstream field and existing pump branch untouched',()=>{
+  const prior={uid:'pump',target_uid:'L',through_uid:'L',elements:[],wavelength_nm:780};
+  const node=layout('stage',[{...lens,uid:'L'}],{incident_paths:[prior]});
+  const selected=choose(node,'L');
+  const result=placeChainBranch(node,selected,launch);
+  assert.equal(node.project.incident_paths.length,1);
+  assert.equal(result.project.system,node.project.system);
+  assert.equal(result.project.incident_paths[0],prior);
+  const arm=result.project.incident_paths[1];
+  assert.equal(arm.uid,result.selection.uid);
+  assert.equal(arm.uid,result.selection.path);
+  assert.equal(result.selection.kind,'source');
+  assert.equal(arm.target_uid,'L');
+  assert.equal(arm.through_uid,'L');
+  assert.deepEqual(arm.elements,[]);
+  assert.deepEqual(arm.tangential,launch.source.tangential);
+  assert.deepEqual(arm.sagittal,launch.source.sagittal);
+  assert.equal(arm.wavelength_nm,915);
+  assert.deepEqual(arm.power_budget,{wavelength_nm:915,input_w:{low:6.25},stages:[]});
+  const roles=chainOpticalInputRoles(graph([{...node,project:result.project}],{physical_links:[
+    {to:{node:node.uid,path_uid:'primary'}},{to:{node:node.uid,path_uid:'pump'}},
+  ]})).get(node.uid);
+  assert.ok(roles.has('primary')&&roles.has('pump'));
+  assert.equal(roles.has(arm.uid),false);
+});
+
+test('a branch launch with a gap leaves room for lenses and keeps the selected mirror port unresolved',()=>{
+  const node=layout('stage',[{...lens,uid:'L'},{...mirror,uid:'M'}]);
+  const placed=placeChainBranch(node,choose(node,'L'),{...launch,target_uid:'M',length_mm:120});
+  const arm=placed.project.incident_paths[0];
+  assert.equal(arm.target_uid,'M');
+  assert.deepEqual(arm.shared_interactions,{});
+  assert.equal(arm.elements[0].length_mm,120);
+  const next={...node,project:placed.project};
+  const inserted=placeChainOptic(graph([next]),next,choose(node,arm.elements[0].uid,arm.uid),lens);
+  assert.deepEqual(inserted.project.incident_paths[0].elements.map(item=>item.kind),['space','lens','space']);
+});
+
+test('branch placement refuses stale, nested, full and primary-replacement requests',()=>{
+  const node=layout('stage',[{...lens,uid:'L'}]);
+  const selected=choose(node,'L');
+  assert.equal(placeChainBranch(node,selected,{...launch,main:true}).reason,'noTarget');
+  assert.equal(placeChainBranch(node,selected,{...launch,target_uid:'removed'}).reason,'noTarget');
+  assert.equal(placeChainBranch(node,{...selected,path:'pump'},launch).reason,'noTarget');
+  assert.equal(placeChainBranch(node,{...selected,node:'other'},launch).reason,'noTarget');
+  const full={...node,project:{...node.project,incident_paths:Array.from({length:12},(_,i)=>({uid:String(i)}))}};
+  assert.equal(placeChainBranch(full,selected,launch).reason,'pathLimit');
+});
 
 test('midpoint placement uses existing air while the beamline and both station planes retain their lengths',()=>{
   const upstream=layout('entrance',[gap('upstream',50)],{observation_planes:[plane('exit','upstream',50)]});

@@ -3,6 +3,27 @@
   gap: .55rem;
 }
 
+.wb-workspace fieldset.optic-entry {
+  min-width:0; width:100%; margin:0; padding:.65rem; border:1px solid var(--ui-border);
+  border-radius:.55rem; color:var(--ui-text); background:var(--ui-surface);
+}
+.optic-entry legend { font-size:.86rem; font-weight:600; padding:0 .35rem; }
+.wb-workspace .optic-entry p { color:var(--ui-muted); font-size:.77rem; line-height:1.55; margin:0 0 .7rem; }
+.wb-workspace .optic-entry p[role=alert] { color:var(--ui-champagne); margin:.55rem 0; }
+.optic-entry-grid { display:grid; gap:.55rem; grid-template-columns:repeat(auto-fit,minmax(min(9.25rem,100%),1fr)); }
+.optic-entry-grid > div { min-width:0; }
+.wb-workspace .optic-entry-grid label { display:grid; gap:.18rem; color:var(--ui-text); font-size:.78rem; }
+.wb-workspace .optic-entry-grid input[type=text] {
+  min-width:0; width:100%; font-variant-numeric:tabular-nums; padding:.42rem .5rem; font-size:.84rem;
+  border:1px solid var(--ui-border); border-radius:.35rem; background:var(--ui-control); color:var(--ui-text);
+}
+.optic-entry-grid input::placeholder { color:var(--ui-muted); opacity:1; }
+.wb-workspace .optic-entry-grid input[aria-invalid=true] { border-color:var(--ui-champagne); }
+.wb-workspace .optic-entry-grid label.optic-entry-flat { display:flex; gap:.32rem; align-items:center; margin-top:.22rem; }
+.optic-entry-flat input { width:auto; }
+.optic-entry-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.45rem; margin-top:.85rem; }
+.optic-entry-actions button { font-size:.79rem; }
+
 .optic-palette-tabs {
   display: inline-flex;
   gap: 2px;

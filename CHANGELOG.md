@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0
+
+- Start with an empty bench, an independent pump or a custom source. Set the optics and their parameters individually. Inspect the layout in 3D and read beam sizes in 2D.
+- Edit a local model or trace a system through multiple stages. Check the channels feeding each conversion, the receiver plane and the calculation status before comparing outputs.
+- Follow Weft Agent's work in the conversation. Expand a reply to inspect the operations behind it, send a correction during a run, and reopen comparisons and reviews on the versions they evaluated.
+- Enable a local workspace for an individual project. Archive selected measurements, export a component library snapshot and save reports or calculation records alongside the project. Archived inputs travel with an exported project. The local folder binding stays on the original computer.
+- Pair the desktop release with Agent Toolkit 0.3.2. Both ship with the BeamWeft 2.0.0 engine.
+
 ## 1.9.9
 
 - Improve material dispersion derivatives and pulse amplification near a steep saturation front. Keep temperature limits visible when reusing compressor outputs in receivers, searches, reassessments, tolerances and exports. Temperatures at or below absolute zero cannot be used for material calculations.

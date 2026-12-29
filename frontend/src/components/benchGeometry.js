@@ -325,6 +325,22 @@ export function appendOptic(project, preset) {
   return {...project, system: {...project.system, elements}, parts};
 }
 
+// A free-standing mount needs travel on either side. Preserve existing positions,
+// any deliberate contact (zero gap), and all explicit cavity/group prescriptions.
+export function placeOnBench(project, spec, {gap=false}={}) {
+  const elements=project.system.elements;
+  const free=project.system.mode==='single_pass' && !gap;
+  const spaceBefore=free && (!elements.length || !adjustableGap(project,elements.length-1));
+  const reserve=80-elements.length;
+  let base=project;
+  if(spaceBefore && reserve>=2)base=appendOptic(base,freeSpace('入射自由空间',50));
+  let next=appendOptic(base,spec);
+  if(next===base)return {project,uid:null};
+  const uid=next.system.elements.find(e=>!base.system.elements.some(other=>other.uid===e.uid))?.uid;
+  if(free && next.system.elements.length<80)next=appendOptic(next,freeSpace('出射自由空间',elements.length?50:120));
+  return {project:next,uid};
+}
+
 export function insertNearOptic(project, index, preset, after) {
   const range = objectRange(project, index);
   const boundary = after ? range.last + 1 : range.first;

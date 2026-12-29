@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {launchSettings, mainBeamStatus, setMainSource, sourceFromScalars, systemForMode} from '../src/components/mainBeamSource.js';
+import {launchSettings, mainBeamStatus, setMainSource, sourceFromScalars, systemForMode, wavelengthControl} from '../src/components/mainBeamSource.js';
 import {emptyProject, starterProject} from '../src/components/benchGeometry.js';
+
+test('wavelength scrubbing preserves the valid launch range including extreme and fractional wavelengths', () => {
+  for (const nm of [0.00025, 13.5, 66, 550, 1550, 54000, 800000, 1000000]) {
+    const {min,max,step,range} = wavelengthControl(nm);
+    assert.ok(min > 0 && min <= nm && max >= nm);
+    assert.ok(range.lo > 0 && range.lo <= nm && range.hi >= nm && range.hi <= 1e6);
+    assert.ok(step > 0 && step <= nm/100);
+  }
+  assert.equal(wavelengthControl(null).max, 1e6);
+});
 
 test('a new source holds unknown propagation inputs while a legacy example preserves its declared waist', () => {
   const fresh = emptyProject().system;

@@ -1,7 +1,38 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {benchLayout, freeSpace, starterProject, insertOptic} from '../src/components/benchGeometry.js';
+import {benchLayout, emptyProject, freeSpace, starterProject, insertOptic, placeOnBench} from '../src/components/benchGeometry.js';
 import {benchScene,foldIncidence,labControls,labSegments,moveOnTable,placementZ,revisionOptics} from '../src/components/labScene.js';
+import {placeSource} from '../src/components/sourcePlacement.js';
+
+test('a modeled source has an emitter at the reference plane, measured inputs retain their reference plane',()=>{
+  const {project}=placeSource(emptyProject(),{wavelength_nm:645, power_w:.06,length_mm:60,
+    source:{tangential:{radius_mm:.4,m2:1,wavefront:'waist'}}});
+  const source=()=>benchScene(project).items.find(item=>item.kind==='source');
+  assert.equal(source().emitter,true);
+  assert.equal(source().z,0);
+  project.single_pass_power.input_w.basis='measured';
+  assert.equal(source().emitter,false);
+  assert.equal(source().z,0);
+});
+
+test('passive mounts stay dark and slide separately even with a depth-bound probe',()=>{
+  const one=placeOnBench(emptyProject(),{name:'front',kind:'lens',focal_mm:68});
+  const two=placeOnBench(one.project,{name:'cell',kind:'space',length_mm:12,n:1.47});
+  const three=placeOnBench(two.project,{name:'back',kind:'lens',focal_mm:-30});
+  const project={...three.project,observation_planes:[{uid:'section',target_uid:two.uid,depth_mm:5}]};
+  const scene=benchScene(project);
+  assert.equal(scene.beams.length,0);
+  assert.equal(scene.items.some(i=>i.kind==='source'),false);
+  assert.equal(scene.items.find(i=>i.key==='main:'+two.uid).locked,false);
+  const controls=labControls(project,benchLayout(project));
+  for(const uid of [one.uid,two.uid,three.uid])assert.ok(controls.get('main:'+uid));
+  const binding=controls.get('main:'+two.uid);
+  const after=benchScene(moveOnTable(project,binding,binding.control.value+15));
+  for(const item of scene.items){
+    const delta=['main:'+two.uid,'probe:section'].includes(item.key)?15:0;
+    assert.equal(after.items.find(i=>i.key===item.key).z,item.z+delta);
+  }
+});
 
 test('a measured radius without a wavefront is one cross section, not a propagation',()=>{
   const p=starterProject('single_pass');

@@ -25,6 +25,12 @@ from .nonlinear_power import coefficients, wavelengths
 from .scalar_field import edge_fraction
 
 
+class NonlinearFieldSamplingError(ValueError):
+    """The transverse grid failed its boundary or spatial bandwidth check."""
+
+    code = "nonlinear_field_sampling"
+
+
 def _crystal(model, refractive_indices):
     if isinstance(model, Mapping):
         model = SimpleNamespace(**model)
@@ -240,7 +246,7 @@ def propagate_field(model, fields, dx_mm, *, walkoff_xy_mrad=None, refractive_in
         photon_error = energy_error
 
     if edge_peak > .003 or spectrum_peak > .005:
-        raise ValueError("横向场抵达网格边缘或高频超出采样/近轴范围，请扩大视场并提高采样后复算。")
+        raise NonlinearFieldSamplingError("横向场抵达网格边缘或高频超出采样/近轴范围，请扩大视场并提高采样后复算。")
     if max(refinement, energy_error, photon_error) > .002:
         raise ValueError("横向非线性积分的轴向复算、能量收支或光子通量未通过，不能发布该场。")
     return {

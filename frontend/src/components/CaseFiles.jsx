@@ -9,6 +9,7 @@ export function FileUpload(props) {
 }
 
 function UploadQueue({caseId, onBusyChange, transfers, disabled = false, composer = false}) {
+  const {lang}=useLanguage();
   const input = useRef(null), folder = useRef(null), replaceInput = useRef(null), replacing = useRef(null);
   const [notice,setNotice] = useState('');
   const snapshot = useSyncExternalStore(transfers.subscribe,transfers.getSnapshot);
@@ -35,10 +36,10 @@ function UploadQueue({caseId, onBusyChange, transfers, disabled = false, compose
     <div className="action-row">
       <input ref={input} type="file" multiple hidden onChange={choose} />
       <button type="button" className="btn btn-secondary" disabled={locked} onClick={() => input.current.click()}>
-        {composer ? '＋ 资料 / 数据 / 图片' : '选择文件'}
+        {composer ? (lang==='en' ? '＋ Attach' : '＋ 附件') : (lang==='en' ? 'Choose files' : '选择文件')}
       </button>
       {!composer && <><input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={choose} />
-        <button type="button" className="btn btn-secondary" disabled={locked} onClick={() => folder.current.click()}>选择文件夹</button></>}
+        <button type="button" className="btn btn-secondary" disabled={locked} onClick={() => folder.current.click()}>{lang==='en' ? 'Choose a folder' : '选择文件夹'}</button></>}
     </div>
     {notice && <div role="status" className="field-note">{notice}</div>}
     {snapshot.warning && <div role="alert">{snapshot.warning}</div>}

@@ -1,4 +1,4 @@
-import {adjustableGap,appendOptic,benchLayout,hasEndMirrors,insertOptic,materialSpace} from './benchGeometry.js';
+import {adjustableGap,appendOptic,benchLayout,freeSpace,hasEndMirrors,insertOptic,materialSpace,newIncidentPath} from './benchGeometry.js';
 import {chainOpticalGeometry,chainReferencePlane} from './chainOpticalGeometry.js';
 
 export function chainPlacementTarget(node,selection){
@@ -19,6 +19,27 @@ export function chainPlacementTarget(node,selection){
 
 const failed=reason=>({reason});
 const locationMatches=(a,b)=>b.valid && Math.abs(a.z_mm-b.z_mm)<=1e-8+64*Number.EPSILON*Math.abs(a.z_mm);
+
+// This command adds a separate local launch. It must not replace a primary
+// field handed over by another stage or change an existing pump binding.
+export function placeChainBranch(node,selection,settings) {
+  if(node?.kind!=='layout'||selection?.node!==node.uid||selection.kind!=='element'||
+    (selection.path && selection.path!=='primary')||settings.main||
+    !node.project.system.elements.some(el=>el.uid && el.uid===selection.uid))return failed('noTarget');
+  const {project}=node;
+  if(project.incident_paths?.length>=12)return failed('pathLimit');
+  const {target_uid,wavelength_nm,power_w,length_mm,source}=settings;
+  const path=newIncidentPath(project,target_uid);
+  if(!path)return failed('noTarget');
+  // Keep the traditional launch at the element face when distance is zero.
+  // No loss rows are invented. Referencing the new gap from a power stage
+  // would also prevent the user from inserting the first lens into it.
+  const branch={...path,...source,wavelength_nm,
+    elements:length_mm>0?[freeSpace('自由传播',length_mm)]:[],
+    power_budget:{wavelength_nm,input_w:{low:power_w},stages:[]}};
+  return {project:{...project,incident_paths:[...(project.incident_paths||[]),branch]},
+    selection:{node:node.uid,kind:'source',path:path.uid,uid:path.uid}};
+}
 
 function hasSegmentConsumers(graph,node,target){
   const {gap,pathUid}=target;

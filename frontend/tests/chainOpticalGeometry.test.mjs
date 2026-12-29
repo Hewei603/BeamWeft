@@ -55,6 +55,45 @@ test('conversion metadata cannot register a different port, wavelength, study, o
   assert.equal(valid(),true);
 });
 
+test('a mixed exit registers the other residual wavelength only at a verified crystal outlet',()=>{
+  const generated=1/(1/750+1/1250);
+  const [source,study]=converter('mix',750,generated,{process:'sfg',first_nm:750,second_nm:1250},['a','b','sum']);
+  const connect=(wave,plane='out',calc=study,section=source)=>chainOpticalGeometry(graph([section,calc,layout('next',undefined,wave)],
+    [link(endpoint('mix',plane),endpoint('next','in'))])).links[0];
+  assert.equal(connect(1250).valid,true);
+  assert.equal(connect(1250).from.wavelength_nm,1250);
+  assert.equal(source.project.system.wavelength_nm,750);
+  assert.equal(connect(1250,'in').valid,false);
+  assert.equal(connect(1200).valid,false);
+  assert.equal(connect(1250,'out',{...study,crystal_field:{element_uid:'missing'}}).valid,false);
+  const stale=globalThis.structuredClone(source);
+  stale.project.system.elements[0].kind='thick_lens';
+  assert.equal(connect(1250,'out',study,stale).valid,false);
+  assert.equal(connect(1250,'out',study,{...source,stage_output:{...source.stage_output,wavelength_nm:460}}).valid,false);
+  for(const ports of [['a','a','sum'],['a','b','bogus'],['a','','sum'],['a','sum']]){
+    const calc={...study,inputs:{stages:[{...study.inputs.stages[0],ports}]}};
+    assert.equal(connect(1250,'out',calc).valid,false);
+  }
+});
+
+test('an OPO only registers its signal when output port, pump and idler agree',()=>{
+  const [source,study]=converter('opo',800,2400,{},['pump','signal','idler']);
+  const receiver=layout('next',undefined,1200);
+  const signal=()=>chainOpticalGeometry(graph([source,study,receiver],
+    [link(endpoint('opo','out'),endpoint('next','in'))])).links[0];
+  study.method='nanosecond_opo_model';
+  study.inputs={pump_nm:800,signal_nm:1200};
+  assert.equal(signal().valid,false);
+  source.stage_output.port='power_waveform';
+  assert.equal(signal().valid,true);
+  assert.equal(signal().from.wavelength_nm,1200);
+  source.stage_output.channel_uid='other';
+  assert.equal(signal().valid,false);
+  source.stage_output.channel_uid='idler';
+  study.inputs.pump_nm=950;
+  assert.equal(signal().valid,false);
+});
+
 test('reference-plane registration places every optical element in true mm, including negative-z pump optics',()=>{
   const oscillator=layout('osc',[mirror('rear'),space('rod',10),space('cavity',70),mirror('oc')],1064,
     [plane('front','rod',0),plane('output','cavity',70)]);

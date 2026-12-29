@@ -1,68 +1,73 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {useUiText} from '../LanguageContext';
-import {activityLabel, runOutcome} from './agentRunActivity.js';
-import TaskProgress from './TaskProgress';
+import {activityHighlights, executionTimeline, lastMilestone, runOutcome, stageLabel} from './agentRunActivity.js';
 
-function ExecutionSteps({task, stream, onRecord}) {
+function ExecutionSteps({rows, onRecord}) {
   const ui = useUiText();
-  const entries = stream?.entries || [];
-  const rows = entries.length ? entries.slice(-6) : (task.steps || []).slice(-6);
   const statuses = {
     completed: ui('已执行', 'Executed'), partial: ui('部分', 'Partial'),
     needs_input: ui('需输入', 'Input needed'), failed: ui('失败', 'Failed'),
-    cancelled: ui('已停止', 'Stopped'), running: ui('已开始', 'Started'),
+    cancelled: ui('已停止', 'Stopped'), running: ui('执行中', 'Running'),
   };
-  return <>
-    {!!rows.length && <ol className="agent-recent" aria-label={ui('最近的执行记录','Recent activity')}>
-      {rows.map((row, index) => {
-        const step = row.tool && task.steps?.findLast(s => s.title === row.tool);
-        const title = row.kind === 'tool' ? step?.label || row.tool
-          : row.kind === 'revision' ? ui('已保存光路', 'Saved layout') + ' #' + row.revision
-          : row.kind === 'chain' ? ui('已保存整机', 'Saved system') + ' #' + row.chain
-          : row.label || row.title;
-        const content = <><span>{title}</span>{row.status && <small>{statuses[row.status] || row.status}</small>}</>;
-        return <li key={row.call || 'event-' + index} data-state={row.status}>
-          {row.call ? <button type="button" title={ui('打开工具记录', 'Open tool record') + ' #' + row.call}
-            onClick={() => onRecord(row.call)}>{content}</button> : <div title={row.purpose || row.summary}>{content}</div>}
-        </li>;
-      })}
-    </ol>}
-    <button type="button" onClick={() => onRecord(null)}>{ui('完整执行记录', 'Full execution log')} ↗</button>
-  </>;
+  return <ol className="agent-recent" aria-label={ui('执行过程','Execution steps')}>
+    {rows.map(row => {
+      const title = stageLabel(row.tool, ui) || row.label || row.tool;
+      return <li key={row.call} data-state={row.status}>
+        <button type="button" title={ui('打开工具记录', 'Open tool record') + ' #' + row.call}
+          onClick={() => onRecord(row.call)}>
+          <span>{title} <span className="agent-run-id">#{row.call}</span>
+            {row.purpose && <span className="agent-step-purpose">{row.purpose}</span>}
+            {row.summary && row.summary !== row.purpose && <span className="agent-step-note">{row.summary}</span>}
+          </span>
+          <small>{statuses[row.status] || row.status}</small>
+        </button>
+      </li>;
+    })}
+  </ol>;
 }
 
-export default function AgentActivity({task, active, activity, stateText, stopping, stop, recheck, onResult, onRecord}) {
+export default function AgentActivity({task, active, activity, stateText, onRecord, onResult}) {
   const ui = useUiText();
-  const stream = activity?.runId === task.id ? activity : null;
-  const unknown = task.execution_owner_state === 'unverified';
+  const [expanded, setExpanded] = useState(false);
+  const stream = active && activity?.runId === task.id ? activity : null;
+  const rows = executionTimeline(task,stream);
   const outcome = runOutcome(task);
-  const state = stateText(outcome, ui);
-  const headline = active && !unknown && outcome !== 'stopping' ? activityLabel(task, stream, ui) : state;
-  const purpose = task.steps?.at(-1)?.purpose;
-  return <section className="wb-progress agent-activity" aria-label={ui('最近任务', 'Latest run')} data-outcome={outcome}>
-    <div className="agent-task-row">
-      <details>
-        <summary title={state}>
-          <span className="agent-run-id">#{task.id}</span>
-          <span role="status">{headline}</span>
-        </summary>
-        {task.model_basis?.revision_id && <p>{ui('任务输入 · 光路 #','Task input · Layout #')}{task.model_basis.revision_id}</p>}
-        {task.model_basis?.chain_id && <p>{ui('任务输入 · 整机 #','Task input · System #')}{task.model_basis.chain_id}</p>}
-        {active && purpose && <p>{purpose}</p>}
-        <ExecutionSteps task={task} stream={stream} onRecord={onRecord}/>
-      </details>
-      <div className="agent-task-actions">
-        {unknown && <button type="button" onClick={recheck}>{ui('重新检查状态','Check status again')}</button>}
-        {active ? <button type="button" disabled={stopping || task.stop_pending} onClick={stop}>
-          {stopping ? ui('正在请求停止…','Requesting stop…') : task.stop_pending ? ui('等待结束','Finishing')
-            : unknown ? ui('结束任务 #','End task #')+task.id : ui('请求停止','Request stop')}
-        </button> : <button type="button" onClick={onResult}>
-          {['cancelled','failed'].includes(outcome) ? ui('查看与继续', 'Review & resume') : ui('查看结果', 'View result')} ↗
-        </button>}
-      </div>
-    </div>
-    {active && <TaskProgress task={task}/>}
-    {task.stop_pending && <p>{ui('等待当前调用结束。已保存的结果会保留，结束后可发送下一轮。','Waiting for the current call to finish. Saved results are retained. Send a new run once it finishes.')}</p>}
-    {unknown && <p>{ui('先检查原执行窗口。结束该编号会保留已存结果。','Check the original execution window first. Ending this run retains its saved results.')}</p>}
+  const working = active && ['pending','running'].includes(outcome);
+  const last = rows.at(-1);
+  const purpose = !task.latest_steering_step || last?.stepIndex >= task.latest_steering_step ? last?.purpose : null;
+  const busy = last?.status === 'running';
+  const finish = stream?.last?.tool === 'finish' || task.steps?.at(-1)?.title === 'finish';
+  const headline = working ? finish ? ui('整理结果', 'Preparing answer') : busy
+    ? stageLabel(last.tool,ui) || last.label || ui('执行中','Running')
+    : rows.length ? ui('处理中','Working') : ui('读取工程','Reading project')
+    : stateText(outcome,ui);
+  const highlights = activityHighlights(rows,task.latest_steering_step);
+  const milestone = working && lastMilestone(task);
+  return <section className="wb-progress agent-activity" aria-label={ui('任务','Run')+' #'+task.id} data-outcome={outcome}>
+    <details onToggle={event=>setExpanded(event.currentTarget.open)}>
+      <summary>
+        {working && <i className="agent-busy" aria-hidden="true"/>}
+        <span role={active ? 'status' : undefined}>{headline}</span>
+        {!!rows.length && <span className="agent-count">{rows.length} {ui('项操作','actions')}</span>}
+        <span className="agent-run-id">#{task.id}</span>
+      </summary>
+      {expanded && <>
+        {task.model_basis?.revision_id && <p>{ui('输入光路 #','Layout input #')}{task.model_basis.revision_id}</p>}
+        {task.model_basis?.chain_id && <p>{ui('输入整机 #','System input #')}{task.model_basis.chain_id}</p>}
+        <ExecutionSteps rows={rows} onRecord={onRecord}/>
+        <button type="button" onClick={()=>onRecord(null)}>{ui('完整执行记录', 'Full execution log')} ↗</button>
+      </>}
+    </details>
+    {working && !finish && !expanded && purpose && <p className="agent-update">{purpose}</p>}
+    {!expanded && !!highlights.length && <div className="agent-checkpoints">
+      {highlights.map(row=><button type="button" key={row.call} onClick={()=>onRecord(row.call)}>
+        {stageLabel(row.tool,ui)}{row.status === 'failed' && ui('失败',' failed')} ↗
+      </button>)}
+    </div>}
+    {!expanded && milestone && !highlights.length && <button type="button" className="agent-milestone"
+      onClick={()=>onRecord(milestone.tool_call_id ?? null)}>
+      <strong>{stageLabel(milestone.title, ui)} ↗</strong><span>{milestone.summary}</span>
+    </button>}
+    {onResult && <button type="button" onClick={onResult}>{ui('查看与继续','Review & resume')} ↗</button>}
   </section>;
 }

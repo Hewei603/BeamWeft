@@ -1,6 +1,7 @@
 """Task workbench: submit, inspect, stop and continue through ordinary replies."""
 import asyncio
 import json
+from contextlib import nullcontext
 from hashlib import sha256
 from threading import Lock
 from tempfile import SpooledTemporaryFile
@@ -68,6 +69,8 @@ from ..workbench.measured_launch import MeasuredLaunch, bind_measured_launch
 from ..workbench.analyses import run_scan, scans_for_revision
 from ..workbench.station_outputs import with_station_links
 from .cases import draft_scope, get_case_or_404
+from .research_workspace import local_workspace_request
+from ..workbench.research_workspace import workspace_enabled
 from .scientific_json import scientific_json
 
 router = APIRouter()
@@ -1005,7 +1008,21 @@ def recover(db, case_id, task_id=None):
     return reconcile(db, case_id, "workbench", task_id)
 
 
-def task_json(task, include_tools=True, receipt_basis=None, ownership=None, model_outputs=None):
+def _steering_steps(db, case_id, task_ids):
+    """Read acknowledgement boundaries in one batch, independent of chat pagination."""
+    if not task_ids:
+        return {}
+    meta = AgentChatMessage.metadata_json
+    run = meta["workbench_run_id"].as_integer()
+    step = meta["step_index"].as_integer()
+    rows = db.query(run, func.max(step)).select_from(AgentChatMessage).join(AgentChatSession).filter(
+        AgentChatSession.case_id == case_id, AgentChatMessage.role == "user",
+        meta["steering"].as_string() == "delivered", run.in_(task_ids)).group_by(run).all()
+    return {task_id: index for task_id, index in rows if index}
+
+
+def task_json(task, include_tools=True, receipt_basis=None, ownership=None, model_outputs=None,
+              step_receipts=None, latest_steering_step=None):
     artifact = task.final_content
     if artifact is not None and artifact.case_id != task.case_id:
         artifact = None
@@ -1036,7 +1053,11 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
             if "tool_access" in request:
                 request_refs["tool_access"] = request["tool_access"]
             execution_receipt = execution_receipt or (receipt.output_json or {}).get("continuation")
+    by_step = {c.step_id: {"tool_call_id": c.id, "tool_status": c.status}
+               for c in task.tool_calls if getattr(c, "step_id", None)} if include_tools else (step_receipts or {})
+    indexes = {getattr(s, "id", None): getattr(s, "step_index", None) for s in task.steps} if include_tools else {}
     return {"id": task.id, "goal": task.goal, "status": task.status, "created_at": task.created_at.isoformat() if task.created_at else None,
+            **({"latest_steering_step": latest_steering_step} if latest_steering_step else {}),
             "model_basis": original, "result_model": payload.get("result_model"),
             **(model_outputs or {}),
             **({"agent_profile": profile} if profile else {}),
@@ -1050,8 +1071,11 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
             **({"execution_owner_state":ownership} if ownership and task.status in {"pending","running"} else {}),
             "tools_loaded": include_tools,
             "result": result, "result_origin":origin,
-            "steps": [{"title": s.title, "label": capability_title(s.title), "status": s.status, "purpose": s.rationale, "summary": s.result_summary} for s in task.steps],
-            "tools": [{"id": c.id, "name": c.tool_name, "label": capability_title(c.tool_name), "status": c.status, "input": c.input_json,
+            "steps": [{"step_index": getattr(s, "step_index", None),
+                       "title": s.title, "label": capability_title(s.title), "status": s.status, "purpose": s.rationale,
+                       "summary": s.result_summary, **by_step.get(getattr(s, "id", None), {})} for s in task.steps],
+            "tools": [{"id": c.id, "step_index": indexes.get(getattr(c, "step_id", None)),
+                       "name": c.tool_name, "label": capability_title(c.tool_name), "status": c.status, "input": c.input_json,
                        "output": c.output_json, "error": c.error_message, "latency_ms": c.latency_ms}
                       for c in sorted(task.tool_calls, key=lambda c: c.id) if c.tool_name != "workbench_request"] if include_tools else []}
 
@@ -1103,6 +1127,10 @@ def get_workbench(case_id: int, request: Request, include_capabilities: bool = T
     conversation = _conversation_page(db, case, message_limit)
     tasks = (db.query(AgentTask).options(selectinload(AgentTask.steps), selectinload(AgentTask.final_content))
              .filter_by(case_id=case_id, mode="workbench").order_by(AgentTask.id.desc()).limit(25).all())
+    steering_steps = _steering_steps(db, case_id, [task.id for task in tasks])
+    step_receipts = {step_id: {"tool_call_id": call_id, "tool_status": state}
+                     for step_id, call_id, state in db.query(AgentToolCall.step_id, AgentToolCall.id, AgentToolCall.status)
+                     .filter(AgentToolCall.task_id.in_([task.id for task in tasks]), AgentToolCall.step_id.isnot(None))}
     latest_basis = None
     if not include_latest_tools and tasks and not tasks[0].final_content_id:
         latest_basis = db.query(AgentToolCall.input_json["model_basis"]).filter_by(
@@ -1118,7 +1146,9 @@ def get_workbench(case_id: int, request: Request, include_capabilities: bool = T
             **({"canvas_run": older_design} if older_design else {}),
             **({"canvas_models": choices} if no_main else {}),
             "runs": [task_json(task, include_tools=(index == 0 and include_latest_tools),receipt_basis=latest_basis if index==0 else None,
-                               ownership=owners.get(task.id), model_outputs=outputs.get(task.id)) for index, task in enumerate(tasks)],
+                               latest_steering_step=steering_steps.get(task.id),
+                               ownership=owners.get(task.id), model_outputs=outputs.get(task.id), step_receipts=step_receipts)
+                     for index, task in enumerate(tasks)],
             "workspace": workspace, "archive_index":{"count":count,"newest_id":newest},
             **({"capabilities": [{"name": name, "description": c["scope"], "title":c["title"]}
                                  for name,c in DIRECTORY.entries.items()]} if include_capabilities else {}),
@@ -1134,7 +1164,8 @@ def get_run(case_id: int, task_id: int, request: Request, db: Session = Depends(
     if not task or task.case_id != case_id or task.mode != "workbench":
         raise HTTPException(404, "任务不存在")
     outputs = editable_results(db, case_id, [task_id], follow_edits=True)
-    return scientific_json(request, task_json(task, ownership=owners.get(task_id), model_outputs=outputs.get(task_id)))
+    return scientific_json(request, task_json(task, ownership=owners.get(task_id), model_outputs=outputs.get(task_id),
+                                             latest_steering_step=_steering_steps(db, case_id, [task_id]).get(task_id)))
 
 
 @router.get("/{case_id}/workbench/runs/{task_id}/stream")
@@ -1166,7 +1197,7 @@ async def stream_run(case_id: int, task_id: int, request: Request, db: Session =
 
 
 @router.post("/{case_id}/workbench/runs", status_code=202)
-def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTasks,
+def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTasks, http_request: Request,
               db: Session = Depends(get_db), principal: Principal = Depends(get_current_principal)):
     case = get_case_or_404(case_id, db)
     assert_case_edit(db, case, principal)
@@ -1237,6 +1268,7 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
                                                "context_refs": refs}))
         lease = RunLease(db.get_bind())
         db.add(AgentToolCall(task_id=task.id, tool_name="workbench_request", input_json={"session_id": session.id, "model_basis":model_basis,
+                            **({"workspace":True} if local_workspace_request(http_request) and workspace_enabled(case) else {}),
                             **request.model_dump(include={"tool_access"}, exclude_none=True),
                             "execution_owner":lease.stamp, "context_chain_id":request.context_chain_id,
                             "attachment_ids": request.attachment_ids, "context_refs": refs,
@@ -1251,6 +1283,61 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
         run_progress.register(task.id, lease)
         background_tasks.add_task(lease.execute, service.execute_run, task.id)
         return {"task_id": task.id, "status": task.status, "model_basis":model_basis}
+
+
+class SteeringRequest(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    message: str = Field(min_length=1, max_length=2000)
+    client_id: str = Field(min_length=1, max_length=96, pattern=r"^[a-zA-Z0-9._:-]+$")
+
+
+@router.post("/{case_id}/workbench/runs/{task_id}/steer")
+def steer_run(case_id: int, task_id: int, request: SteeringRequest, db: Session = Depends(get_db),
+              principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    task = db.get(AgentTask, task_id)
+    if not task or task.case_id != case_id or task.mode != "workbench":
+        raise HTTPException(404, "任务不存在")
+    original = db.query(AgentToolCall.input_json).filter_by(task_id=task_id, tool_name="workbench_request").scalar() or {}
+    owner = original.get("principal") or {}
+    if (task.user_id != principal.user_id or owner.get("user_id") != principal.user_id or
+            (principal.user_id is None and owner.get("actor") != principal.actor)):
+        raise HTTPException(403, "仅任务发起者可以补充当前任务。")
+    text = request.message.strip()
+    if not text or "\x00" in text:
+        raise HTTPException(422, "请输入有效的补充内容。")
+    session_id = original.get("session_id")
+    if not db.query(AgentChatSession.id).filter_by(id=session_id, case_id=case_id).first():
+        raise HTTPException(409, "任务没有可用的对话。")
+    progress = run_progress.current(task_id)
+    # Serialize retries and the dispatch boundary. A retry after a lost HTTP
+    # response may recover its existing receipt even after the task has ended.
+    with progress.steering_gate if progress else nullcontext():
+        meta = AgentChatMessage.metadata_json
+        existing = db.query(AgentChatMessage).filter_by(session_id=session_id, role="user").filter(
+            meta["workbench_run_id"].as_integer() == task_id,
+            meta["client_id"].as_string() == request.client_id,
+            meta["steering"].as_string().in_(("queued", "delivered"))).first()
+        if existing:
+            if existing.content != text:
+                raise HTTPException(409, "这条补充的编号已用于其他内容。请重新提交。")
+            return {"task_id": task_id, "id": existing.id, "role": "user", "content": text,
+                    "metadata": existing.metadata_json}
+        if (not progress or progress.lease.stamp != original.get("execution_owner") or progress.closed
+                or progress.sealed or progress.stopped.is_set()
+                or db.query(AgentTask.status).filter_by(id=task_id).scalar() not in {"pending", "running"}):
+            raise HTTPException(409, "当前任务已收尾、停止或不在本机执行，请保留草稿并另行发送。")
+        if len(progress.steering) >= run_progress.MAX_STEERING:
+            raise HTTPException(409, "本次任务的补充已达上限，请保留草稿并在下一轮发送。")
+        metadata = {"workbench_run_id": task_id, "client_id": request.client_id, "steering": "queued"}
+        row = AgentChatMessage(session_id=session_id, role="user", content=text, metadata_json=metadata)
+        db.add(row)
+        db.flush()
+        message_id = row.id
+        db.commit()
+        progress.steering.append((message_id, text))
+    progress.send("steering", message_id=message_id, status="queued")
+    return {"task_id": task_id, "id": message_id, "role": "user", "content": text, "metadata": metadata}
 
 
 @router.post("/{case_id}/workbench/runs/{task_id}/stop")

@@ -68,6 +68,17 @@ def test_failed_and_partial_rows_offer_bounded_specific_diagnostics():
     assert any(a["actor"] == "Agent" for a in result["failure_handoff"]["next_steps"])
 
 
+def test_spatial_failure_survives_even_when_every_solver_node_finished():
+    payload = {"chain_id": 8, "id": 13, "nodes": [{"uid": "input", "status": "completed"}],
+               "spatial": {"issues": [{"uid": "aperture", "message": "请扩大采样范围。"}]}}
+    result = service.interrupted_result(task(call(4, "run_system_chain", payload, "partial")), LIMIT)
+    handoff = result["failure_handoff"]
+    assert "1/1" in handoff["progress_summary"]
+    assert "扩大采样范围" in handoff["progress_summary"]
+    assert result["diagnostic_tool_call_ids"] == [4]
+    assert "aperture" in handoff["diagnostics"][0]["summary"]
+
+
 @pytest.mark.parametrize(("cause", "state"), [(UNKNOWN_OWNER,"unverified"), (CANCELLED,"cancelled")])
 def test_pending_without_saved_output_never_claims_completion(cause, state):
     result = service.interrupted_result(task(call(8,"read_attachment",None,"running"),status=state),cause)

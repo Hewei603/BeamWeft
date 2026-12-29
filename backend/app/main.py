@@ -13,7 +13,7 @@ from .api import admin, agent, attachments, case_modules, cases, collaboration, 
 from .config import get_settings
 from .database import Base, engine, sync_additive_schema
 from .version import APP_NAME, APP_VERSION
-from .api import workbench
+from .api import research_workspace, workbench
 from .api import inventory_label
 from . import license_api
 from .api import desktop_documents
@@ -100,6 +100,7 @@ app.include_router(literature.router, prefix="/api/literature", tags=["literatur
 app.include_router(settings_api.router, prefix="/api/settings", tags=["settings"])
 app.include_router(design.router, prefix="/api/cases", tags=["design"])
 app.include_router(workbench.router, prefix="/api/cases", tags=["workbench"])
+app.include_router(research_workspace.router, prefix="/api/cases", tags=["workspace"])
 
 
 @app.get("/")

@@ -21,6 +21,9 @@ _MEAN = re.compile(r"\b(?:avg|average|mean)\b|平均|均值", re.I)
 _INPUT = re.compile(r"\bpump\b|\binput\b|泵浦|输入", re.I)
 _OUTPUT = re.compile(r"\boutput\b|输出|\bP_out\b", re.I)
 _MEASURED = re.compile(r"\bmeasured\b|实测|测得", re.I)
+_HEAT = re.compile(r"\bheat(?:ing)?\b|热负荷|沉积热|发热功率|热功率", re.I)
+_ABSORBED = re.compile(r"\babsorbed\b|吸收(?:功率|泵浦)?", re.I)
+_SNAPSHOT = re.compile(r"\bsnapshot\b|空间场|横向场|快照|复场积分", re.I)
 _FIELDS = {"output_w": "W", "output_power_w": "W", "cw_output_w": "W", "average_power_w": "average",
            "peak_output_w": "peak", "harmonic_output_w": "W", "outgoing_w": "W", "detected_w": "W",
            "peak_power_w": "peak", "window_mean_power_w": "window", "energy_j": "J",
@@ -34,6 +37,27 @@ class Context(NamedTuple):
     wavelength_nm: float | None = None
 
 
+def _study_quantities(receipt):
+    """Scope every additional scalar to a successful study in the cited chain."""
+    links = {(n.get("uid"), n.get("study_run_id")) for n in receipt["nodes"]
+             if n.get("status") == "completed" and n.get("study_run_id")}
+    for study in (receipt.get("design_proofs") or {}).get("studies", []):
+        if (study.get("uid"), study.get("study_run_id")) not in links or study.get("status") != "completed":
+            continue
+        for row in [study, *study.get("rows", [])]:
+            if row is not study and (row.get("publishable") is not True or row.get("converged") is not True):
+                continue
+            for name, kind, scale in (("absorbed_w", "absorbed", 1), ("heat_w", "heat", 1),
+                                      ("pulse_energy_mj", "J", 1e-3), ("pulse_energy_j", "J", 1)):
+                if type(row.get(name)) in (float, int):
+                    wave = row.get("wavelength_nm", study.get("wavelength_nm")) if kind == "J" else None
+                    yield kind, Context(name, "", study["uid"], wave), row[name] * scale
+            for channel in row.get("output_window", {}).get("channels", []):
+                if type(channel.get("window_energy_j")) in (float, int):
+                    yield "J", Context("window_energy_j", channel.get("uid") or study.get("channel_uid") or "",
+                                       study["uid"], channel.get("wavelength_nm", study.get("wavelength_nm"))), channel["window_energy_j"]
+
+
 def _reported_quantities(output, parent="", context=Context()):
     """Keep the channel, plane, wavelength and kind on the very same scalar."""
     if isinstance(output, list):
@@ -42,13 +66,31 @@ def _reported_quantities(output, parent="", context=Context()):
                 yield from _reported_quantities(value, parent, context)
     if not isinstance(output, dict):
         return
+    if not parent and "chain_id" in output and output.get("nodes"):
+        from .design_metrics import chain_metrics
+        metrics = output["metrics"] if output.get("reused_from") else chain_metrics(output)
+        for metric in metrics.values():
+            path = metric["path"]
+            if metric["unit"] == "J":
+                kind = "J"
+            elif metric["unit"] == "W" and "snapshot" in metric["quantity"].lower():
+                kind = "snapshot"
+            elif metric["unit"] == "W":
+                kind = ("peak" if "peak" in path else "window" if "window" in path else
+                        "average" if "average" in path else "W")
+            else:
+                continue
+            yield kind, Context(path, metric.get("channel_uid") or "", metric["node_uid"],
+                                metric.get("wavelength_nm")), metric["value"]
+        yield from _study_quantities(output)
+        return
     plane = output.get("location")
     wavelength = output.get("wavelength_nm", context.wavelength_nm)
     context = Context(str(output.get("port", context.port)), str(output.get("channel_uid", context.channel)),
                       str(plane.get("label", "")) if isinstance(plane, dict) else context.location,
                       wavelength if type(wavelength) in (int, float) else None)
     for key, value in output.items():
-        if key in {"inputs", "study_record", "system", "workbench_view", "original_input", "config", "samples"}:
+        if key in {"inputs", "study_record", "system", "workbench_view", "original_input", "config", "samples", "design_proofs"}:
             continue
         if type(value) in (int, float):
             if key in _FIELDS:
@@ -87,7 +129,8 @@ def _qualifier(pattern, label, tail):
 def _supported(match, label, tail, values, wavelength, calculated):
     text, unit = match.groups()
     if unit.endswith(("W", "J", "瓦", "焦耳")):
-        if not _OUTPUT.search(label) and (_INPUT.search(label) or _INPUT.match(tail.lstrip())):
+        if not (_OUTPUT.search(label) or _ABSORBED.search(label) or _HEAT.search(label)) and (
+                _INPUT.search(label) or _INPUT.match(tail.lstrip())):
             return True  # input specification, not a calculated output
         energy = unit.endswith(("J", "焦耳"))
         if not calculated and not (_POWER.search(label) or _ENERGY.search(label)):
@@ -100,6 +143,12 @@ def _supported(match, label, tail, values, wavelength, calculated):
             kinds = {"peak"}
         elif _MEAN.search(label):
             kinds = {"window"} if re.search(r"\bwindow\b|窗口", label, re.I) else {"average"}
+        elif _HEAT.search(label):
+            kinds = {"heat"}
+        elif _ABSORBED.search(label):
+            kinds = {"absorbed"}
+        elif _SNAPSHOT.search(label):
+            kinds = {"snapshot"}
         else:
             kinds = {"W", "peak", "average"}
     elif _WAIST.search(label):
@@ -127,6 +176,19 @@ def _supported(match, label, tail, values, wavelength, calculated):
         if _matches_quantity(text, unit, value):
             return True
     return False
+
+
+def supported_summary(text, supported):
+    """Keep independent statements. Never detach a table cell from its column heading."""
+    blocks = []
+    for block in re.split(r"\n\s*\n", text):
+        if supported(block):
+            blocks.append(block)
+        elif "|" not in block and "```" not in block:
+            sentences = re.split(r"(?<=。)|(?<=\.)[ \t]+|\n", block)
+            blocks.extend(s.strip() for s in sentences if s.strip() and supported(s))
+    kept = "\n\n".join(blocks).strip()
+    return kept if kept and supported(kept) else ""
 
 
 def _unsupported_quantity(statement, values, *, calculated=False):

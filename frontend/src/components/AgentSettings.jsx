@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getAgentSettings, saveAgentSettings, getCodexStatus, testCodexConnection, testApiConnection } from '../api/settings';
 import { useErrorText, useLanguage } from '../LanguageContext';
+import AgentAvatar from './AgentAvatar';
 
 const legacyCodexEfforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
@@ -13,11 +14,11 @@ export function AgentRunProfile({profile}) {
     {effort && <> · {t('agentSettings.codexReasoning')} {effort}</>}</p>;
 }
 
-export function AgentSettingsLauncher({children, className}) {
+export function AgentSettingsLauncher({children, className, label}) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
+    <button type="button" aria-label={label} aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
       {children || t('agentSettings.open')}
     </button>
     {open && createPortal(<AgentSettings onDismiss={() => setOpen(false)} />, document.body)}
@@ -156,7 +157,7 @@ export default function AgentSettings({onDismiss}) {
     <section id="agent-settings" tabIndex={-1} className="agent-settings" aria-labelledby="agent-settings-title">
       <div className="agent-settings-heading">
         <div>
-          <h2 id="agent-settings-title">{t('agentSettings.title')}</h2>
+          <h2 id="agent-settings-title"><AgentAvatar size={38}/> {t('agentSettings.title')}</h2>
           <p className="agent-settings-hint">{t(onDismiss ? 'agentSettings.newTaskScope' : 'agentSettings.description')}</p>
         </div>
         {config && (

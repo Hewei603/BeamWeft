@@ -1,3 +1,4 @@
+import {elementParameters} from './opticPrescription.js';
 import React from 'react';
 import RayMatrixFields from './RayMatrixFields';
 import DeviceParameters from './DeviceParameters';
@@ -68,22 +69,11 @@ const parameterEnglish = {
   gradient_per_mm: 'GRIN g / mm⁻¹',
 };
 
-function isDielectricPlateOrMedium(element) {
-  if (element?.kind !== 'space') return false;
-  if (element.brewster || (Number.isFinite(element.aoi_deg) && element.aoi_deg > 0)) return true;
-  if (element.medium_role) return true;
-  if (element.index_reference && element.index_reference.model !== 'air') return true;
-  return Number.isFinite(element.n) && element.n > 1;
-}
-
 export default function OpticalElementFields({catalog, element, wavelengthNm, materialReading, stockBound, frozenModel, change, locked = () => false, nameLabel = '元件名称', prefix = '', matrixPrefix = '', className, commitNumbers=false, onNumberNotice}) {
   const ui=useUiText();
   const device = installedDevice(catalog.devices, element.prescription);
   const aperture = element.clear_aperture;
-  const baseParameters = catalog.models[element.kind]?.parameters || [];
-  const parameterKeys = isDielectricPlateOrMedium(element) && !baseParameters.includes('aoi_deg')
-    ? [...baseParameters, 'aoi_deg']
-    : baseParameters;
+  const parameterKeys = elementParameters(element, catalog.models);
   return <div className="compact-fields">
     <label className="compact-text-row">
       <span>{ui('名称','Name')}</span>

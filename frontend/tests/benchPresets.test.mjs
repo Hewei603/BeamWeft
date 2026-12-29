@@ -7,6 +7,7 @@ import {
   SYSTEM_TEMPLATES,
   appendElementGroup,
   attachFrontPumpArm,
+  benchSourceOptions,
   canBypassElement,
   duplicateOptic,
   filterPaletteItems,
@@ -15,7 +16,7 @@ import {
   shiftFirstElementGap,
   toggleElementBypass,
 } from '../src/components/benchPresets.js';
-import { benchLayout } from '../src/components/benchGeometry.js';
+import { benchLayout, emptyProject, starterProject } from '../src/components/benchGeometry.js';
 import { emittingSource, isSourceActive, unspecifiedSource } from '../src/components/mainBeamSource.js';
 
 const ALLOWED_ELEMENT_KEYS = new Set([
@@ -83,6 +84,73 @@ test('emittingSource and isSourceActive distinguish live emitting beams from uns
   assert.equal(on.tangential.radius_mm, 0.4);
   assert.equal(on.tangential.m2, 1.1);
   assert.equal(on.tangential.wavefront, 'waist');
+});
+
+test('one light source serves lasers and pumps, with assemblies outside the initial selection', () => {
+  const initial = filterPaletteItems();
+  assert.equal(initial[0].action, 'custom_source');
+  assert.equal(PALETTE_ITEMS.filter(item => item.action === 'custom_source').length, 1);
+  assert.ok(!initial.some(item => ['attach_pump','insert_combo'].includes(item.action)));
+  for (const query of ['激光','泵浦','泵浦源','半导体激光器','LD','laser','pump','fiber']) {
+    assert.equal(filterPaletteItems(PALETTE_ITEMS,{query})[0]?.id, 'custom_source', query);
+  }
+  for (const item of initial) {
+    assert.doesNotMatch([item.zh,item.en,item.descZh,item.descEn].join(' '),
+      /\d+\s*(mm|nm)|默认|可调|可改|editable|default/i, item.id);
+  }
+  assert.ok(filterPaletteItems(PALETTE_ITEMS,{query:'望远镜'}).some(item=>item.id==='combo_telescope'));
+  assert.ok(!filterPaletteItems(PALETTE_ITEMS,{mode:'chain'}).some(item=>item.action));
+});
+
+test('geometrical models keep their material aliases without promising active effects', () => {
+  for (const [id,queries] of Object.entries({
+    gain_crystal:['Nd:YAG','Yb:YAG','Nd:YVO₄','Nd:YVO4'],
+    nonlinear_crystal:['LBO','BBO','KTP','KGW','拉曼晶体'],
+    plate:['熔石英','fused silica'],
+    q_switch:['KD*P','石英','普克尔盒'],
+    cryag:['Cr:YAG','饱和吸收体'],
+    pbs_waveplate:['偏振片','偏振分光棱镜','PBS'],
+    isolator:['TGG','磁光隔离器','Faraday'],
+  })) {
+    for (const query of queries) {
+      assert.ok(filterPaletteItems(PALETTE_ITEMS,{query}).some(item=>item.id===id), query);
+    }
+    const item=PALETTE_ITEMS.find(row=>row.id===id);
+    assert.equal(item.build().kind,'space');
+    if(item.category==='modulators')assert.match(item.descZh,/仅介质光程/);
+  }
+});
+
+test('primary source availability is independent of branch capacity and protects existing budgets', () => {
+  const project=emptyProject();
+  project.system.elements.push({name:'L',uid:'L',kind:'lens',focal_mm:65});
+  assert.deepEqual(benchSourceOptions(project),{allowPrimary:true,pathLimit:false});
+  const full={...project,incident_paths:Array.from({length:12},(_,i)=>({uid:String(i)}))};
+  assert.deepEqual(benchSourceOptions(full),{allowPrimary:true,pathLimit:true});
+  assert.equal(benchSourceOptions({...full,single_pass_power:{input_w:{low:2}}}).allowPrimary,false);
+  assert.equal(benchSourceOptions(starterProject('single_pass')).allowPrimary,false);
+  assert.equal(benchSourceOptions(starterProject('standing_wave')).allowPrimary,false);
+  assert.equal(attachFrontPumpArm(full,'L').project,full);
+});
+
+test('a configured pump assembly joins an existing path without creating a cavity or inventing indices', () => {
+  const empty=emptyProject();
+  assert.deepEqual(attachFrontPumpArm(empty),{project:empty,pathUid:null});
+  const host=SYSTEM_TEMPLATES.find(t=>t.id==='folded_thermal').build();
+  assert.equal(attachFrontPumpArm(host,'missing').project,host);
+  const settings={wavelength_nm:976.5,power_w:6.25,length_mm:21,focal_mm:47,after_mm:38,
+    source:{...emittingSource({radius_mm:.24,m2:1.9}),sagittal:emittingSource({radius_mm:.35,m2:3}).tangential}};
+  const {project,pathUid}=attachFrontPumpArm(host,host.system.elements[0].uid,settings);
+  assert.equal(project.system,host.system);
+  const path=project.incident_paths.find(p=>p.uid===pathUid);
+  assert.deepEqual(path.elements.map(el=>el.length_mm??el.focal_mm),[21,47,38]);
+  assert.equal(path.wavelength_nm,976.5);
+  assert.equal(path.power_budget.input_w.low,6.25);
+  assert.equal(path.power_budget.wavelength_nm,976.5);
+  assert.deepEqual(path.tangential,settings.source.tangential);
+  assert.deepEqual(path.sagittal,settings.source.sagittal);
+  assert.equal(path.through_uid,host.system.elements[2].uid);
+  assert.deepEqual(path.downstream,[]);
 });
 
 test('firstElementShiftControl unlocks cavity M1 spacing without mutating benchGeometry contracts', () => {

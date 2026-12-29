@@ -184,6 +184,7 @@ def _stop_process(process: subprocess.Popen) -> None:
 
 class CodexExecError(RuntimeError):
     """Actionable runtime failure, suitable for the task's persisted trace."""
+    retryable = False
 
     def __init__(self, reason, *, category="model_response", basis="CLI 未提供可采纳的结构化答复。",
                  action="核对 CLI 与模型配置，必要时测试连接，再继续原任务。"):
@@ -193,13 +194,16 @@ class CodexExecError(RuntimeError):
 
 def _failure(text: str, returncode: int, *, completed: bool, reported_error: bool) -> CodexExecError:
     lower = text.lower()
-    if any(part in lower for part in ("usage limit", "rate limit", "quota", "usage_limit", "limit reached")):
+    if any(part in lower for part in ("context length", "context window", "context_length_exceeded", "input too large", "too many tokens", "request too large")):
+        category, message, action = "model_response", "输入记录超出模型容量。", "请保留关键记录并缩短引用，按已保存版本继续。"
+    elif any(part in lower for part in ("usage limit", "rate limit", "quota", "usage_limit", "limit reached")):
         category, message, action = "limit_unspecified", "Codex 订阅额度或请求频率受限。", "核对订阅用量和恢复时间，待限制解除后继续。"
     elif any(part in lower for part in ("unauthorized", "authentication failed", "authentication required",
                                         "authentication_error", "not logged", "http 401", "refresh token")):
         category, message, action = "authentication", "Codex 登录认证失败。", "请在后端电脑核对 codex login 状态，重新使用 ChatGPT 登录。"
     elif any(part in lower for part in ("connection reset", "connection refused", "error sending request",
-                                        "stream disconnected", "failed to connect", "network is unreachable")):
+                                        "stream disconnected", "failed to connect", "network is unreachable",
+                                        "websocket", "502 bad gateway", "503 service unavailable", "504 gateway")):
         category, message, action = "connection", "Codex 与服务的连接中断。", "在 Agent 设置中测试连接以核对当前可用性，再决定是否继续原任务。"
     elif any(part in lower for part in ("unsupported model", "model_not_found", "model not found", "unknown model",
                                         "model is not supported", "model is unavailable", "model is not available")):
@@ -217,7 +221,10 @@ def _failure(text: str, returncode: int, *, completed: bool, reported_error: boo
         basis += "同一轮包含错误和完成事件，这组信号未提供可采纳的模型答复。"
     if category in {"connection", "model_response"}:
         basis += "这些信号不足以确定故障的具体位置。"
-    return CodexExecError(message, category=category, basis=basis, action=action)
+    failure = CodexExecError(message, category=category, basis=basis, action=action)
+    failure.retryable = not completed and (category == "connection" or
+                                            (category == "model_response" and reported_error and returncode == 1))
+    return failure
 
 
 class CodexExecProvider(OpenAIProvider):
@@ -389,8 +396,8 @@ class CodexExecProvider(OpenAIProvider):
             "TRANSPORT CONTRACT: You select the next BeamWeft tool call, which the application will validate and run. "
             "You must NOT execute the tool yourself or invent a result. Do not inspect files, run shell commands, or "
             "use your own tools. Select exactly ONE available tool. Encode its complete arguments as a JSON string. "
-            "The history contains real tool responses. Use them to decide the next action; call finish to deliver "
-            "a completed, partial, or needs_input result. Attached images follow history order.\n\n"
+            "The history contains real tool responses. Use them to decide the next action. When finish is available, "
+            "use it for the final completed, partial, or needs_input result. Attached images follow history order.\n\n"
             f"Available tool definitions:\n{_tool_directory_text(tools)}\n\n"
             f"Conversation and real tool results:\n{json.dumps(history, ensure_ascii=False)}"
         )

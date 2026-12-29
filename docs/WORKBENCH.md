@@ -58,6 +58,14 @@ A fixed setting qualifies when it meets the recorded hard limits in every sample
 
 Each Agent inspection carries its own tool record and a workbench link with the chosen roles. A single saved comparison can therefore support several independently reopenable interpretations. For a sequence of adjustments on the same physical stage, also check the travel required between settings and the time available to move it. The sampled comparison tests each operating condition independently.
 
+### Keeping project files together
+
+On the local desktop, open **Weft Agent → 工作区 → 启用工作区**. Each project has its own folder. Use **打开文件夹** to add files, copy selected project attachments into it, or export a dated component library snapshot. The CSV distinguishes stock from model revisions. Changes to the snapshot leave the shared library intact.
+
+Refresh after editing a file outside BeamWeft. Archiving preserves a copy linked to its relative path and SHA-256. A changed file gets a new attachment. Archive the files you want to carry with an exported project. The folder binding stays on this computer.
+
+In the default task mode, Weft Agent can list paths and archive the files it reads for calculations. File contents it uses can reach the configured model provider. In restricted modes, archive relevant inputs first. To get a report or data file, explicitly request a workspace export. The Agent can create Markdown, TXT, CSV and JSON under **结果**. Existing files are preserved. Choose the filename in the reply to open its archived copy or the calculation link to inspect the values and conditions.
+
 ### Starting with an instrument file
 
 Open **实验资料**, archive the original, and choose **查看原件信息**. A case containing files and no optical model also links directly to its most recent original. Tabular data open as an interactive plot. The original text or workbook preview stays available below it. A vendor export with an unfamiliar extension can be read when its contents are delimited text. Binary formats without a reader remain available for download.
@@ -66,7 +74,7 @@ The first view suggests columns and a starting record from up to 80 records. Che
 
 Drag to zoom, then choose **按图中横轴范围读取原件** to fetch all matching source records, including repeated sweeps. Zooming alone magnifies the displayed points. Each extremum refers to the earliest matching original record in a tie. The view reports out-of-range rows and missing data. The display can reduce a large trace to at most 1,536 original points, retaining the end points and both axes' extrema of each bucket. Statistics operate on every valid record in the selected interval. A single request can examine up to one million records. Switch files in the same open case to compare work and return to the previous selection.
 
-**引用这段读数问 Beamwefter** adds the file and its exact column and region selection to the pending question. The Agent can also call `inspect_measurement_table` directly. Each tool result contains the file SHA-256 and numerical readout. Opening or inspecting a measurement does not require a saved optical project.
+**引用这段读数问 Weft Agent** adds the file and its exact column and region selection to the pending question. The Agent can also call `inspect_measurement_table` directly. Each tool result contains the file SHA-256 and numerical readout. Opening or inspecting a measurement does not require a saved optical project.
 
 ### Inspecting the optical table
 
@@ -140,7 +148,7 @@ Pick a second model and specify the beam, detector axis, width convention and po
 
 The table and plot show the expected detector reading from each model. If an instrument calibration supplies an absolute width-error bound, each point also shows its possible reading interval. Touching intervals share a possible outcome. The largest difference applies to the supplied candidates and fixed model parameters. Uncertainty in optical parameters, positioning and imaging magnification requires separate evaluation.
 
-The comparison stays in the case history with both model IDs. **引用这份比较问 Beamwefter** attaches the exact record and its target model to a question. After measuring, archive the original, register the observed width at its actual plane, and open **用实测检验这份预测** inside the saved comparison. The observation can be registered on a third revision. The workbench and the Agent action `check_prediction_reading` use the original two forecasts at the registered coordinate. A reading at an unsampled station remains recorded with an explanation. A new simulation at that station would answer a separate question.
+The comparison stays in the case history with both model IDs. **引用这份比较问 Weft Agent** attaches the exact record and its target model to a question. After measuring, archive the original, register the observed width at its actual plane, and open **用实测检验这份预测** inside the saved comparison. The observation can be registered on a third revision. The workbench and the Agent action `check_prediction_reading` use the original two forecasts at the registered coordinate. A reading at an unsampled station remains recorded with an explanation. A new simulation at that station would answer a separate question.
 
 Each model has its own signed residual (measured minus predicted), compatibility with its saved interval, and relationship to the measurement. The interval already includes the instrument bound entered when the prediction was made. A reading on its endpoint qualifies. With no width-error bound the residual is still informative. The original width convention, units, file identity and location remain available for inspection. A different measurement configuration leaves that model's residual undetermined.
 
@@ -160,9 +168,13 @@ To plan a measurement, open **查看指定位置的预测** in a saved fit. Ente
 
 When the saved project provides comparable predictions, the report overlays its beam profile and compares two specific changes. One scales the transverse widths. The other shifts the position reference to align the waists within the same optical interval. Their residuals and predictions at an unmeasured position help plan a follow-up observation. Independent calibration and experimental repeatability determine whether that observation can distinguish the two explanations.
 
-### Working with Beamwefter
+### Working with Weft Agent
 
-Name the project and select **Beamwefter** to open the conversation on the right. You can start with a goal, parts list, constraint, measurement or unresolved observation. Attach images, documents or instrument data. The Agent can inspect the project, earlier conversation, saved tool outputs, artifacts and inventory. Selecting an object on the canvas preserves its path or port identity when the Agent reads the revision used for the question.
+Name the project and select **Weft Agent** to open the conversation on the right. You can start with a goal, parts list, constraint, measurement or unresolved observation. Attach images, documents or instrument data. The Agent can inspect the project, earlier conversation, saved tool outputs, artifacts and inventory. Selecting an object on the canvas preserves its path or port identity when the Agent reads the revision used for the question.
+
+While a task is running, choose **补充本轮** to send a text correction to the same task. The current tool can finish. A new instruction supersedes any pending model decision that has yet to start a tool. **等待接收** means the update is queued. **已送达** means the model returned a decision with the updated instructions. Check the calculation or saved version for the actual outcome. The task retains its original input, attachments and permissions. Changes to those require a new run. Each run accepts up to eight updates of 2,000 characters each.
+
+Expand the operation count in the conversation to inspect individual steps. Comparison and AI review links open the corresponding records. After a confirmed correction, earlier plans and verdicts remain available as history. Each reply retains its own task outcome, including partial results.
 
 The Agent decides which available tool to call and inspects its return value before choosing the next action. This supports combined tasks: retrieve a previous layout, independently recalculate it, scan a spacing, compare the result and ask for a measurement that resolves the remaining uncertainty. Users do not have to select the appropriate physics module themselves.
 

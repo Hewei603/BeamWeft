@@ -53,7 +53,7 @@ class Finish(StrictInput):
     next_steps: list[str] = Field(default_factory=list, max_length=20)
     evidence_tool_call_ids: list[int] = Field(default_factory=list, description="Persisted call ids returned by executed tools, not model call ids")
     diagnostic_tool_call_ids: list[int] = Field(default_factory=list, exclude_if=lambda ids: not ids,
-        description="Failed or needs-input calls that establish why an input or calculation could not be verified.")
+        description="Failed, partial or needs-input calls that establish why an input or calculation could not be verified.")
 
     @model_validator(mode="after")
     def outcome(self):

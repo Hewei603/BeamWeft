@@ -29,7 +29,11 @@ import {elementRemoval,removeOptic} from './elementRemovalPlan.js';
 import SystemChainCanvas from './SystemChainCanvas';
 import SystemChainOpticalView from './SystemChainOpticalView';
 import ChainOscillator from './ChainOscillator.jsx';
-import {cavityChoices,mergeOscillator,oscillatorSpec,oscillatorType} from './chainOscillator.js';
+import ChainConversion from './ChainConversion.jsx';
+import {conversionType} from './chainConversion.js';
+import CustomSourceForm from './CustomSourceForm';
+import {injectedSourceSpec, injectedSourceStudy} from './sourcePlacement';
+import {editOscillator,mergeOscillator,oscillatorSpec,oscillatorType} from './chainOscillator.js';
 import {ChainJsonEditor,ChainLayoutEditor,ChainMetadata,ChainPhysicalLinks,ChainPlacementEditor,ChainPortReadback,ChainStudyEditor} from './SystemChainEditors';
 import './SystemChainWorkbench.css';
 
@@ -57,6 +61,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const [drawing,setDrawing]=useState('optical');
   const [panel,setPanel]=useState(null);
   const [oscillator,setOscillator]=useState(null);
+  const [conversion,setConversion]=useState(null);
+  const [placingSource,setPlacingSource]=useState(false);
   const [preset,setPreset]=useState(null),[placementFailure,setPlacementFailure]=useState(null);
   const [busy,setBusy]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null),[noticeTone,setNoticeTone]=useState(null);
   const [execution,setExecution]=useState(null);
@@ -139,7 +145,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     if(!merge)setUndo(previous=>[...previous.slice(-19),before]);
     setRedo([]);setGraph(next);setError(null);setNotice(null);setNoticeTone(null);
   }
-  function updateNode(node){change({...graphRef.current,nodes:graphRef.current.nodes.map(old=>old.uid===node.uid?node:old)});}
+  function updateNode(node){change(editOscillator(graphRef.current,node,ui));}
   function applyPosition(control,target,coalesce=false){
     if(busy||otherPending||(positionEdit&&!editingPosition))return false;
     if(target===control.value)return true;
@@ -246,19 +252,33 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       change({...graphRef.current,nodes:[...graphRef.current.nodes,node]});setDefinitions(previous=>({...previous,[uid]:definition}));select({node:uid,kind:'stage'});setMethod('');
     }catch(cause){setError(cause);}finally{setBusy('');}
   }
-  async function appendStage(type){
+  async function appendStage(type,options){
     if(!type||busy)return;
-    if(type===oscillatorType&&cavityChoices(graphRef.current).length){
+    if(type===conversionType&&!options){
+      setConversion(graphRef.current);
+      return;
+    }
+    if(type===conversionType&&(conversion!==graphRef.current||hasPending))
+      throw Error(ui('链路已变化，请关闭并重新选择转换级。','The chain changed. Close and select the converter again.'));
+    if(type===oscillatorType&&!options){
       setOscillator(graphRef.current);
       return;
     }
     setBusy('append');setError(null);
     try{
       const before=graphRef.current;
-      const {chain}=await chainsApi.appendStage(caseId,before.nodes.length?before:null,type);
+      const {chain}=await chainsApi.appendStage(caseId,before.nodes.length?before:null,type,options);
+      if(type===conversionType&&graphRef.current!==before)
+        throw Error(ui('链路已变化，请关闭并重新选择转换级。','The chain changed. Close and select the converter again.'));
+      if(graphRef.current!==before)return;
+      if(type===conversionType)setConversion(null);
       const next=chain.nodes.find(n=>n.kind==='layout' && !before.nodes.some(old=>old.uid===n.uid));
+      if(options?.operation==='injected')setPlacingSource(false);
       change(chain);if(next)inspect({node:next.uid,kind:'stage'});
-    }catch(cause){setError(cause);}finally{setBusy('');}
+    }catch(cause){
+      if(type===conversionType)throw cause;
+      setError(cause);
+    }finally{setBusy('');}
   }
   async function applyOscillator(options){
     const changed=()=>graphRef.current!==oscillator || hasPending;
@@ -275,7 +295,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       inspect({node:result.thermal,kind:'stage'});
       setPanel('properties');
       setNotice(options.target?['振荡源已连接到原腔「'+options.target.label+'」。','Oscillator bound to '+options.target.label+'.']:
-        ['已添加独立腔，未与原腔配准。','Added an independent cavity without a registration link.']);
+        ['已添加独立振荡源。','Added an independent oscillator.']);
     }finally{setBusy('');}
   }
   function addLayout(fromCanvas){
@@ -286,6 +306,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     const importedTitle=fromCanvas?project.title?.trim().slice(0,200):'';
     change({...before,title:before.title||importedTitle||ui('未命名光路','Untitled optical layout'),nodes:[...before.nodes,node]});
     select({node:uid,kind:'source',path:'primary',uid:'primary'});
+    if(fromCanvas)setNotice(['已复制独立光路布局及参数。下游需要功率波形时，请在「阶段与接线」中添加并连接波形源。',
+      'Copied the layout and its parameters. If downstream stages need a power waveform, add and connect a waveform source in Stages & wiring.']);
   }
   function startPlacement(){
     if(panel==='placement'){setPanel(null);return;}
@@ -420,7 +442,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
           <button type="button" aria-label={ui('关闭面板','Close panel')} title="Esc" onClick={()=>setPanel(null)}>×</button></header>
         {panel==='placement'&&selected?.kind==='layout'&&<ChainPlacementEditor node={selected} selection={selection}
           catalog={catalog} disabled={Boolean(busy)||hasPending} preset={preset} onPreset={item=>{
-            setPreset({id:item.id,model:palettePrescription(item,catalog.presets)});setPlacementFailure(null);
+            setPreset(item?{id:item.id,model:palettePrescription(item,catalog.presets)}:null);setPlacementFailure(null);
           }}
           onPlace={placeOptic} failure={placementFailure}/>}
         <div className="chain-inspector" hidden={panel!=='properties'} aria-label={ui('所选阶段参数','Selected stage parameters')}>
@@ -435,6 +457,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             caseId={caseId} draft={node.project} revision={comparisonRevision} dirty={!comparisonRevision} plane={selectedComparison.plane}
             paths={selectedComparison.paths} disabled={Boolean(busy)} onOpenStudy={onOpenStudy} canvasReadout/>}
           <ChainLayoutEditor node={node} selection={selection?.node===node.uid?selection:{kind:'stage'}} onSelect={select} catalog={catalog} disabled={Boolean(busy)}
+            sourceStudy={injectedSourceStudy(graph,node)} onSourceEdit={updateNode} branchDisabled={hasPending}
             position={node.uid===selected?.uid&&selectedPosition?{
               ...selectedPosition,disabled:otherPending||Boolean(positionEdit&&!editingPosition),
               draft:editingPosition?positionEdit.text:null,
@@ -519,7 +542,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
           <button type="button" className="chain-return" onClick={()=>{setDrawing(d=>d==='calculation'?'optical':'calculation');setPanel(null);stageRef.current?.scrollIntoView({block:'start'});}}>
             {drawing==='calculation'?ui('返回光路图','Return to optical path'):ui('计算接线图','Calculation wiring diagram')}</button>
           <button type="button" disabled={Boolean(busy)||graph.nodes.length>=36} onClick={()=>{addLayout(false);setPanel('properties');}}>{ui('添加空白光路','Add blank layout')}</button>
-          <button type="button" disabled={Boolean(busy)||!canvas?.project||canvas.rawPending||canvas.positionPending||graph.nodes.length>=36} onClick={()=>{addLayout(true);setPanel('properties');}}>{ui('复制独立光路到整机','Copy standalone layout into system')}</button>
+          <button type="button" disabled={Boolean(busy)||!canvas?.project||canvas.rawPending||canvas.positionPending||graph.nodes.length>=36} onClick={()=>{addLayout(true);setPanel('properties');}}>{ui('复制独立光路布局','Copy standalone layout')}</button>
         </div>
         <ChainPhysicalLinks graph={graph} onChange={change} disabled={Boolean(busy)}/>
         <aside className="chain-stage-list"><h3>{ui('系统中的阶段','System stages')}</h3>
@@ -549,6 +572,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       </div>},
   ];
   return <section className="system-chain-workbench" aria-label={ui('全链路系统工作台','System chain workbench')} onKeyDown={onWorkbenchKey}>
+    {active&&conversion&&<ChainConversion graph={conversion} busy={Boolean(busy)}
+      onCancel={()=>setConversion(null)} onApply={options=>appendStage(conversionType,options)}/>}
     {active&&oscillator&&<ChainOscillator caseId={caseId} graph={oscillator} selected={selected} busy={Boolean(busy)}
       onCancel={()=>setOscillator(null)} onApply={applyOscillator}
       onInspect={node=>{setOscillator(null);inspect({node:node.uid,kind:'stage'});setPanel('properties');}}/>}
@@ -638,8 +663,10 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         <section className="chain-empty-launchpad" aria-label={ui('多级整机链路快速开始','Multi-stage system quick start')}>
           <div className="chain-empty-hero">
             <h3>{ui('多级激光系统链路 — 无缝衔接振荡源、放大、非线性转换与远场探测','Multi-Stage Laser Chain — Connect Oscillator, Amplifier, Nonlinear & Receiver Stages')}</h3>
-            <p>{ui('单段光路或谐振腔建议直接在「自由实验台」搭建；需要串联 MOPA 放大、倍频/三倍频/拉曼或超快脉冲压缩时，可一键导入实验台作为第 1 级，或直接选择下方功能级起步。','Build single-pass paths or cavities on the Free Bench; import your bench as Stage 1 or add a stage below for multi-stage MOPA, SHG/THG/Raman, or ultrafast systems.')}</p>
+            <p>{ui('可从自定义光源或下方功能级开始。复制自由实验台会保留光路布局及参数，不会自动生成输出功率波形。','Start with a custom source or a stage below. Copying a Free Bench layout preserves its parameters without generating an output power waveform.')}</p>
             <div className="chain-empty-primary-actions">
+              <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} aria-expanded={placingSource}
+                onClick={()=>setPlacingSource(!placingSource)}>{ui('＋ 自定义泵浦 / 光源','＋ Custom pump / source')}</button>
               {canvas?.project?.system?.elements?.length > 0 && (
                 <button
                   type="button"
@@ -647,7 +674,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
                   disabled={Boolean(busy) || canvas.rawPending || canvas.positionPending}
                   onClick={() => { addLayout(true); setPanel('properties'); }}
                 >
-                  {ui('▶ 导入当前自由实验台作为第 1 级','▶ Import Free Bench as Stage 1')}
+                  {ui('复制自由实验台光路布局','Copy Free Bench layout')}
                 </button>
               )}
               <button type="button" className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => { addLayout(false); setPanel('placement'); }}>
@@ -655,6 +682,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
               </button>
             </div>
           </div>
+          {placingSource ? <CustomSourceForm disabled={Boolean(busy)} onCancel={()=>setPlacingSource(false)}
+            onAdd={settings=>appendStage(oscillatorType,injectedSourceSpec(settings,ui('连续光源','CW source')))}/> :
           <div className="chain-stage-starter-grid">
             {[
               ['cw_or_q_oscillator', 'STAGE 01', ui('振荡源 (CW / 调 Q)', 'Oscillator (CW / Q-Sw)'), ui('热腔本征模 + 速率方程脉冲输出', 'Thermal cavity + rate-equation pulse')],
@@ -668,7 +697,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
                 <small>{desc}</small>
               </button>
             ))}
-          </div>
+          </div>}
         </section>
       ) : drawing==='calculation'?<>
         <div className={'chain-main-stage'+(panel?' with-panel':'')}>

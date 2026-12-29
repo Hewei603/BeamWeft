@@ -1,5 +1,13 @@
 const launchFields = ['source', 'input_radius_mm', 'input_curvature_mm', 'beam_quality_m2'];
 
+// OpticalSystem accepts any positive wavelength up to 1 mm. Keep fine steps
+// for small wavelengths without making the slider span the entire domain.
+export function wavelengthControl(value) {
+  const nm = Number.isFinite(value) && value > 0 ? value : 1064;
+  const step = Math.min(1, 10 ** (Math.floor(Math.log10(nm)) - 2)) || Number.MIN_VALUE;
+  return {min:Number.MIN_VALUE, max:1e6, step, range:{lo:step, hi:Math.min(1e6, nm * 2)}};
+}
+
 export function unspecifiedSource() {
   return {tangential:{radius_mm:null, wavefront:'unknown', curvature_mm:null, m2:null}};
 }

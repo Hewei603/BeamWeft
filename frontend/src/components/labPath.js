@@ -110,10 +110,8 @@ export function tableLocks(project,routes,normals,ui=zh=>zh) {
       if(el)locks.set('main:'+(el.uid??index),ui('关联支路入口，请在属性中调整','Branch anchor. Edit in Properties.'));
     }
   }
-  for(const plane of project.observation_planes||[]){
-    if(plane.position_reference!=='fixed_z' && plane.target_uid)
-      locks.set('main:'+plane.target_uid,ui('绑定观察面，请在属性中调整','Attached probe. Edit in Properties.'));
-  }
+  // A depth-bound station travels with its host. positionControl already
+  // constrains fixed stations and compensates depths in neighbouring air.
   for(const key of normals.keys())locks.set(key,ui('折镜连接两臂，请调臂长或切到展开','Shared vertex. Edit arm length or unfold.'));
   return locks;
 }

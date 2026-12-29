@@ -1,6 +1,6 @@
 import { localId } from '../api/localId.js';
 import { adjustableGap, freeSpace, hasEndMirrors, objectRange } from './benchGeometry.js';
-import { emittingSource, setMainSource } from './mainBeamSource.js';
+import { emittingSource, isSourceActive, setMainSource } from './mainBeamSource.js';
 
 const SAVED_GROUPS_KEY = 'beamweft:custom-optic-groups:v1';
 const BYPASS_ASSUMPTION_PREFIX = '[旁路记录 ';
@@ -72,30 +72,30 @@ export const PALETTE_CATEGORIES = [
 export const PALETTE_ITEMS = [
   // 1. Sources & Probes
   {
-    id: 'laser_source', category: 'sources', icon: 'source', action: 'activate_source',
-    zh: '激光光源 (默认发光)', en: 'Laser Source (ON)',
-    descZh: '1064 nm · w₀=0.5 mm · 点亮单程光束', descEn: '1064 nm · w₀=0.5 mm · emitting beam',
-    keywords: '光源 激光器 入射光 source laser beam emitter',
+    id: 'custom_source', category: 'sources', icon: 'source', action: 'custom_source',
+    zh: '光源', en: 'Light source',
+    descZh: '激光或泵浦 · 圆形或椭圆光束', descEn: 'Laser or pump · round or elliptical beam',
+    keywords: '激光光源 半导体激光器 LD 光纤激光器 激光二极管 泵浦源 泵浦光源 入射光 自定义光源 自定义泵浦 波长 功率 光斑 M² pump diode laser source fiber beam emitter custom',
     chainCompatible: false,
   },
   {
-    id: 'pump_coupler', category: 'sources', icon: 'pump', action: 'attach_pump',
-    zh: '前端泵浦 + 耦合组', en: 'Front Pump + Coupler',
-    descZh: '808 nm 泵浦源 + 聚焦镜注入晶体', descEn: '808 nm pump + coupling lens into cavity',
-    keywords: '泵浦 半导体激光 LD 耦合透镜 pump diode coupler lens',
+    id: 'pump_coupler', category: 'combos', icon: 'pump', action: 'attach_pump',
+    zh: '端泵耦合组', en: 'Pump coupling arm',
+    descZh: '光源与聚焦镜 · 接入已有光路', descEn: 'Source and focusing lens for an existing path',
+    keywords: '端泵组合 泵浦 半导体激光 LD 耦合透镜 pump assembly diode coupler lens',
     chainCompatible: false,
   },
   {
     id: 'detector_plane', category: 'sources', icon: 'detector', action: 'add_probe',
     zh: '观察 / 探测面', en: 'Detector Plane',
-    descZh: '读取该截面光斑半径与模重叠', descEn: 'Inspect beam radii & mode overlap',
+    descZh: '采样截面光斑与模式重叠', descEn: 'Sample beam radii and mode overlap',
     keywords: '探测面 观察面 相机 光斑计 probe detector sensor plane',
     chainCompatible: false,
   },
   {
     id: 'stop', category: 'sources', icon: 'aperture', presetKey: 'stop',
     zh: '光阑 / 孔径', en: 'Aperture / Stop',
-    descZh: '限制通光口径与截断损耗', descEn: 'Circular/rectangular clear aperture',
+    descZh: '限定通光口径，评估光束截断', descEn: 'Define a clear aperture for clipping analysis',
     keywords: '光阑 小孔 孔径 aperture stop pinhole iris',
     chainCompatible: true,
     build: () => ({ name: '光阑', kind: 'space', length_mm: 0, n: 1, clear_aperture: { shape: 'ellipse', width_mm: 4 } }),
@@ -105,31 +105,31 @@ export const PALETTE_ITEMS = [
   {
     id: 'mirror_flat', category: 'mirrors', icon: 'mirror_flat', presetKey: 'mirror',
     zh: '平面 / 折转镜', en: 'Flat / Fold Mirror',
-    descZh: '平面高反镜，支持任意折角像散', descEn: 'Flat mirror with oblique folding angle',
+    descZh: '改变传播方向，保持光束会聚度', descEn: 'Fold the optical path without focusing',
     keywords: '反射镜 腔镜 镜片 平面镜 高反镜 折转镜 折叠镜 mirror flat fold hr reflector',
     chainCompatible: true,
     build: () => ({ name: '平面折转镜', kind: 'mirror', radius_mm: null, aoi_deg: 0 }),
   },
   {
-    id: 'mirror_concave', category: 'mirrors', icon: 'mirror_concave', presetKey: 'concave',
+    id: 'mirror_concave', radiusSign: 1, category: 'mirrors', icon: 'mirror_concave', presetKey: 'concave',
     zh: '凹面腔镜', en: 'Concave Mirror',
-    descZh: 'R = 200 mm 会聚球面腔镜', descEn: 'R = 200 mm focusing cavity mirror',
+    descZh: '球面反射聚焦，斜入射产生像散', descEn: 'Spherical focusing with off-axis astigmatism',
     keywords: '反射镜 腔镜 镜片 凹面镜 球面镜 高反镜 mirror concave curved cavity reflector',
     chainCompatible: true,
     build: () => ({ name: '凹面腔镜', kind: 'mirror', radius_mm: 200, aoi_deg: 0 }),
   },
   {
-    id: 'mirror_convex', category: 'mirrors', icon: 'mirror_convex', presetKey: 'concave',
-    zh: '凸面补偿镜', en: 'Convex Mirror',
-    descZh: 'R = −200 mm 热补偿 / 非稳腔镜', descEn: 'R = −200 mm thermal-comp / unstable mirror',
-    keywords: '反射镜 腔镜 镜片 凸面镜 发散镜 mirror convex cavity reflector',
+    id: 'mirror_convex', radiusSign: -1, category: 'mirrors', icon: 'mirror_convex', presetKey: 'concave',
+    zh: '凸面镜', en: 'Convex Mirror',
+    descZh: '球面反射发散，用于扩束或腔模调整', descEn: 'Diverging reflection for expansion or cavity shaping',
+    keywords: '反射镜 腔镜 镜片 凸面镜 凸面补偿镜 发散镜 热补偿 非稳腔镜 mirror convex cavity reflector',
     chainCompatible: true,
     build: () => ({ name: '凸面镜', kind: 'mirror', radius_mm: -200, aoi_deg: 0 }),
   },
   {
     id: 'mirror_oc', category: 'mirrors', icon: 'mirror_oc', presetKey: 'concave',
     zh: '输出耦合镜 (OC)', en: 'Output Coupler (OC)',
-    descZh: 'R = 250 mm 输出镜（腔端）', descEn: 'R = 250 mm cavity output coupler',
+    descZh: '腔端反射面 · 输出透射率另设', descEn: 'End mirror geometry with transmission specified separately',
     keywords: '反射镜 腔镜 镜片 输出镜 耦合镜 半透镜 mirror oc output coupler reflector',
     chainCompatible: true,
     build: () => ({ name: '输出镜 OC', kind: 'mirror', radius_mm: 250, aoi_deg: 0 }),
@@ -139,7 +139,7 @@ export const PALETTE_ITEMS = [
   {
     id: 'lens_thin', category: 'lenses', icon: 'lens', presetKey: 'lens',
     zh: '薄透镜', en: 'Thin Lens',
-    descZh: 'f = 100 mm 标准会聚/发散透镜', descEn: 'f = 100 mm focusing/diverging thin lens',
+    descZh: '正焦距会聚，负焦距发散', descEn: 'Focus or diverge by the sign of the focal length',
     keywords: '透镜 镜片 聚焦镜 准直镜 凸透镜 凹透镜 lens thin focusing collimating',
     chainCompatible: true,
     build: () => ({ name: '薄透镜', kind: 'lens', focal_mm: 100 }),
@@ -147,7 +147,7 @@ export const PALETTE_ITEMS = [
   {
     id: 'thermal_lens', category: 'lenses', icon: 'thermal', presetKey: 'lens',
     zh: '等效热透镜', en: 'Thermal Lens',
-    descZh: 'f_th = 180 mm 端泵热效应快捷模型', descEn: 'f_th = 180 mm end-pumped thermal lens',
+    descZh: '用指定焦距等效热致聚焦', descEn: 'Represent thermal focusing with a prescribed focal length',
     keywords: '透镜 热透镜 热焦距 lens thermal',
     chainCompatible: true,
     build: () => ({ name: '热透镜 f_th', kind: 'lens', focal_mm: 180 }),
@@ -191,31 +191,31 @@ export const PALETTE_ITEMS = [
   {
     id: 'gain_crystal', category: 'crystals', icon: 'crystal', presetKey: 'gain',
     zh: '激光增益晶体', en: 'Gain Crystal',
-    descZh: '8 mm 增益介质 (n=1.82 Nd:YAG/YVO₄)', descEn: '8 mm gain crystal (n=1.82)',
-    keywords: '晶体 增益介质 激光棒 Nd:YAG Nd:YVO4 Yb:YAG crystal gain rod laser medium',
+    descZh: '增益介质光程 · 增益与泵浦另设', descEn: 'Gain medium geometry with separate gain and pump models',
+    keywords: '晶体 激光晶体 增益介质 激光棒 Nd:YAG Nd:YVO4 Yb:YAG crystal gain rod laser medium',
     chainCompatible: true,
     build: () => ({ name: '激光晶体', kind: 'space', length_mm: 8, n: 1.82, medium_role: 'gain' }),
   },
   {
     id: 'nonlinear_crystal', category: 'crystals', icon: 'nonlinear', presetKey: 'nonlinear',
     zh: '非线性 / 拉曼晶体', en: 'Nonlinear / Raman Crystal',
-    descZh: '12 mm LBO / BBO / KTP / KGW', descEn: '12 mm LBO / BBO / KTP / KGW',
+    descZh: '晶体光程 · 频率转换模型另设', descEn: 'Crystal geometry with separate frequency conversion',
     keywords: '晶体 非线性 倍频 和频 拉曼 SHG THG SFG OPO crystal nonlinear raman lbo bbo ktp kgw',
     chainCompatible: true,
-    build: () => ({ name: 'LBO 非线性晶体', kind: 'space', length_mm: 12, n: 1.605, medium_role: 'nonlinear' }),
+    build: () => ({ name: '非线性晶体', kind: 'space', length_mm: 12, n: 1.605, medium_role: 'nonlinear' }),
   },
   {
     id: 'plate', category: 'crystals', icon: 'plate', presetKey: 'space',
     zh: '平行介质 / 窗口片', en: 'Window / Flat Plate',
-    descZh: '熔石英/玻璃平行介质段', descEn: 'Plane-parallel glass/fused silica plate',
-    keywords: '镜片 窗口片 玻璃 平板 基底 window plate substrate silica glass',
+    descZh: '平行平板内的介质传播', descEn: 'Propagation through a plane-parallel slab',
+    keywords: '镜片 窗口片 玻璃 熔石英 平板 基底 window plate substrate fused silica glass',
     chainCompatible: true,
     build: () => ({ name: '平行窗口片', kind: 'space', length_mm: 5, n: 1.45, medium_role: 'medium' }),
   },
   {
     id: 'brewster', category: 'crystals', icon: 'brewster', presetKey: 'brewster',
     zh: '布儒斯特片', en: 'Brewster Plate',
-    descZh: '起偏与折叠像散补偿片', descEn: 'Brewster-angle polarizing / comp plate',
+    descZh: '布儒斯特角入射的双轴传播', descEn: 'Two-axis propagation at Brewster incidence',
     keywords: '镜片 布儒斯特 起偏片 像散补偿 brewster plate window polarizer',
     chainCompatible: true,
     build: () => ({ name: '布儒斯特片', kind: 'space', length_mm: 2, n: 1.45, brewster: true }),
@@ -223,7 +223,7 @@ export const PALETTE_ITEMS = [
   {
     id: 'air_gap', category: 'crystals', icon: 'gap', presetKey: 'gap',
     zh: '自由空间 (空气段)', en: 'Free Space (Air Gap)',
-    descZh: '50 mm 空气传播间距', descEn: '50 mm free-space propagation gap',
+    descZh: '定义相邻元件之间的传播距离', descEn: 'Free propagation between adjacent optics',
     keywords: '自由空间 空气 间距 距离 free space air gap distance',
     chainCompatible: true,
     build: () => freeSpace('空气间距', 50),
@@ -233,32 +233,32 @@ export const PALETTE_ITEMS = [
   {
     id: 'q_switch', category: 'modulators', icon: 'qswitch', presetKey: 'space',
     zh: '电光 / 声光调 Q', en: 'EO / AO Q-Switch',
-    descZh: '20 mm KD*P / 石英调 Q 开关介质', descEn: '20 mm Q-switch crystal block',
-    keywords: '晶体 调Q 开关 电光 声光 普克尔盒 crystal q-switch qswitch aom eom pockels',
+    descZh: '仅介质光程 · 开关时序另设', descEn: 'Optical path only, with switching timed separately',
+    keywords: '晶体 调Q 开关 电光 声光 普克尔盒 KD*P 石英 crystal q-switch qswitch aom eom pockels quartz',
     chainCompatible: true,
     build: () => ({ name: '调 Q 开关', kind: 'space', length_mm: 20, n: 1.51, medium_role: 'medium' }),
   },
   {
     id: 'cryag', category: 'modulators', icon: 'saturable', presetKey: 'space',
     zh: '被动调 Q (Cr:YAG)', en: 'Passive Q-Sw (Cr:YAG)',
-    descZh: '2 mm Cr:YAG 饱和吸收体', descEn: '2 mm Cr:YAG saturable absorber',
+    descZh: '仅介质光程 · 饱和吸收另设', descEn: 'Optical path only, with saturable absorption modeled separately',
     keywords: '晶体 被动调Q 饱和吸收体 Cr:YAG crystal saturable absorber q-switch',
     chainCompatible: true,
     build: () => ({ name: 'Cr:YAG 吸收体', kind: 'space', length_mm: 2, n: 1.82, medium_role: 'medium' }),
   },
   {
     id: 'pbs_waveplate', category: 'modulators', icon: 'waveplate', presetKey: 'space',
-    zh: '波片 / 偏振片 (PBS)', en: 'Waveplate / PBS',
-    descZh: '10 mm 偏振分光棱镜 / 波片', descEn: '10 mm PBS cube / waveplate',
-    keywords: '镜片 波片 偏振片 分光镜 半波片 四分之一波片 waveplate pbs polarizer beam splitter',
+    zh: '波片 / 偏振分光棱镜', en: 'Waveplate / PBS',
+    descZh: '仅介质光程 · 不计算偏振或分光', descEn: 'Optical path only, without polarization or beam splitting',
+    keywords: '镜片 波片 偏振片 偏振分光片 分光镜 半波片 四分之一波片 waveplate pbs cube polarizer beam splitter',
     chainCompatible: true,
     build: () => ({ name: '偏振分光片 PBS', kind: 'space', length_mm: 10, n: 1.52, medium_role: 'medium' }),
   },
   {
     id: 'isolator', category: 'modulators', icon: 'isolator', presetKey: 'space',
     zh: '法拉第隔离器', en: 'Faraday Isolator',
-    descZh: '15 mm TGG 磁光隔离器', descEn: '15 mm Faraday optical isolator',
-    keywords: '晶体 隔离器 法拉第 TGG crystal isolator faraday',
+    descZh: '仅介质光程 · 不计算旋光或隔离', descEn: 'Optical path only, without rotation or isolation',
+    keywords: '晶体 隔离器 法拉第 磁光隔离器 TGG crystal optical isolator faraday',
     chainCompatible: true,
     build: () => ({ name: '法拉第隔离器', kind: 'space', length_mm: 15, n: 1.95, medium_role: 'medium' }),
   },
@@ -266,9 +266,9 @@ export const PALETTE_ITEMS = [
   // 6. Combos & Custom (Commercial Generic Extensions)
   {
     id: 'combo_telescope', category: 'combos', icon: 'combo', action: 'insert_combo',
-    zh: '2f–2f 望远镜扩束组', en: '2f–2f Beam Expander',
-    descZh: 'f=50 mm + 150 mm + f=100 mm (2×)', descEn: 'f=50 mm + 150 mm + f=100 mm (2×)',
-    keywords: '透镜 扩束镜 望远镜 镜组 lens telescope beam expander',
+    zh: '望远镜扩束组', en: 'Telescope beam expander',
+    descZh: '两枚正透镜共焦组成扩束光路', descEn: 'Two positive lenses in an afocal arrangement',
+    keywords: '透镜 扩束镜 望远镜 镜组 2f–2f lens telescope beam expander',
     chainCompatible: false,
     buildElements: () => [
       { uid: localId(), name: '望远镜前镜 L1', kind: 'lens', focal_mm: 50 },
@@ -279,7 +279,7 @@ export const PALETTE_ITEMS = [
   {
     id: 'combo_thg_lbo', category: 'combos', icon: 'combo', action: 'insert_combo',
     zh: 'LBO-I + LBO-II 三倍频晶体组', en: 'LBO-I + LBO-II THG Pair',
-    descZh: '12 mm SHG + 15 mm 间距 + 12 mm THG', descEn: '12 mm SHG + 15 mm gap + 12 mm THG',
+    descZh: '倍频与和频晶体布局 · 转换另设', descEn: 'SHG and sum-frequency layout with conversion set separately',
     keywords: '晶体 倍频 三倍频 非线性 LBO crystal shg thg nonlinear',
     chainCompatible: false,
     buildElements: () => [
@@ -291,7 +291,7 @@ export const PALETTE_ITEMS = [
   {
     id: 'custom_medium', category: 'combos', icon: 'custom', presetKey: 'space',
     zh: '自定义介质 / 晶体', en: 'Custom Material / Crystal',
-    descZh: '自由填写长度与任意折射率 n', descEn: 'Arbitrary length & custom index n',
+    descZh: '按长度与折射率计算介质传播', descEn: 'Propagate through a uniform medium of specified index',
     keywords: '晶体 介质 玻璃 自定义 crystal medium material custom',
     chainCompatible: true,
     build: () => ({ name: '自定义介质', kind: 'space', length_mm: 10, n: 1.75, medium_role: 'medium' }),
@@ -299,7 +299,7 @@ export const PALETTE_ITEMS = [
   {
     id: 'custom_dichroic', category: 'combos', icon: 'mirror_oc', presetKey: 'mirror',
     zh: '二向色折转镜（几何）', en: 'Dichroic Fold Mirror (Geom.)',
-    descZh: '双波长折转/合束几何面，透反损耗在功率收支设置', descEn: 'Fold mirror geometry; set R/T in power budget',
+    descZh: '折转几何面 · 透反损耗另设', descEn: 'Fold geometry with separate transmission and reflection losses',
     keywords: '反射镜 腔镜 镜片 二向色镜 双色镜 合束镜 分色镜 mirror dichroic dm combiner',
     chainCompatible: true,
     build: () => ({ name: '二向色镜 DM', kind: 'mirror', radius_mm: null, aoi_deg: 0 }),
@@ -318,6 +318,7 @@ export const PALETTE_ITEMS = [
 // parameter editor (e.g. both signs of mirror radius use "concave").
 export function palettePrescription(item, presets) {
   if (!item) return null;
+  if (item.custom) return structuredClone(item.custom);
   const built = item.build?.();
   const registered = presets?.[item.presetKey];
   if (built?.kind === 'registered' && registered?.prescription?.study === built.prescription.study) {
@@ -464,19 +465,22 @@ export const SYSTEM_TEMPLATES = [
   },
 ];
 
-/* ---- One-click attach 808 nm Front Pump + Coupler onto ANY existing bench or empty bench ---- */
-export function attachFrontPumpArm(project, preferredTargetUid = null) {
-  const elements = project?.system?.elements || [];
-  if (!elements.length) {
-    const tpl = SYSTEM_TEMPLATES.find(t => t.id === 'end_pumped_cavity');
-    return { project: tpl.build(), pathUid: null };
-  }
-  const existingPaths = project.incident_paths || [];
-  if (existingPaths.length >= 12) return { project, pathUid: existingPaths[0]?.uid || null };
+export function benchSourceOptions(project) {
+  const {system} = project;
+  return {
+    allowPrimary: system.mode === 'single_pass' && !isSourceActive(system) && !project.single_pass_power,
+    pathLimit: (project.incident_paths?.length ?? 0) >= 12,
+  };
+}
 
-  const entryIndex = preferredTargetUid
-    ? Math.max(0, elements.findIndex(el => el.uid === preferredTargetUid))
-    : 0;
+// An assembly is an incident arm. Only an explicit system template creates a cavity.
+export function attachFrontPumpArm(project, preferredTargetUid = null, settings = {}) {
+  const elements = project?.system?.elements || [];
+  const existingPaths = project.incident_paths || [];
+  const entryIndex = preferredTargetUid ? elements.findIndex(el => el.uid === preferredTargetUid) : 0;
+  if (!elements.length || entryIndex < 0 || existingPaths.length >= 12) return { project, pathUid: null };
+  const wavelength_nm = settings.wavelength_nm ?? 808;
+  const sameWavelength = wavelength_nm === project.system.wavelength_nm;
   const entryEl = elements[entryIndex];
   const gainAfter = elements.slice(entryIndex).find(el => el.kind === 'space' && el.medium_role === 'gain');
   const spaceAfter = elements.slice(entryIndex).find(el => el.kind === 'space' && (el.length_mm || 0) > 0);
@@ -488,26 +492,27 @@ export function attachFrontPumpArm(project, preferredTargetUid = null) {
   for (let i = entryIndex; i <= exitIndex; i++) {
     const el = elements[i];
     if (el.kind === 'mirror') shared_interactions[el.uid] = 'transmit_thin';
-    if (i > entryIndex && el.kind === 'space' && el.n != null && el.n !== 1) {
+    if (sameWavelength && i > entryIndex && el.kind === 'space' && el.n != null && el.n !== 1) {
       downstream.push({ target_uid: el.uid, n: el.n });
     }
   }
   const pathUid = localId();
   const pumpPath = {
     uid: pathUid,
-    name: `808 nm 端泵耦合组 ${existingPaths.length + 1}`,
-    wavelength_nm: 808,
-    shared_index_wavelength_nm: 808,
+    name: `端泵耦合组 ${existingPaths.length + 1}`,
+    wavelength_nm,
+    shared_index_wavelength_nm: wavelength_nm,
     target_uid: entryEl.uid,
     through_uid: exitEl.uid,
-    target_n: entryEl.kind === 'space' && entryEl.n != null && entryEl.n !== 1 ? entryEl.n : null,
+    target_n: sameWavelength && entryEl.kind === 'space' && entryEl.n != null && entryEl.n !== 1 ? entryEl.n : null,
     shared_interactions,
     downstream,
-    tangential: { radius_mm: 0.2, wavefront: 'waist', curvature_mm: null, m2: 20 },
+    ...(settings.source ?? emittingSource({radius_mm:0.2, m2:20})),
+    ...(settings.power_w != null && {power_budget:{wavelength_nm,input_w:{low:settings.power_w},stages:[]}}),
     elements: [
-      freeSpace('泵浦准直前距', 30),
-      { uid: localId(), name: '耦合聚焦镜', kind: 'lens', focal_mm: 25 },
-      freeSpace('耦合聚焦后距', 22),
+      freeSpace('泵浦准直前距', settings.length_mm ?? 30),
+      { uid: localId(), name: '耦合聚焦镜', kind: 'lens', focal_mm: settings.focal_mm ?? 25 },
+      freeSpace('耦合聚焦后距', settings.after_mm ?? 22),
     ],
   };
   return {
@@ -710,13 +715,15 @@ const CATEGORY_SEARCH_TEXT = new Map(
 );
 
 export function filterPaletteItems(items = PALETTE_ITEMS, { category = 'all', query = '', mode = 'bench' } = {}) {
-  const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const normalize = text => text.normalize('NFKC').toLowerCase();
+  const tokens = normalize(String(query || '')).trim().split(/\s+/).filter(Boolean);
   return items.filter(item => {
     if (mode === 'chain' && !item.chainCompatible) return false;
     if (category !== 'all' && item.category !== category) return false;
+    if (category === 'all' && !tokens.length && (item.action === 'attach_pump' || item.action === 'insert_combo')) return false;
     if (!tokens.length) return true;
     const catText = CATEGORY_SEARCH_TEXT.get(item.category) || '';
-    const haystack = `${item.zh} ${item.en} ${item.descZh} ${item.descEn} ${item.keywords || ''} ${catText}`.toLowerCase();
+    const haystack = normalize(`${item.zh} ${item.en} ${item.descZh} ${item.descEn} ${item.keywords || ''} ${catText}`);
     return tokens.every(token => haystack.includes(token));
   });
 }

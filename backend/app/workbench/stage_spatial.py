@@ -32,7 +32,12 @@ def _rescale(light, power):
 def _wave(record, path):
     value = record
     for part in path.split("."):
+        parent = value
         value = value[int(part)] if isinstance(value,list) else value[part]
+        if value is None:
+            if isinstance(parent, dict) and parent.get("operating_state") == "below_threshold":
+                raise MissingStudyInput("当前条件低于起振阈值，没有可传播的输出波形。")
+            raise MissingStudyInput("上游未产生可传播的波形，请检查该工作点的求解结果。")
     return value
 
 
@@ -343,6 +348,6 @@ def stage_snapshot(state,order,running):
                 for name in fields:
                     _receiver(state,section,section.uid+"-"+name,fields,name,time)
         except (KeyError, IndexError, ValueError, MissingStudyInput, StopIteration) as exc:
-            state.issues.append({"uid":section.uid,"message":str(exc) or "缺少上游光场或波形通道。"})
+            state.record_issue(section.uid, exc, "缺少上游光场或波形通道。")
             break
     return state

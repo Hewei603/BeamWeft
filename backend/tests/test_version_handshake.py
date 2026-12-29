@@ -8,8 +8,9 @@ A mismatch would either hide a genuinely stale backend or show the restart
 banner forever; both silently break the one mechanism a non-technical user has
 for noticing that their double-clicked launcher is serving old code.
 """
-import re
 import json
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from app.main import app
@@ -46,3 +47,13 @@ def test_frontend_expected_version_matches_backend():
     package = json.loads((REPO_ROOT / 'frontend/package.json').read_text(encoding='utf-8'))
     lock = json.loads((REPO_ROOT / 'frontend/package-lock.json').read_text(encoding='utf-8'))
     assert package['version'] == lock['version'] == lock['packages']['']['version'] == APP_VERSION
+
+
+def test_windows_assembly_tracks_the_numeric_application_version():
+    # Windows assembly identities require four integers, even for prerelease builds.
+    manifest = REPO_ROOT / "desktop" / "windows" / "BeamWeft.manifest"
+    identity = ET.parse(manifest).find("{urn:schemas-microsoft-com:asm.v1}assemblyIdentity")
+    assert identity is not None
+    numeric = re.split(r"[-+]", APP_VERSION, maxsplit=1)[0]
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", numeric)
+    assert identity.get("version") == f"{numeric}.0"

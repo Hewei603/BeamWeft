@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {useErrorText,useUiText} from '../LanguageContext';
 import ChainReceiverSpot from './ChainReceiverSpot';
+import ReceiverPowerComparison from './ReceiverPowerComparison';
 import ChainSpatialIssue from './ChainSpatialIssue';
 import {spatialLimitation} from './chainRunSummary';
 import {receiverSelection} from './chainReceiverSelection';
@@ -33,10 +34,11 @@ export default React.memo(function ChainReceiverView({caseId,graph,run,saved,sel
       <div className="chain-receiver-readout">
         {rows.length>1?<label>{ui('接收面','Receiver plane')}<select value={selected.uid} onChange={event=>setChoice({uid:event.target.value,selection})}>
           {rows.map(row=><option key={row.uid} value={row.uid}>{name(row)} · {number(row.wavelength_nm)} nm</option>)}
-        </select></label>:<strong>{name(selected)}</strong>}
+        </select></label>:<strong>{name(selected)} · {number(selected.wavelength_nm)} nm</strong>}
         <span>{ui('半径','Radius')} · T {number(selected.field?.radii_mm?.tangential)} / S {number(selected.field?.radii_mm?.sagittal)} mm · D4σ/2</span>
         <span>t = {number(selected.time_ns)} ns</span>
       </div>
+      <ReceiverPowerComparison row={selected}/>
       {preview&&!measurement?<p role="status">{ui('该接收面没有可用的预演光强网格。','No preview irradiance grid is available for this receiver.')}</p>:
         <ChainReceiverSpot key={`${preview?'preview':run.id}:${selected.uid}`} caseId={caseId} chainId={run.chain_id} runId={run.id}
           measurement={measurement} receiverId={selected.uid} wavelength={number(selected.wavelength_nm)} />}

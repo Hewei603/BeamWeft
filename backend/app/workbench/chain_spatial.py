@@ -7,11 +7,12 @@ import numpy as np
 from .chain_channels import generated_at, material_family
 
 from ..physics.apertures import aperture_mask
-from ..physics.nonlinear_field import propagate_field
+from ..physics.nonlinear_field import NonlinearFieldSamplingError, propagate_field
 from ..study_api import MissingStudyInput
 from .chain_spatial_raman import RAMAN_METHOD, run_raman_snapshot
 from .observation import host_positions
-from .sampled_field import SampledField, SampledPlane, cavity_mode_profile, cavity_output_field, propagate_sampled_field, registered_field
+from .sampled_field import (FieldSamplingInputError, SampledField, SampledPlane, cavity_mode_profile,
+                            cavity_output_field, propagate_sampled_field, registered_field)
 
 
 LENGTH_PORT = re.compile(r"v1/primary/element/([^/]+)/length\Z")
@@ -19,6 +20,29 @@ PULSE_PORT = re.compile(r"rows\.(\d+)\.power_waveform\Z")
 THERMAL_METHODS = {"scan_bound_thermal_cavity", "scan_saved_thermal_cavity"}
 CRYSTAL_METHOD = "resolved_crystal_pulse"
 RECEIVER_METHOD = "waveform_receiver_readout"
+
+
+def _receiver_crosscheck(receiver, records):
+    """Compare two models at the same detector, channel and exact recorded time only."""
+    data = records.get(receiver["uid"], {}).get("output", {})
+    if (data.get("status") != "completed" or data.get("channel_uid") != receiver["channel_uid"]
+            or data.get("wavelength_nm") != receiver["wavelength_nm"]):
+        return
+    times, powers = data.get("time_ns"), data.get("power_w")
+    if not isinstance(times, list) or not isinstance(powers, list) or len(times) != len(powers):
+        return
+    try:
+        index = times.index(receiver["time_ns"])
+    except ValueError:
+        return
+    reference, field = powers[index], receiver["field"].get("power_w")
+    if not all(type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in (reference, field)):
+        return
+    ratio = (field - reference) / reference if reference else None
+    receiver["power_comparison"] = {
+        "sample_index": index, "waveform_w": reference, "field_w": field,
+        "relative_difference": ratio if ratio is not None and math.isfinite(ratio) else None,
+    }
 
 
 def supports_spatial_snapshot(node):
@@ -97,6 +121,12 @@ class RegisteredSnapshot:
         self.interfaces = []
         self.issues = []
 
+    def record_issue(self, uid, exc, fallback=""):
+        issue = {"uid": uid, "message": str(exc) or fallback}
+        if isinstance(exc, (FieldSamplingInputError, NonlinearFieldSamplingError)):
+            issue["code"] = exc.code
+        self.issues.append(issue)
+
     def edge(self, uid, name):
         edge = self.inputs.get((uid, name))
         _need(edge is not None, f"阶段 {uid} 缺少已登记的 {name} 来源。")
@@ -144,9 +174,8 @@ class RegisteredSnapshot:
             start_plane_uid=start.plane_uid, start_element_uid=None if start.plane_uid else start.element_uid,
             start_face=start.face or "entrance",
             end_plane_uid=end.plane_uid, end_element_uid=None if end.plane_uid else end.element_uid,
-            end_face=end.face or "exit", samples_per_segment=4,
+            end_face=end.face or "exit", samples_per_segment=4, require_resolved=True,
         )
-        _need(not any("边缘" in warning or "未充分" in warning for warning in warnings), "空间传播未通过横向采样和视场检查。")
         self.segments.append({"node_uid": node.uid, "path_uid": start.path_uid, "channel_uid": channel_uid,
                               "wavelength_nm": light.wavelength_nm, "time_ns": time_ns, "samples": samples,
                               "warnings": warnings})
@@ -320,8 +349,31 @@ def _snapshot(graph, order, records, cells, spacing, running):
             else:
                 state.receive(uid)
         except (ValueError, MissingStudyInput, KeyError, IndexError) as exc:
-            state.issues.append({"uid": uid, "message": str(exc)})
+            state.record_issue(uid, exc)
     return state
+
+
+def _sampling_retry(state):
+    """Only retry known sampling failures. Invalid optics and solver errors are final."""
+    if len(state.issues) != 1:
+        return None
+    reason = state.issues[0].get("code")
+    window = state.cells * state.spacing
+    if reason == FieldSamplingInputError.WINDOW:
+        return window * 2, state.cells
+    if reason == FieldSamplingInputError.SOURCE:
+        return window / 2, state.cells
+    if reason in (NonlinearFieldSamplingError.code, FieldSamplingInputError.PROPAGATION):
+        # A nonlinear step reports aperture and bandwidth errors together.
+        # Retain three radii on either side of each previously resolved beam;
+        # for narrow beams, gain resolution without increasing FFT cost first.
+        span = max((2 * (abs((row.get("centers_mm") or {}).get(axis, 0.)) + 3 * radius)
+                    for segment in state.segments for row in segment["samples"]
+                    for axis, radius in (row.get("radii_mm") or {}).items() if radius), default=window)
+        next_cells = next((n for n in (256, 384) if n > state.cells), None)
+        if next_cells:
+            return min(window * 1.25, max(window * .65, span * 1.1)), next_cells
+    return None
 
 
 def run_spatial_snapshot(graph, order, records, running=lambda: True):
@@ -331,22 +383,50 @@ def run_spatial_snapshot(graph, order, records, running=lambda: True):
     mode = "upstream-pulse-peak"
     window = 3.2
     staged = any(getattr(n,"stage_type",None) for n in graph.nodes)
-    fine_cells,coarse_cells = (192,128) if staged else (256,192)
-    state = _snapshot(graph, order, records, fine_cells, window / fine_cells, running)
+    counts = (128, 192, 256, 384, 512) if staged else (192, 256, 384, 512)
+    attempts = []
+
+    def evaluate(cells):
+        result = _snapshot(graph, order, records, cells, window / cells, running)
+        attempts.append({"cells": cells, "window_mm": window, "issues": list(result.issues)})
+        return result
+
+    state = evaluate(counts[1])
+    # Two recovery passes maximum. A new window always needs its own grid pair.
+    while state.issues and len(attempts) < 3 and running():
+        retry = _sampling_retry(state)
+        if retry is None or any((a["window_mm"], a["cells"]) == retry for a in attempts):
+            break
+        window, cells = retry
+        state = evaluate(cells)
     convergence = None
     if state.receivers and not state.issues and running():
-        coarse = _snapshot(graph, order, records, coarse_cells, window / coarse_cells, running)
+        index = counts.index(state.cells)
+        coarse = evaluate(counts[index-1])
         convergence = _compare_grids(state, coarse)
-        for count in (256,384,512) if staged else (384,512):
-            if convergence["passed"] or not running():
+        for count in counts[index+1:]:
+            if convergence["passed"] or state.issues or not running():
                 break
-            refined = _snapshot(graph, order, records,count,window/count,running)
+            refined = evaluate(count)
             convergence = _compare_grids(refined,state)
             state = refined
         if not convergence["passed"]:
             state.issues.append({"uid": "sampling", "message": "横向网格复算未通过，暂不能发布接收面光斑。"})
             state.segments, state.conversions, state.receivers, state.saved_fields = [], [], [], {}
-    assumptions = ["谐振腔采用两轴往返矩阵的基模。晶体求解准连续横向包络和近轴衍射，按登记的逐波走离量传播。"]
+    if not convergence or not convergence["passed"]:
+        if state.receivers and not state.issues:
+            state.issues.append({"uid": "sampling", "message": "任务已停止，接收面尚未完成双网格复核。"})
+        state.receivers, state.saved_fields = [], {}
+    assumptions = []
+    if any(segment.get("basis") in ("hot-cavity-mode", "cold-cavity-mode") for segment in state.segments):
+        assumptions.append("谐振腔的空间场采用两轴往返矩阵基模，未重建热腔预测的非理想横模。")
+    if state.conversions:
+        assumptions.append("晶体求解准连续横向包络和近轴衍射，按登记的逐波走离量传播。")
+    if not state.unit_power_sources:
+        for receiver in state.receivers:
+            _receiver_crosscheck(receiver, records)
+        if any("power_comparison" in receiver for receiver in state.receivers):
+            assumptions.append("同一接收时刻的波形功率与横向场积分来自不同模型。网格核验仅检验离散误差，不能证明二者一致。")
     if state.unit_power_sources:
         assumptions.append("以下几何源按单位入射功率计算束宽和相对强度："+"、".join(sorted(state.unit_power_sources))+"。")
     if any(row.get("process") == "raman" for row in state.conversions):
@@ -371,6 +451,7 @@ def run_spatial_snapshot(graph, order, records, running=lambda: True):
     return {"status": "completed" if not state.issues and state.receivers else "partial" if state.conversions else "blocked",
             "mode": mode, "segments": state.segments, "conversions": state.conversions,"section_origins_mm":origins,
             "receivers": state.receivers, "issues": state.issues, "spacing_mm": state.spacing, "cells": state.cells,
+            "window_mm": window, "grid_attempts": attempts,
             "unit_power_sources": sorted(state.unit_power_sources),
             "interfaces":state.interfaces,
             "grid_convergence": convergence, "assumptions": assumptions}, state.saved_fields
@@ -382,7 +463,7 @@ def _compare_grids(fine, coarse):
 
     latest, other = named_results(fine), named_results(coarse)
     deltas = []
-    complete = not coarse.issues and latest.keys() == other.keys()
+    complete = bool(fine.receivers) and not fine.issues and not coarse.issues and latest.keys() == other.keys()
     if complete:
         for key, field in latest.items():
             previous = other[key]

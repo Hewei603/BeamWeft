@@ -1,9 +1,9 @@
 """Compile physical stages to the same editable, typed DAG consumed by the workbench."""
 from copy import deepcopy
 import math
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from ..physics.crystal_orientation import crystal_temperature_evidence
 from ..physics.gain_medium import resolve_medium_preset
 from ..physics.materials import n_real
@@ -19,6 +19,23 @@ DETECT = "delivery_and_receiver_stage"
 LABELS = {OSC:"振荡源", AMP:"功率放大", CONVERT:"频率转换", COMPRESS:"色散压缩", DETECT:"准直探测"}
 
 
+class StagePump(StrictInput):
+    """An incident waist in air. Keep the power budget and the radius on the same editable branch."""
+    wavelength_nm: float = Field(gt=0)
+    power_w: float = Field(ge=0, le=1e5, description="At the source, before train losses.")
+    radius_mm: float = Field(gt=0, description="Circular 1/e² waist radius at source.")
+    target_n: float = Field(ge=1, le=5, description="Gain index at pump wavelength.")
+    alpha_per_mm: float = Field(ge=0, description="Bulk intensity absorption coefficient.")
+    elements: list[dict] = Field(default_factory=list, max_length=80)
+    retained: list[Annotated[float, Field(ge=0, le=1)]] | None = Field(default=None,
+        description="One power transmission per pump element in order. Omitted means lossless.")
+    entry: float = Field(default=1, ge=0, le=1)
+    exit: float = Field(default=1, ge=0, le=1)
+    m2: float = Field(default=1, ge=1, le=10000)
+    equivalent_radius_basis: str = Field(default="", max_length=1000)
+    basis: str = Field(default="", max_length=1500)
+
+
 class StageSpec(StrictInput):
     type: Literal["cw_or_q_oscillator","mopa_amplifier_stage","frequency_conversion_stage",
                   "ultrafast_dispersion_stage","delivery_and_receiver_stage"] = Field(validation_alias=AliasChoices("type","kind","template"))
@@ -29,7 +46,8 @@ class StageSpec(StrictInput):
     operation: str | None = None
     inputs: dict = Field(default_factory=dict)
     elements: list[dict] | None = None
-    mode: Literal["standing_wave","ring","single_pass"] = "standing_wave"
+    mode: Literal["standing_wave","ring","single_pass"] = Field(default="standing_wave",
+        description="默认驻波腔。外部注入源和未指定光路的 ultrafast 脉冲源使用单程传播。")
     thermal: bool = True
     passes: int = Field(default=1, ge=1, le=12)
     relay_focal_mm: float = Field(default=40,gt=0)
@@ -37,14 +55,46 @@ class StageSpec(StrictInput):
     seeds: list[dict] = Field(default_factory=list)
     projection: dict | None = None
     drive_basis: str = ""
-    channel_uid: str | None = Field(default=None, title="本级输出光通道名（振荡器默认输出通道为 'fundamental'）")
-    second_channel: str | None = Field(default=None, title="和频/差频第二束光通道名（上游基频填 'fundamental'；有 seeds 时默认自动取首个 seed 的 uid）")
+    channel_uid: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"\S",
+        title="光通道标识",
+        description="cw、injected 和 ultrafast 源的输出名默认 fundamental。调 Q 固定 fundamental，"
+                    "频率转换指定生成通道（OPO 固定 idler），放大和压缩继承输入名。接收级选择已有通道。"
+                    "兼容 inputs.channel_uid，两处填写时必须相同。")
+    first_channel: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"\S",
+        description="混频第一束光的上游通道名，默认继承主输出。可选择上一级的余波，wavelength_nm 必须与它一致。")
+    second_channel: str | None = Field(default=None, title="和频/差频第二束光通道名（使用实际上游通道名；有 seeds 时默认取首个 seed 的 uid）")
     second_nm: float | None = Field(default=None, gt=0)
     input_radius_mm: float = Field(default=.3, gt=0)
     gain_uid: str | None = None
+    pump: StagePump | None = None
     pump_row: int = Field(default=0, ge=0)
+    monitor_only: bool = Field(default=False, description="Non-intercepting receiver. Retain all upstream waveform channels for subsequent stages.")
     fiber: dict | None = None
     surface_load: dict | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_stage_options(cls, data):
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        # Resolve the source default before append_chain_stage serializes a
+        # validated stage, which would otherwise insert a standing-wave mode.
+        stage_type = next((data[key] for key in ("type", "kind", "template") if key in data), None)
+        if (stage_type == OSC and data.get("operation") == "ultrafast"
+                and data.get("elements") is None and data.get("project") is None):
+            data.setdefault("mode", "single_pass")
+        # The compact contract owns channel routing. Do not send this option
+        # into thermal conditions or other solvers that lack a channel field.
+        if isinstance(data.get("inputs"), dict) and "channel_uid" in data["inputs"]:
+            inputs = dict(data["inputs"])
+            nested = inputs.pop("channel_uid")
+            if nested is not None:
+                if data.get("channel_uid") is not None and data["channel_uid"] != nested:
+                    raise ValueError("channel_uid 与 inputs.channel_uid 不一致，请使用同一通道名。")
+                data["channel_uid"] = nested
+            data["inputs"] = inputs
+        return data
 
 
 class LaserChainSpec(StrictInput):
@@ -113,8 +163,6 @@ def _crystal_parameters(s, incident, wavelength, length, area):
         if process == "shg":
             model.update(fundamental_nm=wavelength,n_fundamental=ns[0],n_harmonic=ns[2])
             out_channel = s.channel_uid or ("fourth" if incident == "harmonic" else "harmonic")
-            if out_channel == incident:
-                out_channel = f"{incident}_2w"
             names, out_nm, indices = [incident, out_channel], wavelength/2, [ns[0], ns[2]]
         elif process == "sfg":
             model.update(first_nm=low1,second_nm=low2,n_first=ns[0],n_second=ns[1],n_sum=ns[2])
@@ -147,8 +195,13 @@ def _reference_plane(project, uid, at_end):
     planes = project.setdefault("observation_planes",[])
     key = uid + ("-exit" if at_end else "-entry")
     if not any(p["uid"] == key for p in planes):
+        # Keep cavity samples inside the mirrors. Single-pass stages span the
+        # entire train, even when an optic is later placed at either end.
+        side = "upstream" if at_end else "downstream"
+        if project["system"].get("mode") == "single_pass":
+            side = None if total else ("downstream" if at_end else "upstream")
         planes.append({"uid":key,"name":"出射面" if at_end else "入射面","position_reference":"fixed_z",
-                       "z_mm":total if at_end else 0.,"boundary_side":"upstream" if at_end else "downstream"})
+                       "z_mm":total if at_end else 0.,"boundary_side":side})
     return key
 
 
@@ -200,10 +253,103 @@ def _upstream_shg_fundamental(graph, upstream):
     return None
 
 
+def _channel_wavelength(graph, channel, upstream):
+    """Resolve a published channel without treating its display name as a frequency."""
+    if not upstream or not channel:
+        return None
+    if channel == upstream["channel_uid"]:
+        return upstream["wavelength_nm"]
+    node = next((n for n in graph["nodes"] if n["uid"] == upstream["node"]), None)
+    if not node:
+        return None
+    from .chain_channels import conversion_wavelengths
+    params = node.get("inputs", {})
+    if node.get("method") == "nonlinear_waveform_cascade" and isinstance(params.get("stages"), list):
+        for raw in reversed(params["stages"]):
+            try:
+                stage = CascadeStage.model_validate(raw)
+            except ValueError:
+                # Partially edited saved graphs may lack a full crystal model.
+                continue
+            if channel in stage.ports:
+                colors = conversion_wavelengths(stage.model.model_dump(), upstream["wavelength_nm"])
+                return colors[stage.ports.index(channel)]
+    if node.get("method") == "nanosecond_opo_model" and channel in ("pump", "signal"):
+        return params.get(channel + "_nm")
+    return None
+
+
+def _mixing_inputs(graph, stage, upstream):
+    """Resolve both incident waves before computing indices or phase matching."""
+    first = stage.first_channel
+    if first is not None and (stage.type != CONVERT or stage.operation not in {"sfg", "dfg", "opa"}):
+        raise ValueError("first_channel 仅用于显式选择混频级的第一束输入光。")
+    if stage.type != CONVERT or stage.operation not in {"sfg", "dfg", "opa"}:
+        return stage
+    if "ports" in stage.inputs:
+        raise ValueError("请在级上设置 first_channel、second_channel 和生成通道 channel_uid，不能用 inputs.ports 覆盖。")
+    first = first or (upstream or {}).get("channel_uid", "fundamental")
+    if not stage.projection and first == stage.second_channel:
+        raise ValueError(f"两路输入均为通道 {first!r}。first_channel 默认继承主输出，请显式选择不同的上游通道。")
+    if stage.first_channel is not None and stage.projection and stage.projection.get("source") != first:
+        raise ValueError("first_channel 必须与本级 projection.source 一致。")
+    update = {}
+    if stage.first_channel is not None:
+        wave = _channel_wavelength(graph, first, upstream)
+        if wave is None:
+            raise ValueError(f"无法核验上游第一通道 {first!r} 的波长，请检查上一级的实际输出。")
+        for declared in (stage.wavelength_nm, (stage.project or {}).get("system", {}).get("wavelength_nm")):
+            if declared is not None and not math.isclose(wave, declared, rel_tol=1e-9):
+                raise ValueError(f"第一通道 {first!r} 的波长为 {wave:g} nm，与本级输入波长不一致。")
+        update["wavelength_nm"] = wave
+    second = _channel_wavelength(graph, stage.second_channel, upstream)
+    if second is not None:
+        if stage.second_nm is not None and not math.isclose(second, stage.second_nm, rel_tol=1e-9):
+            raise ValueError(f"第二通道 {stage.second_channel!r} 的实际波长与 second_nm 不一致。")
+        update["second_nm"] = second
+    return stage.model_copy(update=update) if update else stage
+
+
+def _register_pump(project, gain, pump):
+    path_uid, plane_uid = "pump", "pump-sample"
+    if any(path["uid"] == path_uid for path in project.get("incident_paths", [])) or any(
+            plane["uid"] == plane_uid for plane in project.get("observation_planes", [])):
+        raise ValueError("工程已有 pump 支路或 pump-sample 观察面。请保留原工程并显式连接其预算，避免重复添加。")
+    train = deepcopy(pump.elements)
+    if pump.retained is not None and len(pump.retained) != len(train):
+        raise ValueError("pump.retained 须按泵浦光路顺序为每个元件提供一个功率保留率。")
+    if pump.m2 != 1 and not pump.equivalent_radius_basis.strip():
+        raise ValueError("非理想光束须在 pump.equivalent_radius_basis 中说明圆对称高斯等效热源的依据。")
+    stages = []
+    for i, element in enumerate(train):
+        if not element.get("uid"):
+            element["uid"] = f"pump-e{i+1}"
+        retained = pump.retained[i] if pump.retained is not None else 1.
+        stages.append({"scope":"arm", "element_uid":element["uid"],
+                       "law":{"mode":"net", "retained":{"low":retained}}})
+    stages.append({"scope":"host", "element_uid":gain["uid"],
+                   "law":{"mode":"bulk", "entry":{"low":pump.entry}, "exit":{"low":pump.exit},
+                          "alpha_per_mm":{"low":pump.alpha_per_mm}}})
+    project.setdefault("incident_paths", []).append({
+        "uid":path_uid, "name":"泵浦光路", "target_uid":gain["uid"], "target_n":pump.target_n,
+        "wavelength_nm":pump.wavelength_nm, "elements":train,
+        "source_note":pump.basis + ("；未指定泵浦光路保留率，按无损传输。" if pump.retained is None and train else ""),
+        "tangential":{"radius_mm":pump.radius_mm, "wavefront":"waist", "m2":pump.m2},
+        "power_budget":{"wavelength_nm":pump.wavelength_nm, "input_w":{"low":pump.power_w}, "stages":stages}})
+    project.setdefault("observation_planes", []).append({
+        "uid":plane_uid, "name":"泵浦热源取样面", "target_uid":gain["uid"], "depth_mm":gain["length_mm"]/2})
+    params = {"beam_registration":"增益段中心截面泵浦半径近似纵向均匀热源半径。"}
+    if pump.m2 != 1:
+        params.update(beam_radius_model="calibrated_gaussian_equivalent",
+                      equivalent_radius_basis=pump.equivalent_radius_basis)
+    return params, f"v1/{path_uid}/host/{gain['uid']}/pump_budget", f"station-v3/{plane_uid}/{path_uid}/beam"
+
+
 def _append(graph, s, default_wavelength):
     sections = [n for n in graph["nodes"] if n["kind"]=="layout"]
     previous = sections[-1] if sections else None
     upstream = _editable_output(graph,previous) if previous else None
+    s = _mixing_inputs(graph, s, upstream)
     uid = s.uid
     if not uid:
         # Edited graphs can have gaps or surviving child nodes such as
@@ -220,12 +366,20 @@ def _append(graph, s, default_wavelength):
     if s.type == OSC and s.inputs.get("medium_preset"):
         _, medium = resolve_medium_preset(s.inputs["medium_preset"])
     wavelength = (s.wavelength_nm or (s.project or {}).get("system",{}).get("wavelength_nm") or
+                  (_channel_wavelength(graph, s.channel_uid, upstream) if s.type == DETECT else None) or
                   (upstream or {}).get("wavelength_nm") or (previous or {}).get("project",{}).get("system",{}).get("wavelength_nm") or
                   default_wavelength or (s.inputs.get("signal_nm") if s.type == OSC else None) or
                   medium.get("signal_nm") or LaserChainSpec.model_fields["wavelength_nm"].default)
     elements = s.elements
+    free_source = s.type == OSC and (s.operation == "injected" or s.mode == "single_pass")
     conversion = None
+    if s.type in (AMP, COMPRESS):
+        inherited = (upstream or {}).get("channel_uid", "fundamental")
+        if s.channel_uid is not None and s.channel_uid != inherited:
+            raise ValueError(f"{LABELS[s.type]}保留输入通道 {inherited!r}，不能用 channel_uid 重命名。")
     if s.type == CONVERT:
+        if s.operation == "opo" and s.channel_uid not in (None, "idler"):
+            raise ValueError("OPO 输出的闲频通道固定为 idler，不能用 channel_uid 重命名。")
         if s.operation is None:
             shg_fund = _upstream_shg_fundamental(graph, upstream)
             if shg_fund and math.isclose(shg_fund[1], 2.0 * wavelength, rel_tol=1e-3):
@@ -262,13 +416,15 @@ def _append(graph, s, default_wavelength):
                                       "second_channel":projection.get("y_channel","y"),"second_nm":wavelength})
         length = s.crystal.get("length_mm",2.)
         area = s.crystal.get("effective_area_mm2",math.pi*s.input_radius_mm**2)
-        incident = (upstream or {}).get("channel_uid","fundamental")
+        incident = s.first_channel or (upstream or {}).get("channel_uid","fundamental")
         if s.projection:
             incident = s.projection.get("x_channel","x")
         conversion,out_nm,indices,walkoff,orientation = _crystal_parameters(s,incident,wavelength,length,area)
         elements = elements or [_space("crystal","非线性晶体",length,n=indices[0],medium_role="nonlinear")]
     if elements is None:
-        if s.type == AMP:
+        if free_source:
+            elements = [_space("free", "自由传播", 10)]
+        elif s.type == AMP:
             f = s.relay_focal_mm
             elements = [_space("gain","增益段",s.inputs.get("gain_length_mm",10),n=n_real("yag",wavelength),medium_role="gain"),
                         _space("object","中继物距",f),{"uid":"relay1","kind":"lens","name":"中继透镜一","focal_mm":f},
@@ -279,7 +435,7 @@ def _append(graph, s, default_wavelength):
     if s.project is not None:
         project = deepcopy(s.project)
     else:
-        mode = s.mode if s.type == OSC else "single_pass"
+        mode = s.mode if s.type == OSC and not free_source else "single_pass"
         system = {"mode":mode,"elements":deepcopy(elements),"wavelength_nm":wavelength}
         if mode == "single_pass":
             system["input_radius_mm"] = s.input_radius_mm
@@ -311,19 +467,39 @@ def _append(graph, s, default_wavelength):
             wire(upstream["node"],upstream["port"],target,"waveform")
     output = dict(upstream or {"channel_uid":"fundamental","wavelength_nm":wavelength,"continuous":False})
     args = dict(s.inputs)
+    if s.monitor_only and (s.type != DETECT or not upstream or s.surface_load is not None
+                           or args.get("publish_waveform")):
+        raise ValueError("monitor_only 仅用于已有上游波形的接收级，不能同时发布接收波形或计算表面负载。")
+    if s.pump and (s.type != OSC or not s.thermal or s.operation not in (None,"cw","active_q","passive_q")
+                   or project["system"]["mode"] == "single_pass" or s.pump_row != 0):
+        raise ValueError("pump 仅用于有增益介质的热腔振荡器，单工况须选择 pump_row=0。")
     if s.type == OSC:
         regime = s.operation or "cw"
+        channel = {"channel_uid": s.channel_uid} if s.channel_uid is not None else {}
+        if (regime in ("active_q", "passive_q") and project["system"]["mode"] != "single_pass"
+                and s.channel_uid not in (None, "fundamental")):
+            raise ValueError("调 Q 波形的 channel_uid 固定为 fundamental，不能重命名。")
         gain = next((el for el in project["system"]["elements"] if el.get("medium_role")=="gain"),None)
+        if s.pump:
+            from .chain_adapters import BOUND_PUMP_FIELDS
+            if s.gain_uid:
+                gain = next((el for el in project["system"]["elements"] if el["uid"] == s.gain_uid),None)
+            if not gain or gain.get("kind") != "space" or gain.get("length_mm",0) <= 0:
+                raise ValueError("pump 需要有效的实体增益段，请声明 medium_role=gain 或填写 gain_uid。")
+            if duplicate := BOUND_PUMP_FIELDS.intersection(args):
+                raise ValueError(f"泵浦光路已提供工况，不能再填写 inputs 中的 {sorted(duplicate)}。")
         if regime == "ultrafast":
-            target = study("source","transform_limited_input",{"energy_j":1e-9,"fwhm_fs":100,**args})
+            target = study("source","transform_limited_input",{"energy_j":1e-9,"fwhm_fs":100,**args,**channel})
             wire(uid,"v1/primary/wavelength",target,"wavelength_nm")
             port = "waveform"
         elif regime == "injected" or project["system"]["mode"] == "single_pass":
             power = (project.get("single_pass_power") or {}).get("input_w") or {}
             power_w = args.pop("power_w",power.get("low") if isinstance(power,dict) else power)
             if power_w is None:
+                if channel:
+                    raise ValueError("注入源须提供 inputs.power_w 或工程输入功率才能发布 channel_uid。")
                 return
-            target = study("source","continuous_power_waveform",{"power_w":power_w,**args})
+            target = study("source","continuous_power_waveform",{"power_w":power_w,**args,**channel})
             wire(uid,"v1/primary/wavelength",target,"wavelength_nm")
             port = "waveform"
         elif s.thermal and gain and regime in ("cw","active_q","passive_q"):
@@ -332,12 +508,21 @@ def _append(graph, s, default_wavelength):
                 args["absorber"] = {**args.get("absorber",{}),**{k:args.pop(k) for k in AbsorberConditions.model_fields if k in args}}
                 if "output_coupler_transmission" in args:
                     args["output_transmission"] = args.pop("output_coupler_transmission")
-            target = study("thermal","scan_saved_thermal_cavity",{"gain_uid":s.gain_uid or gain["uid"],
-                                                                  "conditions":{"operation":regime,**args}})
+            thermal_method = "scan_saved_thermal_cavity"
+            if s.pump:
+                params, budget_port, beam_port = _register_pump(project,gain,s.pump)
+                adapter = study("pump","pump_budget_operating_points",params)
+                wire(uid,budget_port,adapter,"budget")
+                wire(uid,beam_port,adapter,"beam")
+                thermal_method = "scan_bound_thermal_cavity"
+            target = study("thermal",thermal_method,{"gain_uid":s.gain_uid or gain["uid"],
+                                                     "conditions":{"operation":regime,**args}})
+            if s.pump:
+                wire(adapter,"pump",target,"pump")
             wire(uid,"v1/layout",target,"layout")
             port = f"rows.{s.pump_row}.power_waveform"
             if regime == "cw":
-                source = study("source","continuous_power_waveform",{})
+                source = study("source","continuous_power_waveform",channel)
                 wire(target,f"rows.{s.pump_row}.cw_output_w",source,"power_w")
                 wire(uid,"v1/primary/wavelength",source,"wavelength_nm")
                 target,port = source,"waveform"
@@ -354,11 +539,11 @@ def _append(graph, s, default_wavelength):
                 wire(uid,"v1/primary/wavelength",target,"signal_nm")
             port = "power_waveform"
             if regime == "cw":
-                source = study("source","continuous_power_waveform",{})
+                source = study("source","continuous_power_waveform",channel)
                 wire(target,"output_power_w",source,"power_w")
                 wire(uid,"v1/primary/wavelength",source,"wavelength_nm")
                 target,port = source,"waveform"
-        output.update(node=target,port=port,channel_uid=args.get("channel_uid","fundamental"),
+        output.update(node=target,port=port,channel_uid=s.channel_uid or "fundamental",
                       wavelength_nm=wavelength,continuous=regime in ("cw","injected"))
     elif s.type == AMP:
         cw = s.operation == "cw" or s.operation is None and output.get("continuous")
@@ -405,6 +590,11 @@ def _append(graph, s, default_wavelength):
             params.pop("length_mm",None)
             target = study("opo","nanosecond_opo_model",params)
         else:
+            if "stages" in args and s.channel_uid is not None:
+                stages = args["stages"]
+                if (not isinstance(stages, list) or not stages or not isinstance(stages[-1], dict)
+                        or stages[-1].get("ports") != conversion["ports"]):
+                    raise ValueError("inputs.stages 不能覆盖 channel_uid 和本级实际转换端口。")
             target = study("crystal","nonlinear_waveform_cascade",{"stages":[conversion],"quasi_cw_basis":"准连续包络",**args})
         feed(target)
         crystal = next(el for el in project["system"]["elements"] if el.get("medium_role")=="nonlinear" or el["uid"]=="crystal")
@@ -422,7 +612,7 @@ def _append(graph, s, default_wavelength):
         output.update(node=target,port="power_waveform",continuous=False)
     else:
         target = study("receiver","waveform_receiver_readout",{"plane_uid":end,"channel_uid":s.channel_uid or output["channel_uid"],
-                                                             "registration":"出射观察面","publish_waveform":True,**args})
+                                                             "registration":"出射观察面","publish_waveform":not s.monitor_only,**args})
         wire(uid,"v1/layout",target,"layout")
         wire(uid,"v1/primary/wavelength",target,"wavelength_nm")
         feed(target)
@@ -433,7 +623,9 @@ def _append(graph, s, default_wavelength):
         if s.surface_load is not None:
             probe = study("fluence","compare_pulse_surface_load",s.surface_load)
             wire(target,"waveform",probe,"waveform")
-        output.update(node=target,port="waveform",channel_uid=s.channel_uid or output["channel_uid"])
+        if not s.monitor_only:
+            output.update(node=target,port="waveform",channel_uid=s.channel_uid or output["channel_uid"],
+                          wavelength_nm=project["system"]["wavelength_nm"])
     if "node" in output:
         sec["stage_output"] = output
 

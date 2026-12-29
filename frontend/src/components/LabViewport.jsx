@@ -3,6 +3,9 @@ import {useUiText} from '../LanguageContext';
 import {benchScene,foldIncidence,launchAt,placementZ} from './labScene';
 import {withTableBounds} from './labPath';
 import {adjustableGap} from './benchGeometry';
+import {PALETTE_ITEMS} from './benchPresets';
+import {customPrescription,opticDraft,opticFields,placementCards} from './opticPrescription';
+import {labels} from './CustomOpticForm';
 import './LabViewport.css';
 
 const LabTable=lazy(()=>import('./lab3d/LabTable'));
@@ -54,31 +57,35 @@ export function PathOrigin({system,route}){
 
 function PlaceOptic({placement,project,picked}){
   const ui=useUiText();
-  const {positions,catalog,insert}=placement;
-  const [choice,setChoice]=useState('lens');
+  const {positions,catalog,models,insert}=placement;
+  const [choice,setChoice]=useState('lens_thin');
+  const options=useMemo(()=>placementCards(PALETTE_ITEMS,catalog),[catalog]);
   const [target,setTarget]=useState(null);
   const [value,setValue]=useState('');
-  const [incidence,setIncidence]=useState('');
+  const [params,setParams]=useState({});
   const hint=React.useId();
   const gaps=positions.filter(row=>row.end>row.start && adjustableGap(project,row.index));
   if(!gaps.length)return null;
   const gap=gaps.find(row=>row.index===target) ||
     gaps.find(row=>row.index===picked?.index && picked?.pathUid==='primary') || gaps[0];
-  const options=Object.entries(catalog).filter(([,item])=>item.kind!=='space' || item.medium_role);
   if(!options.length)return null;
-  const kind=options.some(([k])=>k===choice)?choice:options[0][0];
-  const limit=gap.end-(catalog[kind].length_mm||0);
+  const card=options.find(item=>item.id===choice)??options[0];
+  const defaults=opticDraft(card,catalog,models);
+  const mirror=card.build().kind==='mirror';
+  const fields=opticFields(card,models,catalog).filter(field=>!mirror||field!=='aoi_deg');
+  const edited=customPrescription(card,params,project.system.wavelength_nm,catalog,models);
+  const spec=edited.model??card.build();
+  const limit=gap.end-(spec.length_mm||0);
   const z=placementZ(value,gap.start,limit);
-  const mirror=catalog[kind].kind==='mirror';
-  const aoi=mirror?foldIncidence(incidence):undefined;
+  const aoi=mirror?foldIncidence(params.aoi_deg?.trim()||'15'):undefined;
   const needsAngle=mirror&&aoi===null;
-  const valid=Number.isFinite(z)&&!needsAngle;
+  const valid=Number.isFinite(z)&&!needsAngle&&!edited.problem;
   const submit=e=>{
     e.preventDefault();
     if(!valid)return;
     e.currentTarget.parentElement.open=false;
-    insert(gap,kind,z-gap.start,aoi);
-    setValue('');setTarget(null);setIncidence('');
+    insert(gap,card.presetKey,z-gap.start,aoi,spec);
+    setValue('');setTarget(null);setParams({});
   };
   return <details className="lab-place">
     <summary>{ui('＋ 放入器件','＋ Place optic')}</summary>
@@ -87,20 +94,25 @@ function PlaceOptic({placement,project,picked}){
         <select value={gap.index} onChange={e=>{setTarget(Number(e.target.value));setValue('');}}>
           {gaps.map(row=><option key={row.index} value={row.index}>{row.element.name} · {fmt(row.start)} – {fmt(row.end)} mm</option>)}
         </select></label>
-      <label>{ui('器件','Optic')}<select value={kind} onChange={e=>{setChoice(e.target.value);setValue('');setIncidence('');}}>
-        {options.map(([key,item])=><option value={key} key={key}>{item.name}</option>)}
+      <label>{ui('器件','Optic')}<select value={card.id} onChange={e=>{setChoice(e.target.value);setValue('');setParams({});}}>
+        {options.map(item=><option value={item.id} key={item.id}>{ui(item.zh,item.en)}</option>)}
       </select></label>
+      {fields.map(field=><label key={field}>{ui(...(labels[field]??[field,field]))}
+        <input inputMode="decimal" value={params[field]??''} placeholder={defaults[field]||(field==='width_mm'?ui('不限制','Unbounded'):ui('平面','Flat'))}
+          aria-invalid={edited.field===field} onChange={e=>setParams({...params,[field]:e.target.value})}/>
+      </label>)}
       <label>{ui('入射面 z / mm','Entrance z / mm')}
         <input inputMode="decimal" value={value} placeholder={fmt(z)} aria-invalid={!Number.isFinite(z)} onChange={e=>setValue(e.target.value)}/>
       </label>
       {mirror&&<label>{ui('入射角 / °','AOI / °')}
-        <input inputMode="decimal" value={incidence} required placeholder={ui('例如 15','e.g. 15')} aria-invalid={needsAngle} aria-describedby={hint}
-          onChange={e=>setIncidence(e.target.value)}/>
+        <input inputMode="decimal" value={params.aoi_deg??''} placeholder="15" aria-invalid={needsAngle} aria-describedby={hint}
+          onChange={e=>setParams({...params,aoi_deg:e.target.value})}/>
       </label>}
       <button type="submit" className="btn btn-primary" disabled={!valid}>{ui('放置','Place')}</button>
-      <small id={hint} role="status">{limit<gap.start?ui('器件长度超出该段','Optic longer than gap'):
-        needsAngle?ui('折镜入射角必填，须大于 0° 且小于 85°。','Enter a fold mirror angle greater than 0° and less than 85°.'):
+      <small id={hint} role="status">{edited.problem?ui(...edited.problem):limit<gap.start?ui('器件长度超出该段','Optic longer than gap'):
+        needsAngle?ui('折镜入射角须大于 0° 且小于 85°。','Enter a fold mirror angle greater than 0° and less than 85°.'):
         (valid?ui('可用范围 ','Available range '):ui('请输入范围内的十进制数 ','Enter a decimal within '))+fmt(gap.start)+' – '+fmt(limit)+' mm'}
+        {valid&&<> · {ui('留空使用所示默认值','Blank fields use the displayed defaults')}</>}
         {valid&&mirror&&<> · {ui('两臂夹角 ','Arm angle ')}{fmt(aoi*2)}°</>}
       </small>
     </form>
@@ -158,6 +170,8 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
   const ui=useUiText();
   const [failed,setFailed]=useState(false);
   const [showGuide,setShowGuide]=useState(true);
+  const [linkedKey,setLinkedKey]=useState(null);
+  if(linkedKey && linkedKey!==selectedKey)setLinkedKey(null);
   const prefKey=foldKey(project);
   const [preference,setPreference]=useState(()=>({key:prefKey,data:readFolds(prefKey)}));
   if(preference.key!==prefKey)setPreference({key:prefKey,data:readFolds(prefKey)});
@@ -171,9 +185,18 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
   const movable=Boolean(beginSlide);
   const scene=useMemo(()=>{
     if(!getBounds || !movable)return {...data,showGuide,stale};
-    const items=data.items.map(item=>withTableBounds(item,getBounds(item.key),data));
+    const items=data.items.map(item=>{
+      const bounds=getBounds(item.key);
+      // Let users deliberately move a linked assembly/branch as one, but
+      // never override a missing solver control or a shared folded vertex.
+      if(item.locked && !data.normals?.has(item.key) && bounds?.min<bounds?.max){
+        const active=linkedKey===item.key && selectedKey===item.key;
+        return withTableBounds({...item,linked:true,locked:!active},bounds,data);
+      }
+      return withTableBounds(item,bounds,data);
+    });
     return {...data,items,showGuide,stale};
-  },[data,getBounds,movable,showGuide,stale]);
+  },[data,getBounds,movable,showGuide,stale,linkedKey,selectedKey]);
   const picked=scene.items.find(item=>item.key===selectedKey) || scene.gaps.find(item=>item.key===selectedKey);
   const select=key=>{
     const item=scene.items.find(row=>row.key===key)||scene.gaps.find(row=>row.key===key);
@@ -205,7 +228,18 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
         {picked.kind==='source' && <> · {Number.isFinite(picked.radius)?ui('给定截面','Input')+' · T '+fmt(picked.radius*1000)+' µm':ui('参考面 · 半径待补','Reference · Missing radius')}</>}
         {picked.kind==='gap' && <> · {ui('空气段，无实体','Air gap, no mount')}</>}
         {picked.locked && <> · {picked.lockReason}</>}
-        {picked.min!=null && <> · {ui('可轴向拖动','Drag along axis')}</>}
+        {picked.linked && <button type="button" className="bench-text-btn" aria-pressed={!picked.locked}
+          onClick={()=>setLinkedKey(picked.locked?picked.key:null)}>
+          {picked.locked?ui('允许关联对象一起移动','Enable linked motion'):ui('关闭联动拖动','Disable linked motion')}
+        </button>}
+        {picked.locked && scene.normals?.has(picked.key) && movable &&
+          <button type="button" className="bench-text-btn" onClick={()=>updateFolds({...preference.data,unfolded:true})}>
+            {ui('展开调整位置','Unfold to adjust position')}
+          </button>}
+        {picked.min!=null && <> · {ui('可轴向拖动','Drag along axis')} {fmt(picked.min)} – {fmt(picked.max)} mm</>}
+        {!picked.locked && picked.min==null && picked.kind!=='gap' && movable && <> · {picked.kind==='source'?
+          ui('输入参考面，调整相邻间距可改变物距','Input reference. Adjust adjacent spacing for object distance.'):
+          ui('当前无可移动余量，请检查相邻空气段、端面或参考面','No travel available. Check adjacent gaps and reference planes.')}</>}
       </output>}
       <div className="lab-traces">{scene.channels.map(c=><span key={c.key} title={c.label}>
         <i style={{backgroundColor:c.color}}/>{fmt(c.wavelength)} nm
@@ -219,10 +253,10 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
       {scene.armCount>1 && ui('仅显示当前支路。','Selected branch only. ')}
       {!failed&&scene.beams.length>0 && <label className="lab-guide" title={ui('半透明层按 T 半径绘制。取消勾选只看等比层，细束可能小于一个像素。','The translucent guide uses the T radius. Without it, thin beams may be smaller than one pixel.')}>
         <input type="checkbox" checked={showGuide} onChange={e=>setShowGuide(e.target.checked)}/>
-        {ui('辅助包络','T guide')} ×{Number(scene.magnification.toPrecision(3))}
+        {ui('T 轴辅助包络','T guide')} ×{Number(scene.magnification.toPrecision(3))}
       </label>}
       {!failed&&scene.widths.length>0 && <span title={ui('仅在两轴数据齐全处，沿参考轴按传播距离同一比例显示模型半径。束心偏移和宽度定义请查 2D。','Both model radii use the axial scale where both are available. See 2D for beam offsets and width definitions.')}>{ui('T/S 半径等比 · ','T/S radii to scale · ')}</span>}
-      {ui('展开范围 ','Unfolded range ')}{fmt(scene.min)} – {fmt(scene.max)} mm · {ui('伪彩 · 支架示意，未校验机械干涉','False color · Symbolic mounts · Clearances unchecked')}
+      {ui('展开范围 ','Unfolded range ')}{fmt(scene.min)} – {fmt(scene.max)} mm · {ui('伪彩 · 外壳与支架示意，未校验机械干涉','False color · Symbolic housings and mounts · Clearances unchecked')}
     </div>}
   </div>;
 }

@@ -68,6 +68,7 @@ export function spatialLayout(model,previous) {
     const half=Math.max(i.width/2,virtual(i)?1.6:8*i.stretch);
     i.hit=new Box3(new Vector3(-half,virtual(i)?axisHeight-14:0,-15),
       new Vector3(half,axisHeight+(i.kind==='aperture'?18:16),15));
+    if(i.emitter)i.hit=new Box3(new Vector3(-21,0,-11),new Vector3(0,axisHeight+9,11));
     // Mirror adjusters protrude behind the cell. A drag on their heads
     // belongs to that mirror just like a drag on the cell.
     if(i.kind==='mirror')i.knobs=new Box3(new Vector3(-9*i.stretch,axisHeight+9,-15),
@@ -225,7 +226,7 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
       const isSame=!reset&&model.items.length===next.items.length&&next.items.every((item,index)=>{
         const i=model.items[index];
         return i.key===item.key&&i.kind===item.kind&&i.z===item.z&&i.end===item.end&&
-          i.normalAngle===item.normalAngle&&i.pathUid===item.pathUid;
+          i.normalAngle===item.normalAngle&&i.pathUid===item.pathUid&&i.emitter===item.emitter;
       });
       if(gesture?.item){
         const target=next.items.find(i=>i.key===gesture.item.key);

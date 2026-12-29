@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useUiText } from '../LanguageContext';
+import CustomSourceForm from './CustomSourceForm';
+import CustomOpticForm from './CustomOpticForm';
+import { opticFields } from './opticPrescription.js';
 import {
   PALETTE_CATEGORIES,
   PALETTE_ITEMS,
@@ -70,6 +73,11 @@ export default function OpticCatalogPalette({
   disabled = false,
   selectedId = '',
   currentElements = [],
+  sourceTarget,
+  allowPrimary = false,
+  wavelengthNm,
+  presets, models,
+  pathLimit = false,
   onSelectItem,
   onApplyTemplate,
   onInsertCustomGroup,
@@ -83,6 +91,8 @@ export default function OpticCatalogPalette({
   const savedGroups = groups ?? [];
   const [writeFailed, setWriteFailed] = useState(false);
   const [groupName, setGroupName] = useState('');
+  const [sourceItem, setSourceItem] = useState(null);
+  const [opticItem, setOpticItem] = useState(null);
 
   const items = useMemo(
     () => filterPaletteItems(PALETTE_ITEMS, { category, query, mode }),
@@ -105,6 +115,17 @@ export default function OpticCatalogPalette({
     } catch { setWriteFailed(true); }
   }
 
+  if (opticItem) return <CustomOpticForm item={opticItem} mode={mode} disabled={disabled} wavelengthNm={wavelengthNm}
+    presets={presets} models={models} onCancel={()=>setOpticItem(null)} onApply={card=>{
+      onSelectItem?.(card);
+      setOpticItem(null);
+    }}/>;
+  if (sourceItem) return <CustomSourceForm disabled={disabled} elements={currentElements} selected={sourceTarget}
+    allowPrimary={allowPrimary} pathLimit={pathLimit} defaultWave={wavelengthNm} pumpArm={sourceItem.action==='attach_pump'}
+    onCancel={()=>setSourceItem(null)} onAdd={settings=>{
+      onSelectItem?.({...sourceItem, settings});
+      setSourceItem(null);
+    }}/>;
   return (
     <div className={`optic-palette${compact ? ' is-compact' : ''}`}>
       {mode === 'bench' && (
@@ -155,10 +176,15 @@ export default function OpticCatalogPalette({
                 type="button"
                 role="option"
                 aria-selected={selectedId === item.id}
-                disabled={disabled}
+                disabled={disabled || (item.action === 'custom_source' && pathLimit && !allowPrimary)
+                  || (item.action === 'attach_pump' && (pathLimit || !currentElements.length))}
                 className={`optic-card${selectedId === item.id ? ' is-selected' : ''}`}
                 title={ui(item.descZh, item.descEn)}
-                onClick={() => onSelectItem?.(item)}
+                onClick={() => {
+                  if (item.action === 'custom_source' || item.action === 'attach_pump') setSourceItem(item);
+                  else if (opticFields(item,models,presets)) setOpticItem(item);
+                  else onSelectItem?.(item);
+                }}
               >
                 <span className="optic-card-icon"><OpticIcon type={item.icon} /></span>
                 <span className="optic-card-copy">

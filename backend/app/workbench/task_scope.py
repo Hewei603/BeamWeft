@@ -26,7 +26,7 @@ class TaskAccess(BaseModel):
 
 
 _READ = {
-    "read_system_chain", "read_optical_project", "read_tool_result", "read_history", "read_artifact",
+    "read_system_chain", "read_optical_project", "read_tool_result", "read_history", "read_artifact", "read_workspace",
     "read_inventory_item", "list_inventory", "read_attachment", "read_project_outputs",
     "read_component_library", "read_power_measurements", "read_beam_readings", "read_beam_studies",
     "search_capabilities", "inspect_tool", "find_study_usage", "compare_project_inputs",
@@ -43,15 +43,26 @@ _FIELDS = {"title": r"\b(?:rename|name|title)\b|名称|标题|改名|重命名",
 _EDIT = re.compile(r"\b(?:rename|set|change|modify|edit|update|clear)\b|改为|改成|改名|设置|设为|换为|清空|修改|重命名")
 _WRITE = re.compile(r"\b(?:save|create|store|persist|write|edit|rename|change|modify|update|alter|adopt|unlock)\b"
                     r"|保存|另存|写入|修改|编辑|改动|改名|创建|新建|更新|采用|解锁")
-_BUILD = re.compile(r"\b(?:design|build|optimize|assemble|replace|import|insert|adjust|apply|place|bind)\b|设计|搭建|建模|优化|替换|更换|导入|插入|调整|设置|改为|改成|放置|绑定")
+_EXPORT = re.compile(r"\b(?:export|write|save|create|generate)\b|导出|写入|写回|另存|保存|生成|新建|创建")
+_FILE = re.compile(r"\b(?:workspace|files?|markdown|csv|json|txt|md)\b|工作区|文件|文档|归档", re.ASCII)
+_DESIGN_OBJECT = re.compile(r"\b(?:design|layout|model|optical project)\b|光路|设计|模型|方案")
+_READ_ONLY = re.compile(r"\bread[ -]only\b|只读|(?:只|仅)查阅|仅供讨论")
+_BUILD = re.compile(
+    r"\b(?:design|build|rebuild|recreate|reproduce|replicate|optimize|assemble|replace|import|insert|adjust|apply|place|bind)\b"
+    r"|设计(?!的|思路|建议|分析|方法|过程|说明)|建模|优化|替换|更换|导入|插入|调整|设置|改为|改成|放置|绑定"
+    # Chinese result complements and classifiers also express a build request.
+    # Do not treat a bare 搭 (as in 搭配) or a reference to past work as an action.
+    r"|(?:复现|重建|还原|搭(?:建|起来|出来|好|一下|一遍|一搭|一?套|一?个|一?条))"
+    r"(?!(?:了|的|过|结果|方法|过程|步骤|建议|方案|思路))"
+)
 _RECORD = re.compile(r"\b(?:record|register|capture|add|archive)\b|登记|录入|记录|归档|入库|添加")
 _REQUEST = re.compile(r"^\s*(?:(?:please|only|just|then|first|next|also|separately|now|directly|"
                       r"i (?:authorize you to|want you to)|(?:could|can|would) you)\s+|"
-                      r"(?:请|先|只|仅|再|帮我|接着|然后|直接|给我|立即|分别|正式|现在)\s*)*")
+                      r"(?:请|先|只|仅|再|帮我|接着|然后|直接|给我|立即|分别|正式|实际|现在|从零开始|从零|重新)\s*)*")
 _INQUIRY = re.compile(r"\b(?:should|whether|what|why|how|if|would it|can i)\b|"
-                      r"是否|应不应该|能否|如何|怎么|要不要|可否|好吗|吗\s*$|合适|如果|假如")
+                      r"是否|应不应该|能否|如何|怎么|什么|要不要|可否|好吗|吗\s*$|合适|如果|假如")
 _RUN = re.compile(r"\b(?:run|execute|simulate|compute|calculate|execution|simulation|calculation)\b|执行|运行|计算|仿真|复算|跑")
-_DENY = re.compile(r"\b(?:not|never|don't|cannot|no|without)\b|禁止|不要|不准|不得|不许|不允许|不做|不运行|不执行|不保存|勿|(?<!分)别")
+_DENY = re.compile(r"\b(?:not|never|don't|cannot|no|without)\b|禁止|不要|不准|不得|不许|不允许|不做|不运行|不执行|不保存|不用|无需|不必|勿|(?<!分)别")
 _RETRACT = re.compile(r"\b(?:withdraw|revoke|cancel|retract)\b|撤回|撤销|取消")
 _ADVICE = re.compile(r"\b(?:read[ -]only|advice|advise|suggest\w*|propos\w*|discuss|explain|review|analy[sz]e|analysis|summari[sz]e)\b"
                      r"|只读|分析|讨论|建议|解释|仅查看|仅核对")
@@ -75,13 +86,32 @@ def _assignment(clause, value):
 def _request(words):
     """Only action clauses may grant a permission. A reference to an action is insufficient."""
     clause = _REQUEST.sub("", words)
-    if _INQUIRY.search(clause) and not re.search(r"并报告|and report", clause):
+    # A trailing request to see the outcome is not a question about *how*
+    # to perform the action. Keep every earlier inquiry and any negation.
+    action = re.sub(r"(?:再|并)?看看(?:效果|结果|表现)?怎么样\s*$", "", clause)
+    if _INQUIRY.search(action) and not re.search(r"并报告|and report", clause):
         return False
-    if any(p.match(clause) for p in (_EDIT, _WRITE, _BUILD, _RECORD, _RUN)):
+    if any(p.match(action) for p in (_EDIT, _WRITE, _BUILD, _RECORD, _RUN)):
         return not re.match(r"(?:design|model)\s+(?:review|advice|analysis)\b|设计(?:建议|分析|思路)", clause)
     # A Chinese request can put its direct object before the verb.
-    return bool(re.match(r"(?:把|将|做(?:一次|一个)|按|根据|基于)", clause)
+    return bool(re.match(r"(?:把|将|做(?:一次|一个)|按|照着|照|根据|基于|参照)", action)
+                and not re.search(r"概括|总结|介绍|讲解|翻译", action)
                 and not _ADVICE.search(re.split(r"为|改成", clause)[0]))
+
+
+def _file_export(words):
+    """Locate the requested file action so its save verb cannot grant design access."""
+    if _INQUIRY.search(words) or _READ_ONLY.search(words):
+        return None
+    export = _EXPORT.search(words.replace("已保存", "   "))
+    if not export or not _FILE.search(words):
+        return None
+    if _BUILD.search(words) and not _FILE.search(words, export.end()):
+        return None
+    if (_EXPORT.match(_REQUEST.sub("", words)) or _request(words)
+            or re.search(r"(?:并|然后|再|\band\s+)$", words[:export.start()])):
+        return export
+    return None
 
 
 def _instructions(message):
@@ -111,7 +141,9 @@ def _instructions(message):
     masked = _QUOTED.sub(lambda m: " " * len(m[0]), text)
     cursor = 0
     # Keep a comma-separated verb list under its original negation.
-    boundary = r"[;。；!！?？\n]|(?<!\d)\.|\.(?!\d)|,(?!\s*(?:#|(?:or |and )?(?:edit|run|save)\b))"
+    # A file extension belongs to its action, including names next to CJK text.
+    period = r"(?!(?a:\.(?:csv|md|txt|json)\b))(?:(?<!\d)\.|\.(?!\d))"
+    boundary = rf"[;。；!！?？\n]|{period}|,(?!\s*(?:#|(?:or |and )?(?:edit|run|save)\b))"
     boundary += r"|\s+and\s+(?=change|set|rename|edit|update)|$"
     for delimiter in re.finditer(boundary, masked, re.I):
         clause = text[cursor:delimiter.start()]
@@ -128,7 +160,7 @@ def _instructions(message):
 
 
 class TaskScope:
-    def __init__(self, message, access=None):
+    def __init__(self, message, access=None, *, workspace=False):
         # String modes preserve older clients. Unknown modes fail closed.
         if isinstance(access, str):
             access = {"mode": access if access in ("execute", "save_only", "run_only") else "inspect"}
@@ -138,6 +170,7 @@ class TaskScope:
         self.edited = set()
         clauses, self.graphs, self.retracted = _instructions(message)
         positive = []
+        export_requested = False
         denied = set()
         self.targets = set()
         self.excluded = set()
@@ -170,12 +203,20 @@ class TaskScope:
                 elif _RUN.search(words):
                     denied.add("run")
                 if not fields and (_WRITE.search(words) or not _RUN.search(words)):
-                    denied.add("write")
+                    # Keeping the layout unchanged still allows an explicitly
+                    # requested data export. A general write ban covers both.
+                    design_only = (workspace and _DESIGN_OBJECT.search(words) and _EDIT.search(words)
+                                   and not (_FILE.search(words) or _READ_ONLY.search(words) or _EXPORT.search(words)))
+                    denied.add("design" if design_only else "write")
                 if re.search(r"\b(?:authori[sz]e|permission)\b|授权", words):
                     denied.update(("write", "run"))
                 continue
+            # A missing folder must not turn an export into permission to edit.
+            if export := _file_export(words):
+                export_requested = True
+                words = words[:export.start()]
             if not _request(words):
-                if re.search(r"\bread[ -]only\b|只读|仅供讨论", words) or (
+                if _READ_ONLY.search(words) or (
                         _ADVICE.search(words) and re.search(r"\bonly\b|只|仅", words)):
                     denied.update(("write", "run"))
                 continue
@@ -193,10 +234,10 @@ class TaskScope:
         has_run = bool(_RUN.search(text))
         has_write = bool(_WRITE.search(text.replace("已保存", "")) or _RECORD.search(text) or self.fields)
         design = bool(_BUILD.search(text))
-        ask_only = bool(re.search(r"\bread[ -]only\b|只读|仅供讨论|只分析|仅分析|只建议|仅建议", text))
+        ask_only = bool(_READ_ONLY.search(text) or re.search(r"只分析|仅分析|只建议|仅建议", text))
         if self.retracted and not (has_run or has_write):
             ask_only = True
-        self.write = (spec.mode in ("execute", "save_only") and "write" not in denied and not ask_only
+        self.write = (spec.mode in ("execute", "save_only") and not denied.intersection({"write", "design"}) and not ask_only
                       and (has_write or design or bool(re.search(r"\b(?:run|execute) all\b|执行全部|运行全部", text))))
         self.run = (spec.mode in ("execute", "run_only") and "run" not in denied and not ask_only
                     and not (not has_run and (has_write or _ADVICE.search(text) and re.search(r"\bonly\b|仅|只", text))))
@@ -212,8 +253,19 @@ class TaskScope:
         self.persist_design = self.write and design and self.remaining != 0 and not self.metadata_only
         self.adoption_requested = bool(re.search(r"\b(?:adopt|apply)\b|采用", text))
         self.adoption_ids = {int(v) for v in re.findall(r"#\s*(\d{1,19})\b", text)} if self.adoption_requested else set()
+        # A request to save an optical revision is not permission to write a file.
+        # Use the same quotation and withdrawal filtering as other task operations.
+        unrestricted = spec.mode == "execute" and spec.write_tools is None and spec.save_limit is None
+        self.capture_files = workspace and unrestricted and (self.run or self.write) and "write" not in denied
+        self.export_files = (workspace and export_requested and spec.mode == "execute" and "write" not in denied and not ask_only
+                             and not self.retracted and spec.save_limit is None
+                             and (spec.write_tools is None or "write_workspace" in spec.write_tools))
 
     def check(self, name, args):
+        if name == "write_workspace":
+            if not self.export_files:
+                raise ScopeError("请在任务中明确要求将文件写入工作区。")
+            return
         if name in _READ or (name == "edit_project_details" and not args.changes):
             return
         if name == "design_linear_laser" and not self.persist_design:

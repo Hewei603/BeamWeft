@@ -18,6 +18,7 @@ import ElementRemoval from './ElementRemoval';
 import ElementOrder from './ElementOrder';
 import OpticalElementFields from './OpticalElementFields';
 import SystemBeamFields from './SystemBeamFields';
+import {changeMainBeam} from './sourcePlacement';
 import {launchSettings, systemForMode} from './mainBeamSource';
 import { initialScanAxes, scanAxis, scanFields, validScanPair } from './scanAxes';
 import DraftReview from './DraftReview';
@@ -885,7 +886,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
     {(current || dirty) && <ProjectEvidence project={draft} caseId={caseId}/>}
     <details ref={settings} className="op-settings" open={!current || undefined}><summary>编辑工程参数与已有元件约束</summary>
     <fieldset className="op-edit-fields" disabled={busy}>
-    <div className="op-controls"><label>工程标题<input aria-label="工程标题" value={draft.title} onChange={e => edit({ ...draft, title: e.target.value })} /></label><label>系统类型<select aria-label="系统类型" value={draft.system.mode} onChange={e => changeMode(e.target.value)}><option value="standing_wave">驻波腔</option><option value="ring">共面环形腔</option><option value="single_pass">单程传播</option></select></label><SystemBeamFields system={draft.system} change={system=>edit({...draft,system})}/></div>
+    <div className="op-controls"><label>工程标题<input aria-label="工程标题" value={draft.title} onChange={e => edit({ ...draft, title: e.target.value })} /></label><label>系统类型<select aria-label="系统类型" value={draft.system.mode} onChange={e => changeMode(e.target.value)}><option value="standing_wave">驻波腔</option><option value="ring">共面环形腔</option><option value="single_pass">单程传播</option></select></label><SystemBeamFields system={draft.system} change={system=>edit(changeMainBeam(draft,system))}/></div>
     <details ref={elementEditor} className="op-editor" onToggle={e => { if (e.currentTarget===e.target) setElementsOpen(e.currentTarget.open); }} open={!current || undefined}><summary>元件参数 · {draft.system.elements.length} 个元件（展开编辑）</summary>
     <label className="op-unlock"><input type="checkbox" checked={unlock} onChange={e => setUnlock(e.target.checked)} />本次明确解锁已有元件参数（历史版本保留）</label>
     <div className="op-elements">{elementsOpen && draft.system.elements.map((e, i) => { const part = draft.parts.find(p => p.element_index === i); const locked = key => !unlock && part?.locked_parameters.includes(key); return <article key={e.uid || i} ref={node => { elementNodes.current[e.uid] = node; }}><div className="wb-row"><strong>{i + 1}. {e.name}</strong><small>{catalog.models[e.kind]?.label} {part?.ownership === 'owned' ? '· 已有实物' : ''} {part?.locked_parameters.length ? '· 已锁定' : ''}</small></div>

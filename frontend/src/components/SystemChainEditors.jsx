@@ -3,12 +3,16 @@ import {useUiText,useErrorText} from '../LanguageContext';
 import {localId} from '../api/localId';
 import OpticalElementFields from './OpticalElementFields';
 import SystemBeamFields from './SystemBeamFields';
+import {changeMainBeam} from './sourcePlacement';
 import {BeamSourceFields} from './BeamSourceFields';
 import ElementOrder from './ElementOrder';
 import ElementRemoval from './ElementRemoval';
 import {Quantity} from './PathPower';
-import {newIncidentPath,withElementParameter} from './benchGeometry';
-import {chainPlacementTarget} from './chainOpticalPlacement';
+import {withElementParameter} from './benchGeometry';
+import {chainPlacementTarget,placeChainBranch} from './chainOpticalPlacement';
+import CustomSourceForm from './CustomSourceForm';
+import SharedMirrorChoice from './SharedMirrorChoice';
+import {SharedIndexRow} from './SharedMediumIndices';
 import {withIncidentWavelength} from './sharedMedium';
 import {InputField,shape,valueFor} from './ScientificInput';
 import {usesMediumPreset} from './studyObjectSchema';
@@ -80,15 +84,31 @@ export function ChainPlacementEditor({node,selection,catalog,disabled,preset,onP
     append:ui('路径末端','Path end'),
   }[target.mode];
   return <fieldset className="chain-add-element chain-placement-editor" disabled={disabled}>
-    <OpticCatalogPalette
+    {!model && <OpticCatalogPalette
       mode="chain"
       compact
       disabled={disabled}
-      selectedId={preset?.id}
+      presets={catalog.presets} models={catalog.models}
+      wavelengthNm={target.path.wavelength_nm}
       onSelectItem={onPreset}
-    />
-    <p className="field-note">{model?ui(`已选：${model.name} — 点击画布高亮光路或下方按钮放置`,`Selected: ${model.name} — click highlighted path or button below`):ui('点选任意器件，再点击画布光路放置。','Choose an optic, then click the path to place.')}</p>
-    <button type="button" className="btn btn-primary btn-compact" disabled={!model} title={node.label+' / '+pathName} onClick={()=>onPlace(selection)}>{ui('放到：','Place at: ')}{destination}</button>
+    />}
+    {model && <>
+      <strong>{model.name}</strong>
+      <p className="field-note">{[
+        model.kind === 'lens' && 'f = '+model.focal_mm+' mm',
+        model.kind === 'mirror' && (model.radius_mm == null ? ui('平面','Flat') : 'R = '+model.radius_mm+' mm'),
+        model.kind === 'thick_lens' && 'R₁ / R₂ = '+(model.front_radius_mm ?? '∞')+' / '+(model.back_radius_mm ?? '∞')+' mm',
+        model.length_mm > 0 && model.length_mm+' mm',
+        model.n > 1 && 'n = '+model.n,
+        model.aoi_deg > 0 && model.aoi_deg+'°',
+        model.clear_aperture && 'Ø '+model.clear_aperture.width_mm+' mm',
+      ].filter(Boolean).join(' · ')}</p>
+      <p className="field-note">{ui('点击画布高亮光路，或选择下方位置。','Click the highlighted path or use the position below.')}</p>
+      <div className="action-row">
+        <button type="button" className="btn btn-secondary btn-compact" onClick={()=>onPreset(null)}>{ui('重选器件','Choose again')}</button>
+        <button type="button" className="btn btn-primary btn-compact" title={node.label+' / '+pathName} onClick={()=>onPlace(selection)}>{ui('放到 · ','Place at · ')}{destination}</button>
+      </div>
+    </>}
     {failure&&<p role="alert">{ui(...(placementErrors[failure]||placementErrors.noTarget))}</p>}
   </fieldset>;
 }
@@ -161,7 +181,29 @@ function ChainPositionField({position,onMove,disabled}) {
   </form>;
 }
 
-export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onChange,onPending,rawFields,setRawFields,conditionalPaths,position,onMove}) {
+function ChainBranchForm({node,selection,onChange,onSelect,disabled}) {
+  const ui=useUiText();
+  const [open,setOpen]=useState(false);
+  const {system,incident_paths}=node.project;
+  const pathLimit=incident_paths?.length>=12;
+  if(!open)return <button type="button" disabled={disabled||pathLimit||!selection.uid} onClick={()=>setOpen(true)}>
+    {pathLimit?ui('已达到支路上限','Branch limit reached'):ui('在此元件接入新支路','Add incident branch here')}
+  </button>;
+  return <div>
+    <p className="field-note">{ui('距离为零时从元件入口入射。支路独立传播，泵浦与波形计算需单独接线。',
+      'Zero distance launches at the entrance. Pump and waveform studies require separate connections.')}</p>
+    <CustomSourceForm elements={system.elements} selected={selection.uid} pathLimit={pathLimit}
+      disabled={disabled} defaultWave={system.wavelength_nm} directEntry onCancel={()=>setOpen(false)}
+      onAdd={settings=>{
+        const placed=placeChainBranch(node,selection,settings);
+        if(!placed.project)return;
+        onChange(placed.project);
+        onSelect(placed.selection);
+      }}/>
+  </div>;
+}
+
+export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onChange,onPending,rawFields,setRawFields,conditionalPaths,position,onMove,sourceStudy,onSourceEdit,branchDisabled}) {
   const ui=useUiText(),project=node.project;
   const deferPrimary=project.system.mode==='single_pass'&&conditionalPaths?.has('primary');
   const pathUid=selection?.path||'primary',primary=pathUid==='primary';
@@ -171,7 +213,11 @@ export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onCh
   const plane=project.observation_planes?.find(item=>item.uid===selection?.uid);
   const networkComponent=selection?.kind==='network'&&project.network?.components.find(item=>item.uid===selection.uid);
   const editNetwork=next=>onChange({...project,network:{...project.network,components:project.network.components.map(item=>item.uid===next.uid?next:item)}});
-  const editPath=next=>onChange(primary?{...project,system:next}:{...project,incident_paths:project.incident_paths.map(item=>item.uid===pathUid?next:item)});
+  const editPath=next=>{
+    if(primary && sourceStudy && path.wavelength_nm!==next.wavelength_nm){
+      onSourceEdit({...node,project:changeMainBeam(project,next),stage_output:{...node.stage_output,wavelength_nm:next.wavelength_nm}});
+    }else onChange(primary?changeMainBeam(project,next):{...project,incident_paths:project.incident_paths.map(item=>item.uid===pathUid?next:item)});
+  };
   const budget=primary?project.single_pass_power:path?.power_budget;
   const changePower=input_w=>{
     const next={wavelength_nm:path.wavelength_nm,stages:[],...budget,input_w};
@@ -179,6 +225,7 @@ export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onCh
     else editPath({...path,power_budget:next});
   };
   const targets=project.system.elements||[];
+  const entrance=!primary && targets.find(el=>el.uid===path?.target_uid);
   const selectionValue=JSON.stringify(selection?.kind==='element'?['element',pathUid,selection.uid]:selection?.kind==='plane'?['plane','primary',selection.uid]:['source',pathUid,pathUid]);
   return <div className="chain-layout-editor">
     <label>{ui('选择光学对象','Select optical object')}<select value={selectionValue} onChange={event=>{
@@ -215,14 +262,22 @@ export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onCh
           <label>{ui('支路名称','Branch name')}<input value={path.name} onChange={event=>editPath({...path,name:event.target.value})}/></label>
           <label>{ui('波长 / nm','Wavelength / nm')}<input type="number" min="0" step="any" value={path.wavelength_nm??''} onChange={event=>editPath(withIncidentWavelength(path,event.target.value===''?null:Number(event.target.value)))}/></label>
           <BeamSourceFields source={path} change={editPath} accessiblePrefix={path.name+' '}/>
-          <p>{ui('连接主光路元件：','Joins main-path element: ')}{path.target_uid} → {path.through_uid||'—'}</p>
+          <p>{ui('连接主光路元件','Joins main-path element')} · {entrance?.name||path.target_uid} → {targets.find(el=>el.uid===path.through_uid)?.name||path.through_uid||'—'}</p>
+          {entrance?.kind==='mirror' && <SharedMirrorChoice element={entrance} path={path} change={editPath}
+            label={ui('入口镜面传播方向','Entrance mirror interaction')}/>}
+          {entrance && catalog?.models?.[entrance.kind]?.parameters?.includes('n') &&
+            <SharedIndexRow element={entrance} path={path} sameWavelength={path.wavelength_nm===project.system.wavelength_nm} change={editPath}/>}
         </>}
-        {(!primary || path.mode==='single_pass' || budget) &&
+        {primary && sourceStudy && <label>{ui('连续光源功率 / W','CW source power / W')}
+          <input type="number" min="0" step="any" value={sourceStudy.inputs?.power_w ?? ''}
+            onChange={event=>onSourceEdit({...sourceStudy,inputs:{...sourceStudy.inputs,power_w:event.target.value===''?null:Number(event.target.value)}})}/>
+        </label>}
+        {(!primary || (path.mode==='single_pass' && !sourceStudy) || budget) &&
           <Quantity label={ui('源面输入光功率 / W','Source-plane optical power / W')} value={budget?.input_w} change={changePower}/>}
       </>}
-      {primary && element && <div className="action-row"><button type="button" onClick={()=>{
-        const branch=newIncidentPath(project,element.uid);if(branch){onChange({...project,incident_paths:[...(project.incident_paths||[]),branch]});onSelect({node:node.uid,kind:'source',path:branch.uid,uid:branch.uid});}
-      }}>{ui('在此元件接入新支路','Add incident branch here')}</button>
+      {primary && element && selection.kind==='element' && <div className="action-row">
+      <ChainBranchForm key={element.uid} node={node} selection={selection} onChange={onChange} onSelect={onSelect}
+        disabled={disabled||branchDisabled}/>
       {element.kind==='space' && <button type="button" onClick={()=>{
         const plane={uid:localId(),name:ui('观察面','Observation plane')+' '+((project.observation_planes?.length||0)+1),target_uid:element.uid,depth_mm:0};
         onChange({...project,observation_planes:[...(project.observation_planes||[]),plane]});onSelect({node:node.uid,kind:'plane',uid:plane.uid});

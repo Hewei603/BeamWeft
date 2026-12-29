@@ -1,5 +1,5 @@
 export const productName = 'BeamWeft';
-export const assistantName = 'Beamwefter';
+export const assistantName = 'Weft Agent';
 
 // Historical study documents carry these identifiers in their provider and JSON schema.
 export const previousBuiltInProvider = 'LaserClaw';

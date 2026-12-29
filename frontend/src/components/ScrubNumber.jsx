@@ -54,6 +54,7 @@ export default function ScrubNumber({
   max,
   step,
   defaultScrubValue = 10,
+  scrubRange,
   placeholder = '',
   disabled = false,
   dataField,
@@ -63,6 +64,7 @@ export default function ScrubNumber({
   const unit = explicitUnit ?? parsedUnit;
   const [scrubbing, setScrubbing] = useState(false);
   const [text, setText] = useState(null);
+  const [dragRange, setDragRange] = useState(null);
   const stateRef = useRef({ onChange, min, max, value });
   useEffect(() => {
     stateRef.current = { onChange, min, max, value };
@@ -91,7 +93,7 @@ export default function ScrubNumber({
       let clamped = startVal + (dx / 4) * baseStep * scale;
       if (Number.isFinite(stateRef.current.min)) clamped = Math.max(stateRef.current.min, clamped);
       if (Number.isFinite(stateRef.current.max)) clamped = Math.min(stateRef.current.max, clamped);
-      const next = roundSmart(clamped, baseStep * scale);
+      const next = scrubRange ? Math.max(scrubRange.lo, Number(clamped.toPrecision(12))) : roundSmart(clamped, baseStep * scale);
       if (Object.is(next, lastEmitted)) return;
       lastEmitted = next;
       stateRef.current.onChange(next);
@@ -121,7 +123,7 @@ export default function ScrubNumber({
   }
 
   const displayValue = text !== null ? text : (value ?? '');
-  const bounds = sliderBounds(value, min, max, defaultScrubValue);
+  const bounds = dragRange ?? scrubRange ?? sliderBounds(value, min, max, defaultScrubValue);
   const sliderVal = Number.isFinite(value) ? Math.min(bounds.hi, Math.max(bounds.lo, value)) : bounds.lo;
   const pct = bounds.hi > bounds.lo ? Math.max(0, Math.min(100, ((sliderVal - bounds.lo) / (bounds.hi - bounds.lo)) * 100)) : 0;
 
@@ -176,11 +178,16 @@ export default function ScrubNumber({
           aria-hidden="true"
           min={bounds.lo}
           max={bounds.hi}
-          step={step && step > 0 ? step : bounds.step}
+          step={dragRange?.step ?? (step && step > 0 ? step : bounds.step)}
+          onPointerDown={scrubRange ? () => setDragRange({...scrubRange, step}) : undefined}
+          onLostPointerCapture={scrubRange ? () => setDragRange(null) : undefined}
+          onPointerUp={scrubRange ? () => setDragRange(null) : undefined}
+          onPointerCancel={scrubRange ? () => setDragRange(null) : undefined}
+          onBlur={scrubRange ? () => setDragRange(null) : undefined}
           value={sliderVal}
           onChange={e => {
             const num = Number(e.target.value);
-            if (Number.isFinite(num)) onChange(roundSmart(num, step && step > 0 ? step : bounds.step));
+            if (Number.isFinite(num)) onChange(scrubRange ? num : roundSmart(num, step && step > 0 ? step : bounds.step));
           }}
         />
       )}

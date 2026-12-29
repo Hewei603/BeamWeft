@@ -1,6 +1,7 @@
 import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useUiText} from '../LanguageContext';
 import ChainSpatialIssue from './ChainSpatialIssue';
+import ReceiverPowerComparison from './ReceiverPowerComparison';
 import {spatialDiagnostic} from './chainRunSummary';
 import {svgButton,useAxialGesture} from './usePointerGesture';
 import {chainOpticalDragControl,moveChainOptic} from './chainOpticalDrag';
@@ -448,6 +449,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
           <p><strong>{plane?.name||section?.label||row.node_uid}</strong> · {number(row.wavelength_nm)} nm ·
             {' '}T {number(row.field?.radii_mm?.tangential)} / S {number(row.field?.radii_mm?.sagittal)} mm ·
             {' '}{number(row.field?.power_w)} W · t = {number(row.time_ns)} ns</p>
+          <ReceiverPowerComparison row={row}/>
         </div>;
       })}
       {!fullscreen&&!expanded&&(spatial.field_record_id||run?.preview)&&spatial.receivers?.length>0&&<button type="button" className="chain-return" onClick={onShowReceivers}>
