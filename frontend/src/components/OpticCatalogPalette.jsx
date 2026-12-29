@@ -79,7 +79,9 @@ export default function OpticCatalogPalette({
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState('optics'); // 'optics' | 'templates' | 'saved'
-  const [savedGroups, setSavedGroups] = useState(() => loadSavedGroups());
+  const [groups, setSavedGroups] = useState(() => loadSavedGroups());
+  const savedGroups = groups ?? [];
+  const [writeFailed, setWriteFailed] = useState(false);
   const [groupName, setGroupName] = useState('');
 
   const items = useMemo(
@@ -89,9 +91,18 @@ export default function OpticCatalogPalette({
 
   function handleSaveCurrent() {
     if (!groupName.trim() || !currentElements.length) return;
-    const next = saveCustomGroup(groupName, currentElements);
-    setSavedGroups(next);
-    setGroupName('');
+    try {
+      setSavedGroups(saveCustomGroup(groupName, currentElements));
+      setWriteFailed(false);
+      setGroupName('');
+    } catch { setWriteFailed(true); }
+  }
+
+  function handleDelete(id) {
+    try {
+      setSavedGroups(deleteCustomGroup(id));
+      setWriteFailed(false);
+    } catch { setWriteFailed(true); }
   }
 
   return (
@@ -183,6 +194,8 @@ export default function OpticCatalogPalette({
 
       {tab === 'saved' && onInsertCustomGroup && (
         <div className="optic-saved-groups">
+          {groups === null && <p role="alert">{ui('无法读取组合库，请检查浏览器存储。','Cannot read the module library. Check browser storage.')}</p>}
+          {writeFailed && <p role="alert">{ui('组合修改未保存，请检查浏览器存储空间及权限后重试。','Module changes were not saved. Check browser storage space and permissions, then retry.')}</p>}
           {currentElements.length > 0 && (
             <div className="optic-save-group-bar">
               <input
@@ -202,7 +215,7 @@ export default function OpticCatalogPalette({
               </button>
             </div>
           )}
-          {savedGroups.length === 0 ? (
+          {groups === null ? null : savedGroups.length === 0 ? (
             <p className="optic-palette-empty">
               {ui('还没有保存的自定义组合。搭好一组耦合镜组或谐振腔后，在上方命名保存即可反复拖入复用。', 'No saved modules yet. Build any lens group or cavity and save it above to reuse anytime.')}
             </p>
@@ -218,7 +231,7 @@ export default function OpticCatalogPalette({
                     type="button"
                     className="optic-saved-del"
                     aria-label={ui('删除组合', 'Delete module')}
-                    onClick={() => setSavedGroups(deleteCustomGroup(group.id))}
+                    onClick={() => handleDelete(group.id)}
                   >×</button>
                 </div>
               ))}

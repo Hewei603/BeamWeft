@@ -114,6 +114,8 @@ class Port(StrictInput):
     unit: str = Field(min_length=1)
     scale: float = Field(gt=0, description="Multiply a numeric value by this factor to obtain the canonical unit.")
     shape: Shape = "scalar"
+    power_basis: Literal["peak", "steady"] | None = Field(default=None, exclude_if=lambda value: value is None,
+        description="A pulse peak can drive an instantaneous optical calculation but cannot supply steady power.")
     available_on_partial: bool = Field(default=False, exclude_if=lambda value: not value,
                                        description="An output with a valid published value remains usable when other results are incomplete.")
     conditions: dict[str, Condition] = Field(default_factory=dict)
@@ -155,6 +157,8 @@ class PublishedPort(Port):
     """The lossless representations offered by this particular saved value."""
     connects_as: tuple[Shape, ...] = ()
     condition_values: dict[str, float | str] = Field(default_factory=dict)
+    scope_warnings: tuple[str, ...] | None = Field(default=None, exclude_if=lambda value: value is None,
+        description="Model limitations for consumers of this saved output. Older records may omit this field.")
 
     @classmethod
     def describe(cls, port, value, context=None):
@@ -191,6 +195,8 @@ class PublishedPort(Port):
         actual = self.describe(self, value)
         if actual is None:
             raise ValueError(f"已存的{self.label}与其物理量声明不一致。")
+        if self.power_basis == "peak" and target.power_basis == "steady":
+            raise ValueError(f"{target.label}需要稳态功率，不能用脉冲峰值功率代替。请提供独立的连续功率依据。")
         if self.quantity != target.quantity or (self.unit == target.unit and self.scale != target.scale):
             raise ValueError(f"需要{target.label}（{target.unit}），来源声明为{self.label}（{self.unit}）。请核对物理含义和单位。")
         if target.shape not in actual.connects_as:

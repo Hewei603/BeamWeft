@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "backend"))
-from app.desktop_ui import DISTRIBUTION_MARKER, asset_hashes  # noqa: E402
+from app.desktop_ui import DISTRIBUTION_FORMAT, DISTRIBUTION_MARKER, asset_hashes  # noqa: E402
 from app.version import APP_VERSION  # noqa: E402
 
 
@@ -50,12 +50,12 @@ def build_interface(stage, dist):
                    cwd=stage, env=env, check=True)
     if not (dist / "THIRD-PARTY-LICENSES.md").is_file():
         raise ValueError("The build did not emit the bundled frontend dependency notices.")
-    manifest = {"format": 1, "version": APP_VERSION, "sha256": asset_hashes(dist)}
+    manifest = {"format": DISTRIBUTION_FORMAT, "version": APP_VERSION, "sha256": asset_hashes(dist)}
     (dist / DISTRIBUTION_MARKER).write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
 
 def runtime_sources():
-    for name in ("LICENSE", "CHANGELOG.md", "Launch-BeamWeft.bat", "backend/requirements-desktop.txt",
+    for name in ("LICENSE", "NOTICE", "CHANGELOG.md", "Launch-BeamWeft.bat", "backend/requirements-desktop.txt",
                  "backend/requirements.txt", "backend/alembic.ini", "docs/GUIDE_V2.md", "docs/CODEX_EXEC.md",
                  "docs/WORKBENCH.md", "docs/AGENT_FAILURES.md", "docs/WINDOWS_TRIAL.md"):
         yield REPO / name

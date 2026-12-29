@@ -45,7 +45,7 @@ function TrainLabels({items, x, left, right, selectedIndex, activate}) {
   });
 }
 
-export default function IncidentTrainOverlay({route, selected, x, y, mid, view, left, right, heightForOptic,
+export default function IncidentTrainOverlay({route, selected, x, y, mid, view, left, right, heightForOptic,vertical,
   projection, hasPhysicalScale, disabled, onSelect, onInspect, start, layer}) {
   const arm=route?.arm;
   const media=useMemo(()=>arm ? opticalMedia(arm.system.elements,arm.component_context,arm.parts) : [],[arm]);
@@ -67,6 +67,8 @@ export default function IncidentTrainOverlay({route, selected, x, y, mid, view, 
   });
   const showSource=visible(sourceZ);
   const sourceName=path.name || '光源';
+  const radius=path.tangential?.radius_mm;
+  const extent=projection==='width' && Number.isFinite(radius) ? Math.min(vertical,mid-y(radius)) : 0;
   if (layer==='labels') {
     const items=showSource ? [{start:sourceZ,anchor:sourceZ,index:null,key:'source:'+path.uid,name:sourceName},...optics] : optics;
     return <TrainLabels items={items} x={x} left={left} right={right} selectedIndex={selectedIndex} activate={activate}/>;
@@ -75,11 +77,10 @@ export default function IncidentTrainOverlay({route, selected, x, y, mid, view, 
     {layer==='controls' && showSource && <g className={'incident-source'+(selectedIndex===null?' chosen':'')}
       {...svgButton(el=>activate(null,el))} aria-label={'查看光源 '+sourceName} aria-pressed={selectedIndex===null}
       transform={`translate(${x(sourceZ)} ${mid})`} data-source-z={sourceZ}>
-      <title>{sourceName+' · 源面 '+positionText(sourceZ)+' mm'}</title>
-      <path className="incident-source-lead" d="M-22 0h8"/>
-      <path className="incident-source-port" d="M-15 -5h8l7 3v4l-7 3h-8Z"/>
-      <path className="incident-source-face" d="M0 -3v6"/>
-      <rect x="-22" y="-9" width="23" height="18" fill="transparent"/>
+      <title>{sourceName+' · 输入面 '+positionText(sourceZ)+' mm'+(Number.isFinite(radius)?' · T '+positionText(radius*1000)+' µm':'')}</title>
+      {extent>0 && <path className="incident-source-face" d={`M5 ${-extent}H0V${extent}H5`}/>}
+      <path className="incident-source-port" d="M-8 -4L-2 0L-8 4Z"/>
+      <rect x="-22" y={-Math.max(9,extent)} width="23" height={2*Math.max(9,extent)} fill="transparent"/>
     </g>}
     {optics.map(row=>{
       const {element,index,start:first,end:last}=row, medium=media[index], selected=selectedIndex===index;

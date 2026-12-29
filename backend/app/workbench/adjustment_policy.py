@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..study_api import StrictInput
 from .scenario_distribution import ScenarioDistribution, apply_distribution
-from .study_search import StudySearch
+from .study_search import StudySearch, _with_scope
 from .measurement_sources import case_original_snapshot
 from .study_tolerance import hard_limits, read_tolerance_source, require_all_samples, sampled_cells
 
@@ -85,7 +85,7 @@ def inspect_adjustment_policy(bind, case_id, args):
 
     result = {**args.model_dump(exclude={"distribution"}, exclude_none=True), "baseline_id": report["baseline_id"],
             "axes": [{"paths": axis.paths, "role": role} for role, axis in zip(args.roles, recipe.axes)],
-            "limits": limits, "designs": designs, "cells": cells,
+            "limits": limits, "designs": designs, "cells": cells, **_with_scope(cells),
             "scope": "仅覆盖原比较的离散采样点。测后调节以实验时能分辨所选工况、且对应的联动设定实际可达为前提。"}
     if args.focus_design is not None:
         result["designIndex"] = focused_design_index(designs, args.focus_design)

@@ -1290,7 +1290,7 @@
     "shape": "sech2",
     "wavelength_nm": 800.0,
     "pulse_fwhm_fs": 50.0,
-    "pulse_energy_j": 5e-10,
+    "pulse_energy_j": 1.0576483044234518e-12,
     "mode": "gnlse",
     "length_mm": 20.0,
     "steps": 128,

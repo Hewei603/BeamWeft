@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, { useEffect, useMemo, useState } from 'react';
 import { workbenchApi } from '../api/workbench';
 import { widthNames } from './beamWidths';
@@ -187,7 +188,7 @@ export default function PredictionComparison({caseId, revision, project, readWor
       {recordCursor && <button type="button" disabled={busy} onClick={()=>more('records')}>更早的预测比较</button>}
       {record && <><PredictionResult item={record} caseId={caseId} onAsk={onAsk} disabled={disabled}/>
         {onAsk && <button type="button" className="btn btn-secondary" onClick={()=>onAsk('关于这份预测比较：\n',
-          {artifact_ids:[record.id], project_revision_id:record.revision_id})}>引用这份比较问 Agent</button>}</>}
+          {artifact_ids:[record.id], project_revision_id:record.revision_id})}>引用这份比较问 {assistantName}</button>}</>}
     </>}
   </details>;
 }

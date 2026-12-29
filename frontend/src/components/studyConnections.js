@@ -2,6 +2,7 @@ import {chineseStudyText,studyOutputText,studySpecText} from './studyTerms.js';
 
 export function fitsPort(target,source) {
   const shapes=source.connects_as ?? (source.shape==='scalar' ? ['scalar','interval'] : [source.shape]);
+  if (source.power_basis==='peak' && target.power_basis==='steady') return false;
   return source.quantity===target.quantity && shapes.includes(target.shape) && (source.unit!==target.unit || source.scale===target.scale)
     && (target.shape!=='state' || source.unit===target.unit);
 }

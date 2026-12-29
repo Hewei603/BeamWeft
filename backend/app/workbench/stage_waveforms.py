@@ -63,7 +63,8 @@ def cw_gain(p):
 GAIN_RATIO = Port(quantity="laser.small-signal-power-gain",label="小信号增益",unit="1",scale=1)
 STAGE_WAVEFORMS = (
     Study("continuous_power_waveform","连续功率波形","1","将稳态功率置于所选时间窗口。",
-          ContinuousWave,continuous_wave,input_ports={"power_w":OUTGOING_POWER,"wavelength_nm":WAVELENGTH},
+          ContinuousWave,continuous_wave,input_ports={
+              "power_w":OUTGOING_POWER.model_copy(update={"power_basis":"steady","label":"稳态光功率"}),"wavelength_nm":WAVELENGTH},
           output_ports={"waveform":WAVEFORM_PORT}),
     Study("transform_limited_input","变换极限脉冲","1","由输入能量、脉宽与波长生成归一化功率波形。",
           InputPulse,input_pulse,input_ports={"wavelength_nm":WAVELENGTH},output_ports={"waveform":WAVEFORM_PORT}),

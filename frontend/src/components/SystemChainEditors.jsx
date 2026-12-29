@@ -71,7 +71,7 @@ export function ChainPlacementEditor({node,selection,catalog,disabled,preset,onP
   const target=chainPlacementTarget(node,selection);
   if(!target)return <p role="status">{ui(...placementErrors.noTarget)}</p>;
   if(!catalog)return <p role="status">{ui('正在读取器件库…','Loading the element catalog…')}</p>;
-  const model=catalog.presets[preset];
+  const model=preset?.model;
   const pathName=target.route?target.path.name:ui('主光路','Main path');
   const destination={
     gap:ui('空气段中点','Air gap midpoint')+' · '+target.gap?.name,
@@ -84,11 +84,8 @@ export function ChainPlacementEditor({node,selection,catalog,disabled,preset,onP
       mode="chain"
       compact
       disabled={disabled}
-      selectedId={preset}
-      onSelectItem={item => {
-        const key = item.presetKey && catalog.presets[item.presetKey] ? item.presetKey : Object.keys(catalog.presets)[0];
-        onPreset(key);
-      }}
+      selectedId={preset?.id}
+      onSelectItem={onPreset}
     />
     <p className="field-note">{model?ui(`已选：${model.name} — 点击画布高亮光路或下方按钮放置`,`Selected: ${model.name} — click highlighted path or button below`):ui('点选任意器件，再点击画布光路放置。','Choose an optic, then click the path to place.')}</p>
     <button type="button" className="btn btn-primary btn-compact" disabled={!model} title={node.label+' / '+pathName} onClick={()=>onPlace(selection)}>{ui('放到：','Place at: ')}{destination}</button>
@@ -111,8 +108,8 @@ function elementKindLabel(element,ui) {
 
 function ChainPositionField({position,onMove,disabled}) {
   const ui=useUiText(),errorText=useErrorText(),hintId=useId();
-  const [draft,setDraft]=useState(null),[error,setError]=useState('');
-  const {control,anchor,registered}=position;
+  const [error,setError]=useState('');
+  const {control,anchor,registered,draft,setDraft}=position;
   const scope=registered?ui('整机坐标','System coordinates'):ui('区段坐标','Section coordinates');
   const label=ui('元件位置 z / mm','Optic position z / mm');
   if(!control)return <div className="chain-position-field">
@@ -159,7 +156,7 @@ function ChainPositionField({position,onMove,disabled}) {
       <button type="button" disabled={disabled||control.value>=control.max} onClick={()=>stepBy(.1)}>+0.1</button>
       <button type="button" disabled={disabled||control.value>=control.max} onClick={()=>stepBy(1)}>+1</button>
     </div>}
-    <p id={hintId} className={error?'field-note alert':'field-note'} role={error?'alert':undefined}>{error||
+    <p id={hintId} className={error&&draft!==null?'field-note alert':'field-note'} role={error&&draft!==null?'alert':undefined}>{(draft!==null&&error)||
       `${scope} · ${ui('可调范围','Range')} ${positionText(control.min)} – ${positionText(control.max)} mm`}</p>
   </form>;
 }

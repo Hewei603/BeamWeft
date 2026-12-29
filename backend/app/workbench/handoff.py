@@ -155,7 +155,15 @@ def _progress(call):
                     if _number(value):
                         display = format(value, ".8g")
                         relation = "约为" if float(display) != value else "="
-                        summary += f" {_label(port.get('label'),key)} {relation} {display} {_label(port.get('unit'), '')}。"
+                        label = _label(port.get("label"), key)
+                        if name == "waveform_receiver_readout" and key == "peak_power_w":
+                            location = out.get("location") or {}
+                            site = _label(location.get("label") or location.get("plane_uid"), "接收面")
+                            channel = _label(out.get("channel_uid"), "未指定")
+                            wavelength = out.get("wavelength_nm")
+                            spectral = f" {wavelength:g} nm" if _number(wavelength) else ""
+                            label = f"{site} 通道 {channel}{spectral} 的峰值功率"
+                        summary += f" {label} {relation} {display} {_label(port.get('unit'), '')}。"
                         break
     elif isinstance(out.get("revision_id"), int):
         kind, summary = "snapshot", f"「{title}」返回了工程版本 #{out['revision_id']}。"

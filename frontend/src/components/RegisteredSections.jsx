@@ -195,7 +195,7 @@ export default function RegisteredSections({catalog,draft, positions, routes, cu
   return <section className="registered-sections" aria-label="共面光束对照"><div className="section-heading"><div><h3>观察面</h3>
     {!plane && <p>在空气或均匀介质中选一个截面，对齐腔模、入射光束和实验读数。</p>}</div>
     <button className="btn btn-secondary" id={plane?undefined:'register-reading-'+caseId} disabled={disabled || !segments.length || planes.length>=48} onClick={newPlane}>添加观察面</button></div>
-    {plane && <><fieldset disabled={disabled}><div className="section-fields"><label>当前观察面<select aria-label="当前观察面" value={plane.uid} onChange={e=>setChosen(e.target.value)}>{planes.map(p=><option key={p.uid} value={p.uid}>{planeNames.get(p.uid)}</option>)}</select></label>
+    {plane && <><fieldset disabled={disabled}><div className="section-fields section-station-fields"><label>当前观察面<select aria-label="当前观察面" title={planeNames.get(plane.uid)} value={plane.uid} onChange={e=>setChosen(e.target.value)}>{planes.map(p=><option key={p.uid} value={p.uid}>{planeNames.get(p.uid)}</option>)}</select></label>
       <label>观察面定位<select value={fixed?'fixed_z':'element_depth'} onChange={e=>switchReference(e.target.value)}>
         <option value="element_depth" disabled={fixed && !model?.target_uid}>随元件移动</option><option value="fixed_z">固定在主光路坐标</option></select></label>
       {fixed ? <>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {declaredRadiusBasis, setRadiusBasis, stationRadiusMarks} from '../src/components/beamWidths.js';
+import {declaredRadiusBasis, omittedStationText, setRadiusBasis, stationRadiusMarks} from '../src/components/beamWidths.js';
 
 test('a change in radius convention replaces only that declaration', () => {
   const scenario = {radius_mm:.1,m2:1,wavefront:'waist',equivalent_radius:true};
@@ -27,4 +27,14 @@ test('a station plots the stable axes actually reported for the visible paths', 
   assert.deepEqual(stationRadiusMarks(beams,'right').map(m=>m.axis),['T/S','T','S']);
   assert.deepEqual(stationRadiusMarks(beams,'empty').map(m=>m.uid),['primary']);
   assert.deepEqual(stationRadiusMarks(undefined,'left'),[]);
+});
+
+test('omission cells show both reflected refits and still read earlier records', () => {
+  const en = (_, text) => text;
+  const range = {omitted_at_min_mm: 0, omitted_at_max_mm: null,
+    reflected_omissions_at_max: [{z_mm:-20, estimate:.19875}, {z_mm:20, estimate:.19874}]};
+  assert.equal(omittedStationText(range, 'max', 1000, en, String),
+    'Reflected positions, individual fits -20 mm → 198.75 / 20 mm → 198.74');
+  assert.equal(omittedStationText(range, 'min', 1000, en, String), '0');
+  assert.equal(omittedStationText({omitted_at_max_mm:30}, 'max', 1, en, String), '30');
 });

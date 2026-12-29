@@ -81,8 +81,15 @@ def _source(state, layout, studies):
 def _move(state,section,fields,plane,time):
     result = {}
     for name,light in fields.items():
-        if light.plane == plane or light.plane.z_mm == plane.z_mm and light.plane.face == "exit" and light.plane.element_uid == section.project.system.elements[-1].uid:
+        model = section.project.system
+        at_exit = (light.plane.face == "exit" and model.elements
+                   and light.plane.element_uid == model.elements[-1].uid)
+        if light.plane == plane or (at_exit and math.isclose(light.plane.z_mm,plane.z_mm,abs_tol=1e-8)):
             result[name] = light.model_copy(update={"plane":plane})
+        elif at_exit and model.mode == "standing_wave" and plane.path_uid == "primary":
+            raise MissingStudyInput(
+                f"输出镜在 {light.plane.z_mm:.9g} mm，连接参考面在 {plane.z_mm:.9g} mm。"
+                "请将出射参考面对齐输出镜，或将输出镜移回参考面。腔外传播请放在下游单程光路中。")
         else:
             result[name] = state.walk(light,plane,name,time)
     return result

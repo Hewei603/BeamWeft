@@ -39,13 +39,19 @@ def _parameters(args, q_loss=0.):
     nth = gamma / k + transparency
     bleach = pump_bleaching(args) / total_ions
     at_threshold = args.pump_yield * (1 - bleach*nth)
-    threshold_matched = nth * ep / (tau * at_threshold) if at_threshold > 0 else None
+    threshold_matched = nth * ep / (tau * at_threshold) if at_threshold > 0 and nth <= total_ions else None
     fraction = args.absorption_fraction * args.pump_mode_fraction
     threshold_incident = threshold_matched / fraction if fraction and threshold_matched is not None else None
     return dict(rt=rt, k=k, gamma_out=out, gamma_passive=passive, gamma_open=gamma,
                 tau=tau, ep=ep, el=el, absorbed=absorbed, matched=matched, pump_rate=rate,
                 nth=nth, transparency=transparency, bleach=bleach, scale_j=nth*el, threshold_matched=threshold_matched,
                 threshold_incident=threshold_incident, total_ions=total_ions)
+
+
+def _threshold_warnings(p):
+    if p["nth"] > p["total_ions"]:
+        return ["阈值反转超过有效体积可用离子数，完全反转也无法补偿腔损耗；无可达泵浦阈值。"]
+    return []
 
 
 def _common(args, p):
@@ -94,7 +100,8 @@ def saturated_cw(args):
         "inversion_count":n, "cavity_photon_count":s,
         "upper_state_fraction":n/p["total_ions"],
         "slope_efficiency": args.absorption_fraction*args.pump_mode_fraction*args.pump_yield
-                            *args.pump_nm/args.signal_nm*p["gamma_out"]/p["gamma_open"]*max(0.,1-p["bleach"]*p["nth"]),
+                            *args.pump_nm/args.signal_nm*p["gamma_out"]/p["gamma_open"]*max(0.,1-p["bleach"]*p["nth"])
+                            if p["threshold_incident"] is not None else 0.,
         "energy_balance":{
             "matched_absorbed_power_w":p["matched"], "excitation_power_w":excitation,
             "quantum_defect_power_w":quantum_defect, "stimulated_optical_power_w":power+passive,
@@ -102,7 +109,7 @@ def saturated_cw(args):
             "fluorescence_power_w":fluorescence, "unmodeled_absorbed_power_w":p["absorbed"]-cold_matched,
             "bleached_transmitted_w":cold_matched-p["matched"],"stored_energy_change_j":0., "residual_w":residual,
             "relative_residual":abs(residual)/max(p["matched"],1e-30)},
-        "warnings":[], "summary":"饱和稳态输出，阈上反转钳制在往返净增益等于损耗的位置。"}
+        "warnings":_threshold_warnings(p), "summary":"饱和稳态输出，阈上反转钳制在往返净增益等于损耗的位置。"}
     if n/p["total_ions"] > .1:
         result["warnings"].append("上能级占比超过 10%；恒定吸收与弱泵浦饱和近似需要实验核对。")
     return result
@@ -314,7 +321,7 @@ def active_q_switch(args):
                         "roundtrip_loss":[loss_closed,loss_closed,loss_open,loss_open,loss_closed]},
             "pulse_waveform":{"time_ns":times,"power_w":[0.]*5},
             "power_waveform":{"time_ns":times,"channels":[{"uid":"fundamental","wavelength_nm":args.signal_nm,"power_w":[0.]*5}]},
-            "warnings":["自发耦合与每周期注入种子均为零，零光子初态严格不自启动；稳态无激光脉冲。"],
+            "warnings":[*_threshold_warnings(p), "自发耦合与每周期注入种子均为零，零光子初态严格不自启动；稳态无激光脉冲。"],
             "summary":"零光子不变解：N=Rpτ，S=0；没有伪造触发光子或脉冲波形。"}
     start=np.array([0.,0.])
     log=[]
@@ -355,7 +362,7 @@ def active_q_switch(args):
                          relative_changes=comparisons,refined_max_step_ns=args.max_step_ns/2,
                          acceptance_relative_tolerance=.005)
         last=fine
-    warnings=[]
+    warnings=_threshold_warnings(p)
     if not converged:
         warnings.append("达到最大周期数仍未达到周期稳态，当前脉冲参数仅属于末次暂态周期。")
     if not numerical["verified"]:

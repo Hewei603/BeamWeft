@@ -1,5 +1,6 @@
 """Nonreciprocal transmission, Gaussian fiber injection and ideal transverse cavity modes."""
 import math
+from fractions import Fraction
 
 import numpy as np
 from pydantic import Field, model_validator
@@ -32,7 +33,7 @@ def faraday_isolator(p):
     reverse = math.sqrt(p.transmission)*pol @ faraday @ analyzer
     zero = np.zeros((2, 2))
     matrix = np.block([[zero, reverse], [forward, zero]])
-    return {"transfer": {"ports": list(_PORTS), "matrix": [[[float(v), 0.] for v in row] for row in matrix]},
+    return {"status": "completed", "transfer": {"ports": list(_PORTS), "matrix": [[[float(v), 0.] for v in row] for row in matrix]},
             "forward_fraction": float(np.sum(forward[:, 0]**2)),
             "reverse_fraction": float(np.sum((reverse @ axis[:, 0])**2))}
 
@@ -65,45 +66,69 @@ class GateSnapshot(StrictInput):
 
     @model_validator(mode="after")
     def gate_order(self):
-        if self.q_closed_loss <= self.q_open_loss or self.q_opening_ns+self.q_hold_open_ns+self.q_closing_ns >= 1e9/self.repetition_rate_hz:
+        duration = Fraction(self.q_opening_ns) + Fraction(self.q_hold_open_ns) + Fraction(self.q_closing_ns)
+        if self.q_closed_loss <= self.q_open_loss or duration * Fraction(self.repetition_rate_hz) >= 10**9:
             raise ValueError("开关的时序应短于周期，且闭态往返损耗应高于开态。")
         return self
 
 
 def time_gate(p):
-    t = p.time_ns % (1e9/p.repetition_rate_hz)
-    end = p.q_opening_ns+p.q_hold_open_ns
-    if t < p.q_opening_ns:
-        openness = .5-.5*math.cos(math.pi*t/p.q_opening_ns)
+    # Rounding a nonintegral period in ns accumulates a phase error over
+    # many cycles. Reduce the supplied time exactly before evaluating the ramp.
+    t = Fraction(p.time_ns) % (10**9 / Fraction(p.repetition_rate_hz))
+    opening = Fraction(p.q_opening_ns)
+    end = opening + Fraction(p.q_hold_open_ns)
+    closing = Fraction(p.q_closing_ns)
+    if t < opening:
+        openness = .5 - .5 * math.cos(math.pi * float(t / opening))
     elif t < end:
         openness = 1
-    elif t < end+p.q_closing_ns:
-        openness = .5+.5*math.cos(math.pi*(t-end)/p.q_closing_ns)
+    elif t < end + closing:
+        openness = .5 + .5 * math.cos(math.pi * float((t - end) / closing))
     else:
         openness = 0
     log_t = openness*math.log1p(-p.q_open_loss)+(1-openness)*math.log1p(-p.q_closed_loss)
     transmission = math.exp(log_t/p.passes)
     a = math.sqrt(transmission)
-    return {"transmission":transmission, "roundtrip_loss":-math.expm1(log_t),
+    return {"status": "completed", "transmission":transmission, "roundtrip_loss":-math.expm1(log_t),
             "transfer":{"ports":["L","R"],"matrix":[[[0.,0.],[a,0.]],[[a,0.],[0.,0.]]]}}
 
 
 def fiber_injection(p):
+    try:
+        return _gaussian_overlap(p)
+    except ArithmeticError as exc:
+        raise ValueError("光纤耦合超出数值范围，请核对波长、介质折射率、束宽和模场直径的单位。") from exc
+
+
+def _gaussian_overlap(p):
     w, v = p.incident_radius_um, p.mode_field_diameter_um / 2
     k = math.tau*p.medium_n/(p.wavelength_nm*1e-3)
     vergence = p.incident_vergence_per_mm*1e-3
     c = complex(1/w**2 + 1/v**2, -k*vergence/2)
+    if not (math.isfinite(k) and math.isfinite(abs(c)) and 0 < w*v*abs(c) < math.inf):
+        raise ArithmeticError("Non-finite Gaussian scale")
     curvature_offset = -w*w/(w*w+v*v)*vergence
     def coupling(x):
         gx = k*(p.tilt_x_mrad*1e-3+x*curvature_offset)
         gy = k*(p.tilt_y_mrad*1e-3+p.offset_y_um*curvature_offset)
         displacement = x**2 + p.offset_y_um**2
-        exponent = -2*displacement/(w*w+v*v) - (gx*gx+gy*gy)*(1/c).real/2
-        return min(1., (2/(w*v*abs(c)))**2 * math.exp(exponent))
+        # Nondimensionalize before squaring. A finite tilt loss can otherwise
+        # become exp(-inf) and be stored as zero coupling.
+        width = math.sqrt((1/c).real)
+        gradient = math.hypot(gx * width, gy * width)
+        exponent = -2*displacement/(w*w+v*v) - gradient**2/2
+        if not math.isfinite(exponent):
+            raise ArithmeticError("Non-finite overlap exponent")
+        # Check before bounding: min(1., NaN) would publish perfect coupling.
+        overlap = (2/(w*v*abs(c)))**2 * math.exp(exponent)
+        if not math.isfinite(overlap):
+            raise ArithmeticError("Non-finite overlap")
+        return min(1., overlap)
     offsets = [p.offset_x_um + (i / 25 - 2) * max(w, v) for i in range(101)]
     spatial = coupling(p.offset_x_um)
     fraction = spatial*p.polarization_overlap*p.facet_transmission
-    return {"offset_um": offsets, "coupling": [coupling(x)*p.polarization_overlap*p.facet_transmission for x in offsets],
+    return {"status": "completed", "offset_um": offsets, "coupling": [coupling(x)*p.polarization_overlap*p.facet_transmission for x in offsets],
             "wavelength_nm":p.wavelength_nm, "spatial_overlap":spatial, "efficiency":fraction,
             "guided_w":p.incident_w*fraction, "unguided_or_reflected_w":p.incident_w*(1-fraction)}
 

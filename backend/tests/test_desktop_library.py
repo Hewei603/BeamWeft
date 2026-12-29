@@ -110,8 +110,19 @@ def test_desktop_build_can_be_shared_only_with_the_same_inputs(tmp_path, monkeyp
     other = desktop_assets(cache, frontend)
     assert other != initial
     (frontend / ".env.production").write_text("VITE_FIXTURE=blue")
-    assert desktop_assets(cache, frontend) not in (initial, other)
-    assert calls == [frontend] * 3
+    standalone = desktop_assets(cache, frontend)
+    assert standalone not in (initial, other)
+    catalogue = tmp_path / "backend/app/physics/data/laser_media.json"
+    catalogue.parent.mkdir(parents=True)
+    catalogue.write_text('{"fixture":{"pump_nm":808}}')
+    embedded = desktop_assets(cache, frontend)
+    assert embedded != standalone
+    assert desktop_assets(cache, frontend) == embedded
+    catalogue.write_text('{"fixture":{"pump_nm":809}}')
+    assert desktop_assets(cache, frontend) not in (standalone, embedded)
+    catalogue.unlink()
+    assert desktop_assets(cache, frontend) == standalone
+    assert calls == [frontend] * 5
     assert (initial / "index.html").is_file()
 
 

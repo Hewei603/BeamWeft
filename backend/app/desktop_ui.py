@@ -12,8 +12,11 @@ from starlette.responses import HTMLResponse, PlainTextResponse
 from starlette.staticfiles import StaticFiles
 
 from . import license_edition
+from .version import APP_VERSION
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+# Format 2 displays reflected fit omissions. Older interfaces only read a single station.
+DISTRIBUTION_FORMAT = 2
 DISTRIBUTION_MARKER = "beamweft-distribution.json"
 INSTALLER_REPAIR = "工作台界面文件缺失或已改变。请关闭 BeamWeft，重新运行 BeamWeft Windows 安装程序，再打开原工程。现有工程与授权存放在独立目录。"
 
@@ -40,7 +43,9 @@ def desktop_assets(data_root, frontend=FRONTEND):
         try:
             manifest = json.loads(marker.read_text(encoding="utf-8"))
             hashes = manifest["sha256"]
-            if manifest["format"] == 1 and "index.html" in hashes and hashes == asset_hashes(dist):
+            if (type(manifest["format"]) is int and manifest["format"] == DISTRIBUTION_FORMAT
+                    and manifest["version"] == APP_VERSION and "index.html" in hashes
+                    and hashes == asset_hashes(dist)):
                 return dist
         except (KeyError, OSError, TypeError, ValueError):
             pass
@@ -54,13 +59,17 @@ def desktop_assets(data_root, frontend=FRONTEND):
             files.append(frontend / name)
     for name in ("public", "src"):
         files.extend(path for path in (frontend / name).rglob("*") if path.is_file())
+    # ChainOscillator embeds the optional solver catalogue at Vite build time.
+    catalogue = frontend.parent / "backend/app/physics/data/laser_media.json"
+    if catalogue.is_file():
+        files.append(catalogue)
     signature = hashlib.sha256()
     # The main library uses the compiled API address. A native document instead uses its own origin.
     for key, value in sorted(os.environ.items()):
         if key.startswith("VITE_") or key == "NODE_ENV":
             signature.update(os.fsencode(key) + b"=" + os.fsencode(value) + b"\0")
     for path in sorted(files):
-        signature.update(path.relative_to(frontend).as_posix().encode() + b"\0")
+        signature.update(path.relative_to(frontend.parent).as_posix().encode() + b"\0")
         with path.open("rb") as stream:
             signature.update(hashlib.file_digest(stream, "sha256").digest())
     parent = data_root / "desktop-ui"

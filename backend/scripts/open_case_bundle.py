@@ -72,6 +72,7 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
             from app.database import engine
             from app.case_package import PackageError
             from app.document_destinations import DocumentDestinations
+            from app.native_document import NativeDocument
 
             save_lock = Lock()
             destinations = DocumentDestinations()
@@ -111,7 +112,13 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
                             app.state.opened_case = {**app.state.opened_case, "sha256": receipt["sha256"],
                                                      **new_view}
                             return receipt
-                        receipt = target.write(snapshot)
+                        # Match ordinary Save's lock across independent windows. Check
+                        # the selected digest again inside the destination transaction.
+                        other = NativeDocument(target.path, document.root.parent)
+                        with other.locked():
+                            receipt = target.write(snapshot)
+                except sqlite3.OperationalError:
+                    return SaveResponse({"detail": "无法锁定或读取本机工程记录，请核对目标文件后重试。"}, status_code=409)
                 except (PackageError, ValueError, OSError) as exc:
                     return SaveResponse({"detail": str(exc)}, status_code=409)
                 try:

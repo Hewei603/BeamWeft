@@ -42,6 +42,7 @@ export function benchExportSnapshot({draft, revision, dirty, pending, result, ne
 export function chainExportSnapshot({graph, head, dirty, pending, run}, ui) {
   const saved = head != null && !dirty && !pending;
   const receipt = saved && run?.chain_id === head ? run : null;
+  const highlights = runHighlights(receipt, graph, ui);
   const label = saved ? ui('系统版本', 'System revision') + ' #' + head : ui('草稿', 'Draft');
   const source = receipt ? ui('执行', 'Run') + ' #' + receipt.id
     : pending ? ui('仅含已应用的设计参数', 'Applied design inputs only')
@@ -50,7 +51,8 @@ export function chainExportSnapshot({graph, head, dirty, pending, run}, ui) {
     tag: (saved ? 'v' + head : 'draft') + (receipt ? '-run' + receipt.id : '-design'),
     source: label + ' · ' + source,
     run: receipt,
-    receivers: runHighlights(receipt, graph).receivers,
+    receivers: highlights.receivers,
+    warnings: highlights.warnings,
     bomRows: buildChainBomRows(graph),
   };
 }

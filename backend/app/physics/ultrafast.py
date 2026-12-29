@@ -2,7 +2,7 @@
 import math
 import numpy as np
 
-from .materials import MaterialError, index_info, n_real, dispersion_derivatives, gvd_fs2_per_mm, tod_fs3_per_mm, resolve_material, load_materials
+from .materials import validate_temperature, MaterialError, index_info, n_real, dispersion_derivatives, gvd_fs2_per_mm, tod_fs3_per_mm, resolve_material, load_materials
 from .tmm import phase_dispersion
 from .coating_tool import _read_stack
 
@@ -10,6 +10,7 @@ C = .000299792458  # mm/fs
 
 
 def _validate_dispersion_material(material, wavelength_nm, temperature_c, warnings=None):
+    validate_temperature(temperature_c)
     try:
         info = index_info(material, wavelength_nm, temperature_c)
     except MaterialError as exc:
@@ -24,6 +25,8 @@ def _validate_dispersion_material(material, wavelength_nm, temperature_c, warnin
         note = f"{info.material} 的色散在 {wavelength_nm:g} nm 超出标定区间，使用模型外推值。"
         if note not in warnings:
             warnings.append(note)
+    if warnings is not None and info.temperature_note and info.temperature_note not in warnings:
+        warnings.append(info.temperature_note)
     return info
 
 
@@ -111,25 +114,89 @@ def _readout(times,field,wavelength):
             "channels":[{"uid":"fundamental","wavelength_nm":wavelength,"power_w":power.tolist(),"phase_rad":np.unwrap(np.angle(field)).tolist()}]}}
 
 
+def _max_group_delay(spectrum, omega, gdd, tod, walkoff=0.):
+    """Check group delay before FFT wrapping can disguise a dispersed pulse as a short one."""
+    power = np.abs(spectrum)**2
+    occupied = power > 1e-7 * power.max()
+    if not occupied.any():
+        return 0.
+    freq = omega[occupied]
+    return float(np.max(np.abs(walkoff + gdd * freq + tod * freq**2 / 2)))
+
+
+def _at_time_edge(field):
+    # Monitor both half-steps. A pulse can leave the time window and return
+    # to the centre before the last step, with exactly the initial energy.
+    edge = max(abs(field[0]), abs(field[-1]))
+    return edge > 0 and edge > math.sqrt(1e-3) * np.max(abs(field))
+
+
+def _input_energy_issue(p, times, field):
+    """Compare the complete, piecewise-linear power trace with its FFT samples."""
+    if p.waveform is None:
+        return None
+    # A disjoint pulse can fall wholly outside the chosen window, leaving
+    # both ends dark and the smaller, sampled energy perfectly conserved.
+    source = p.waveform.channels[0].power_w
+    original = float(np.trapezoid(source, p.waveform.time_ns)) * 1e-9
+    sampled = float(np.sum(abs(field)**2)) * (times[1] - times[0]) * 1e-15
+    if not math.isfinite(original) or not math.isfinite(sampled):
+        raise ValueError("输入波形能量超出可表示范围，请核对时间和功率单位。")
+    if not math.isclose(sampled, original, rel_tol=1e-3):
+        return (f"原始波形能量为 {original:.6g} J，FFT 重采样后为 {sampled:.6g} J，偏差超过 0.1%。"
+                "请扩大 window_fs 以覆盖全部脉冲，并增加 samples 以解析窄脉冲。")
+    return None
+
+
+def _sampling_issue(result, max_delay=0., label="", crossed=False):
+    """Conservative FFT grid checks. No claim of numerical convergence is implied by passing."""
+    times = result["time_fs"]
+    span_fs = len(times) * (times[1] - times[0])
+    spectrum = result["spectral_density"]
+    if max(spectrum[0], spectrum[-1]) > 1e-3 * max(spectrum):
+        return f"{label}频谱已扩展至 FFT 采样边界，存在频域混叠，请减小时间步长或增加采样点数 samples。"
+    if 2 * max_delay >= span_fs:
+        return (f"{label}有效频谱内最大绝对群延迟 {max_delay:.5g} fs 已达到或超出 FFT 时间窗的一半"
+                f"（{span_fs/2:.5g} fs），时域包络可能周期折返。请增大 window_fs 至超过"
+                f" {2*max_delay:.5g} fs，并相应增加 samples，复核脉宽与峰值收敛。")
+    power = result["power_w"]
+    if crossed or max(power[0], power[-1]) > 1e-3 * result["peak_power_w"]:
+        return (f"{label}FFT 时间窗边界功率超过峰值的 0.1%，包络可能截断或周期折返。"
+                "请增大 window_fs 并相应增加 samples，复核脉宽与峰值收敛。")
+    return None
+
+
 def compress(p):
     times,field=_initial(p)
+    input_issue = _input_energy_issue(p, times, field)
+    # Every stage in this compressor is phase-only. For a measured input keep
+    # the energy on the resampled grid, never the analytic pulse default.
+    dt = times[len(times)//2 + 1] - times[len(times)//2]
+    energy = p.pulse_energy_j if p.waveform is None else float(np.sum(abs(field)**2)*dt*1e-15)
     omega=-math.tau*np.fft.fftfreq(len(times),times[1]-times[0])
     gdd=tod=b_integral=0.
     rows=[]
     warnings=[]
+    scope=[]
     b_complete=True
+    max_delay = 0.
+    crossed = _at_time_edge(field)
     for el in p.elements:
         b2=b3=0.
+        if el.kind in ("material", "prism_pair"):
+            # The dispersion model shapes the exported pulse. The B integral is a
+            # separate diagnostic and its n2 limitations do not affect this field.
+            start = len(warnings)
+            _validate_dispersion_material(el.material, p.wavelength_nm, el.temperature_c, warnings)
+            scope.extend(warnings[start:])
         if el.kind=="grating_pair":
             b2,b3=grating_dispersion(p.wavelength_nm,el.line_density_per_mm,el.separation_mm,el.aoi_deg,el.passes,el.order)
         elif el.kind=="prism_pair":
-            _validate_dispersion_material(el.material, p.wavelength_nm, el.temperature_c, warnings)
             try:
                 b2,b3=prism_dispersion(el.material,p.wavelength_nm,el.temperature_c,el.separation_mm,el.insertion_mm,el.passes)
             except (ValueError, ZeroDivisionError) as exc:
                 raise ValueError(f"棱镜对材料「{el.material}」在 {p.wavelength_nm:g} nm 处色散求导失败，请核对波长与材料透过波段。") from exc
         elif el.kind=="material":
-            _validate_dispersion_material(el.material, p.wavelength_nm, el.temperature_c, warnings)
             try:
                 b2=el.passes*el.length_mm*gvd_fs2_per_mm(el.material,p.wavelength_nm,el.temperature_c)
                 b3=el.passes*el.length_mm*tod_fs3_per_mm(el.material,p.wavelength_nm,el.temperature_c)
@@ -143,7 +210,7 @@ def compress(p):
                     raise ValueError("；".join(missing))
                 reflection=phase_dispersion(stack,p.wavelength_nm,el.aoi_deg,el.polarization)
                 if reflection["gdd_r_fs2"] is None or reflection["tod_r_fs3"] is None:
-                    return {"status":"partial","stages":rows,"warnings":["所给膜系反射相位为零振幅或导数未收敛。"]}
+                    return {"status":"partial","stages":rows,"warnings":[*warnings, "所给膜系反射相位为零振幅或导数未收敛。"]}
                 b2=el.passes*reflection["gdd_r_fs2"]
                 b3=el.passes*reflection["tod_r_fs3"]
         gdd+=b2
@@ -152,7 +219,15 @@ def compress(p):
         if glass:
             n2=el.n2_m2_per_w
             if n2 is None:
-                n2=load_materials()[resolve_material(el.material)].get("thermo_mechanical",{}).get("n2_m2_per_w")
+                key = resolve_material(el.material)
+                thermo = load_materials()[key].get("thermo_mechanical", {})
+                n2 = thermo.get("n2_m2_per_w")
+                reference_nm = thermo.get("n2_reference_nm")
+                if n2 is not None and reference_nm is not None and p.wavelength_nm != reference_nm:
+                    note = (f"{key} 的 B 积分采用 {reference_nm:g} nm 的非线性折射率 n₂，"
+                            f"未校正到 {p.wavelength_nm} nm，仅供估算。")
+                    if note not in warnings:
+                        warnings.append(note)
                 if n2 is None:
                     b_complete=False
                     warnings.append(f"{el.material} 缺少非线性折射率，本级材料未计入累计 B 积分。")
@@ -164,17 +239,29 @@ def compress(p):
                                for x,w in zip(fractions,weights))/2
                 b_integral+=math.tau/(p.wavelength_nm*1e-9)*n2*2*modal_peak/(math.pi*(el.spot_radius_mm*1e-3)**2)*glass*1e-3
         spectral=np.fft.fft(field)
-        occupied=abs(spectral)**2>1e-7*max(abs(spectral)**2)
-        delay=b2*omega+b3*omega**2/2
-        if occupied.any() and np.ptp(delay[occupied])>=np.ptp(times):
-            warnings.append("频谱内的群延迟展开超过时间窗，时域包络存在 FFT 周期折返。")
+        # Phase accumulates across stages, including repeated elements. Keep a
+        # failed intermediate window even if a later stage cancels the chirp.
+        max_delay = max(max_delay, _max_group_delay(spectral, omega, gdd, tod))
         field=np.fft.ifft(spectral*np.exp(1j*(b2*omega**2/2+b3*omega**3/6)))
+        crossed = crossed or _at_time_edge(field)
         rows.append({"kind":el.kind,"gdd_fs2":b2,"tod_fs3":b3,"cumulative_gdd_fs2":gdd,"cumulative_tod_fs3":tod,
                      "b_integral_rad":b_integral,"peak_power_w":float(np.max(abs(field)**2))})
     result=_readout(times,field,p.wavelength_nm)
     if p.waveform is not None:
         result["power_waveform"]["channels"][0]["uid"]=p.waveform.channels[0].uid
-    return {"status":"partial" if any("FFT" in w for w in warnings) else "completed","warnings":warnings,
+    window_issue = input_issue or _sampling_issue(result, max_delay, crossed=crossed)
+    # Check Parseval independently before using the invariant for ranking.
+    # The edge-derived time step in _readout loses up to O(samples) ulps.
+    rounding = math.ulp(1.0) * (len(times) + 16 * (1 + len(rows)) * math.log2(len(times)))
+    if math.isclose(result["pulse_energy_j"], energy, rel_tol=rounding):
+        result["pulse_energy_j"] = energy
+    else:
+        window_issue = window_issue or "纯相位色散计算未通过脉冲能量守恒检查，请核对采样和输入。"
+    if window_issue:
+        warnings.append(window_issue)
+    return {"status":"partial" if window_issue else "completed","warnings":warnings,
+            **({"message": window_issue} if window_issue else {}),
+            **({"scope_warnings": scope} if scope else {}),
             "b_integral_complete":b_complete,**result,"stages":rows,"gdd_fs2":gdd,"tod_fs3":tod,"b_integral_rad":b_integral}
 
 
@@ -182,22 +269,76 @@ def propagate_pulse(p):
     times,field=_initial(p)
     omega=-math.tau*np.fft.fftfreq(len(times),times[1]-times[0])
     dz=p.length_mm/p.steps
+    # Integrated linear dispersion is exact without nonlinear coupling. With
+    # nonlinear evolution (e.g. a soliton), check only a single split step.
+    nonlinear = p.gamma_per_w_mm if p.mode == "gnlse" else p.coupling_per_sqrt_w_mm
+    length = dz if nonlinear else p.length_mm
+    spectrum = np.fft.fft(field)
+    max_delay = _max_group_delay(spectrum, omega, length * p.beta2_fs2_per_mm, length * p.beta3_fs3_per_mm)
+    crossed = _at_time_edge(field)
+    warnings = []
+    issues = []
+    input_issue = _input_energy_issue(p, times, field)
+    if input_issue:
+        issues.append(input_issue)
     linear=np.exp(dz/2*(1j*(p.beta2_fs2_per_mm*omega**2/2+p.beta3_fs3_per_mm*omega**3/6)-p.loss_per_mm/2))
     initial_energy=float(np.sum(abs(field)**2)*(times[1]-times[0])*1e-15)
+    if not initial_energy > 0:
+        raise ValueError("时间窗内没有非零脉冲，请核对输入波形、window_fs 和 samples。")
     if p.mode=="gnlse":
+        phase_alias = False
         for _ in range(p.steps):
             field=np.fft.ifft(np.fft.fft(field)*linear)
-            field*=np.exp(1j*p.gamma_per_w_mm*dz*abs(field)**2)
+            crossed = crossed or _at_time_edge(field)
+            power = abs(field)**2
+            phase = p.gamma_per_w_mm * dz * power
+            if p.gamma_per_w_mm and not phase_alias:
+                # Check the actual intersample phase change before exp() folds it
+                # modulo 2π. Include the incoming phase so splitting z cannot
+                # hide accumulated chirp. Exclude phase at dark samples.
+                occupied = power > 1e-7 * power.max()
+                pairs = occupied[1:] & occupied[:-1]
+                before = np.angle(field[1:] * field[:-1].conj())
+                phase_alias = bool(np.any(pairs & (abs(before + np.diff(phase)) >= math.pi)))
+            field *= np.exp(1j * phase)
             field=np.fft.ifft(np.fft.fft(field)*linear)
+            crossed = crossed or _at_time_edge(field)
+        if phase_alias:
+            issues.append("Kerr 相位在相邻有效时间点间达到或超过 π，存在频域混叠。"
+                          "请增加 samples 以减小时间步长，并复核频谱收敛。")
         result=_readout(times,field,p.wavelength_nm)
+        if p.waveform is not None:
+            result["power_waveform"]["channels"][0]["uid"] = p.waveform.channels[0].uid
     else:
         # |A_j|² is power; choose coupling ratios proportional to each photon frequency.
-        second_nm=p.second_nm or p.wavelength_nm
+        distinct=p.mode=="sfg"
+        # RK4 samples the oscillatory coupling at the ends and midpoint.
+        # For Δk·dz = 4πm all three phases coincide and energy still balances.
+        # Resolve it as in the independent axial power solver (≤ 0.5 rad).
+        if nonlinear and (not distinct or p.second_energy_j) and abs(p.delta_k_per_mm) * dz > .5:
+            issues.append("每个传播步的相位失配超过 0.5 rad，转换效率可能因纵向混叠失真。"
+                          "请增加 steps 使 |delta_k_per_mm| × length_mm / steps ≤ 0.5 并复核收敛。")
+        second_nm=p.second_nm if distinct and p.second_nm is not None else p.wavelength_nm
+        if not distinct and p.second_nm is not None and p.second_nm != p.wavelength_nm:
+            warnings.append("SHG 只使用基频波长，已忽略 second_nm。若需两个波长相加，请选择 SFG。")
         ratio1=second_nm/(second_nm+p.wavelength_nm)
         harmonic_nm=1/(1/p.wavelength_nm+1/second_nm)
-        distinct=p.mode=="sfg"
         field2=field*math.sqrt(p.second_energy_j/initial_energy) if distinct else np.zeros_like(field)
         fields=np.stack((field,field2,np.zeros_like(field)))
+        harmonic_delay = 0.
+        harmonic_crossed = False
+        second_crossed = False
+        if distinct and p.second_energy_j:
+            # The secondary input is a rescaled copy of the incident field.
+            second_delay = _max_group_delay(spectrum, omega, p.length_mm * p.second_beta2_fs2_per_mm,
+                                            0., p.length_mm * p.second_gvm_fs_per_mm)
+            if 2 * second_delay >= len(times) * (times[1] - times[0]):
+                issues.append("第二束输入光的群延迟已达到或超出 FFT 时间窗的一半，请增大 window_fs 和 samples。")
+        # Only the fundamental is attenuated by the linear split step. Sum
+        # its actual loss before each half-step, including pump depletion.
+        total_input = initial_energy + (p.second_energy_j if distinct else 0.)
+        absorbed_j = 0.
+        loss_per_sample = -math.expm1(-p.loss_per_mm * dz / 2) * (times[1] - times[0]) * 1e-15
         transfer=np.array([linear,np.exp(1j*dz/2*(p.second_gvm_fs_per_mm*omega+p.second_beta2_fs2_per_mm*omega**2/2)),
             np.exp(1j*dz/2*(p.gvm_fs_per_mm*omega+p.harmonic_beta2_fs2_per_mm*omega**2/2))])
         def rhs(u,z):
@@ -208,29 +349,63 @@ def propagate_pulse(p):
                 return scale*np.array([ratio1*b.conj()*c*phase,(1-ratio1)*a.conj()*c*phase,a*b*phase.conjugate()])
             return scale*np.array([a.conj()*c*phase,np.zeros_like(b),a**2*phase.conjugate()])
         for j in range(p.steps):
+            if loss_per_sample:
+                absorbed_j += loss_per_sample * np.vdot(fields[0], fields[0]).real
             fields=np.fft.ifft(np.fft.fft(fields)*transfer)
+            crossed = crossed or _at_time_edge(fields[0])
+            second_crossed = second_crossed or (distinct and _at_time_edge(fields[1]))
+            harmonic_crossed = harmonic_crossed or _at_time_edge(fields[2])
             z=j*dz
-            k1=rhs(fields,z)
-            k2=rhs(fields+dz*k1/2,z+dz/2)
-            k3=rhs(fields+dz*k2/2,z+dz/2)
-            k4=rhs(fields+dz*k3,z+dz)
-            fields+=dz/6*(k1+2*k2+2*k3+k4)
-            fields=np.fft.ifft(np.fft.fft(fields)*transfer)
+            with np.errstate(over="ignore", invalid="ignore"):
+                k1=rhs(fields,z)
+                k2=rhs(fields+dz*k1/2,z+dz/2)
+                k3=rhs(fields+dz*k2/2,z+dz/2)
+                k4=rhs(fields+dz*k3,z+dz)
+                fields+=dz/6*(k1+2*k2+2*k3+k4)
+                # Guard the norm as well as the amplitudes: a finite field
+                # can still overflow when squared for the power readout.
+                finite = math.isfinite(float(np.sum(abs(fields)**2)))
+            if not finite:
+                message = f"第 {j + 1} 步非线性耦合积分溢出，请增大 steps 并核对耦合强度和入射能量。"
+                return {"status":"partial", "message":message, "warnings":[*warnings, *issues, message],
+                        "initial_energy_j":initial_energy}
+            if loss_per_sample:
+                absorbed_j += loss_per_sample * np.vdot(fields[0], fields[0]).real
+            mixed = np.fft.fft(fields)
+            if j == 0:
+                # The first generated slice travels furthest. A whole-window
+                # walkoff in one step cannot be detected from edge power.
+                harmonic_delay = _max_group_delay(mixed[2], omega, p.length_mm * p.harmonic_beta2_fs2_per_mm,
+                                                  0., p.length_mm * p.gvm_fs_per_mm)
+            fields=np.fft.ifft(mixed*transfer)
+            crossed = crossed or _at_time_edge(fields[0])
+            second_crossed = second_crossed or (distinct and _at_time_edge(fields[1]))
+            harmonic_crossed = harmonic_crossed or _at_time_edge(fields[2])
         result=_readout(times,fields[0],p.wavelength_nm)
         result["harmonic"]=_readout(times,fields[2],harmonic_nm)
         result["second_energy_j"] = float(np.sum(abs(fields[1])**2)*(times[1]-times[0])*1e-15)
+        total_output = result["pulse_energy_j"] + result["second_energy_j"] + result["harmonic"]["pulse_energy_j"]
+        relative_error = abs(total_output + float(absorbed_j) - total_input) / total_input
+        result["energy_balance"] = {"input_j": total_input, "output_j": total_output,
+                                    "absorbed_j": float(absorbed_j), "relative_error": relative_error}
+        if relative_error > 1e-3:
+            issues.append(f"计入线性损耗后脉冲能量收支相对误差为 {relative_error:.4g}，超过 0.1%。"
+                          "请增加传播步数 steps 并复核转换效率收敛。")
+        if second_crossed and not issues:
+            issues.append("第二束输入光已达到 FFT 时间窗边界，请增大 window_fs 和 samples。")
+        harmonic_issue = _sampling_issue(result["harmonic"], harmonic_delay, "谐波或和频光的", harmonic_crossed)
+        if harmonic_issue:
+            issues.append(harmonic_issue)
         incident_width=_fwhm(times,abs(field)**2)
         result["walkoff_length_mm"] = incident_width/abs(p.gvm_fs_per_mm) if p.gvm_fs_per_mm and incident_width else None
-    warnings = []
     optical_cycle_fs = p.wavelength_nm / (C * 1e6)
     if result.get("pulse_fwhm_fs") is not None and result["pulse_fwhm_fs"] < 2.0 * optical_cycle_fs:
-        warnings.append(
+        issues.append(
             f"输出脉宽 ({result['pulse_fwhm_fs']:.3g} fs) 已低于 2 个光周期（{2.0 * optical_cycle_fs:.3g} fs），"
             "慢变包络近似（SVEA）不再适用，请核对非线性强度、色散或步长。"
         )
-    spec = result.get("spectral_density") or []
-    if len(spec) >= 16:
-        peak_spec = max(spec)
-        if peak_spec > 0 and max(spec[0], spec[-1]) > 1e-3 * peak_spec:
-            warnings.append("频谱已扩展至 FFT 采样边界，存在频域混叠，请减小时间步长或增加采样点数。")
-    return {"status":"completed","warnings":warnings,"initial_energy_j":initial_energy,**result}
+    window_issue = _sampling_issue(result, max_delay, crossed=crossed)
+    if window_issue:
+        issues.append(window_issue)
+    return {"status":"partial" if issues else "completed","warnings":warnings + issues,
+            **({"message": " ".join(issues)} if issues else {}), "initial_energy_j":initial_energy,**result}

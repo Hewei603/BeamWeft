@@ -1,12 +1,17 @@
-.project-open-dialog { width:min(38rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; margin:auto; padding:1.5rem; border:1px solid #a8b5bf; border-radius:.6rem; background:#f7f9fa; color:#233642; }
-.project-open-dialog::backdrop { background:#15232d80; }
+.project-open-dialog { width:min(38rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; margin:auto; padding:1.5rem; border:1px solid var(--ui-border-strong); border-radius:.6rem; background:var(--ui-surface); color:var(--ui-text); box-shadow:var(--shadow-glass); }
+.project-open-dialog::backdrop { background:rgb(0 0 0 / 46%); }
 .project-open-dialog h2 { font-size:1.25rem; color:inherit; margin:0 0 1rem; }
 .project-open-dialog p,.project-open-dialog li { line-height:1.7; margin-bottom:.7rem; }
 .project-open-dialog ol { padding-inline-start:1.4rem; }
 .case-file-feedback>small { display:block; }
 .project-open-dialog form { display:grid; gap:.75rem; margin-bottom:1rem; }
 .project-open-dialog label { display:grid; gap:.5rem; }
-.project-open-dialog input[type=file] { width:100%; }
+.project-open-dialog input[type=file] { width:100%; min-width:0; font:inherit; color:var(--ui-muted); }
+.project-open-dialog input::file-selector-button { font:inherit; color:var(--ui-text); background:var(--ui-control); border:1px solid var(--ui-border); border-radius:.4rem; padding:.45rem .8rem; margin-inline-end:.65rem; cursor:pointer; }
+.project-open-dialog input:not(:disabled)::file-selector-button:hover { background:var(--ui-control-hover); }
+.project-open-dialog [role=alert] { color:var(--ui-danger); }
+.project-open-dialog .btn-secondary { color:var(--ui-text); background:var(--ui-control); border:1px solid var(--ui-border); }
+.project-open-dialog .btn-secondary:hover:not(:disabled) { background:var(--ui-control-hover); }
 .project-open-dialog a { display:inline-block; margin-bottom:1rem; }
 .project-open-dialog button { margin-top:.5rem; }
 .case-file-actions #project-file-waits-for-task { max-width:18rem; font-size:.75rem; line-height:1.4; }

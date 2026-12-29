@@ -1,5 +1,6 @@
 """Fit transverse widths in a homogeneous interval using physical z in mm."""
 import math
+from fractions import Fraction
 
 import numpy as np
 
@@ -76,6 +77,20 @@ def _repeatability(positions, groups, counts, first, radii, fitted, scale):
                       "mean_radius_mm": float(scale * means[i]),
                       "sample_sd_mm": float(scale * np.sqrt(sums[i] / (counts[i] - 1)))} for i in repeated],
     }
+
+
+def _reflected_stations(z, w, positions, counts):
+    """Require exact reflected coordinates and equal multisets of raw readings."""
+    if not np.array_equal(counts, counts[::-1]):
+        return {}
+    if not np.array_equal(w[np.lexsort((w, z))], w[np.lexsort((w, -z))]):
+        return {}
+    # A rounded centre can hide a real offset of one input ULP.
+    exact = [Fraction.from_float(float(p)) for p in positions]
+    total = exact[0] + exact[-1]
+    if any(a + b != total for a, b in zip(exact, reversed(exact))):
+        return {}
+    return {float(a): float(b) for a, b in zip(positions, positions[::-1]) if a != b}
 
 
 def fit_caustic(z_mm, radius_mm, wavelength_nm=None, medium_n=1.0, *, loss="radius"):
@@ -162,6 +177,7 @@ def fit_caustic(z_mm, radius_mm, wavelength_nm=None, medium_n=1.0, *, loss="radi
         caution("半径平方与抛物线的吻合较弱，请检查逐点残差和原始光斑。")
     if len(sensitivities) < len(stations):
         caution("去掉一个测量位置就可能显著改变结果，请复测对拟合影响大的位置。")
+    reflected = _reflected_stations(z, w, positions, counts)
     omission_ranges = {}
     for key, label, index, nominal, tolerance, affected in (
         ("waist_z_mm", "束腰位置", 1, z0, .25*zr, ("waist_z_mm","geometry")),
@@ -173,11 +189,29 @@ def fit_caustic(z_mm, radius_mm, wavelength_nm=None, medium_n=1.0, *, loss="radi
             break
         estimates = [(v[index] if index is not None else 1000*(v[2]*v[3]), v[0]) for v in sensitivities]
         low, high = min(estimates), max(estimates)
-        omission_ranges[key] = {"min":low[0], "max":high[0], "omitted_at_min_mm":low[1], "omitted_at_max_mm":high[1]}
+        bounds = {"min": low[0], "max": high[0]}
+        omission_ranges[key] = bounds
+        # Reflection flips the odd coefficient. Radius, divergence and their
+        # product are invariant in the model. Preserve both numerical refits.
+        by_station = {position: value for value, position in estimates}
+        mirrors = reflected if index != 1 else {}
+        for bound, omitted in (("min", low[1]), ("max", high[1])):
+            mate = mirrors.get(omitted)
+            paired = mate in by_station
+            bounds[f"omitted_at_{bound}_mm"] = None if paired else omitted
+            if paired:
+                bounds[f"reflected_omissions_at_{bound}"] = [
+                    {"z_mm": p, "estimate": by_station[p]} for p in sorted((omitted, mate))
+                ]
         shift, station = max((abs(value-nominal), station) for value, station in estimates)
         if shift > tolerance:
             threshold = "四分之一等效瑞利长度" if index == 1 else "5%"
-            caution(f"去掉 z = {station:g} mm 的测量位置后，{label}变化超过{threshold}。", affected)
+            mate = mirrors.get(station)
+            if mate in by_station and abs(by_station[mate] - nominal) > tolerance:
+                left, right = sorted((station, mate))
+                caution(f"分别去掉 z = {left:g} mm 和 {right:g} mm 的测量位置后，{label}变化均超过{threshold}。", affected)
+            else:
+                caution(f"去掉 z = {station:g} mm 的测量位置后，{label}变化超过{threshold}。", affected)
     quadratic_params = _waist(quadratic,origin,span,scale)
     quadratic_product = quadratic_params[1]*quadratic_params[2] if quadratic_params else None
     quadratic_m2 = propagation_factor(quadratic_product) if quadratic_product is not None else None

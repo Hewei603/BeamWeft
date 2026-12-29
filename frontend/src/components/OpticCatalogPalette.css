@@ -43,7 +43,7 @@
 .optic-palette-tabs button[aria-selected="true"] {
   background: var(--ui-primary);
   border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent);
-  color: #ffffff;
+  color: #fcfaf5;
   font-weight: 650;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
@@ -305,7 +305,7 @@
 
 /* Ceramic Light overrides for OpticCatalogPalette */
 :root[data-theme="light"] .optic-palette-tabs {
-  background: #e7eef4;
+  background: var(--ui-inset);
   border-color: rgba(15, 28, 42, 0.14);
 }
 :root[data-theme="light"] .optic-palette-tabs button[role="tab"],
@@ -323,12 +323,12 @@
 :root[data-theme="light"] .optic-palette-tabs button[aria-selected="true"] {
   background: #0b6f66;
   border-color: #08524b;
-  color: #ffffff;
+  color: #fcfaf5;
   font-weight: 650;
   box-shadow: 0 1px 3px rgba(11, 111, 102, 0.28);
 }
 :root[data-theme="light"] .optic-palette-cats button {
-  background: #eef2f7;
+  background: var(--ui-control);
   color: #3a4f60;
   border-color: rgba(15, 28, 42, 0.14);
 }
@@ -340,7 +340,7 @@
 :root[data-theme="light"] .optic-card,
 :root[data-theme="light"] .optic-template-card,
 :root[data-theme="light"] .optic-saved-card {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: rgba(15, 28, 42, 0.16);
 }
 :root[data-theme="light"] .optic-card:hover:not(:disabled),

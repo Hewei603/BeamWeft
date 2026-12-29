@@ -9,17 +9,14 @@ LENGTH_UNITS = {"m": 1, "cm": .01, "µm": 1e-6, "um": 1e-6, "μm": 1e-6, "nm": 1
 LENGTH_TO_MM = {"m": 1e3, "cm": 10.0, "mm": 1.0, "um": 1e-3, "µm": 1e-3, "μm": 1e-3, "nm": 1e-6}
 _HEADER = re.compile(r"^(?:pump|p[_ ]?pump|input|wavelength|wl|lambda|λ|x|z|泵浦功率|波长)(?:$|[\s_(\[])", re.I)
 _INDEX_HEADER = re.compile(r"^(?:index|idx|id|row|no\.?|#|unnamed:\s*0|序号|编号)$", re.I)
-_UNIT_TOKEN_PATTERNS = (
-    (re.compile(r"(?:^|[_\s(\[/])(kW)(?:$|[)\]\s])"), "kW"),
-    (re.compile(r"(?:^|[_\s(\[/])(mW)(?:$|[)\]\s])"), "mW"),
-    (re.compile(r"(?:^|[_\s(\[/])([uµμ]W)(?:$|[)\]\s])"), "uW"),
-    (re.compile(r"(?:^|[_\s(\[/])(W)(?:$|[)\]\s])"), "W"),
-    (re.compile(r"(?:^|[_\s(\[/])(mm)(?:$|[)\]\s])", re.I), "mm"),
-    (re.compile(r"(?:^|[_\s(\[/])(cm)(?:$|[)\]\s])", re.I), "cm"),
-    (re.compile(r"(?:^|[_\s(\[/])([uµμ]m)(?:$|[)\]\s])", re.I), "um"),
-    (re.compile(r"(?:^|[_\s(\[/])(nm)(?:$|[)\]\s])", re.I), "nm"),
-    (re.compile(r"(?:^|[_\s(\[/])(m)(?:$|[)\]\s])"), "m"),
+_HEADER_TOKENS = re.compile(r"[_\s(\[/]([^_\s()\[\]]+)")
+_UNIT_BRACKETS = str.maketrans("（）【】", "()[]")
+_UNIT_LIKE = re.compile(
+    r"(?:[qryzafpnµμumcdhkMGTPEZYRQ]?(?:W|m|J|V|A|Hz|s)|dB[mW]?|%|px|pixels?|inches?|ft|"
+    r"(?:[a-zµμ]?(?:W|m|Hz|s)|sr|rad)(?:[/·^²³]|[⁻−-][0-9¹²³]).*)", re.I
 )
+DIAMETER_HEADER = re.compile(r"diam(?:eter)?|直径|d4(?:σ|sigma)", re.I)
+_RADIUS = re.compile(r"radius|半径|(?:^|[_\s])rad(?:$|[_\s(\[])", re.I)
 
 
 def _is_pure_number(text: str) -> bool:
@@ -30,15 +27,53 @@ def _is_pure_number(text: str) -> bool:
         return False
 
 
-def _detect_unit_from_header(header: str, kind: str) -> str | None:
+def _resolve_unit(header: str, kind: str, requested: str | None) -> tuple[str, str]:
     allowed = POWER_SCALE if kind == "power" else LENGTH_TO_MM
-    for pattern, canonical in _UNIT_TOKEN_PATTERNS:
-        if canonical in allowed and pattern.search(header):
-            return canonical
-    return None
+    detected = set()
+    tokens = _HEADER_TOKENS.findall(header.translate(_UNIT_BRACKETS))
+    for i, token in enumerate(tokens):
+        unit = token.replace("µ", "u").replace("μ", "u")
+        # Preserve beam-axis qualifiers, e.g. w_s_mm and beam_w_t_um.
+        if kind == "length" and unit.lower() in {"s", "w"} and i < len(tokens) - 1:
+            continue
+        # Lower-case _w is also used for watts in BeamWeft's own exported JSON fields.
+        if unit == "w" and kind == "power":
+            unit = "W"
+        if unit in allowed:
+            detected.add(unit)
+        elif _UNIT_LIKE.fullmatch(unit):
+            raise ValueError(f"列 '{header}' 的单位 '{token}' 不适用。请把数据和表头换算为 {'、'.join(allowed)}。")
+    if len(detected) > 1:
+        raise ValueError(f"列 '{header}' 包含多个不同单位，请核对原件并保留一个单位。")
+    inferred = next(iter(detected), None)
+    if requested is not None:
+        if inferred and allowed.get(requested) != allowed[inferred]:
+            raise ValueError(f"列 '{header}' 标注的单位 {inferred} 与指定单位 {requested} 冲突，请核对并修正。")
+        return requested, "explicit"
+    if inferred:
+        return inferred, "header"
+    return ("W" if kind == "power" else "mm"), "default"
+
+
+def _width_basis(header: str, requested: str | None, warnings: list[str]) -> tuple[str, str]:
+    diameter, radius = bool(DIAMETER_HEADER.search(header)), bool(_RADIUS.search(header))
+    if requested is not None:
+        if requested not in ("radius", "diameter"):
+            raise ValueError("width_kind 只能填写 radius（半径）或 diameter（直径）。")
+        if (requested == "radius" and diameter) or (requested == "diameter" and radius):
+            warnings.append(f"列 '{header}' 的半径/直径标注与指定口径不一致，按显式指定的 {requested} 处理，请核对。")
+        return requested, "explicit"
+    if diameter and radius:
+        raise ValueError(f"列 '{header}' 同时标注半径和直径，请明确指定 width_kind。")
+    if diameter or radius:
+        return ("diameter" if diameter else "radius"), "header"
+    warnings.append(f"列 '{header}' 未标注半径或直径，默认按半径读取。若为直径，请指定 width_kind=diameter。")
+    return "radius", "default"
 
 
 def _match_column_name(requested: str, headers: list[str]) -> tuple[int, str]:
+    if headers.count(requested) > 1:
+        raise ValueError(f"CSV 列名 '{requested}' 重复，无法确定数据来源，请为各列设置唯一名称。")
     if requested in headers:
         return headers.index(requested), requested
     norm = requested.strip().casefold()
@@ -62,8 +97,8 @@ def _infer_semantic_columns(headers: list[str], role: str) -> tuple[tuple[int, s
         x_pat = re.compile(r"(?:pump|p_?in|input|incid|泵浦|输入)", re.I)
         y_pat = re.compile(r"(?:out|laser|signal|p_?out|meas|输出|激光)", re.I)
     elif role == "caustic":
-        x_pat = re.compile(r"(?:^z(?:$|[_\s(\[])|pos|axial|dist|位置|轴向)", re.I)
-        y_pat = re.compile(r"(?:rad|diam|width|spot|beam|^w(?:$|[_\s(\[0-9])|半径|直径|光斑)", re.I)
+        x_pat = re.compile(r"(?:^z(?:$|[_\s(\[（【/])|pos|axial|dist|位置|轴向)", re.I)
+        y_pat = re.compile(r"(?:rad|diam|d4(?:σ|sigma)|width|spot|beam|^w(?:$|[_\s(\[（【/0-9])|半径|直径|光斑)", re.I)
     else:
         return candidates[0], candidates[1], ignored
 
@@ -90,8 +125,10 @@ def read_named_csv_columns(
     x_kind: str = "power",
     y_kind: str = "power",
     role: str = "power",
+    width_kind: str | None = None,
+    allow_headerless_power: bool = False,
 ) -> tuple[list[float], list[float], dict]:
-    """Read two named numeric columns from a CSV/TSV file or binary stream without guessing index columns."""
+    """Return canonical units (W or mm), converting caustic diameters to radii exactly once."""
     if hasattr(source, "read"):
         raw = source.read()
         text = raw.decode("utf-8-sig") if isinstance(raw, (bytes, bytearray)) else str(raw)
@@ -102,17 +139,30 @@ def read_named_csv_columns(
         name = path.name
 
     lines = [(idx, line) for idx, line in enumerate(text.splitlines(), 1)
-             if line.strip() and not line.lstrip().startswith("#")]
+             if line.strip() and (not line.lstrip().startswith("#") or re.match(r"^\s*#\s*[,;\t]", line))]
     if len(lines) < 2:
         raise ValueError("CSV 文件至少需要一行表头和一行数据。")
 
     header_lineno, header_line = lines[0]
     delimiter = next((d for d in (",", "\t", ";") if d in header_line), None)
-    headers = [cell.strip() for cell in (next(csv.reader([header_line], delimiter=delimiter)) if delimiter else header_line.split())]
+
+    def split_row(line: str, lineno: int) -> list[str]:
+        try:
+            return next(csv.reader([line], delimiter=delimiter, strict=True)) if delimiter else line.split()
+        except csv.Error as exc:
+            raise ValueError(f"第 {lineno} 行 CSV 引号或分隔符有误，请核对原件。") from exc
+
+    headers = [cell.strip() for cell in split_row(header_line, header_lineno)]
     if len(headers) < 2:
         raise ValueError(f"第 {header_lineno} 行表头不足两列。")
-    if all(_is_pure_number(h) for h in headers):
-        raise ValueError("CSV 缺少列名表头（首行全为数字）；为防读错索引列，请提供带表头的 CSV。")
+    headerless = all(_is_pure_number(h) for h in headers)
+    if headerless:
+        if not allow_headerless_power or len(headers) != 2 or role != "power":
+            raise ValueError("CSV 缺少列名表头（首行全为数字）；为防读错索引列，请提供带表头的 CSV。")
+        headers = ["pump", "output"]
+    elif (allow_headerless_power and len(headers) == 2 and
+          all(re.match(rf"^{axis}(?:$|[_\s(\[（【/])", h, re.I) for axis, h in zip("xy", headers))):
+        x_column, y_column = headers
 
     ignored_index: list[str] = []
     if x_column and y_column:
@@ -127,17 +177,31 @@ def read_named_csv_columns(
     if ix == iy:
         raise ValueError(f"自变量与因变量不能指向同一列 '{x_name}'。")
 
-    resolved_x_unit = x_unit or _detect_unit_from_header(x_name, x_kind) or ("W" if x_kind == "power" else "mm")
-    resolved_y_unit = y_unit or _detect_unit_from_header(y_name, y_kind) or ("W" if y_kind == "power" else "mm")
+    resolved_x_unit, x_source = _resolve_unit(x_name, x_kind, x_unit)
+    resolved_y_unit, y_source = _resolve_unit(y_name, y_kind, y_unit)
     x_scale = power_scale(resolved_x_unit) if x_kind == "power" else length_to_mm_scale(resolved_x_unit)
     y_scale = power_scale(resolved_y_unit) if y_kind == "power" else length_to_mm_scale(resolved_y_unit)
+    warnings = [
+        f"列 '{column}' 没有可识别的单位，默认按 {unit} 读取，请核对。"
+        for column, unit, origin in ((x_name, resolved_x_unit, x_source), (y_name, resolved_y_unit, y_source))
+        if origin == "default"
+    ]
+    width_meta = {}
+    if role == "caustic" and y_kind == "length":
+        basis, width_source = _width_basis(y_name, width_kind, warnings)
+        if basis == "diameter":
+            y_scale /= 2
+        width_meta = {
+            "width_kind": "diameter (divided by 2 to radius)" if basis == "diameter" else "radius",
+            "width_kind_source": width_source,
+        }
 
     xs: list[float] = []
     ys: list[float] = []
-    for lineno, line in lines[1:]:
-        parts = next(csv.reader([line], delimiter=delimiter)) if delimiter else line.split()
-        if max(ix, iy) >= len(parts):
-            raise ValueError(f"第 {lineno}行列数不足（需要列索引 {max(ix, iy)}，实际 {len(parts)} 列）。")
+    for lineno, line in (lines if headerless else lines[1:]):
+        parts = split_row(line, lineno)
+        if len(parts) != len(headers):
+            raise ValueError(f"第 {lineno} 行列数不一致（应有 {len(headers)} 列，实际 {len(parts)} 列），请核对分隔符。")
         try:
             xv = float(parts[ix].strip()) * x_scale
             yv = float(parts[iy].strip()) * y_scale
@@ -150,12 +214,16 @@ def read_named_csv_columns(
 
     meta = {
         "file": str(name),
-        "headers": headers,
+        "headers": [] if headerless else headers,
         "ignored_index_columns": ignored_index,
         "x_column": x_name,
         "y_column": y_name,
         "x_unit": resolved_x_unit,
         "y_unit": resolved_y_unit,
+        "x_unit_source": x_source,
+        "y_unit_source": y_source,
+        **width_meta,
+        "warnings": warnings,
         "x_scale_to_canonical": x_scale,
         "y_scale_to_canonical": y_scale,
         "row_count": len(xs),
@@ -169,7 +237,19 @@ def length_to_mm_scale(unit: str) -> float:
     return LENGTH_TO_MM[unit]
 
 
-def numeric_rows(filepath: str, *, max_columns: int = 2) -> list[list[float]]:
+def _coating_header(parts, unit):
+    # A vendor curve is positional. Refuse an incompatible prescription
+    # before a plausible transmission can be published as reflectance.
+    labels = [re.sub(r"[\s_()\[\]]", "", part.casefold()) for part in parts]
+    if len(labels) not in (2, 3) or not re.fullmatch(r"(wavelength|wl|lambda|λ|波长|x)(nm)?", labels[0]):
+        raise ValueError("镀膜数据需要以 nm 表示的波长列，随后是 R 和可选的 T 列。")
+    suffix = r"(%|pct|percent)?" if unit == "percent" else r"(1|fraction)?"
+    for label, pattern in zip(labels[1:], (r"(r|reflectance|reflectivity|反射率)", r"(t|transmittance|transmission|透射率)")):
+        if not re.fullmatch(pattern + suffix, label):
+            raise ValueError("请核对镀膜 CSV 标题、R/T 顺序和选定的百分数或小数单位。")
+
+
+def numeric_rows(filepath: str, *, max_columns: int = 2, coating_unit: str | None = None) -> list[list[float]]:
     rows = []
     width = None
     first = True
@@ -177,11 +257,19 @@ def numeric_rows(filepath: str, *, max_columns: int = 2) -> list[list[float]]:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         delimiter = next((value for value in (",", "\t", ";") if value in line), None)
-        parts = next(csv.reader([line], delimiter=delimiter)) if delimiter else line.split()
+        try:
+            parts = next(csv.reader([line], delimiter=delimiter, strict=True)) if delimiter else line.split()
+        except csv.Error as exc:
+            raise ValueError(f"第 {number} 行 CSV 格式有误。") from exc
         if first and _HEADER.match(parts[0].strip()):
+            if coating_unit:
+                _coating_header(parts, coating_unit)
+                width = len(parts)
             first = False
             continue
         first = False
+        if coating_unit and len(parts) > max_columns:
+            raise ValueError(f"第 {number} 行超出波长、R、T 三列，请明确选择测量列。")
         if len(parts) < 2:
             raise ValueError(f"第 {number} 行不足两列；未跳过任何测量行，请修正原文件。")
         try:

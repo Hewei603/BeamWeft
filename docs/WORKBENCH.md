@@ -66,7 +66,23 @@ The first view suggests columns and a starting record from up to 80 records. Che
 
 Drag to zoom, then choose **按图中横轴范围读取原件** to fetch all matching source records, including repeated sweeps. Zooming alone magnifies the displayed points. Each extremum refers to the earliest matching original record in a tie. The view reports out-of-range rows and missing data. The display can reduce a large trace to at most 1,536 original points, retaining the end points and both axes' extrema of each bucket. Statistics operate on every valid record in the selected interval. A single request can examine up to one million records. Switch files in the same open case to compare work and return to the previous selection.
 
-**引用这段读数问 Agent** adds the file and its exact column and region selection to the pending question. The Agent can also call `inspect_measurement_table` directly. Each tool result contains the file SHA-256 and numerical readout. Opening or inspecting a measurement does not require a saved optical project.
+**引用这段读数问 Beamwefter** adds the file and its exact column and region selection to the pending question. The Agent can also call `inspect_measurement_table` directly. Each tool result contains the file SHA-256 and numerical readout. Opening or inspecting a measurement does not require a saved optical project.
+
+### Inspecting the optical table
+
+Choose **3D 实验台** to inspect the current layout. Drag the background to orbit, Shift-drag to pan and scroll to zoom. Select an optic to inspect its position. Drag an adjustable mount along its local arm to preview motion. The adjacent air gaps accommodate the move. Release to make one undoable edit or press Escape to cancel. Check the selection message for constraints on a fold mirror, a shared mount or a component with a bound observation plane. Use **俯视** if the arm points toward the camera. Both views share the draft, selection and undo history.
+
+After the first **保存并执行全链路**, layout edits in the same system start a temporary calculation. Local profiles can update before the full system finishes. Faded curves are earlier solutions. A cold cavity preview shows the geometric eigenmode only. Use the completed hot-cavity and receiver results to check emission at the new position. An output mirror and a fixed exit plane can become misaligned. The receiver then lacks a registered field even if the cavity has output power.
+
+The workbench coalesces rapid moves and keeps only the latest pending position. Time-dependent and spatial calculations may take seconds. **实时预演** does not add a run to the history. Choose **保存并执行全链路** to archive the result or establish a new baseline after changing the wiring or operating point. A reopened version without an execution record needs an initial run. External solvers and raw-file studies require explicit execution.
+
+To build a V or Z layout, use **放入器件** in a main-path air gap and specify the position in millimetres and the folding mirror's angle of incidence. The angle between the arms is twice the angle of incidence. Choose **平面折叠**, select the mirror and set the turn direction. Left and right are local display preferences and leave the optical calculation unchanged. Switch to the unfolded view to read distances along the path. If a loaded layout lacks a usable fold angle, use **定位折镜** to inspect the mirror. The camera button exports a PNG of the current view with a scale or beam visibility note.
+
+In **观察面**, use **随元件移动** to identify a station by element and depth from its entrance face. Choose **固定在主光路坐标** for an absolute station along the main path. When comparing readings after an edit, check the station name and its axial coordinate separately from the currently selected optic.
+
+The inner layer uses the same scale for axial distances and the model's T and S radii where both are available. It follows the reference axis. The translucent **辅助包络** multiplies the T radius by the displayed factor for visibility. Uncheck it to see the inner layer alone. Very thin beams can disappear at screen resolution. Use **2D 光路** to read the separate radii and check the width definitions. The colours identify wavelengths. Brightness does not measure optical power.
+
+When adding an oscillator to an existing cavity in a multi-stage project, choose **使用当前腔** to use its layout. Check the gain segment, material, operating mode, pump power and radius. Review existing equivalent thermal lenses before applying a thermal model. Select the section and incident path to inspect in 3D. A receiver can report energy from a power waveform even when the upstream calculation provides no transverse field. Missing fields leave gaps in the display. Mounts are illustrative and mechanical clearance requires a separate check. The table loads on demand with WebGL 2. Editing in 2D remains available without graphics acceleration.
 
 ### Following a beam from its source
 
@@ -124,7 +140,7 @@ Pick a second model and specify the beam, detector axis, width convention and po
 
 The table and plot show the expected detector reading from each model. If an instrument calibration supplies an absolute width-error bound, each point also shows its possible reading interval. Touching intervals share a possible outcome. The largest difference applies to the supplied candidates and fixed model parameters. Uncertainty in optical parameters, positioning and imaging magnification requires separate evaluation.
 
-The comparison stays in the case history with both model IDs. **引用这份比较问 Agent** attaches the exact record and its target model to a question. After measuring, archive the original, register the observed width at its actual plane, and open **用实测检验这份预测** inside the saved comparison. The observation can be registered on a third revision. The workbench and the Agent action `check_prediction_reading` use the original two forecasts at the registered coordinate. A reading at an unsampled station remains recorded with an explanation. A new simulation at that station would answer a separate question.
+The comparison stays in the case history with both model IDs. **引用这份比较问 Beamwefter** attaches the exact record and its target model to a question. After measuring, archive the original, register the observed width at its actual plane, and open **用实测检验这份预测** inside the saved comparison. The observation can be registered on a third revision. The workbench and the Agent action `check_prediction_reading` use the original two forecasts at the registered coordinate. A reading at an unsampled station remains recorded with an explanation. A new simulation at that station would answer a separate question.
 
 Each model has its own signed residual (measured minus predicted), compatibility with its saved interval, and relationship to the measurement. The interval already includes the instrument bound entered when the prediction was made. A reading on its endpoint qualifies. With no width-error bound the residual is still informative. The original width convention, units, file identity and location remain available for inspection. A different measurement configuration leaves that model's residual undetermined.
 
@@ -144,9 +160,9 @@ To plan a measurement, open **查看指定位置的预测** in a saved fit. Ente
 
 When the saved project provides comparable predictions, the report overlays its beam profile and compares two specific changes. One scales the transverse widths. The other shifts the position reference to align the waists within the same optical interval. Their residuals and predictions at an unmeasured position help plan a follow-up observation. Independent calibration and experimental repeatability determine whether that observation can distinguish the two explanations.
 
-### Working with the Agent
+### Working with Beamwefter
 
-Name the project and open **Agent 对话** on the canvas. You can start with a goal, parts list, constraint, measurement or unresolved observation. Attach images, documents or instrument data. The Agent can inspect the project, earlier conversation, saved tool outputs, artifacts and inventory. Selecting an object on the canvas preserves its path or port identity when the Agent reads the revision used for the question.
+Name the project and select **Beamwefter** to open the conversation on the right. You can start with a goal, parts list, constraint, measurement or unresolved observation. Attach images, documents or instrument data. The Agent can inspect the project, earlier conversation, saved tool outputs, artifacts and inventory. Selecting an object on the canvas preserves its path or port identity when the Agent reads the revision used for the question.
 
 The Agent decides which available tool to call and inspects its return value before choosing the next action. This supports combined tasks: retrieve a previous layout, independently recalculate it, scan a spacing, compare the result and ask for a measurement that resolves the remaining uncertainty. Users do not have to select the appropriate physics module themselves.
 

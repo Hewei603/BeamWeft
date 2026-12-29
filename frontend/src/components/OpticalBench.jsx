@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import {useMenuAction} from './menuCommands';
 import React, { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ComponentLibrary from './ComponentLibrary';
@@ -11,6 +12,11 @@ import ProjectVariants from './ProjectVariants';
 import MeasuredLaunch from './MeasuredLaunch';
 import AssemblyEditor from './AssemblyEditor';
 import BeamBenchPlot from './BeamBenchPlot';
+import LabViewport, {LabViewSwitch, PathOrigin} from './LabViewport';
+import {BenchIcon,BenchTools} from './BenchActions';
+import BenchRevisionDelta from './BenchRevisionDelta';
+import {labControls,moveOnTable} from './labScene';
+import {tableSlide} from './lab3d/tableSlide';
 import ProbeReadings from './ProbeReadings';
 import StationCenterComparison from './StationCenterComparison';
 import {findStockObject,frozenIndexModel} from './inventoryTargets';
@@ -32,6 +38,7 @@ import {
   duplicateOptic,
   firstElementShiftControl,
   isElementBypassed,
+  palettePrescription,
   shiftFirstElementGap,
   toggleElementBypass,
 } from './benchPresets';
@@ -67,6 +74,13 @@ const fmt = n => Number.isFinite(n) ? Number(n.toPrecision(5)).toString() : '—
 const fmtZ = n => Number.isFinite(n) ? Number(n.toFixed(4)).toString() : '—';
 const rowKey = row => row.element.uid || row.index;
 const sameTrain = (a, b) => a.length === b.length && a.every((e,i)=>e.uid===b[i].uid && e.kind===b[i].kind);
+// Sliding a lens off a neighbouring optic can create a gap on the first
+// frame. Keep the dim reference in that case, never across a change of optic.
+const sameTableTrain = (a,b) => {
+  if(a.length===b.length)return sameTrain(a,b);
+  const keep=e=>!(e.kind==='space'&&e.n===1&&e.index_reference?.model==='air'&&!e.medium_role&&!e.clear_aperture);
+  return Math.abs(a.length-b.length)===1&&sameTrain(a.filter(keep),b.filter(keep));
+};
 
 function ProfileLimits({planes, arm, beamName, branchName}) {
   const rows = [[beamName,planes],[branchName,arm]].flatMap(([beam,axes])=>{
@@ -150,6 +164,8 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const [armKey,setArmKey]=useState(null), [openRequest,setOpenRequest]=useState(null);
   const [full, setFull] = useState(false), [screenError, setScreenError] = useState('');
   const [representation,setRepresentation] = useState(null);
+  const [view,setView]=useState('2d');
+  const spatial=view==='3d';
   const inspector=useBenchInspector(conversationOpen);
   const [positionFocus, setPositionFocus] = useState(null);
   const focusedRequest = useRef(null);
@@ -261,6 +277,17 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const entry = activeEntry ? activeEntry.text : control ? String(control.value) : '';
   const unapplied = positionEntries.length > 0;
   const edited = dirty || unapplied;
+  const bindings=useMemo(()=>spatial && !disabled && !unapplied ? labControls(draft,geometry) : null,
+    [spatial,disabled,unapplied,draft,geometry]);
+  const labActions=useMemo(()=>bindings && ({
+    getBounds:key=>bindings.get(key)?.control,
+    beginSlide:(key,z,item)=>{
+      const binding=bindings.get(key);
+      pickTableItem(key,item);
+      const transaction=beginGesture(draft,binding.control.label||'移动元件');
+      return tableSlide(draft,z,transaction,(value,gapUid)=>moveOnTable(draft,binding,value,gapUid));
+    },
+  }),[bindings,draft,beginGesture,geometry]);
   const heldPositions = positionEntries.filter(item=>item!==activeEntry).map(item=>{
     try { return {item, ...resolvePositionEntry(draft,item,geometry)}; }
     catch (cause) { return {item, issue:cause.message}; }
@@ -360,12 +387,14 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const priorInput = live.previous?.system ?? current?.project;
   const priorSystem = priorInput?.system ?? priorInput;
   const priorPath = priorInput?.incident_paths?.find(p=>p.uid===activeRoute?.path.uid);
+  const comparableTrain=spatial?sameTableTrain:sameTrain;
   const sameRoute = !activeRoute || (priorPath?.target_uid===activeRoute.path.target_uid && priorPath &&
     priorPath.through_uid===activeRoute.path.through_uid &&
     equalValues(priorPath.shared_interactions,activeRoute.path.shared_interactions) &&
-    sameTrain(priorPath.elements || [], activeRoute.path.elements || []));
+    comparableTrain(priorPath.elements || [], activeRoute.path.elements || []));
   const pendingProfile = !result && !live.error && priorSystem?.mode === draft.system.mode && sameRoute &&
-    sameTrain(priorSystem.elements, draft.system.elements) ? live.previous?.data ?? trustedBaseline : null;
+    (!spatial||(isSourceActive(priorSystem)===sourceOn&&priorSystem.wavelength_nm===draft.system.wavelength_nm)) &&
+    comparableTrain(priorSystem.elements, draft.system.elements) ? live.previous?.data ?? trustedBaseline : null;
   const armTrace=result?.sections?.paths?.find(p=>p.uid===activeRoute?.path.uid);
   const pathNotes=[...new Set([armTrace?.message,...Object.values(armTrace?.axes || {}).map(a=>a.message)].filter(Boolean))];
   const unconfirmedMirror=activeRoute?.shared.find(({element})=>element.kind==='mirror' &&
@@ -376,6 +405,17 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const planes = draft.observation_planes || [];
   const planeNames=useMemo(()=>componentLabels(draft.observation_planes || []),[draft.observation_planes]);
   const probe = planes.find(plane => plane.uid === planeUid) || planes[0];
+  const tableKey=plotTarget?.kind==='probe' && probe ? 'probe:'+probe.uid :
+    plotTarget?.kind==='source' && draft.system.mode==='single_pass' ? 'source' :
+    viewingArm ? 'arm:'+ownerUid+':'+(armRow?rowKey(armRow):'source') : 'main:'+selectedKey;
+  function pickTableItem(key,item){
+    if(item.kind==='probe')selectProbe(item.uid);
+    else if(key==='source'){
+      setInspectArm(false);
+      setPlotTarget({kind:'source',reveal:true});
+    }else if(item.pathUid==='primary')selectMain(item.index,true);
+    else selectArm(item.pathUid,item.index??null,true);
+  }
   const probeControl = observationControl(probe, positions);
   const sample = result?.sections?.planes?.find(plane => plane.uid === probe?.uid);
   const sampleHost = sample && positions.find(row=>row.element.uid===sample.target_uid);
@@ -436,9 +476,16 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const beamName = viewingArm ? activeRoute.path.name : (cavity ? ui('腔模','Cavity mode') : ui('主光束','Main beam'));
   const wavelength = viewingArm ? activeRoute.path.wavelength_nm : draft.system.wavelength_nm;
   const hasPupil=draft.system.elements.some(el=>el.clear_aperture) || activeRoute?.path.elements?.some(el=>el.clear_aperture);
-  const insert = () => {
-    const next = insertOptic(draft, selected.index, benchCatalog[insertKind]);
-    if (next !== draft) { onEdit(next); select(next.system.elements[selected.index + 1].uid); setPlotTarget({kind:'optic',reveal:true}); }
+  const insert = (gap=selected,kind=insertKind,depth,incidence) => {
+    const optic=benchCatalog[kind];
+    const model=optic?.kind==='mirror'&&Number.isFinite(incidence)?{...optic,aoi_deg:incidence}:optic;
+    const next = insertOptic(draft, gap.index,model,depth);
+    if (next !== draft) {
+      onEdit(next);
+      setInspectArm(false);
+      select(next.system.elements[gap.index + 1].uid);
+      setPlotTarget({kind:'optic',reveal:true});
+    }
   };
   const fullscreen = async () => {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else await panel.current.requestFullscreen(); }
@@ -525,6 +572,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       return;
     }
     if (item.action === 'insert_combo' && item.buildElements) {
+      setPlotTarget({kind:'optic',reveal:true});
       let next = appendElementGroup(draft, item.buildElements());
       if (draft.system.elements.length === 0 && draft.system.mode === 'single_pass') {
         next = { ...next, system: { ...next.system, elements: [freeSpace('入射自由空间', 40), ...next.system.elements, freeSpace('出射自由空间', 80)] } };
@@ -536,13 +584,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       setPaletteOpen(false);
       return;
     }
-    const built = item.build ? item.build() : null;
-    const backendPreset = item.presetKey ? benchCatalog[item.presetKey] : null;
-    const spec = built
-      ? (built.kind === 'registered' && backendPreset?.prescription
-          ? { ...structuredClone(backendPreset), name: built.name }
-          : built)
-      : (backendPreset || benchCatalog[insertKind]);
+    const spec = palettePrescription(item, benchCatalog);
     if (!spec) return;
     let next = appendOptic(draft, spec);
     const addedUid = next.system.elements.find(e => !draft.system.elements.some(old => old.uid === e.uid))?.uid;
@@ -561,6 +603,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   const applyTemplate = tpl => {
     if (!tpl || disabled) return;
     const built = tpl.build();
+    setPlotTarget({kind:'optic',reveal:true});
     setInspectArm(false);
     setOpenRequest(null);
     select(built.system.elements[0]?.uid || null);
@@ -570,6 +613,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
 
   const insertSavedGroup = group => {
     if (!group?.elements?.length || disabled) return;
+    setPlotTarget({kind:'optic',reveal:true});
     let next = appendElementGroup(draft, group.elements);
     next = ensureEmitting(next);
     setInspectArm(false);
@@ -626,7 +670,9 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       : axis.wavefront==='curved' ? ui('波前 R / mm','Wavefront R / mm') : ui('波前','Wavefront');
     fields.querySelector(`[aria-label="${ui('画布主光路 ','Main path ')}${name} ${quantity}"]`)?.focus();
   };
-  const sourceControls = <details className="bench-source"><summary>{cavity ? ui('腔模波长','Cavity mode wavelength') : ui('主光束参数','Main beam settings')} · {fmt(draft.system.wavelength_nm)} nm
+  const showInput=spatial && tableKey==='source';
+  const showProbe=spatial && probe && plotTarget?.kind==='probe';
+  const sourceControls = <details className="bench-source" open={showInput || undefined}><summary>{cavity ? ui('腔模波长','Cavity mode wavelength') : ui('主光束参数','Main beam settings')} · {fmt(draft.system.wavelength_nm)} nm
     {!cavity && (source?.sagittal ? ` · T ${fmt(sourceRadius)} / S ${fmt(source.sagittal.radius_mm)} mm`
       : sourceRadius == null ? ui(' · 待补入射半径',' · Input radius missing') : ui(' · 入射半径 ',' · Input radius ')+fmt(sourceRadius)+' mm')}</summary>
     <fieldset className="bench-parameter-grid" disabled={disabled}>
@@ -640,7 +686,8 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
   return <section ref={panel} tabIndex={-1} className="optical-bench" aria-label={ui('交互光路工作台','Interactive optical bench')}
     onKeyDown={event=>{
       if(disabled || networkView || event.defaultPrevented || event.altKey ||
-        event.target.closest('input,textarea,select,[contenteditable="true"],.wb-conversation'))return;
+        event.target.closest('input,textarea,select,[contenteditable="true"],.wb-conversation,.lab-viewport')||
+        (spatial && (tableKey==='source'||plotTarget?.kind==='probe')))return;
       const index=viewingArm?armRow?.index:selected?.index;
       if((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='d' && !viewingArm && index!=null){
         event.preventDefault();
@@ -671,7 +718,9 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       if (conversationOpen && (event.target.closest('.bench-tool-body') ||
           (window.matchMedia('(max-width: 760px)').matches && event.target.closest('[data-docked]')))) closeConversation();
     }}>
-    <div className="bench-toolbar"><header className="bench-head"><div className="bench-heading"><h2>{ui('自由实验台','Free Optical Bench')}</h2><span className="bench-version">{current
+    <div className="bench-toolbar"><header className="bench-head"><div className="bench-heading">
+      {!networkView ? <LabViewSwitch view={view} onChange={setView}/> : <h2>{ui('端口网络','Port network')}</h2>}
+      <span className="bench-version">{current
       ? <button type="button" className="bench-quantity" title={'查看并引用已存版本 #' + current.revision_id + ' 的数据'} onClick={()=>leaveCanvas(()=>onUseQuantity({
           revision_id:current.revision_id, label:current.project.title
         }))}>{ui('引用数据','Revision data')} #{current.revision_id}</button>
@@ -682,23 +731,25 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
         inspector.dismiss();
         if (conversationOpen) closeConversation(); else openConversation();
       }} aria-expanded={conversationOpen} aria-controls="bench-conversation"
-        aria-label={conversationOpen?ui('收起 Agent 对话','Close Agent conversation'):ui('打开 Agent 对话','Open Agent conversation')}>{ui('Agent 对话','Agent conversation')}</button>}
+        aria-label={conversationOpen?ui(`收起 ${assistantName} 对话`,`Close ${assistantName} chat`):ui(`打开 ${assistantName} 对话`,`Open ${assistantName} chat`)}>{assistantName}</button>}
       </div><div className="bench-actions">
       {networkView && <button type="button" className="btn btn-secondary" onClick={()=>{inspector.dismiss();setRepresentation('path');}}>{ui('← 返回顺序光路','← Back to path')}</button>}
-      {!networkView && <button type="button" className="btn btn-secondary bench-palette-toggle" aria-expanded={paletteOpen} disabled={disabled} onClick={()=>togglePalette()}>{ui('＋ 器件与模板','＋ Optics & Templates')}</button>}
+      {!networkView && positions.length>0 && <button type="button" className="btn btn-secondary bench-palette-toggle" aria-expanded={paletteOpen} disabled={disabled} onClick={()=>togglePalette()}>{ui('＋ 器件与模板','＋ Optics & Templates')}</button>}
+      <BenchIcon icon="undo" label={ui('撤销','Undo')} onClick={onUndo} disabled={disabled || !canUndo}
+        aria-keyshortcuts="Control+Z Meta+Z" title={[ui('撤销','Undo'),undoLabel,'(Ctrl / ⌘ Z)'].filter(Boolean).join(' ')}/>
+      <BenchIcon icon="redo" label={ui('重做','Redo')} onClick={onRedo} disabled={disabled || !canRedo}
+        aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" title={[ui('重做','Redo'),redoLabel,'(Ctrl / ⌘ Shift Z)'].filter(Boolean).join(' ')}/>
+      {document.fullscreenEnabled && <BenchIcon icon={full?'restore':'expand'} onClick={fullscreen} label={full?ui('退出全屏','Exit full screen'):ui('全屏','Full screen')}/>}
+      {positions.length>0 && <BenchTools>
       {!networkView && positions.length > 0 && <button type="button" className="btn btn-secondary" disabled={disabled || routes.length >= 12} title={ui('在当前光路前端一键挂载 808 nm 泵浦源与耦合聚焦镜组','Attach an 808 nm front pump source & coupling lens')} onClick={() => {
         const targetUid = selected?.element?.uid || draft.system.elements[0]?.uid || null;
         const attached = attachFrontPumpArm(draft, targetUid);
         onEdit(attached.project);
         if (attached.pathUid) selectArm(attached.pathUid, null, true);
       }}>{ui('＋ 泵浦耦合','＋ Pump Arm')}</button>}
-      <button className="btn btn-secondary" onClick={onUndo} disabled={disabled || !canUndo}
-        aria-keyshortcuts="Control+Z Meta+Z" title={[ui('撤销','Undo'),undoLabel,'(Ctrl / ⌘ Z)'].filter(Boolean).join(' ')}>{ui('撤销','Undo')}</button>
-      <button className="btn btn-secondary" onClick={onRedo} disabled={disabled || !canRedo}
-        aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" title={[ui('重做','Redo'),redoLabel,'(Ctrl / ⌘ Shift Z)'].filter(Boolean).join(' ')}>{ui('重做','Redo')}</button>
-      {document.fullscreenEnabled && <button className="btn btn-secondary" onClick={fullscreen}>{full ? ui('退出全屏','Exit full screen') : ui('全屏','Full screen')}</button>}
       <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} aria-expanded={scanOpen && positions.length > 0} onClick={()=>toggleScan()}>{ui('参数扫描','Scan')}</button>
-      <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} title={ui('将当前实验台作为第 1 级，继续扩展 MOPA 放大 / 倍频 / 三倍频 / 拉曼 / 压缩','Promote this bench as Stage 1 of a multi-stage system chain')} onClick={onPromote}>{ui('▶ 多级链路','▶ Multi-Stage')}</button>
+        <button type="button" className="btn btn-secondary" disabled={disabled||!positions.length} title={ui('将当前实验台作为第 1 级，核对后创建并保存独立链路','Review this bench as Stage 1 before saving a new chain')} onClick={onPromote}>{ui('▶ 多级链路','▶ Multi-Stage')}</button>
+      </BenchTools>}
       <ExportHub
         disabled={!snapshot.hasContent}
         filenameBase={`beamweft-bench-case${caseId}-${snapshot.tag}`}
@@ -744,7 +795,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
         }
         return instance;
       }}/></div>
-    {paletteOpen && !networkView && (
+    {paletteOpen && !networkView && positions.length>0 && (
       <section ref={paletteDrawerRef} className="draft-scan-drawer bench-palette-drawer" aria-label={ui('光学器件与模板库','Optics and template catalog')}>
         <header className="draft-scan-header">
           <div className="draft-scan-title"><strong>{ui('光学器件库、整机模板与常用组合','Optical Devices, System Templates & Reusable Modules')}</strong></div>
@@ -764,6 +815,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       project={draft} readProject={()=>readWorkingDraft?.().project??draft} onApplyPoint={applyScanPoint} onClose={()=>setScanOpen(false)}/>}
     <div className="bench-workarea" data-conversation={conversationOpen || undefined}><div className="bench-optics">
     {draftFeedback}
+    {!networkView && <BenchRevisionDelta current={current} dirty={edited} onSelect={pickTableItem}/>}
     {networkInputStatus && <p role="status" className="bench-hint" data-network-input-status>{networkInputStatus}
       {' '}<button type="button" className="bench-text-btn" onClick={()=>setNetworkInputStatus('')}>{ui('关闭提示','Dismiss')}</button></p>}
     {heldPositions.length>0 && <section className="bench-held-positions" aria-label="待核对的位置输入">
@@ -801,11 +853,12 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       revision={linkedRevision} previewRevision={current?.revision_id ?? null} onUseQuantity={item=>leaveCanvas(()=>onUseQuantity(item))}
       error={live.error} onRetry={live.retry} onAsk={(focus,port)=>onAsk('关于当前端口光路'+focus+'，',
         {project_revision_id:linkedRevision, project_objects:port ? [port] : [], followCanvas:!port && !linkedRevision})}/> : !positions.length ? <div className="bench-empty-path" id="current-optical-canvas" tabIndex={-1} role="group" aria-label="空白光路">
-      <div className="bench-empty-axis" role="img" aria-label="空白光路的轴向坐标，起点为零，向右为正">
-        <span>z = 0</span><i aria-hidden="true"/><span>+z</span></div>
+      {spatial?<LabViewport project={draft} blank={!sourceOn || cavity} onReturn={()=>setView('2d')}/>:
+        <div className="bench-empty-axis" role="img" aria-label="空白光路的轴向坐标，起点为零，向右为正">
+          <span>z = 0</span><i aria-hidden="true"/><span>+z</span></div>}
       <div className="bench-first-optic bench-launchpad">
         <div className="bench-launchpad-head">
-          <h3>{ui('自由光学实验台 — 直接拖入器件或打开现成激光系统','Free Optical Bench — Drop an optic or load a ready-made laser')}</h3>
+          <h3>{ui('从器件或模板开始','Start with an optic or a template')}</h3>
           <div className="bench-launchpad-meta">{modeControl}</div>
         </div>
         <OpticCatalogPalette
@@ -825,11 +878,11 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
           onClick={toggleSourcePower}>
           <i className="source-power-dot" aria-hidden="true"/>{sourceOn ? ui('光源 ON','Source ON') : ui('光源 OFF','Source OFF')}
         </button>}
-        <label className="bench-projection">{ui('视图','View')} <select aria-label={ui('光路图纵轴','Optical plot Y axis')} value={projection} onChange={e=>setProjection(e.target.value)}>
+        {!spatial && <label className="bench-projection">{ui('视图','View')} <select aria-label={ui('光路图纵轴','Optical plot Y axis')} value={projection} onChange={e=>setProjection(e.target.value)}>
           <option value="width">{ui('束宽包络','Beam envelope')}</option>
           <option value="tangential">{ui('光轴 · T','Axis · T')}</option>
           <option value="sagittal">{ui('光轴 · S','Axis · S')}</option>
-        </select></label>
+        </select></label>}
         <span className="bench-state" role="status" data-calculation={live.error?'error':!result?'waiting':'ready'} data-state={activeEntry?'位置待应用':status}>
           {result && <span className="bench-state-source">{needsPreview ? modelChanged || !current ? ui('草稿复算','Draft calculation') : ui('按已存参数复算','Recomputed from saved settings') : ui('已存计算','Saved calculation')}</span>}
           {activeEntry && (ui('已应用位置 ','Applied position ')+positionText(control.value)+' mm · ')}{pendingProfile ? ui('正在复算 · 淡线为上一次计算','Recalculating · faded lines are previous results') :
@@ -843,7 +896,13 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       </details>}
       {previousGrid && <small className="bench-hint">当前画布重新计算介质内部的束宽。版本 #{current.revision_id} 的原始采样保存在分析记录中。</small>}
       <ProfileLimits planes={result?.planes} arm={armTrace?.axes} beamName={cavity?'腔模':'主光束'} branchName={activeRoute?.path.name}/>
-      <div className="bench-plot-scroll" id="current-optical-canvas" tabIndex={-1} role="group" aria-label={ui('光路图','Optical path plot')}><BeamBenchPlot key={caseId} project={draft} positions={positions} activeIndex={viewingArm?null:selected?.index} onSelect={selectMain}
+      <PathOrigin system={draft.system} route={activeRoute}/>
+      <div id="current-optical-canvas" tabIndex={-1} role="group" aria-label={ui('光路图','Optical path plot')}>
+      {spatial && <LabViewport project={draft} analysis={result||pendingProfile} stale={!!pendingProfile} selectedKey={tableKey}
+        pathUid={activeRoute?.path.uid} onSelect={pickTableItem} {...labActions} onReturn={()=>setView('2d')}
+        placement={!disabled && !unapplied && positions.length<=78 ? {catalog:benchCatalog,positions,insert}:null}/>}
+      <div className="lab-plot-plane" hidden={spatial}>
+      <div className="bench-plot-scroll"><BeamBenchPlot key={caseId} project={draft} positions={positions} activeIndex={viewingArm?null:selected?.index} onSelect={selectMain}
         onInspect={inspector.open} plotTarget={plotTarget} onSelectProbe={()=>setPlotTarget({kind:'probe',reveal:false})}
         readoutZ={focusZ} awaiting={!result && (live.error?ui('当前参数未算出读数','No reading for the current settings'):ui('等待当前参数的计算结果','Waiting for calculation'))}
         result={result} previous={pendingProfile} projection={projection} saved={compare && modelChanged && trustedBaseline?.mode === draft.system.mode ? trustedBaseline : null} disabled={disabled} beginGesture={beginGesture}
@@ -867,8 +926,9 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
         {dirty && ' 点位保留采集版本的坐标，虚线基线对应当时的光路。'}</p>}
       {engineering && compare && routeReadings.length>0 && <p className="bench-hint">实测宽度保留在图下的轴向位置。切换到束宽可比较已登记的半径。</p>}
       {!engineering && compare && routeReadings.length>observed.length && <p className="bench-hint">{routeReadings.length-observed.length} 条原始读数无法直接叠加为半径。展开观察面下的「实验读数」可核对波长、宽度约定与登记条件。</p>}
+      </div></div>
       {beamReadings.error && <p role="alert" className="wb-error">实测读数读取失败。{beamReadings.error} <button type="button" onClick={beamReadings.refresh}>重读实测</button></p>}
-      {activeRoute && <p className="bench-hint">支路按展开距离对齐。三角标出光源，菱形标出接入主光路的位置。
+      {activeRoute && <p className="bench-hint">{!spatial && ui('支路按展开距离对齐，菱形标出接入位置。','Incident path in unfolded coordinates. A diamond marks the join.')}
         {unconfirmedMirror && <button type="button" className="bench-text-btn" onClick={()=>openShared(activeRoute.path.uid,unconfirmedMirror.uid)}>
           {unconfirmedMirror.name} · {actionLabel(activeRoute.path,unconfirmedMirror)} ↘</button>}
         {pathNotes.map(n=><span key={n}> {activeRoute.path.name} · {n}</span>)}</p>}
@@ -876,7 +936,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       {!cavity && [t,s].some(axis=>Number.isFinite(axis?.collimated_focus_from_exit_mm)) &&
         <p className="bench-hint">平行入射的几何焦点，距末端面 · T {fmt(t?.collimated_focus_from_exit_mm)} mm · S {fmt(s?.collimated_focus_from_exit_mm)} mm。正值向下游。</p>}
       {probe && <div className="bench-probe" aria-label={ui('光路图观察面','Optical observation plane')}>
-        <label>{ui('观察面','Observation plane')} <select aria-label={ui('图中观察面','Plot observation plane')} value={probe.uid} onChange={e=>selectProbe(e.target.value)}>
+        <label>{ui('观察面','Observation plane')} <select aria-label={ui('图中观察面','Plot observation plane')} title={planeNames.get(probe.uid)} value={probe.uid} onChange={e=>selectProbe(e.target.value)}>
           {planes.map(p=><option value={p.uid} key={p.uid}>{planeNames.get(p.uid)}</option>)}</select></label>
         <button type="button" className="bench-text-btn" title={ui('在光路图中定位观察面 ','Locate observation plane ')+probe.name} onClick={()=>selectProbe(probe.uid)}>
           {probe.position_reference==='fixed_z'?ui('固定','Fixed'):ui('随元件','Relative')} · {Number.isFinite(sample?.z_mm)
@@ -887,7 +947,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
         <button type="button" className="bench-text-btn" onClick={()=>onAsk('关于观察面「'+planeNames.get(probe.uid)+'」：\n',
           {project_revision_id:linkedRevision,project_objects:[{plane_uid:probe.uid,
             ...(sample?.beams?.some(b=>b.uid===activeRoute?.path.uid) && {beam_uid:activeRoute.path.uid})}]})}>
-          {ui('引用此观察面问 Agent →','Ask Agent about plane →')}</button>
+          {ui(`引用观察面问 ${assistantName} →`,`Ask ${assistantName} about plane →`)}</button>
         <ProbeReadings beams={sample?.beams} paths={draft.incident_paths || []} branchUid={activeRoute?.path.uid} cavity={cavity}/>
         <StationCenterComparison key={[caseId,linkedRevision,probe.uid].join('/')} caseId={caseId} revision={linkedRevision}
           plane={probe} initialBeam={ownerUid} refreshToken={[refreshToken,savedStudyId].join('/')}
@@ -899,9 +959,12 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       <LiveLayoutStudy caseId={caseId} methods={liveStudies} layout={fullLayout} opticalLayout={layout} selections={selections}
         revision={linkedRevision} previewRevision={current?.revision_id ?? null} disabled={disabled} onOpenStudy={onOpenStudy && (id=>leaveCanvas(()=>onOpenStudy(id)))}
         selectedPlane={fullLayoutIncomplete ? probe?.uid : null} sections={result?.sections}/>
-      {sourceControls}
+      {!(spatial && tableKey==='source') && sourceControls}
     </div><aside className="bench-inspector" aria-label={ui('光学元件属性','Optical element properties')} {...inspector.props}>
-      <InspectorHeading inspector={inspector} title={focusElement?.name || ui('光源','Source')}/>
+      <InspectorHeading inspector={inspector} title={showInput?ui('输入面','Input plane'):showProbe?probe.name:focusElement?.name || ui('光源','Source')}/>
+      {showInput?sourceControls:showProbe?<><h3>{probe.name}</h3>
+        <p>{ui('观察面','Observation plane')} · z {fmtZ(probeControl?.value)} mm</p>
+        <ProbeReadings beams={sample?.beams} paths={draft.incident_paths || []} branchUid={activeRoute?.path.uid} cavity={cavity}/></>:<>
       {routes.length>0 && <label>{ui('查看光路','Active path')}<select aria-label={ui('查看光路','Active path')} value={ownerUid} onChange={e=>e.target.value==='primary'?selectMain(selected.index,true):selectArm(e.target.value,null,true)}>
         <option value="primary">{cavity?ui('主光路 · 谐振腔','Main path · Resonator'):ui('主光路','Main path')}</option>{routes.map(r=><option key={r.path.uid} value={r.path.uid}>{r.path.name}</option>)}</select></label>}
       {viewingArm ? <label>{ui('观察元件','Inspect component')}<select aria-label={ui('入射支路上的元件','Incident path element')} value={armRow?.index??'source'} onChange={e=>selectArm(ownerUid,e.target.value==='source'?null:Number(e.target.value),true)}>
@@ -984,10 +1047,10 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
           </div>
         )}
       {viewingArm ? <button type="button" className="bench-text-btn bench-ask-object" onClick={()=>onAsk('关于支路「'+activeRoute.path.name+'」的'+(armRow?'元件「'+armRow.element.name+'」':'光源')+'：\n',
-        {project_revision_id:linkedRevision, project_objects:[{path_uid:ownerUid, element_uid:armRow?.element.uid ?? null}]})}>引用所选支路问 Agent ↗</button> :
+        {project_revision_id:linkedRevision, project_objects:[{path_uid:ownerUid, element_uid:armRow?.element.uid ?? null}]})}>{ui(`引用支路问 ${assistantName} ↗`,`Ask ${assistantName} about branch ↗`)}</button> :
         <button type="button" className="bench-text-btn bench-ask-object"
           onClick={()=>onAsk('关于当前光路的「'+selected.element.name+'」：\n',
-            {project_revision_id:linkedRevision, element_uids:selected.element.uid ? [selected.element.uid] : []})}>{ui('引用所选元件问 Agent ↗','Ask Agent about selection ↗')}</button>}
+            {project_revision_id:linkedRevision, element_uids:selected.element.uid ? [selected.element.uid] : []})}>{ui(`引用元件问 ${assistantName} ↗`,`Ask ${assistantName} about optic ↗`)}</button>}
         {focusElement?.component_origin && <p className="bench-hint">模型来源 · {focusElement.component_origin.name} v{focusElement.component_origin.version}，
           第 {focusElement.component_origin.ordinal} 个元素。参数可在本工程独立调整。{focusElement.component_origin.note}</p>}
         <ElementPowerReading revision={!dirty && current?.revision_id} onUseQuantity={item=>leaveCanvas(()=>onUseQuantity(item))} budgets={result?.sections?.power_budgets} uid={focusElement?.uid} pathUid={viewingArm?ownerUid:null}/>
@@ -1022,7 +1085,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
                     {Object.entries(benchCatalog).map(([key, model]) => <option key={key} value={key}>{model.name}</option>)}
                   </select>
                 </label>
-                <button type="button" className="btn btn-secondary btn-compact" disabled={disabled || !(selected.element.length_mm > 0) || selected.element.length_mm < (benchCatalog[insertKind].length_mm || 0) || positions.length > 78} onClick={insert}>
+                <button type="button" className="btn btn-secondary btn-compact" disabled={disabled || !(selected.element.length_mm > 0) || selected.element.length_mm < (benchCatalog[insertKind].length_mm || 0) || positions.length > 78} onClick={()=>insert()}>
                   {ui('中点插入 · ','Insert at midpoint · ')}{benchCatalog[insertKind].name}
                 </button>
               </div>
@@ -1037,6 +1100,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
           </div>
         </details>
       </>}
+      </>}
       <button type="button" className="btn btn-primary btn-compact" disabled={disabled} onClick={()=>togglePalette(true)}>{ui('＋ 添加器件 / 组合 / 模板','＋ Add optic / combo / template')}</button>
     </aside></div>
     {stockPicker}
@@ -1050,7 +1114,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       dirty={edited} disabled={disabled} unlock={unlock} result={result} onEdit={onEdit} beginGesture={beginGesture} refreshToken={refreshToken} beamReadings={beamReadings} chosen={planeUid} setChosen={selectProbe}
       chosenPath={activeRoute?.path.uid} setChosenPath={uid=>{setPathUid(uid);setArmKey(null);setOpenRequest(null);setPlotTarget({kind:'probe',reveal:true});}}
       onAddPath={addPath} openRequest={openRequest}/>
-    <footer className="bench-footer"><span>{ui('近轴 ABCD 实时求解 · 纵轴为精确光束半径 (μm)，支持滑条微调与参数扫参','Live paraxial ABCD solver · Y-axis shows exact beam radius (μm)')}</span>
+    <footer className="bench-footer"><span>{spatial?ui('装配示意 · 准确读数请查看二维光路','Illustrative mounts · Inspect values in 2D'):ui('近轴 ABCD 实时求解 · 支持滑条微调与参数扫描','Live paraxial ABCD solver · Scrub parameters or run a scan')}</span>
       {!current && !dirty && <button onClick={() => onEdit(starterProject(cavity ? 'single_pass' : 'standing_wave'))}>从{cavity ? '单程' : '平凹腔'}示例开始</button>}
 
     </footer></>}

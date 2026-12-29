@@ -680,7 +680,7 @@ function CaseDetail() {
     ? q('整机工程','Whole system') + (documentState.systemChainId != null ? ' #' + documentState.systemChainId : '')
     : revision != null
     ? [documentState.variantName || t(documentState.trial ? 'caseDetail.alternativeModel' : 'caseDetail.savedRevision'), '#' + revision].join(' ')
-    : t(documentState ? 'caseDetail.emptyLayout' : 'caseDetail.loadingLayout');
+    : t(documentState?.dirty ? 'caseDetail.draftLayout' : documentState ? 'caseDetail.emptyLayout' : 'caseDetail.loadingLayout');
 
   return (
     <div className="case-workspace">

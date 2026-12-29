@@ -2,15 +2,16 @@
 import re
 import sqlite3
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
 from . import license_edition
+from .auth.security import get_current_principal
 from .commercial_license import MAX_LICENSE_SIZE, LicenseError, install_license, license_status, require_entitlement
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_principal)])
 
 
 class Activation(BaseModel):

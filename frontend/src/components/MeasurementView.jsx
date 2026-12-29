@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, {useEffect, useMemo, useState} from 'react';
 import {workbenchApi} from '../api/workbench';
 import ScientificPlot from './ScientificPlot';
@@ -53,7 +54,7 @@ export function MeasurementResult({item,onQuote,onRange}) {
     <div className="measurement-extrema">{[['最小读数',item.minimum],['最大读数',item.maximum]].map(([title,p])=>
       <button key={title} type="button" onClick={()=>setPicked(p[0])}><span>{title}</span><strong>{p[2]}</strong><small>原件第 {p[0]} 条 · x = {p[1]}</small></button>)}</div>
     {focused && <p role="status">已选中{reading(focused)}。</p>}
-    {onQuote && <button className="btn btn-secondary" type="button" onClick={quote}>引用这段读数问 Agent</button>}
+    {onQuote && <button className="btn btn-secondary" type="button" onClick={quote}>引用这段读数问 {assistantName}</button>}
   </section>;
 }
 

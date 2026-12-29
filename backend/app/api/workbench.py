@@ -21,12 +21,14 @@ from ..models import AgentChatMessage, AgentChatSession, AgentTask, AgentToolCal
 from ..study_api import ResultReference
 from ..workbench.component_models import CaptureModel, LibraryConflict, LibraryQuery, PlacementPreview, capture_model, library, place_model
 from ..workbench import chain_graph
+from ..workbench.chain_preview import ChainPreview, PreviewBusy, preview_chain
 from ..workbench.chain_builder import StageSpec, append_chain_stage, compile_laser_chain
 from ..workbench.project_outputs import static_layout_outputs
 from ..workbench.studies import static_study_outputs
 from ..workbench.chain_agent import system_basis
 from ..workbench.study_inputs import WorkingDraft, SaveVariant, ChooseStudyInput, basis, capture_snapshot, adopt_snapshot, save_variant
 from ..workbench import service, run_progress
+from ..workbench.task_scope import TaskAccess
 from ..workbench.context import ContextRefs, InputRefs, validate_context_refs, workspace_view
 from ..workbench.tools import DIRECTORY, STUDIES, STUDY_ISSUES, capability_title
 from ..workbench.discovery import BrowserSearch
@@ -87,6 +89,20 @@ def save_case_chain(case_id: int, request: chain_graph.ChainSubmission, db: Sess
         return chain_graph.save_chain(db, case_id, request, STUDIES)
     except chain_graph.ChainMissing as exc:
         raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/{case_id}/chains/preview")
+def preview_case_chain(case_id: int, request: ChainPreview, http: Request, db: Session = Depends(get_db),
+                       principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    try:
+        return scientific_json(http, lambda: preview_chain(db, case_id, request, STUDIES))
+    except chain_graph.ChainMissing as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except PreviewBusy as exc:
+        raise HTTPException(429, str(exc), headers={"Retry-After": "1"}) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -977,6 +993,7 @@ async def scan_project(case_id: int, revision_id: int, request: OpticalScan2D, d
 
 class RunRequest(BaseModel):
     message: str = Field(min_length=1, max_length=24000)
+    tool_access: TaskAccess | Annotated[str, Field(max_length=64)] | None = None
     attachment_ids: list[int] = Field(default_factory=list, max_length=8)
     context_refs: InputRefs = Field(default_factory=InputRefs)
     working_draft: WorkingDraft | None = None
@@ -1016,6 +1033,8 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
         profile = profile or request.get("agent_profile")
         if receipt:
             request_refs = {"attachment_ids":request.get("attachment_ids") or [], "context_refs":request.get("context_refs") or {}}
+            if "tool_access" in request:
+                request_refs["tool_access"] = request["tool_access"]
             execution_receipt = execution_receipt or (receipt.output_json or {}).get("continuation")
     return {"id": task.id, "goal": task.goal, "status": task.status, "created_at": task.created_at.isoformat() if task.created_at else None,
             "model_basis": original, "result_model": payload.get("result_model"),
@@ -1153,6 +1172,13 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
     assert_case_edit(db, case, principal)
     if not request.message.strip():
         raise HTTPException(422, "请描述目标、现有信息或回复 Agent 的问题。")
+    if request.working_draft and request.tool_access is not None:
+        # Attaching a working draft creates a durable snapshot before the
+        # first model turn. Never spend an implicit write in a restricted run.
+        mode = getattr(request.tool_access, "mode", request.tool_access)
+        if mode != "execute" or isinstance(request.tool_access, TaskAccess) and (
+                request.tool_access.save_limit is not None or request.tool_access.write_tools is not None):
+            raise HTTPException(422, "本轮限制写入，无法自动保存输入草稿。请明确选择已有版本或从空工程开始。")
     if request.context_chain_id is not None:
         try:
             chain_graph.read_chain(db, case_id, request.context_chain_id)
@@ -1211,6 +1237,7 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
                                                "context_refs": refs}))
         lease = RunLease(db.get_bind())
         db.add(AgentToolCall(task_id=task.id, tool_name="workbench_request", input_json={"session_id": session.id, "model_basis":model_basis,
+                            **request.model_dump(include={"tool_access"}, exclude_none=True),
                             "execution_owner":lease.stamp, "context_chain_id":request.context_chain_id,
                             "attachment_ids": request.attachment_ids, "context_refs": refs,
                             "principal": {"actor": principal.actor, "role": principal.role, "user_id": principal.user_id}}, output_json={}))

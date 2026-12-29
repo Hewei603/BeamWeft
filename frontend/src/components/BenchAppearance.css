@@ -29,8 +29,6 @@
 .bench-plot-scroll .bench-viewport { padding:.25rem .5rem 0; }
 .bench-plot-scroll .bench-view-actions button[aria-pressed="true"] { background:#22423e; border-color:#76b4a2; color:#d4f1e5; }
 .bench-plot-scroll .bench-scale-note { color:#e3c799; }
-.optical-bench .bench-object-label rect { fill:#162b35; stroke:#344d58; }
-.optical-bench .bench-object-label.selected rect { fill:#20443f; stroke:#8bcbb6; }
 .optical-bench .bench-handle.selected .bench-glyph { stroke:#c7f5e8; }
 .optical-bench .bench-caption { justify-content:flex-start; gap:.3rem .9rem; margin:0 .1rem; }
 .bench-caption .bench-state { margin-inline-start:auto; }

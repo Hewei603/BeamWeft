@@ -25,8 +25,11 @@ def passive_q_switch(args, *, rtol=2e-8, atol=1e-12, periodic_tolerance=None, ma
     alpha = args.ground_absorption_cm2 * args.area_mm2/(args.emission_cm2*args.absorber_area_mm2)
     result = {"signal_nm":args.signal_nm,"second_threshold_alpha":alpha,"threshold_inversion_count":nref}
     if inversion_steady <= 1:
+        if inversion_steady * nref > p["total_ions"]:
+            raise ValueError("被动调 Q 储能稳态反转超过可用离子数，请核对掺杂、面积、长度与泵浦饱和。")
+        warnings = ["阈值反转超过可用离子数，当前冷态损耗下无法起振。"] if nref > p["total_ions"] else []
         return {**result,"status":"completed","operating_state":"below_threshold","average_power_w":0.,
-                "warnings":[],"power_waveform":None,"energy_balance":{"stimulated_optical_power_w":0.,
+                "warnings":warnings,"power_waveform":None,"energy_balance":{"stimulated_optical_power_w":0.,
                 "matched_absorbed_power_w":p["matched"]*(1-bleach*inversion_steady)}}
 
     def rhs(t, y):
@@ -73,6 +76,8 @@ def passive_q_switch(args, *, rtol=2e-8, atol=1e-12, periodic_tolerance=None, ma
                         max_step=chunk/30,dense_output=True,events=peak_event)
         if not sol.success:
             return {**result,"status":"partial","warnings":[sol.message],"convergence_log":log}
+        if sol.y[0].max() * nref > p["total_ions"]:
+            raise ValueError("被动调 Q 反转超过可用离子数，请核对掺杂、面积、长度与泵浦饱和。")
         events = [(float(ti),yi) for ti,yi in zip(sol.t_events[0],sol.y_events[0]) if math.exp(yi[1])>1e-7]
         for ti,yi in events:
             if previous is not None:

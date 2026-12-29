@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {useErrorText,useUiText} from '../LanguageContext';
 import {studySpecText} from './studyTerms';
@@ -149,6 +150,10 @@ function PolicyResult({data,report,groups,roles,view,setView,onOpen,onAsk,formVi
       {artifact_ids:[report.id],...(data.distribution?.originals?.length && {attachment_ids:data.distribution.originals.map(f=>f.attachment_id)})});
   }
   return <section className="tolerance-result adjustment-result" aria-label={ui('调节策略比较结果','Adjustment strategy results')}>
+    {!!data.scope_warnings?.length && <details className="study-note">
+      <summary>{ui('含未标定工况，达标占比仅供试算','Unverified conditions · estimated pass fraction')}</summary>
+      {data.scope_warnings.map(note=><p key={note}>{note}</p>)}
+    </details>}
     <Limits limits={data.limits}/>
     {data.distribution && <section aria-label={ui('所选方案的加权达标占比','Weighted pass fraction for the selected design')} className="weighted-result">
       <h5>{designFields.length?coordinates(designFields,design.design)+' · ':''}{ui('达标占比','Pass fraction')}</h5>
@@ -202,7 +207,7 @@ function PolicyResult({data,report,groups,roles,view,setView,onOpen,onAsk,formVi
     <p className="adjustment-coordinates">{coordinates(allFields,cell.coordinates)}</p>
     {data.distribution && <p>{ui('这组证据对应的联合工况占全部权重的 ','This joint operating condition’s share of total weight: ')}<Share mass={data.distribution.scenarios[cell.scenario_index]} field="fraction"/>{ui('。','.')}</p>}
     <CellEvidence {...{cell,report,onOpen,selection}} limits={data.limits}/>
-    {onAsk && <button type="button" className="bench-text-btn" onClick={ask}>{ui('引用调节策略问 Agent','Ask Agent about this adjustment strategy')}</button>}
+    {onAsk && <button type="button" className="bench-text-btn" onClick={ask}>{ui(`引用调节策略问 ${assistantName}`,`Ask ${assistantName} about this adjustment strategy`)}</button>}
   </section>;
 }
 

@@ -8,12 +8,9 @@ silently lose all of it. The launcher now points ``DATABASE_URL`` / ``UPLOAD_DIR
 / ``VECTOR_STORE_DIR`` at ``%USERPROFILE%\\BeamWeft-Data``; this module copies the
 legacy data there the first time the new location is empty.
 
-Copy, never move — and never through the final name: everything is copied to a
-``*.copying`` staging name first and atomically renamed into place. A user
-closing the console window mid-copy (the documented way to stop BeamWeft)
-therefore leaves only staging debris, which is deleted and re-copied on the
-next start; the "target exists → it is the source of truth" guard can never be
-fooled by a half-written file.
+Stage copies beside their destinations and publish only complete snapshots.
+An interruption during the copy leaves the source intact and the final name
+available for another attempt.
 """
 from __future__ import annotations
 
@@ -22,8 +19,10 @@ import json
 import shutil
 import sqlite3
 import filecmp
+from contextlib import closing
 from pathlib import Path
 
+from .native_document import write_snapshot_file
 from .storage_paths import database_path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -44,6 +43,27 @@ def _sqlite_path(database_url: str) -> Path | None:
 
 def _dir_has_content(path: Path) -> bool:
     return path.is_dir() and any(path.iterdir())
+
+
+def _migrate_database(source: Path, target: Path) -> None:
+    def snapshot(staging):
+        with source.open("rb") as stream:
+            sqlite = stream.read(16) == b"SQLite format 3\x00"
+        if not sqlite:
+            # Preserve opaque legacy files byte for byte.
+            shutil.copy2(source, staging)
+            return
+        # A committed transaction can still live entirely in the WAL. Ask
+        # SQLite for a consistent snapshot without checkpointing the source.
+        with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            with closing(sqlite3.connect(staging)) as dest:
+                db.backup(dest)
+
+    def check_empty():
+        if target.exists():
+            raise FileExistsError(f"迁移期间目标数据库已创建，未覆盖已有文件。请重新打开工作台。{target}")
+
+    write_snapshot_file(target, snapshot, check_empty, new=True)
 
 
 def _clear_stale_staging(target: Path) -> None:
@@ -189,9 +209,7 @@ def migrate_legacy_data(settings, repo_root: Path | None = None) -> list[str]:
             and target_db.resolve() != legacy_db.resolve()
         ):
             target_db.parent.mkdir(parents=True, exist_ok=True)
-            staging = target_db.parent / (target_db.name + _STAGING_SUFFIX)
-            shutil.copy2(legacy_db, staging)
-            os.replace(staging, target_db)
+            _migrate_database(legacy_db, target_db)
             notes.append(f"已把旧数据库 {legacy_db} 复制到新的数据目录 {target_db}(旧文件保留作为备份)")
 
     # Uploaded attachments — both historical locations merge into one target.

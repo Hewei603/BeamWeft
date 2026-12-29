@@ -15,11 +15,12 @@ wavelengths" honestly, choosing one of three modes:
 
 The result dict matches the case-module compute convention (``status`` in
 ``needs_input`` | ``failed`` | ``completed``) so the API adapter is a thin
-unpacker.  This module imports only numpy + the physics package — no web/DB/LLM.
+unpacker.  This module imports only numerical and physics modules — no web/DB/LLM.
 """
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 
 import numpy as np
 
@@ -41,8 +42,16 @@ def _interp_curve(curve: dict, wavelengths: list[float], key: str) -> list[float
         if w < xs[0] or w > xs[-1]:
             out.append(None)  # outside measured range: honest null, no extrapolation
         else:
-            val = float(np.interp(w, xs, ys))
-            out.append(None if math.isnan(val) else val)  # NaN in the source curve -> honest null
+            # Keep measured points intact. Interpolate the supplied decimal
+            # fractions without quantizing a sub-ppm transmission to zero.
+            index = int(np.searchsorted(xs, w))
+            if w == xs[index]:
+                out.append(float(ys[index]))
+            else:
+                left, right = (Decimal(str(v)) for v in xs[index-1:index+1])
+                low, high = (Decimal(str(v)) for v in ys[index-1:index+1])
+                fraction = (Decimal(str(w)) - left) / (right - left)
+                out.append(float(low * (1 - fraction) + high * fraction))
     return out
 
 
@@ -114,13 +123,20 @@ def _read_stack(stack_spec):
     return stack, sources, missing
 
 
+def _model_angle(request: dict) -> float:
+    angle = float(request.get("aoi_deg", 0.0))
+    if not 0 <= angle < 90:
+        raise ValueError("入射角应大于等于 0 度且小于 90 度。90 度时入射法向功率为零，不能归一化。")
+    return angle
+
+
 def _eval_exact_stack(request: dict) -> dict:
     stack, sources, missing = _read_stack(request.get("stack", {}))
     if missing:
         return {"status": "needs_input", "mode_used": "exact_stack", "message": " ".join(missing)}
-    aoi = float(request.get("aoi_deg", 0.0))
-    if not math.isfinite(aoi) or not 0 <= aoi <= 90:
-        raise ValueError("入射角应在 0 至 90 度之间。")
+    # Auto mode can use the supplied measurement when the model is incomplete.
+    # Only calculations of modelled power require nonzero incident normal flux.
+    aoi = _model_angle(request)
     pol = request.get("polarization", "avg")
     query = request["query_wavelengths_nm"]
     catalog = load_materials()
@@ -149,8 +165,13 @@ def _eval_exact_stack(request: dict) -> dict:
         if issues:
             query_results.append({"wavelength_nm": w, "R": None, "T": None, "A": None, "reason": "；".join(issues)})
             continue
-        if stack.incident_index(w).imag != 0:
+        incident = stack.incident_index(w)
+        if incident.imag != 0:
             raise ValueError("此膜系的功率归一化要求无吸收入射介质。")
+        substrate = stack.substrate_index(w)
+        if substrate != incident and substrate == incident * math.sin(math.radians(aoi)):
+            warnings.append(f"{w:g} nm 基底折射率与数值横向折射率相等，按临界角计算。"
+                            "临界点附近的微小角度或折射率变化可能显著改变透射率。")
         res = solve_stack(stack, w, aoi_deg=aoi, pol=pol)
         if pol == "avg":
             dispersion = {"polarization_phase":{p:phase_dispersion(stack,w,aoi,p) for p in ("s","p")}}
@@ -163,9 +184,9 @@ def _eval_exact_stack(request: dict) -> dict:
             {
                 "wavelength_nm": w,
                 **dispersion,
-                "R": round(res["R"], 6),
-                "T": round(res["T"], 6),
-                "A": round(res["A"], 6),
+                "R": res["R"],
+                "T": res["T"],
+                "A": res["A"],
                 "is_representative_only": bool(representative),
             }
         )
@@ -219,8 +240,8 @@ def _eval_vendor_curve(request: dict) -> dict:
         query_results.append(
             {
                 "wavelength_nm": w,
-                "R": None if r is None else round(r, 6),
-                "T": None if t is None else round(t, 6),
+                "R": r,
+                "T": t,
                 "in_measured_range": available,
                 **({"reason": measured_range} if not available else {}),
                 "is_representative_only": False,
@@ -248,7 +269,7 @@ def _eval_archetype(request: dict) -> dict:
         lambda0_nm=float(nominal["design_wavelength_nm"]),
         function=nominal.get("function", "HR"),
         query_wavelengths_nm=query,
-        aoi_deg=float(request.get("aoi_deg", 0.0)),
+        aoi_deg=_model_angle(request),
         pol=request.get("polarization", "avg"),
         high=nominal.get("high", "ta2o5_film"),
         low=nominal.get("low", "sio2_film"),

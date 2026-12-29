@@ -8,12 +8,62 @@ from .constants import H_PLANCK,C_LIGHT
 from .gain_medium import signal_absorption
 
 
-def _fn_energy(energy, saturation_j, log_gain):
-    x=np.asarray(energy,dtype=float)/saturation_j
-    # log(expm1(x)) without overflowing for strongly saturated input pulses.
-    with np.errstate(divide="ignore",invalid="ignore",over="ignore"):
-        lex=np.where(x>50,x+np.log1p(-np.exp(-x)),np.log(np.expm1(x)))
-    return saturation_j*np.logaddexp(0.,log_gain+lex)
+def _fn_extraction(energy, saturation_j, gain):
+    # Factor exp(Ein/Es) out of the Frantz–Nodvik logarithm. Evaluating
+    # Eout−Ein directly as Es log(1+(G−1)(1−exp(−Ein/Es))) avoids subtracting
+    # two large pulse energies and gives exactly zero extraction at G=1.
+    change = (gain - 1.) * -np.expm1(-np.asarray(energy, dtype=float) / saturation_j)
+    return saturation_j * np.log1p(change), gain / (1. + change)
+
+
+def _ramp_knots(times, power, energy, saturation, gain):
+    """Locate interior power maxima before judging the waveform integral."""
+    # On a rising ramp with incident power P and slope b the output grows
+    # where exp(x) / c - 1 > P²/(b E_sat), with x cumulative incident
+    # fluence in saturation units and c = 1 - 1/G. The RHS grows as 2x.
+    # Their difference is convex, minimized at log(2c). Only its decreasing
+    # branch admits interior maxima. Constant/falling inputs never rise.
+    c = 1 - 1 / gain
+    turn = math.log(2 * c)
+    maxima, support = [], []
+    for i in np.flatnonzero(np.diff(power) > 0):
+        x0 = energy[i] / saturation
+        if x0 >= turn:
+            break
+        width = times[i+1] - times[i]
+        slope = (power[i+1] - power[i]) / width
+        p = power[i]
+        v = p**2 / (slope * saturation)
+        def derivative(dx):
+            return math.expm1(x0 + dx) + 1/gain - c * (v + 2*dx)
+        dx_end = min(turn - x0, (energy[i+1] - energy[i]) / saturation)
+        if derivative(0) > 0 > derivative(dx_end):
+            dx = brentq(derivative, 0., dx_end, xtol=1e-30)
+            extra = dx * saturation
+            dt = 2 * extra / (p + math.sqrt(p*p + 2*slope*extra))
+            at = times[i] + dt
+            if not times[i] < at < times[i+1]:
+                raise ValueError("当前时间坐标精度无法分辨放大后的峰值，请平移时间原点。")
+            maxima.append(at)
+            # Local decay time of the depleted gain at this peak is P/b.
+            # Seed the steep trailing side before the capped energy refinement.
+            span = p / slope + dt
+            while at + span < times[i+1] and len(support) < 4097 - len(times):
+                support.append(at + span)
+                span *= 2
+    # A non-rising segment peaks at its leading edge, possibly without any
+    # interior extrema. Its gain falls on the local scale Es / ((G-1) P).
+    # Seed that scale before bisection, always reserving input and peak knots.
+    _, local_gain = _fn_extraction(energy, saturation, gain)
+    for i in np.flatnonzero((np.diff(power) <= 0) & (power[:-1] > 0) & (local_gain[:-1] > 1)):
+        rate = (local_gain[i] - 1) * power[i]
+        if rate * (times[i+1] - times[i]) <= saturation:
+            continue
+        span = saturation / rate
+        while 0 < span < times[i+1] - times[i] and len(support) < 4097 - len(times):
+            support.append(times[i] + span)
+            span *= 2
+    return maxima, support
 
 
 def amplify_pulse(args):
@@ -62,8 +112,8 @@ def amplify_pulse(args):
     retained=float(source(end)[1])-before
     tail=max(0.,total-retained)
     into=retained*args.input_transmission
-    out_medium=float(_fn_energy(into,saturation,log_gain))
-    extracted=max(0.,out_medium-into)
+    extracted=float(_fn_extraction(into,saturation,args.small_signal_power_gain)[0])
+    out_medium=into+extracted
     residual_stored=stored-extracted
     if residual_stored < -1e-9*max(stored,1e-30):
         raise ValueError("放大级提取能量超出初始储能，数值或输入范围不可靠。")
@@ -72,20 +122,24 @@ def amplify_pulse(args):
         pin,ein=source(at)
         ein=np.maximum(0.,ein-before)*args.input_transmission
         pin=pin*args.input_transmission
-        x=ein/saturation
-        with np.errstate(divide="ignore",invalid="ignore",over="ignore"):
-            lex=np.where(x>50,x+np.log1p(-np.exp(-x)),np.log(np.expm1(x)))
-        logden=np.logaddexp(0.,log_gain+lex)
-        gain=np.exp(log_gain+x-logden)
+        taken,gain=_fn_extraction(ein,saturation,args.small_signal_power_gain)
         pout=pin*gain*args.output_transmission
-        eout=_fn_energy(ein,saturation,log_gain)
-        return pout,pin,gain,eout
+        return pout,pin,gain,ein+taken,taken
     grid=np.unique(np.r_[start,times[(times>start)&(times<end)],end])
+    if into > 0 and args.output_transmission and args.small_signal_power_gain > 2:
+        pin, ein = source(grid)
+        maxima, support = _ramp_knots(grid, pin * args.input_transmission,
+                              (ein - before) * args.input_transmission,
+                              saturation, args.small_signal_power_gain)
+        if len(grid) + len(maxima) > 4097:
+            raise ValueError("保留输入采样与饱和放大后的峰值需要超过 4097 点，无法可靠导出波形。")
+        budget = 4097 - len(grid) - len(maxima)
+        grid = np.unique(np.r_[grid, maxima, support[:budget]])
     convergence=[]
     converged=False
     expected=out_medium*args.output_transmission
     for iteration in range(12):
-        pout,pin,gain,eout=propagate(grid)
+        pout,pin,gain,eout,taken=propagate(grid)
         integral=float(np.trapezoid(pout,grid))
         errors=np.abs((pout[:-1]+pout[1:])/2*np.diff(grid)-np.diff(eout)*args.output_transmission)
         relative=float(errors.sum()/max(expected,1e-30))
@@ -107,7 +161,10 @@ def amplify_pulse(args):
     time_ns=(grid*1e9).tolist()
     peak=float(np.max(pout))
     output_equivalent_duration=expected/peak if peak else 0.
-    if expected>0 and output_equivalent_duration<10*args.lower_state_relaxation_ns*1e-9:
+    # At unity gain the two transmissions only scale the original pulse.
+    # Its physical E/Pmax was checked above. The trimmed export loses a tiny
+    # amount of tail energy, which must not count as physical compression.
+    if args.small_signal_power_gain>1 and expected>0 and output_equivalent_duration<10*args.lower_state_relaxation_ns*1e-9:
         raise ValueError("放大后等效脉宽过短，增益压缩已越过快下能级四能级近似；需有限下能级动态模型。")
     output_channel={"uid":channel.uid,"wavelength_nm":channel.wavelength_nm,"power_w":pout.tolist()}
     if channel.phase_rad is not None:
@@ -123,6 +180,8 @@ def amplify_pulse(args):
             raise ValueError("重复周期小于实际脉冲宽度。")
         decay=math.exp(-available/(args.lifetime_us*1e-6))
         equilibrium=math.log(args.equilibrium_power_gain or args.small_signal_power_gain)
+        if equilibrium*saturation/el+transparency>ions:
+            raise ValueError("脉冲间平衡增益要求的反转超过可用离子数，请核对泵浦平衡增益、截面、长度与掺杂。")
         recovered_gain=equilibrium+(remaining_log-equilibrium)*decay
         recovery=dict(repetition_rate_hz=args.repetition_rate_hz, recovery_time_ns=available*1e9,
                       next_small_signal_gain=math.exp(recovered_gain), recovered_energy_j=(recovered_gain-remaining_log)*saturation)
@@ -144,7 +203,7 @@ def amplify_pulse(args):
         "waveform":{"time_ns":time_ns,"channels":[output_channel]},
         "profile":{"time_ns":time_ns,"input_power_w":source(grid)[0].tolist(),
                    "output_power_w":pout.tolist(),"instantaneous_gain":gain.tolist(),
-                   "remaining_stored_j":np.maximum(0.,stored-(eout-(source(grid)[1]-before)*args.input_transmission)).tolist()},
+                   "remaining_stored_j":np.maximum(0.,stored-taken).tolist()},
         "energy_balance":{"initial_stored_j":stored,"incident_j":total,"remaining_stored_j":residual_stored,
                         "output_j":expected,"input_loss_j":input_loss,"output_loss_j":exit_loss,"omitted_tail_j":tail,
                         "residual_j":residual,"relative_residual":abs(residual)/max(stored+total,1e-30),

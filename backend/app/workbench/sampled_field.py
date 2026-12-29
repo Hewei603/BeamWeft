@@ -25,7 +25,7 @@ from ..physics.scalar_field import GaussianAxis, edge_fraction, fresnel_transfer
 from ..study_api import MissingStudyInput, Port, StrictInput
 from .forward_path import forward_path
 from .observation import FixedObservationPlane
-from .optics import OpticalElement, QuadraticSurface, UniformSection, axis_geometry, paraxial_sections, trace_element
+from .optics import OpticalElement, QuadraticSurface, UniformSection, axis_solution, paraxial_sections, trace_element
 
 
 MAX_CELLS = 512
@@ -188,8 +188,7 @@ def _hot_system(layout, gain_uid, thermal_power_dioptres):
 
 
 def _cavity_axis(system, plane, samples_per_segment=0):
-    matrix, _ = axis_geometry(system, plane)
-    q = beam.cavity_mode_q(matrix)
+    _, _, q = axis_solution(system, plane)
     if q is None:
         raise MissingStudyInput("当前热工况无稳定的谐振腔基模。")
     # The transmitted forward wave is the one immediately before reflection at the OC.

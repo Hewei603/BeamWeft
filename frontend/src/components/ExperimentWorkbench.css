@@ -102,7 +102,7 @@
 .wb-chat-actions { display:inline-flex; align-items:center; gap:10px; }
 .wb-results { background:var(--ui-surface); border:1px solid var(--ui-border-subtle); border-radius:var(--radius-lg); padding:16px 20px; }
 .wb-results-bench-folded { background:transparent!important; border:0!important; padding:0!important; }
-.wb-legacy-details { border:1px solid var(--ui-border-subtle); border-radius:var(--radius-md); background:rgba(12,19,26,0.72); padding:.55rem .9rem; }
+.wb-legacy-details { border:1px solid var(--ui-border-subtle); border-radius:var(--radius-md); background:var(--ui-surface); padding:.55rem .9rem; }
 .wb-legacy-details > summary { cursor:pointer; font-size:.81rem; color:var(--ui-muted); font-weight:550; user-select:none; }
 .wb-legacy-details > summary:hover { color:var(--ui-text); }
 .wb-legacy-details[open] { padding:.8rem 1rem 1rem; background:var(--ui-surface); }

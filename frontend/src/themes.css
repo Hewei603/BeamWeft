@@ -1,25 +1,25 @@
 /* ==========================================================================
-   BeamWeft Dual-Theme System — Ceramic Light Mode ([data-theme="light"])
-   Quiet-luxury precision-optics drafting aesthetic (Alabaster, Ceramic White,
-   Deep Laser Teal #0d746b, Burnished Champagne Bronze #9a6829, Slate Ink).
+   BeamWeft Dual-Theme System — Warm Light Mode ([data-theme="light"])
+   Warm paper, charcoal ink,
+   optical teal and bronze accents.
    ========================================================================== */
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --ui-bg: #eef2f6;
-  --ui-surface: #ffffff;
-  --ui-panel: #f7f9fc;
-  --ui-panel-elevated: #ffffff;
-  --ui-inset: #e8eef4;
-  --ui-control: #eef2f7;
-  --ui-control-hover: #dfe8f2;
-  --ui-border: rgba(15, 28, 42, 0.17);
-  --ui-border-strong: rgba(15, 28, 42, 0.29);
-  --ui-border-subtle: rgba(15, 28, 42, 0.11);
+  --ui-bg: #f5f2eb;
+  --ui-surface: #fcfaf5;
+  --ui-panel: #f4f0e8;
+  --ui-panel-elevated: #fcfaf5;
+  --ui-inset: #ece8df;
+  --ui-control: #f1ede5;
+  --ui-control-hover: #e5dfd4;
+  --ui-border: rgba(55, 46, 34, 0.17);
+  --ui-border-strong: rgba(55, 46, 34, 0.29);
+  --ui-border-subtle: rgba(55, 46, 34, 0.11);
   --ui-accent: #0b6f66;
   --ui-champagne: #8a5a1e;
-  --ui-text: #0f1b26;
-  --ui-muted: #465a6b;
+  --ui-text: #292823;
+  --ui-muted: #655f56;
   --ui-link: #09645b;
   --ui-primary: #0c746a;
   --ui-primary-hover: #095e56;
@@ -27,7 +27,7 @@
   --ui-success: #0b6e4e;
   --ui-warning: #9a5506;
   --ui-danger: #b91c1c;
-  --shadow-glass: 0 12px 32px rgba(15, 28, 42, 0.12);
+  --shadow-glass: 0 12px 32px rgba(55, 46, 34, 0.12);
 }
 
 /* Global canvas & form controls */
@@ -46,7 +46,7 @@
   background: var(--ui-control);
   color: var(--ui-text);
   border-color: var(--ui-border);
-  box-shadow: 0 1px 2px rgba(15, 28, 42, 0.04);
+  box-shadow: 0 1px 2px rgba(55, 46, 34, 0.04);
 }
 :root[data-theme="light"] :where(.app button:hover:not(:disabled)) {
   background: var(--ui-control-hover);
@@ -58,27 +58,27 @@
   color: #084f49;
 }
 :root[data-theme="light"] :where(.app input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .app select, .app textarea) {
-  background-color: #ffffff;
+  background-color: #fcfaf5;
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .app select {
-  background-color: #ffffff;
+  background-color: #fcfaf5;
 }
 :root[data-theme="light"] :where(.app select option, .app select optgroup) {
-  background: #ffffff;
+  background: #fcfaf5;
   color: var(--ui-text);
 }
 :root[data-theme="light"] :where(.app fieldset) {
-  background: rgba(238, 242, 246, 0.65);
+  background: rgba(244, 240, 232, 0.65);
   border-color: var(--ui-border-subtle);
 }
 
 /* Top Navbar, Brand & AppMenu */
 :root[data-theme="light"] .navbar {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(252, 250, 245, 0.9);
   border-bottom: 1px solid var(--ui-border);
-  box-shadow: 0 1px 6px rgba(15, 28, 42, 0.04);
+  box-shadow: 0 1px 6px rgba(55, 46, 34, 0.04);
 }
 :root[data-theme="light"] .product-wordmark {
   color: #0d1a26;
@@ -104,9 +104,9 @@
   color: #0a524c;
 }
 :root[data-theme="light"] .app-menu-panel {
-  background: rgba(255, 255, 255, 0.98);
+  background: rgba(252, 250, 245, 0.98);
   border-color: var(--ui-border-strong);
-  box-shadow: 0 14px 36px rgba(15, 28, 42, 0.14);
+  box-shadow: 0 14px 36px rgba(55, 46, 34, 0.14);
 }
 :root[data-theme="light"] .app-menu-panel a,
 :root[data-theme="light"] .app-menu-panel button {
@@ -121,13 +121,13 @@
   color: #93a3b0;
 }
 :root[data-theme="light"] .app-menu-help {
-  background: #ffffff;
+  background: #fcfaf5;
   color: var(--ui-text);
   border-color: var(--ui-border-strong);
-  box-shadow: 0 20px 50px rgba(15, 28, 42, 0.18);
+  box-shadow: 0 20px 50px rgba(55, 46, 34, 0.18);
 }
 :root[data-theme="light"] .app-menu-help::backdrop {
-  background: rgba(15, 28, 42, 0.35);
+  background: rgba(55, 46, 34, 0.35);
 }
 :root[data-theme="light"] .provider-pill {
   background: rgba(154, 104, 41, 0.08);
@@ -168,14 +168,14 @@
   background: linear-gradient(90deg, rgba(13, 116, 107, 0.45), rgba(154, 104, 41, 0.3) 38%, transparent 78%);
 }
 :root[data-theme="light"] .home-recent-item {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
-  box-shadow: 0 2px 8px rgba(15, 28, 42, 0.04);
+  box-shadow: 0 2px 8px rgba(55, 46, 34, 0.04);
 }
 :root[data-theme="light"] .home-recent-item:hover {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: rgba(13, 116, 107, 0.42);
-  box-shadow: 0 8px 20px rgba(15, 28, 42, 0.08);
+  box-shadow: 0 8px 20px rgba(55, 46, 34, 0.08);
 }
 :root[data-theme="light"] .home-optic-icon {
   background: radial-gradient(circle at 38% 38%, rgba(13, 116, 107, 0.2), #eef5f4);
@@ -198,10 +198,10 @@
 :root[data-theme="light"] .card,
 :root[data-theme="light"] .panel,
 :root[data-theme="light"] .modal-content {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
-  box-shadow: 0 4px 16px rgba(15, 28, 42, 0.05);
+  box-shadow: 0 4px 16px rgba(55, 46, 34, 0.05);
 }
 
 /* Case Project Bar & Segmented Mode Controls */
@@ -220,10 +220,10 @@
 :root[data-theme="light"] .case-manage-menu,
 :root[data-theme="light"] .case-document-context .project-file-location > div,
 :root[data-theme="light"] .wb-workbench-menu-panel {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
-  box-shadow: 0 12px 30px rgba(15, 28, 42, 0.14);
+  box-shadow: 0 12px 30px rgba(55, 46, 34, 0.14);
 }
 :root[data-theme="light"] .wb-workbench-menu-panel :is(button, summary) {
   color: var(--ui-text);
@@ -237,18 +237,18 @@
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .wb-seg {
-  color: #465a6b;
+  color: #655f56;
   box-shadow: none;
 }
 :root[data-theme="light"] .wb-seg:hover {
   color: #0f1c28;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(252, 250, 245, 0.72);
 }
 :root[data-theme="light"] .wb-primary-actions .wb-seg.active,
 :root[data-theme="light"] .wb-primary-actions .wb-seg[aria-pressed="true"] {
   background: linear-gradient(180deg, #0f8277 0%, #0b6b62 100%) !important;
   border-color: #095b53 !important;
-  color: #ffffff !important;
+  color: #fcfaf5 !important;
 }
 :root[data-theme="light"] .wb-seg-agent span {
   color: #9a6829;
@@ -259,9 +259,9 @@
 
 /* Agent Conversation Drawer & Results Surface */
 :root[data-theme="light"] .wb-conversation {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
-  box-shadow: 0 10px 30px rgba(15, 28, 42, 0.1);
+  box-shadow: 0 10px 30px rgba(55, 46, 34, 0.1);
 }
 :root[data-theme="light"] .wb-heading h2 {
   color: var(--ui-text);
@@ -277,7 +277,7 @@
   color: #0f1c28;
 }
 :root[data-theme="light"] .wb-message {
-  background: #f5f8fb;
+  background: #f6f3eb;
   border-left-color: rgba(13, 116, 107, 0.55);
   color: var(--ui-text);
 }
@@ -286,13 +286,13 @@
   border-left-color: #2563eb;
 }
 :root[data-theme="light"] .wb-composer textarea {
-  background: #f8fafc;
+  background: #f9f6ee;
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .wb-results,
 :root[data-theme="light"] .wb-legacy-details {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -315,7 +315,7 @@
 :root[data-theme="light"] .wb-numerical,
 :root[data-theme="light"] .wb-tool,
 :root[data-theme="light"] .wb-evidence-card {
-  background: #f8fafc;
+  background: #f9f6ee;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -326,19 +326,19 @@
 }
 :root[data-theme="light"] .wb-tool pre,
 :root[data-theme="light"] .wb-markdown pre {
-  background: #eef3f7;
+  background: #efebe3;
   color: #162430;
 }
 
 /* Single-Segment Optical Bench (Drafting-Paper Light Canvas) */
 :root[data-theme="light"] .optical-bench {
-  background: #ffffff;
+  background: #fcfaf5;
   color: var(--ui-text);
   border-color: var(--ui-border);
-  box-shadow: 0 6px 24px rgba(15, 28, 42, 0.06);
+  box-shadow: 0 6px 24px rgba(55, 46, 34, 0.06);
 }
 :root[data-theme="light"] .optical-bench .bench-toolbar {
-  background: #f6f9fb;
+  background: #f8f6ef;
   border-bottom-color: var(--ui-border);
 }
 :root[data-theme="light"] .optical-bench .bench-toolbar .bench-library > summary,
@@ -347,17 +347,14 @@
   color: var(--ui-text);
 }
 :root[data-theme="light"] .optical-bench .bench-diagram {
-  background: #ffffff;
+  background: #fcfaf5;
 }
 :root[data-theme="light"] .optical-bench .bench-plot-scroll {
-  background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(13, 116, 107, 0.05), transparent 72%), linear-gradient(180deg, #fcfdfe 0%, #f5f8fb 100%);
+  background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(13, 116, 107, 0.05), transparent 72%), linear-gradient(180deg, #fdfbf6 0%, #f6f3eb 100%);
   border-color: var(--ui-border);
 }
-:root[data-theme="light"] .bench-svg text {
-  fill: #243645;
-}
 :root[data-theme="light"] .bench-grid {
-  stroke: #d4dfe8;
+  stroke: #ddd7cb;
 }
 :root[data-theme="light"] .bench-axis {
   stroke: #7a91a2;
@@ -412,32 +409,17 @@
   stroke: #0d746b;
   fill: #99d8cf;
 }
-:root[data-theme="light"] .optical-bench .bench-object-label rect {
-  fill: #ffffff;
-  stroke: #b7c8d5;
-}
-:root[data-theme="light"] .optical-bench .bench-object-label.selected rect,
-:root[data-theme="light"] .bench-object-label:is(:hover, :focus-visible) rect {
-  fill: #e6f6f3;
-  stroke: #0d746b;
-}
-:root[data-theme="light"] .bench-object-label line {
-  stroke: #859cad;
-}
-:root[data-theme="light"] .bench-object-name {
-  color: #162634;
-}
 :root[data-theme="light"] .bench-probe-marker {
   fill: #7c3aed;
   stroke: #7c3aed;
 }
 :root[data-theme="light"] .bench-station-mark.primary {
-  fill: #ffffff;
+  fill: #fcfaf5;
   stroke: #0d746b;
 }
 :root[data-theme="light"] .bench-station-mark.incident {
   fill: #b45309;
-  stroke: #ffffff;
+  stroke: #fcfaf5;
 }
 :root[data-theme="light"] .bench-viewport,
 :root[data-theme="light"] .bench-probe,
@@ -451,7 +433,7 @@
 :root[data-theme="light"] .bench-viewport button,
 :root[data-theme="light"] .optical-bench .bench-projection select,
 :root[data-theme="light"] .optical-bench .bench-viewport > select {
-  background-color: #ffffff;
+  background-color: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -470,7 +452,7 @@
   color: var(--ui-muted);
 }
 :root[data-theme="light"] .probe-reading {
-  background: #f1f5f9;
+  background: #f1ede4;
   border: 1px solid var(--ui-border-subtle);
 }
 :root[data-theme="light"] .probe-reading small,
@@ -479,7 +461,7 @@
   color: var(--ui-muted);
 }
 :root[data-theme="light"] .probe-bars span > i {
-  background: #d5e0e8;
+  background: var(--ui-border-strong);
 }
 :root[data-theme="light"] .probe-reading[data-beam-uid="primary"] .probe-bars i > i {
   background: #0d746b;
@@ -488,11 +470,11 @@
   background: #b45309;
 }
 :root[data-theme="light"] .optical-bench .bench-inspector {
-  background: #f8fafc;
+  background: #f9f6ee;
   border-left-color: var(--ui-border);
 }
 :root[data-theme="light"] .optical-bench .bench-measure {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
   border-left: 3px solid #0d746b;
 }
@@ -500,22 +482,22 @@
   color: #0a5851;
 }
 :root[data-theme="light"] .bench-position-form {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .bench-object-chooser {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
-  box-shadow: 0 10px 28px rgba(15, 28, 42, 0.14);
+  box-shadow: 0 10px 28px rgba(55, 46, 34, 0.14);
 }
 :root[data-theme="light"] .bench-object-chooser button {
-  background: #f5f8fb;
+  background: #f6f3eb;
   color: var(--ui-text);
 }
 
 /* DraftScan Drawer */
 :root[data-theme="light"] .draft-scan-drawer {
-  background: linear-gradient(180deg, #f8fafc, #f2f6fa);
+  background: linear-gradient(180deg, #f9f6ee, #f2f6fa);
   border-bottom-color: var(--ui-border);
 }
 :root[data-theme="light"] .draft-scan-title strong {
@@ -526,12 +508,12 @@
 }
 :root[data-theme="light"] .draft-scan-dims button[aria-pressed="true"] {
   background: #0d746b;
-  color: #ffffff;
+  color: #fcfaf5;
 }
 :root[data-theme="light"] .draft-scan-axis,
 :root[data-theme="light"] .draft-scan-result .field-view,
 :root[data-theme="light"] .draft-scan-empty {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .draft-scan-stale-bar {
@@ -552,16 +534,16 @@
   color: #5a370c !important;
 }
 :root[data-theme="light"] .export-hub-menu {
-  background: rgba(255, 255, 255, 0.98);
+  background: rgba(252, 250, 245, 0.98);
   border-color: var(--ui-border-strong);
-  box-shadow: 0 16px 40px rgba(15, 28, 42, 0.16);
+  box-shadow: 0 16px 40px rgba(55, 46, 34, 0.16);
 }
 :root[data-theme="light"] .export-hub-pills {
-  background: #eef2f6;
+  background: #f5f2eb;
 }
 :root[data-theme="light"] .export-hub-pills button[aria-pressed="true"] {
   background: #0d746b;
-  color: #ffffff;
+  color: #fcfaf5;
 }
 :root[data-theme="light"] .export-hub-group button {
   color: var(--ui-text);
@@ -575,9 +557,9 @@
 
 /* Full-Chain System Workbench & Optical/Wiring Plots */
 :root[data-theme="light"] .system-chain-workbench {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
-  box-shadow: 0 6px 24px rgba(15, 28, 42, 0.06);
+  box-shadow: 0 6px 24px rgba(55, 46, 34, 0.06);
 }
 :root[data-theme="light"] .chain-stage-select {
   background: rgba(154, 104, 41, 0.08) !important;
@@ -595,16 +577,16 @@
   color: #084f49;
 }
 :root[data-theme="light"] .chain-version-picker {
-  background: #f5f8fb;
+  background: #f6f3eb;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-kpi-strip {
-  background: #f6f9fb;
+  background: #f8f6ef;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-kpi-state,
 :root[data-theme="light"] .chain-kpi {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -622,23 +604,23 @@
   --bench-beam-incident: #c2410c;
 }
 :root[data-theme="light"] .chain-optical-frame {
-  background: radial-gradient(ellipse 72% 55% at 48% 28%, rgba(13, 116, 107, 0.05), #f8fafc 78%);
+  background: radial-gradient(ellipse 72% 55% at 48% 28%, rgba(13, 116, 107, 0.05), #f9f6ee 78%);
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-optical-toolbar button,
 :root[data-theme="light"] .chain-optical-toolbar label,
 :root[data-theme="light"] .chain-optical-zoom {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(252, 250, 245, 0.92);
   color: var(--ui-text);
   border-color: var(--ui-border);
-  box-shadow: 0 2px 10px rgba(15, 28, 42, 0.08);
+  box-shadow: 0 2px 10px rgba(55, 46, 34, 0.08);
 }
 :root[data-theme="light"] .chain-optical-toolbar button:hover:not(:disabled) {
-  background: #eef4f8;
+  background: var(--ui-control);
   border-color: rgba(13, 116, 107, 0.45);
 }
 :root[data-theme="light"] .chain-optical-toolbar label select {
-  background: #f3f7fa;
+  background: var(--ui-control);
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
@@ -679,15 +661,15 @@
 }
 :root[data-theme="light"] .chain-optical-plot .chain-optical-element-name {
   fill: #122431;
-  stroke: #f8fafc;
+  stroke: #f9f6ee;
 }
 :root[data-theme="light"] .chain-optical-plot .chain-optical-selected-position {
   fill: #9a5b0c;
-  stroke: #f8fafc;
+  stroke: #f9f6ee;
 }
 :root[data-theme="light"] .chain-optical-plot .chain-optical-wave-transfer text,
 :root[data-theme="light"] .chain-optical-plot .chain-optical-wavelength text {
-  stroke: #f8fafc;
+  stroke: #f9f6ee;
 }
 :root[data-theme="light"] .chain-optical-plot .chain-optical-source {
   fill: rgba(13, 116, 107, 0.14);
@@ -698,7 +680,7 @@
   stroke: #b45309;
 }
 :root[data-theme="light"] .chain-optical-legend > span {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(252, 250, 245, 0.88);
   border: 1px solid var(--ui-border-subtle);
   color: var(--ui-muted);
 }
@@ -706,11 +688,11 @@
   color: #546978;
 }
 :root[data-theme="light"] .chain-side-panel {
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(252, 250, 245, 0.96);
   border-color: var(--ui-border-strong);
 }
 :root[data-theme="light"] .chain-side-panel header {
-  background: rgba(255, 255, 255, 0.98);
+  background: rgba(252, 250, 245, 0.98);
 }
 :root[data-theme="light"] .chain-element-kind {
   background: #e9f6f4;
@@ -718,23 +700,23 @@
   color: #0b5d55;
 }
 :root[data-theme="light"] .chain-position-field {
-  background: #f4f7fa;
+  background: var(--ui-panel);
   border-color: var(--ui-border);
 }
 
 /* Bottom Dock & Result Cards */
 :root[data-theme="light"] .chain-dock {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-dock-resize {
-  background: linear-gradient(180deg, #e7eef4, #f2f6fa);
+  background: var(--ui-panel);
 }
 :root[data-theme="light"] .chain-dock-resize::after {
-  background: #9fb2c0;
+  background: var(--ui-muted);
 }
 :root[data-theme="light"] .chain-dock-tabs {
-  background: #f4f7fa;
+  background: var(--ui-panel);
   border-bottom-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-dock-tabs button[role=tab] {
@@ -743,16 +725,16 @@
 }
 :root[data-theme="light"] .chain-dock-tabs button[role=tab]:hover {
   color: var(--ui-text);
-  background: rgba(15, 28, 42, 0.05);
+  background: rgba(55, 46, 34, 0.05);
 }
 :root[data-theme="light"] .chain-dock-tabs button[role=tab].active {
   color: #084f49;
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: rgba(13, 116, 107, 0.35);
 }
 :root[data-theme="light"] .chain-dock-badge {
-  background: #e5edf3;
-  color: #364b5c;
+  background: var(--ui-control);
+  color: var(--ui-muted);
 }
 :root[data-theme="light"] .chain-dock-badge.completed {
   background: #dcf5ec;
@@ -762,7 +744,7 @@
 :root[data-theme="light"] .chain-run-node,
 :root[data-theme="light"] .chain-receiver-chart,
 :root[data-theme="light"] .chain-stage-list {
-  background: #f9fbfd;
+  background: var(--ui-surface);
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-kpi-card dd,
@@ -779,14 +761,14 @@
 
 /* Wiring Diagram SVG (Light Blueprint) */
 :root[data-theme="light"] .system-chain-canvas > svg {
-  background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(13, 116, 107, 0.05), transparent 72%), #f8fafc;
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(13, 116, 107, 0.05), transparent 72%), #f9f6ee;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .system-chain-canvas svg text {
   fill: #152430;
 }
 :root[data-theme="light"] .system-chain-canvas svg .chain-stage {
-  fill: #ffffff;
+  fill: #fcfaf5;
   stroke: #9ab0be;
 }
 :root[data-theme="light"] .system-chain-canvas svg .chain-stage.selected {
@@ -862,7 +844,7 @@
 
 /* Scientific Studies & 64-Method Instrument Catalog */
 :root[data-theme="light"] .scientific-studies {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .scientific-studies label {
@@ -877,17 +859,17 @@
 :root[data-theme="light"] .capability-topics button[aria-pressed="true"] {
   background: #0d746b;
   border-color: #0b6058;
-  color: #ffffff;
+  color: #fcfaf5;
 }
 :root[data-theme="light"] .capability-card {
-  background: #f8fafc !important;
+  background: #f9f6ee !important;
   border-color: var(--ui-border) !important;
   color: var(--ui-text) !important;
 }
 :root[data-theme="light"] .capability-card:hover:not(:disabled) {
-  background: #ffffff !important;
+  background: #fcfaf5 !important;
   border-color: rgba(13, 116, 107, 0.45) !important;
-  box-shadow: 0 3px 10px rgba(15, 28, 42, 0.06);
+  box-shadow: 0 3px 10px rgba(55, 46, 34, 0.06);
 }
 :root[data-theme="light"] .capability-card.selected {
   background: #e8f7f4 !important;
@@ -907,7 +889,7 @@
 :root[data-theme="light"] .scientific-studies :is(.study-advanced-fields, .study-inactive-fields),
 :root[data-theme="light"] .tolerance-result,
 :root[data-theme="light"] .study-search .search-lineage {
-  background: #f5f8fb;
+  background: #f6f3eb;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -917,10 +899,10 @@
   border: 1px solid rgba(11, 111, 102, 0.28);
   border-inline-start: 3px solid #0b6f66;
   border-radius: 0 6px 6px 0;
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .study-binding-summary strong {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .wb-results ul,
 :root[data-theme="light"] .wb-results ol {
@@ -931,7 +913,7 @@
   color: #243b4d;
 }
 :root[data-theme="light"] .study-binding-summary p {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .study-conditions,
 :root[data-theme="light"] .study-warnings,
@@ -953,13 +935,13 @@
 }
 :root[data-theme="light"] .study-output .study-scroll th,
 :root[data-theme="light"] .study-output .study-scroll :is(th, td):first-child {
-  background: #f1f5f9;
+  background: #f1ede4;
   color: #162430;
 }
 :root[data-theme="light"] .study-output button[aria-pressed="true"] {
   background: #0d746b;
   border-color: #0b6058;
-  color: #ffffff;
+  color: #fcfaf5;
 }
 :root[data-theme="light"] .study-origins button {
   color: #0b6d64;
@@ -968,7 +950,7 @@
 
 /* Light-mode Plotly modebar polish */
 :root[data-theme="light"] .js-plotly-plot .plotly .modebar-group {
-  background-color: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(252, 250, 245, 0.92) !important;
   border: 1px solid var(--ui-border);
   border-radius: 6px;
 }
@@ -990,7 +972,7 @@
 :root[data-theme="light"] .bench-source :is(input:not([type=checkbox]), select),
 :root[data-theme="light"] textarea,
 :root[data-theme="light"] select {
-  background-color: #ffffff;
+  background-color: #fcfaf5;
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
@@ -1007,7 +989,7 @@
 }
 :root[data-theme="light"] .wb-tabs button:hover {
   color: var(--ui-text);
-  background: rgba(15, 28, 42, 0.05);
+  background: rgba(55, 46, 34, 0.05);
 }
 :root[data-theme="light"] .wb-tabs button.active {
   color: #084f49;
@@ -1017,37 +999,16 @@
 }
 
 /* Light-mode Optical Bench Axial Cursor Panel */
-:root[data-theme="light"] .bench-cursor-panel {
-  background: #f4f7fa;
-  border-top-color: var(--ui-border);
-  color: var(--ui-text);
-}
 :root[data-theme="light"] .bench-cursor-line {
   stroke: #7c3aed;
 }
 :root[data-theme="light"] .bench-cursor-grip path {
   fill: #7c3aed;
-  stroke: #ffffff;
-}
-:root[data-theme="light"] .bench-cursor-position form label {
-  color: var(--ui-text);
-}
-:root[data-theme="light"] .bench-cursor-position form input {
-  background: #ffffff;
-  color: var(--ui-text);
-  border-color: var(--ui-border);
+  stroke: #fcfaf5;
 }
 :root[data-theme="light"] .bench-cursor-position button {
   color: #0b6d64;
   box-shadow: none;
-}
-:root[data-theme="light"] .bench-cursor-panel small,
-:root[data-theme="light"] .bench-cursor-position .bench-cursor-follow,
-:root[data-theme="light"] .bench-cursor-shape figcaption {
-  color: var(--ui-muted);
-}
-:root[data-theme="light"] .bench-cursor-beam + .bench-cursor-beam {
-  border-inline-start-color: var(--ui-border);
 }
 :root[data-theme="light"] .bench-cursor-sample .bench-cursor-beam[data-cursor-beam=primary] > small {
   color: #0b6d64;
@@ -1055,76 +1016,25 @@
 :root[data-theme="light"] .bench-cursor-sample .bench-cursor-beam:not([data-cursor-beam=primary]) > small {
   color: #b45309;
 }
-:root[data-theme="light"] .bench-cursor-values {
-  color: #364b5c;
-}
-:root[data-theme="light"] .bench-cursor-values strong {
-  color: #0f1c28;
-}
 :root[data-theme="light"] .bench-cursor-widths,
 :root[data-theme="light"] .bench-cursor-sample ellipse {
   stroke: #0d746b;
 }
 
 /* Light-mode Coplanar Observation Plane (RegisteredSections) */
-:root[data-theme="light"] .registered-sections {
-  background: #f7fafc;
-  border-top-color: var(--ui-border);
-  color: var(--ui-text);
-}
-:root[data-theme="light"] .registered-sections h3,
-:root[data-theme="light"] .shared-index-summary strong {
-  color: var(--ui-text);
-}
-:root[data-theme="light"] .registered-sections p,
-:root[data-theme="light"] .section-legend small,
-:root[data-theme="light"] .registered-sections label,
-:root[data-theme="light"] .registered-sections summary,
-:root[data-theme="light"] .registered-sections caption,
-:root[data-theme="light"] .op-index-source small,
-:root[data-theme="light"] .shared-path-scope small,
-:root[data-theme="light"] .shared-index-citation {
-  color: var(--ui-muted);
-}
-:root[data-theme="light"] .registered-sections input,
-:root[data-theme="light"] .registered-sections select {
-  background: #ffffff;
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
-:root[data-theme="light"] .section-actions button,
-:root[data-theme="light"] .section-model button,
-:root[data-theme="light"] .registered-sections details > button,
-:root[data-theme="light"] .bench-shared-indices button {
-  background: #ffffff;
-  color: var(--ui-text);
-  border-color: var(--ui-border);
-}
 :root[data-theme="light"] .section-model,
-:root[data-theme="light"] .section-readings {
-  background: #ffffff;
-  border: 1px solid var(--ui-border-subtle);
-}
+:root[data-theme="light"] .section-readings,
 :root[data-theme="light"] .section-plot {
-  background: #f4f8fb;
   border: 1px solid var(--ui-border-subtle);
 }
-:root[data-theme="light"] .section-plot text {
-  fill: #243645;
-}
-:root[data-theme="light"] .section-legend span:first-child { color: #0d746b; }
-:root[data-theme="light"] .section-legend span:nth-child(2) { color: #b45309; }
-:root[data-theme="light"] .registered-sections table th,
-:root[data-theme="light"] .registered-sections table td,
-:root[data-theme="light"] .section-readings article,
-:root[data-theme="light"] .shared-index-row {
-  border-color: var(--ui-border-subtle);
-  color: var(--ui-text);
-}
+:root[data-theme="light"] .footprint-layout .primary { color: #0d746b; }
+:root[data-theme="light"] .footprint-layout .incident { color: #b45309; }
+:root[data-theme="light"] .center-reference { stroke: #0d746b; }
+:root[data-theme="light"] .center-observed { stroke: #b45309; }
 
 /* Light-mode DraftScan & Optical Field View */
 :root[data-theme="light"] .field-view {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -1157,7 +1067,7 @@
 }
 :root[data-theme="light"] .field-toolbar select,
 :root[data-theme="light"] .field-toolbar button {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -1176,7 +1086,7 @@
 
 /* Light-mode cavity preview line & legend key */
 :root[data-theme="light"] .chain-optical-plot .chain-optical-trace.cavity-preview > path {
-  stroke: #334e61;
+  stroke: #524f48;
   stroke-opacity: 0.72;
 }
 :root[data-theme="light"] .chain-optical-legend .chain-optical-cavity-key {
@@ -1189,7 +1099,7 @@
 :root[data-theme="light"] .btn-primary {
   background: linear-gradient(180deg, #0e7c71 0%, #0a635a 100%);
   border-color: #08524b;
-  color: #ffffff;
+  color: #fcfaf5;
   box-shadow: 0 1px 3px rgba(10, 99, 90, 0.22);
 }
 :root[data-theme="light"] .btn-primary:hover:not(:disabled) {
@@ -1197,13 +1107,13 @@
   border-color: #074841;
 }
 :root[data-theme="light"] .btn-secondary {
-  background: #edf2f7;
-  border-color: rgba(15, 28, 42, 0.19);
+  background: #eeeae2;
+  border-color: rgba(55, 46, 34, 0.19);
   color: #101e2b;
-  box-shadow: 0 1px 2px rgba(15, 28, 42, 0.05);
+  box-shadow: 0 1px 2px rgba(55, 46, 34, 0.05);
 }
 :root[data-theme="light"] .btn-secondary:hover:not(:disabled) {
-  background: #dfe7f0;
+  background: #e4ded1;
   border-color: rgba(11, 111, 102, 0.45);
   color: #082d2a;
 }
@@ -1217,8 +1127,8 @@
   border-color: #e28680;
 }
 :root[data-theme="light"] .btn:disabled {
-  background: #f1f5f9;
-  border-color: rgba(15, 28, 42, 0.11);
+  background: #f1ede4;
+  border-color: rgba(55, 46, 34, 0.11);
   color: #7d90a0;
   opacity: 0.78;
 }
@@ -1283,15 +1193,15 @@
   color: #9a5506;
 }
 :root[data-theme="light"] .case-card {
-  background: #ffffff;
-  border-color: rgba(15, 28, 42, 0.16);
+  background: #fcfaf5;
+  border-color: rgba(55, 46, 34, 0.16);
   color: var(--ui-text);
-  box-shadow: 0 1px 4px rgba(15, 28, 42, 0.04);
+  box-shadow: 0 1px 4px rgba(55, 46, 34, 0.04);
 }
 :root[data-theme="light"] .case-card:is(:hover, :focus-within, :active, .selected) {
   background: #f5fbfa;
   border-color: rgba(11, 111, 102, 0.55);
-  box-shadow: 0 0 0 1px rgba(11, 111, 102, 0.18), 0 6px 18px rgba(15, 28, 42, 0.07);
+  box-shadow: 0 0 0 1px rgba(11, 111, 102, 0.18), 0 6px 18px rgba(55, 46, 34, 0.07);
 }
 :root[data-theme="light"] .case-card h2 a {
   color: #09645b;
@@ -1307,8 +1217,8 @@
 }
 :root[data-theme="light"] .case-card-meta > span,
 :root[data-theme="light"] .case-card-meta > time {
-  background: #eef3f7;
-  border-color: rgba(15, 28, 42, 0.14);
+  background: #efebe3;
+  border-color: rgba(55, 46, 34, 0.14);
   color: #2c4253;
 }
 :root[data-theme="light"] .case-card-actions summary {
@@ -1324,10 +1234,10 @@
   color: #33495a;
 }
 :root[data-theme="light"] .case-activity.muted-activity {
-  color: #465a6b;
+  color: #655f56;
 }
 :root[data-theme="light"] .case-select-panel {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
 }
@@ -1336,7 +1246,7 @@
   border-bottom-color: var(--ui-border-subtle);
 }
 :root[data-theme="light"] .case-pick small {
-  color: #465a6b;
+  color: #655f56;
 }
 :root[data-theme="light"] .chain-feedback[data-tone="completed"] {
   background: #ecfaf5;
@@ -1364,7 +1274,7 @@
   color: #991b1b;
 }
 :root[data-theme="light"] .bench-rail {
-  color: #465a6b;
+  color: #655f56;
 }
 :root[data-theme="light"] .bench-rail.active {
   color: #9a4a06;
@@ -1380,7 +1290,7 @@
 }
 :root[data-theme="light"] .rail-glyph,
 :root[data-theme="light"] .rail-join {
-  fill: #ffffff;
+  fill: #fcfaf5;
 }
 :root[data-theme="light"] .bench-measure svg path {
   stroke: #94a7b7;
@@ -1390,9 +1300,9 @@
   stroke: #0b6f66;
 }
 :root[data-theme="light"] .source-power-toggle {
-  background: #e9eff5 !important;
-  border-color: rgba(15, 28, 42, 0.2) !important;
-  color: #465a6b !important;
+  background: var(--ui-control) !important;
+  border-color: rgba(55, 46, 34, 0.2) !important;
+  color: #655f56 !important;
 }
 :root[data-theme="light"] .source-power-toggle.is-on {
   background: #dff4ef !important;
@@ -1404,30 +1314,30 @@
   box-shadow: 0 0 6px rgba(13, 116, 107, 0.45);
 }
 :root[data-theme="light"] .inspector-advanced {
-  background: #f1f5f9;
-  border-color: rgba(15, 28, 42, 0.14);
+  background: #f1ede4;
+  border-color: rgba(55, 46, 34, 0.14);
 }
 :root[data-theme="light"] .inspector-advanced > summary {
-  color: #364b5c;
+  color: var(--ui-muted);
 }
 :root[data-theme="light"] .bench-tool-body {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
-  box-shadow: 0 14px 36px rgba(15, 28, 42, 0.14);
+  box-shadow: 0 14px 36px rgba(55, 46, 34, 0.14);
 }
 :root[data-theme="light"] .chain-notice {
-  background: #f2f7fb;
+  background: var(--ui-panel);
   border-color: rgba(11, 111, 102, 0.25);
-  color: #1c3140;
+  color: var(--ui-text);
 }
 :root[data-theme="light"] .chain-document-bar {
-  background: #f5f8fb;
+  background: #f6f3eb;
   border-bottom-color: var(--ui-border);
 }
 :root[data-theme="light"] .provider-pill.provider-pill-neutral {
-  background: #eef3f7;
-  border-color: rgba(15, 28, 42, 0.18);
+  background: #efebe3;
+  border-color: rgba(55, 46, 34, 0.18);
   color: #334859;
 }
 :root[data-theme="light"] .wb-message button,
@@ -1440,8 +1350,8 @@
   box-shadow: none;
 }
 :root[data-theme="light"] .wb-receipt-calls button {
-  background: #f5f8fb;
-  border-color: rgba(15, 28, 42, 0.18);
+  background: #f6f3eb;
+  border-color: rgba(55, 46, 34, 0.18);
   color: #101e2b;
 }
 :root[data-theme="light"] .wb-receipt-calls small {
@@ -1450,36 +1360,25 @@
 :root[data-theme="light"] .home-actions .home-create {
   background: linear-gradient(180deg, #0e7c71 0%, #0a635a 100%);
   border-color: #08524b;
-  color: #ffffff;
+  color: #fcfaf5;
   box-shadow: 0 3px 12px rgba(10, 99, 90, 0.24);
 }
 :root[data-theme="light"] .home-actions .home-create:hover:not(:disabled) {
   background: linear-gradient(180deg, #108c80 0%, #0b7066 100%);
   border-color: #074841;
-  color: #ffffff;
+  color: #fcfaf5;
 }
 :root[data-theme="light"] .home-actions .btn-secondary,
 :root[data-theme="light"] .home-model-settings .btn-secondary {
-  background: #edf2f7;
-  border-color: rgba(15, 28, 42, 0.22);
+  background: #eeeae2;
+  border-color: rgba(55, 46, 34, 0.22);
   color: #0f1c28;
 }
 :root[data-theme="light"] .home-actions .btn-secondary:hover:not(:disabled),
 :root[data-theme="light"] .home-model-settings .btn-secondary:hover:not(:disabled) {
-  background: #dfe7f0;
+  background: #e4ded1;
   border-color: rgba(11, 111, 102, 0.45);
   color: #073834;
-}
-:root[data-theme="light"] .bench-shared-indices h5 {
-  color: #162a3a;
-}
-:root[data-theme="light"] .bench-shared-indices button {
-  background: #ffffff;
-  border-color: rgba(15, 28, 42, 0.18);
-  color: #2c4152;
-}
-:root[data-theme="light"] .bench-shared-indices button strong {
-  color: #0b655c;
 }
 :root[data-theme="light"] .solver-receipt {
   border-top-color: var(--ui-border-subtle);
@@ -1497,7 +1396,7 @@
 }
 :root[data-theme="light"] .draft-scan-dims button[aria-pressed="true"] {
   background: #0d746b;
-  color: #ffffff;
+  color: #fcfaf5;
 }
 :root[data-theme="light"] .wb-advanced {
   border-top-color: var(--ui-border);
@@ -1508,34 +1407,34 @@
   font-weight: 550;
 }
 :root[data-theme="light"] .bench-inspector select {
-  background-color: #ffffff;
-  color: #0f1b26;
-  border-color: rgba(15, 28, 42, 0.22);
+  background-color: #fcfaf5;
+  color: #292823;
+  border-color: rgba(55, 46, 34, 0.22);
 }
 :root[data-theme="light"] .path-power {
-  background: #f1f5f9;
+  background: #f1ede4;
   border: 1px solid var(--ui-border);
-  color: #0f1b26;
+  color: #292823;
 }
 :root[data-theme="light"] .path-power > summary {
   color: #0b655c;
   font-weight: 600;
 }
 :root[data-theme="light"] .power-result {
-  background: #ffffff;
+  background: #fcfaf5;
   border: 1px solid var(--ui-border-subtle);
-  color: #0f1b26;
+  color: #292823;
 }
 :root[data-theme="light"] .power-editor {
   border-top-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-empty-launchpad {
-  background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(13, 116, 107, 0.06), transparent 72%), #f6f9fc;
+  background: var(--ui-panel);
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-starter-card {
-  background: #ffffff;
-  border-color: rgba(15, 28, 42, 0.16);
+  background: #fcfaf5;
+  border-color: rgba(55, 46, 34, 0.16);
 }
 :root[data-theme="light"] .chain-starter-card:hover:not(:disabled) {
   background: #f1faf8;
@@ -1549,53 +1448,53 @@
 }
 /* Additional Wave 1 eyes-on Light Mode contrast precision fixes */
 :root[data-theme="light"] .bench-measure small {
-  color: #425769;
+  color: var(--ui-muted);
 }
 :root[data-theme="light"] .bench-state-source,
 :root[data-theme="light"] .bench-cursor-panel small,
 :root[data-theme="light"] .bench-cursor-shape figcaption,
 :root[data-theme="light"] .bench-legend,
 :root[data-theme="light"] .bench-footer {
-  color: #3f5364;
+  color: var(--ui-muted);
 }
 :root[data-theme="light"] .bench-svg text {
-  fill: #2c4052;
+  fill: var(--ui-muted);
 }
 :root[data-theme="light"] .optical-bench button:disabled,
 :root[data-theme="light"] .bench-viewport button:disabled {
   opacity: 0.68;
   color: #5d7284;
-  background: #edf2f7;
-  border-color: rgba(15, 28, 42, 0.14);
+  background: #eeeae2;
+  border-color: rgba(55, 46, 34, 0.14);
 }
 :root[data-theme="light"] .bench-open-inspector {
-  background: #edf2f7;
-  border-color: rgba(15, 28, 42, 0.2);
+  background: #eeeae2;
+  border-color: rgba(55, 46, 34, 0.2);
   color: #162a3a;
 }
 :root[data-theme="light"] .bench-open-inspector:hover {
-  background: #dfe7f0;
+  background: #e4ded1;
   border-color: rgba(11, 111, 102, 0.45);
 }
 :root[data-theme="light"] .export-hub-trigger {
-  background: #edf2f7 !important;
-  border-color: rgba(15, 28, 42, 0.2) !important;
+  background: #eeeae2 !important;
+  border-color: rgba(55, 46, 34, 0.2) !important;
   color: #10202e !important;
 }
 :root[data-theme="light"] .export-hub-trigger:hover:not(:disabled),
 :root[data-theme="light"] .export-hub-trigger[aria-expanded="true"] {
-  background: #dfe7f0 !important;
+  background: #e4ded1 !important;
   border-color: rgba(11, 111, 102, 0.48) !important;
   color: #084f49 !important;
 }
 :root[data-theme="light"] .bench-empty-path {
-  background-color: #f8fafc;
+  background-color: #f9f6ee;
   background-image: radial-gradient(#cbd6e2 1px, transparent 1px);
 }
 :root[data-theme="light"] .bench-first-optic {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
-  box-shadow: 0 8px 24px rgba(15, 28, 42, 0.08);
+  box-shadow: 0 8px 24px rgba(55, 46, 34, 0.08);
 }
 :root[data-theme="light"] .bench-empty-axis {
   color: #465d70;
@@ -1611,15 +1510,15 @@
 }
 
 /* ==========================================================================
-   Phase 4 Complete Ceramic Light Mode Sweep (DQ-P1-5: 9 Remaining Surfaces)
+   Phase 4 Complete Warm Light Mode Sweep (DQ-P1-5: 9 Remaining Surfaces)
    ========================================================================== */
 
 /* (1) Tables: /inventory sticky header, mini-table, Case 概览 table */
 :root[data-theme="light"] .table-scroll .mini-table thead th,
 :root[data-theme="light"] .mini-table th {
   background: #eef4f6;
-  color: #142736;
-  border-bottom: 1px solid #cfdce4;
+  color: #322f28;
+  border-bottom: 1px solid #d9d2c5;
 }
 :root[data-theme="light"] .mini-table td {
   color: #1b2f3e;
@@ -1630,14 +1529,14 @@
 }
 :root[data-theme="light"] .case-current-project {
   background: #f4f8fa;
-  border-color: #cfdce4;
-  color: #142736;
+  border-color: #d9d2c5;
+  color: #322f28;
 }
 :root[data-theme="light"] .case-current-project h3 {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .case-current-project p {
-  color: #334e61;
+  color: #524f48;
 }
 
 /* (2) /inventory status banner, pills, stat-chips, return dialog */
@@ -1650,18 +1549,18 @@
   color: #145a3d;
 }
 :root[data-theme="light"] .inventory-return-dialog {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
-  color: #142736;
-  box-shadow: 0 20px 50px rgba(15, 28, 42, 0.2);
+  color: #322f28;
+  box-shadow: 0 20px 50px rgba(55, 46, 34, 0.2);
 }
 :root[data-theme="light"] .inventory-return-dialog::backdrop {
-  background: rgba(15, 28, 42, 0.36);
+  background: rgba(55, 46, 34, 0.36);
 }
 :root[data-theme="light"] .stat-chip {
   background: #f0f8f7;
   border-color: rgba(11, 111, 102, 0.28);
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .stat-chip.band-inside {
   background: #ecfaf5;
@@ -1679,11 +1578,11 @@
   color: #991b1b;
 }
 :root[data-theme="light"] .stat-label {
-  color: #334e61;
+  color: #524f48;
   opacity: 1;
 }
 :root[data-theme="light"] .meta-pill {
-  background: #eef3f7;
+  background: #efebe3;
   border-color: #c8d6df;
   color: #1e3546;
 }
@@ -1698,29 +1597,29 @@
   color: #074f48;
 }
 :root[data-theme="light"] .result-summary {
-  color: #142736;
+  color: #322f28;
 }
 
 /* (3) & (4) 我的元件与组件模型 (ComponentLibrary/Editor/Picker) + 方案与版本 */
 :root[data-theme="light"] .bench-loading {
-  background: #f5f9fb;
-  border-color: #c7d6df;
-  color: #142736;
+  background: #f6f3ea;
+  border-color: #cfc7b9;
+  color: #322f28;
 }
 :root[data-theme="light"] .bench-loading p {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .bench-tool-heading {
-  background: #f4f8fa;
-  border-bottom-color: #cfdce4;
-  color: #142736;
+  background: var(--ui-surface);
+  border-bottom-color: var(--ui-border-subtle);
+  color: var(--ui-text);
 }
 :root[data-theme="light"] .bench-tool-heading strong {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .bench-tool-heading button {
-  background: #ffffff;
-  border-color: #b8cad4;
+  background: #fcfaf5;
+  border-color: #c1b8ab;
   color: #095e56;
   box-shadow: none;
 }
@@ -1729,17 +1628,17 @@
   border-color: #0b6f66;
 }
 :root[data-theme="light"] .bench-tool-body :is(input:not([type="checkbox"]), select, textarea) {
-  background: #ffffff;
-  color: #142736;
-  border-color: #b8cad4;
+  background: var(--ui-control);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
 }
 :root[data-theme="light"] .bench-tool-body :is(label, p, small, legend) {
-  color: #2f4657;
+  color: var(--ui-muted);
 }
 :root[data-theme="light"] .library-tabs button {
-  background: #eef3f7;
-  border-color: #c4d3dc;
-  color: #2a4050;
+  background: var(--ui-control);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
   box-shadow: none;
 }
 :root[data-theme="light"] .library-tabs button[aria-pressed="true"] {
@@ -1752,7 +1651,7 @@
 }
 :root[data-theme="light"] .model-input-differences p,
 :root[data-theme="light"] .model-input-differences small {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .model-input-differences :is(th, td) {
   border-bottom-color: #d5e1e8;
@@ -1762,11 +1661,11 @@
 :root[data-theme="light"] .component-picker {
   background: #f8fbfc;
   border-color: #c5d4de;
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .component-heading h3,
 :root[data-theme="light"] .component-preview h4 {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .component-heading p,
 :root[data-theme="light"] .component-help,
@@ -1774,13 +1673,13 @@
 :root[data-theme="light"] .component-op-toolbar p,
 :root[data-theme="light"] .component-target-summary,
 :root[data-theme="light"] .component-preview-empty {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .component-editor :is(input, select, textarea),
 :root[data-theme="light"] .component-picker :is(input, select, textarea) {
-  background: #ffffff;
-  color: #142736;
-  border-color: #b8cad4;
+  background: #fcfaf5;
+  color: #322f28;
+  border-color: #c1b8ab;
 }
 :root[data-theme="light"] .component-editor input::placeholder,
 :root[data-theme="light"] .component-picker input::placeholder {
@@ -1790,14 +1689,14 @@
 :root[data-theme="light"] .component-card,
 :root[data-theme="light"] .component-preview,
 :root[data-theme="light"] .component-photo {
-  background: #ffffff;
-  border-color: #cfdce4;
-  color: #142736;
+  background: #fcfaf5;
+  border-color: #d9d2c5;
+  color: #322f28;
 }
 :root[data-theme="light"] .component-row > button,
 :root[data-theme="light"] .component-segment > button {
-  background: #eef3f7;
-  border-color: #b8cad4;
+  background: #efebe3;
+  border-color: #c1b8ab;
   color: #1c3140;
 }
 :root[data-theme="light"] .component-total {
@@ -1811,11 +1710,11 @@
   color: #0b5336;
 }
 :root[data-theme="light"] .component-total[data-pending] {
-  background: #eef3f7;
+  background: #efebe3;
   border-color: #c2d0d9;
 }
 :root[data-theme="light"] .component-total[data-pending] :is(small, strong) {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .component-check {
   color: #6e4610;
@@ -1835,7 +1734,7 @@
 :root[data-theme="light"] .component-absorber,
 :root[data-theme="light"] .component-coatings {
   border-color: #c8d6df;
-  background: #f5f9fb;
+  background: #f6f3ea;
 }
 :root[data-theme="light"] .component-absorber > summary,
 :root[data-theme="light"] .component-coatings > summary {
@@ -1848,10 +1747,10 @@
 :root[data-theme="light"] .component-prediction caption,
 :root[data-theme="light"] .component-prediction small,
 :root[data-theme="light"] .component-photo > p {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .component-tabs button {
-  background: #eef3f7;
+  background: #efebe3;
   border-color: #c2d0d9;
   color: #243b4d;
   box-shadow: none;
@@ -1862,9 +1761,9 @@
   color: #074f48;
 }
 :root[data-theme="light"] .component-stock-list > button {
-  background: #ffffff;
-  border-color: #c7d6df;
-  color: #142736;
+  background: #fcfaf5;
+  border-color: #cfc7b9;
+  color: #322f28;
   box-shadow: none;
 }
 :root[data-theme="light"] .component-stock-list > button.selected {
@@ -1872,12 +1771,12 @@
   border-color: #0b6f66;
 }
 :root[data-theme="light"] .component-prediction {
-  background: #f5f9fb;
-  border-color: #c7d6df;
+  background: #f6f3ea;
+  border-color: #cfc7b9;
 }
 :root[data-theme="light"] .component-prediction :is(td, th) {
   border-bottom-color: #d7e2e9;
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .component-picker .stock-skip {
   color: #095e56;
@@ -1886,26 +1785,26 @@
 
 /* (5) 设置 → 模型设置 (AgentSettings modal) */
 :root[data-theme="light"] .agent-settings-dialog {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: var(--ui-border-strong);
-  color: #142736;
-  box-shadow: 0 24px 60px rgba(15, 28, 42, 0.22);
+  color: #322f28;
+  box-shadow: 0 24px 60px rgba(55, 46, 34, 0.22);
 }
 :root[data-theme="light"] .agent-settings-dialog::backdrop {
-  background: rgba(15, 28, 42, 0.38);
+  background: rgba(55, 46, 34, 0.38);
 }
 :root[data-theme="light"] .agent-settings {
   background: #f8fbfc;
-  border-color: #c7d6df;
-  color: #142736;
+  border-color: #cfc7b9;
+  color: #322f28;
 }
 :root[data-theme="light"] .agent-settings-heading h2 {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .agent-settings-hint,
 :root[data-theme="light"] .agent-settings-footnote,
 :root[data-theme="light"] .wb-agent-profile {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .agent-settings-status {
   background: #e7f6ef;
@@ -1929,7 +1828,7 @@
 }
 :root[data-theme="light"] .agent-model-options {
   border-left-color: #c5d4de;
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .agent-settings a {
   color: #09645b;
@@ -1942,19 +1841,19 @@
 :root[data-theme="light"] .form-input,
 :root[data-theme="light"] .form-textarea,
 :root[data-theme="light"] .form-select {
-  background: #ffffff;
-  color: #142736;
-  border-color: #b8cad4;
+  background: #fcfaf5;
+  color: #322f28;
+  border-color: #c1b8ab;
 }
 :root[data-theme="light"] .lab-docs-header h1,
 :root[data-theme="light"] .lab-docs-list-header h2 {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .lab-docs-subtitle {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .lab-docs-dropzone {
-  background: #f5f9fb;
+  background: #f6f3ea;
   border-color: #8ea5b5;
 }
 :root[data-theme="light"] .lab-docs-dropzone:is(:hover, .dragover) {
@@ -1963,7 +1862,7 @@
 }
 :root[data-theme="light"] .lab-docs-dropzone-text,
 :root[data-theme="light"] .lab-docs-filename {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .lab-docs-dropzone-hint {
   color: #3b5365;
@@ -1981,14 +1880,14 @@
   color: #2c4253;
 }
 :root[data-theme="light"] .lab-docs-empty {
-  border-color: #cfdce4;
-  color: #334e61;
+  border-color: #d9d2c5;
+  color: #524f48;
   background: #f8fbfc;
 }
 :root[data-theme="light"] .lab-docs-table th {
   color: #243b4d;
   background: #eef4f6;
-  border-bottom-color: #cfdce4;
+  border-bottom-color: #d9d2c5;
 }
 :root[data-theme="light"] .lab-docs-table td {
   color: #1a2d3d;
@@ -2002,7 +1901,7 @@
   color: #1d4ed8;
 }
 :root[data-theme="light"] .lab-docs-delete-btn {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: #e6a8a4;
   color: #b91c1c;
 }
@@ -2018,27 +1917,27 @@
   color: #78350f;
 }
 :root[data-theme="light"] .muted {
-  color: #465a6b;
+  color: #655f56;
 }
 :root[data-theme="light"] .generated-header,
 :root[data-theme="light"] .generated-section,
 :root[data-theme="light"] .generated-meta-row {
-  background: #ffffff;
-  border-color: #cfdce4;
-  color: #142736;
+  background: #fcfaf5;
+  border-color: #d9d2c5;
+  color: #322f28;
 }
 :root[data-theme="light"] .generated-card,
 :root[data-theme="light"] .step-item {
-  background: #f6f9fb;
+  background: #f8f6ef;
   border-color: #d3e0e7;
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .generated-header h2,
 :root[data-theme="light"] .generated-section h3,
 :root[data-theme="light"] .generated-card h4,
 :root[data-theme="light"] .generated-card-title,
 :root[data-theme="light"] .generated-subsection h4 {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .generated-summary,
 :root[data-theme="light"] .generated-value,
@@ -2051,20 +1950,20 @@
   color: #095e56;
 }
 :root[data-theme="light"] .cavity-plot {
-  background: #f5f9fb;
-  border-color: #cfdce4;
+  background: #f6f3ea;
+  border-color: #d9d2c5;
 }
 :root[data-theme="light"] .cavity-figure h4,
 :root[data-theme="light"] .cavity-quantities h4,
 :root[data-theme="light"] .cavity-model-notes strong {
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .cavity-diagram .chart-note,
 :root[data-theme="light"] .power-chart .chart-note {
   fill: #2c4253;
 }
 :root[data-theme="light"] .cavity-diagram .element-label {
-  fill: #142736;
+  fill: #322f28;
 }
 :root[data-theme="light"] .cavity-diagram .mirror {
   stroke: #1e3546;
@@ -2079,7 +1978,7 @@
 :root[data-theme="light"] .cavity-model-note,
 :root[data-theme="light"] .cavity-model-notes p,
 :root[data-theme="light"] .cavity-original-summary {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .cavity-readings > div,
 :root[data-theme="light"] .cavity-model-notes {
@@ -2092,9 +1991,9 @@
 /* (8b) 实验资料 (BeamStudy, MeasurementView, OpticalProject object browser) */
 :root[data-theme="light"] .beam-study,
 :root[data-theme="light"] .measurement-view {
-  background: #f6f9fb;
-  border-color: #c7d6df;
-  color: #142736;
+  background: #f8f6ef;
+  border-color: #cfc7b9;
+  color: #322f28;
 }
 :root[data-theme="light"] .beam-study summary,
 :root[data-theme="light"] .measurement-view summary {
@@ -2103,16 +2002,16 @@
 }
 :root[data-theme="light"] .beam-study :is(input:not([type="checkbox"]), select),
 :root[data-theme="light"] .measurement-fields :is(input, select) {
-  background: #ffffff;
-  color: #142736;
-  border-color: #b8cad4;
+  background: #fcfaf5;
+  color: #322f28;
+  border-color: #c1b8ab;
 }
 :root[data-theme="light"] .measurement-fields label,
 :root[data-theme="light"] .measurement-checksum {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .measurement-extrema button {
-  background: #ffffff;
+  background: #fcfaf5;
   border-color: #c5d4de;
   color: #243b4d;
 }
@@ -2120,73 +2019,29 @@
   color: #095e56;
 }
 :root[data-theme="light"] .beam-fit-result {
-  border-top-color: #cfdce4;
+  border-top-color: #d9d2c5;
 }
 :root[data-theme="light"] .beam-fit-result .beam-fit-caution {
   color: #8a4b06;
 }
 :root[data-theme="light"] .fit-figure svg {
-  background: #ffffff;
-  border: 1px solid #d5e1e8;
+  background: var(--ui-inset);
+  border: 1px solid var(--ui-border-subtle);
 }
 :root[data-theme="light"] .fit-figure text {
-  fill: #243b4d;
+  fill: var(--ui-muted);
 }
 :root[data-theme="light"] .fit-holdout {
-  background: #eef6f6;
+  background: var(--ui-panel);
   border-inline-start-color: #0b6f66;
 }
 :root[data-theme="light"] .fit-holdout details > summary {
   color: #095e56;
 }
-:root[data-theme="light"] .op-workspace,
-:root[data-theme="light"] .op-evidence {
-  color: #1e3546;
-}
-:root[data-theme="light"] .op-workspace :is(input, select, textarea) {
-  background: #ffffff;
-  color: #142736;
-  border-color: #b8cad4;
-}
-:root[data-theme="light"] .op-elements article,
-:root[data-theme="light"] .op-object-browser,
-:root[data-theme="light"] .op-object-inspector {
-  background: #f6f9fb;
-  border-color: #c7d6df;
-  color: #142736;
-}
-:root[data-theme="light"] .op-elements strong,
-:root[data-theme="light"] .op-object-heading h4,
-:root[data-theme="light"] .op-object-inspector h4 {
-  color: #142736;
-}
-:root[data-theme="light"] .op-elements small,
-:root[data-theme="light"] .op-object-heading p,
-:root[data-theme="light"] .op-object-inspector dt,
-:root[data-theme="light"] .op-object-names,
-:root[data-theme="light"] .op-object-inspector .wb-row > span,
-:root[data-theme="light"] .op-object-list small {
-  color: #334e61;
-}
-:root[data-theme="light"] .op-object-list button,
-:root[data-theme="light"] .op-object-ports button {
-  background: #ffffff;
-  border-color: #c7d6df;
-  color: #142736;
-}
 :root[data-theme="light"] .op-object-list button.selected {
   background: #e6f6f3;
   border-color: #0b6f66;
   box-shadow: inset 3px 0 #0b6f66;
-}
-:root[data-theme="light"] .op-object-inspector a,
-:root[data-theme="light"] .op-object-inspector details summary,
-:root[data-theme="light"] .op-editor summary,
-:root[data-theme="light"] .op-table summary,
-:root[data-theme="light"] .op-settings > summary,
-:root[data-theme="light"] .op-wavefront > summary,
-:root[data-theme="light"] .op-evidence > summary {
-  color: #095e56;
 }
 :root[data-theme="light"] .op-notice {
   background: #e7f6ef;
@@ -2195,8 +2050,8 @@
 
 /* (9) Collapsible action links (使用这一来源的计算, 可调用工具与计算范围, etc.) */
 :root[data-theme="light"] .study-usage {
-  background: #f6f9fb;
-  border-color: #c7d6df;
+  background: #f8f6ef;
+  border-color: #cfc7b9;
 }
 :root[data-theme="light"] .study-usage summary,
 :root[data-theme="light"] .study-state-value summary,
@@ -2216,30 +2071,30 @@
 :root[data-theme="light"] .study-search small,
 :root[data-theme="light"] .study-state-value caption,
 :root[data-theme="light"] .study-state-value tbody th {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .study-search th {
-  color: #142736;
+  color: #322f28;
   background: #eef4f6;
 }
 :root[data-theme="light"] .study-original-list li button,
 :root[data-theme="light"] .element-order button {
-  background: #ffffff;
-  border-color: #b8cad4;
-  color: #142736;
+  background: #fcfaf5;
+  border-color: #c1b8ab;
+  color: #322f28;
 }
 :root[data-theme="light"] .draft-review {
   background: #fff9ec;
   border-color: #d9a441;
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .draft-differences {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .bench-held-positions {
   background: #fff8e6;
   border-inline-start-color: #b45309;
-  color: #142736;
+  color: #322f28;
 }
 :root[data-theme="light"] .bench-held-positions bdi {
   color: #78350f;
@@ -2251,10 +2106,10 @@
 }
 :root[data-theme="light"] .bench-more-inputs,
 :root[data-theme="light"] .bench-live-study .study-model-assumptions {
-  color: #334e61;
+  color: #524f48;
 }
 :root[data-theme="light"] .bench-readings svg text {
-  fill: #142736;
+  fill: #322f28;
 }
 :root[data-theme="light"] .bench-readings svg rect {
   fill: #eef5f4;

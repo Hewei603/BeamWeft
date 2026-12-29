@@ -14,8 +14,14 @@ class AstigmaticPower(StrictInput):
 
 
 def axis_lens(p):
-    return {"transfer":{"matrix_t":[1,0,-p.tangential_dpt/1000,1],
-                        "matrix_s":[1,0,-p.sagittal_dpt/1000,1]}}
+    def matrix(power):
+        coefficient = -power / 1000
+        if power and not coefficient:
+            raise ValueError("非零屈光力换算到 mm⁻¹ 后无法分辨，请核对屈光力单位。")
+        return [1, 0, coefficient, 1]
+
+    return {"status": "completed", "transfer": {"matrix_t": matrix(p.tangential_dpt),
+                                                 "matrix_s": matrix(p.sagittal_dpt)}}
 
 
 class PrincipalAxes(StrictInput):
@@ -39,7 +45,7 @@ def principal_transmission(p):
     b = phase*cmath.rect(math.sqrt(p.second_transmission),delta)
     hh, vv, hv = a*c*c+b*s*s, a*s*s+b*c*c, (a-b)*c*s
     matrix = [[0,0,hh,hv],[0,0,hv,vv],[hh,hv,0,0],[hv,vv,0,0]]
-    return {"transfer":{"ports":list(_PORTS),"matrix":[[[z.real,z.imag] for z in row] for row in matrix]}}
+    return {"status": "completed", "transfer":{"ports":list(_PORTS),"matrix":[[[z.real,z.imag] for z in row] for row in matrix]}}
 
 
 STANDARD_DEVICES = (

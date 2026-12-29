@@ -1,20 +1,20 @@
 :root {
   color-scheme: dark;
-  --ui-bg: #070b0f;
-  --ui-surface: #0d141b;
-  --ui-panel: #111b24;
-  --ui-panel-elevated: #15212c;
-  --ui-inset: #091017;
-  --ui-control: #16232e;
-  --ui-control-hover: #1f3140;
-  --ui-border: rgba(186, 214, 224, 0.14);
-  --ui-border-strong: rgba(186, 214, 224, 0.24);
-  --ui-border-subtle: rgba(186, 214, 224, 0.08);
-  --ui-accent: #5eead4;
+  --ui-bg: #1c1c1c;
+  --ui-surface: #222222;
+  --ui-panel: #242424;
+  --ui-panel-elevated: #2c2c2c;
+  --ui-inset: #181818;
+  --ui-control: #303030;
+  --ui-control-hover: #3c3c3c;
+  --ui-border: rgba(233, 231, 225, 0.14);
+  --ui-border-strong: rgba(233, 231, 225, 0.24);
+  --ui-border-subtle: rgba(233, 231, 225, 0.08);
+  --ui-accent: #8cd5c1;
   --ui-champagne: #d8b98a;
-  --ui-text: #eaf2f5;
-  --ui-muted: #91a8b4;
-  --ui-link: #7ee5d5;
+  --ui-text: #eeeeec;
+  --ui-muted: #b6b6b2;
+  --ui-link: #9bdacb;
   --ui-primary: #12786e;
   --ui-primary-hover: #169185;
   --ui-focus: #7cf0de;
@@ -35,7 +35,7 @@
   --text-md: .9375rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
-  --shadow-glass: 0 12px 32px rgba(2, 6, 12, 0.55);
+  --shadow-glass: 0 12px 32px rgba(0, 0, 0, 0.26);
 }
 
 html.theme-switching *,
@@ -228,8 +228,8 @@ html.theme-switching *::after {
 }
 
 .btn:disabled {
-  background-color: #15212c;
-  border-color: rgba(186, 214, 224, 0.14);
+  background-color: #2c2c2c;
+  border-color: rgba(233, 231, 225, 0.14);
   color: #8ea5b4;
   cursor: not-allowed;
   opacity: .78;
@@ -365,9 +365,9 @@ html.theme-switching *::after {
   color: #dffef8 !important;
 }
 .source-power-toggle.is-on .source-power-dot {
-  background: #5eead4;
+  background: #8cd5c1;
   opacity: 1;
-  box-shadow: 0 0 8px #5eead4;
+  box-shadow: 0 0 8px #8cd5c1;
 }
 .case-title-editable {
   cursor: text;
@@ -1142,7 +1142,7 @@ select {
 
 .power-chart { width: 100%; max-width: 460px; height: auto; margin: 6px 0; }
 .power-chart .axis { stroke: rgba(148, 163, 184, 0.6); stroke-width: 1; }
-.power-chart .fit-line { stroke: #5eead4; stroke-width: 2.4; }
+.power-chart .fit-line { stroke: #8cd5c1; stroke-width: 2.4; }
 .power-chart .fit-flat { stroke: rgba(148, 163, 184, 0.7); stroke-width: 2; stroke-dasharray: 4 3; }
 .power-chart .threshold-mark { stroke: rgba(250, 204, 21, 0.8); stroke-width: 1.4; stroke-dasharray: 5 4; }
 .power-chart .chart-note { fill: rgba(226, 232, 240, 0.85); font-size: 11px; }

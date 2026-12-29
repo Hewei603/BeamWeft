@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.9
+
+- Improve material dispersion derivatives and pulse amplification near a steep saturation front. Keep temperature limits visible when reusing compressor outputs in receivers, searches, reassessments, tolerances and exports. Temperatures at or below absolute zero cannot be used for material calculations.
+- Restore valid thick coating stacks and measured-curve lookups at grazing incidence. Reject incompatible power and coating units on import. Keep peak and average power distinct across connected studies.
+- Protect project saves against conflicting writes and verify archived project contents before reuse. Keep local drafts and result views associated with their source revision.
+- Add per-request Agent permissions, check project changes against the user's instructions and reject repeated tool calls with reused IDs. Select **Inspect only** for read-only review. Run-only tasks can still produce saved calculation results.
+- Update the optical bench, SystemChain views, receiver diagnostics and report exports. Bundle Agent Toolkit 0.3.1 with the same engine and bound numerical worker threads by default in MCP.
+
 ## 1.9.2
 
 - Preserve explicit material overrides across forms, saved thermal models and target searches. Clearing an override restores the selected material preset.

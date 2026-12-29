@@ -6,6 +6,7 @@ import {API_BASE_URL} from '../api/client';
 import {localId} from '../api/localId';
 import {useUiText,useErrorText} from '../LanguageContext';
 import {emptyProject} from './benchGeometry';
+import {palettePrescription} from './benchPresets';
 import {bufferDraft,flushDraft,readDraft,draftStorageKey,equalValues} from './projectDraft';
 import CapabilityBrowser from './CapabilityBrowser';
 import {englishStudyTitle} from './studyEnglishLabels';
@@ -18,8 +19,8 @@ import {chainOpticalInputRoles} from './chainOpticalInputs';
 import ModeOverlap from './ModeOverlap';
 import {useMenuAction} from './menuCommands';
 import ChainDock from './ChainDock';
-import {ChainRunCards,PortReadings} from './ChainRunSummary.jsx';
-import {chainRunNotice} from './chainRunSummary';
+import {ChainRunCards,ChainStageMessage,PortReadings} from './ChainRunSummary.jsx';
+import {chainRunNotice,missingWaveform} from './chainRunSummary.js';
 import {formatQuantity,tidyNumbers} from './formatQuantity';
 import ExportHub from './ExportHub';
 import {formatStageMetrics} from './exportEngine';
@@ -27,6 +28,8 @@ import {chainExportSnapshot, exportableDiagram} from './exportSnapshot';
 import {elementRemoval,removeOptic} from './elementRemovalPlan.js';
 import SystemChainCanvas from './SystemChainCanvas';
 import SystemChainOpticalView from './SystemChainOpticalView';
+import ChainOscillator from './ChainOscillator.jsx';
+import {cavityChoices,mergeOscillator,oscillatorSpec,oscillatorType} from './chainOscillator.js';
 import {ChainJsonEditor,ChainLayoutEditor,ChainMetadata,ChainPhysicalLinks,ChainPlacementEditor,ChainPortReadback,ChainStudyEditor} from './SystemChainEditors';
 import './SystemChainWorkbench.css';
 
@@ -44,7 +47,7 @@ const stateText=(state,ui)=>ui(({completed:'已完成',partial:'部分完成',fa
 export default function SystemChainWorkbench({caseId,draftScope,active,requestedId,canvas,files=[],onOpenStudy,onSaved,documentActions,onSystemView}) {
   const ui=useUiText(),errorText=useErrorText();
   const [dockReq,setDockReq]=useState(null);
-  const openDock=key=>setDockReq(previous=>({key,seq:(previous?.seq||0)+1}));
+  const openDock=(key,receipt)=>setDockReq(previous=>({key,receipt,seq:(previous?.seq||0)+1}));
   const dock={request:dockReq,open:openDock};
   const [graph,setGraph]=useState(emptyGraph),[baseline,setBaseline]=useState(null),[head,setHead]=useState(null);
   const [list,setList]=useState([]),[catalog,setCatalog]=useState(null),[definitions,setDefinitions]=useState({}),[definitionErrors,setDefinitionErrors]=useState({});
@@ -53,7 +56,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const [selection,setSelection]=useState(null),[visited,setVisited]=useState([]),[method,setMethod]=useState('');
   const [drawing,setDrawing]=useState('optical');
   const [panel,setPanel]=useState(null);
-  const [preset,setPreset]=useState(''),[placementFailure,setPlacementFailure]=useState(null);
+  const [oscillator,setOscillator]=useState(null);
+  const [preset,setPreset]=useState(null),[placementFailure,setPlacementFailure]=useState(null);
   const [busy,setBusy]=useState(''),[error,setError]=useState(null),[notice,setNotice]=useState(null),[noticeTone,setNoticeTone]=useState(null);
   const [execution,setExecution]=useState(null);
   const run=execution?.receipt, runGraph=execution?.graph;
@@ -62,7 +66,11 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const [undo,setUndo]=useState([]),[redo,setRedo]=useState([]);
   const requestedRef=useRef(null),graphRef=useRef(graph),timer=useRef(null),loadSequence=useRef(0),stageRef=useRef(null),nudgeRef=useRef(null);
   const cacheKey=draftStorageKey(API_BASE_URL,caseId,draftScope,'system-chain');
-  const hasPending=Object.values(pendingFields).some(Boolean),dirty=baseline?!equalValues(graph,baseline):graph.nodes.length>0||Boolean(graph.title);
+  const positionEdit=pendingFields['optic-position'];
+  const otherPending=Object.entries(pendingFields).some(([key,value])=>key!=='optic-position'&&value);
+  const hasPending=Boolean(positionEdit)||otherPending,dirty=baseline?!equalValues(graph,baseline):graph.nodes.length>0||Boolean(graph.title);
+  const editingPosition=positionEdit && selection?.kind==='element' && positionEdit.node===selection.node &&
+    positionEdit.uid===selection.uid && positionEdit.path===selection.path;
   const issues=chainIssues(graph),selected=graph.nodes.find(node=>node.uid===selection?.node);
   const geometryPreview=useMemo(()=>chainOpticalGeometry(graph),[graph]);
   const selectedPosition=useMemo(()=>{
@@ -133,7 +141,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   }
   function updateNode(node){change({...graphRef.current,nodes:graphRef.current.nodes.map(old=>old.uid===node.uid?node:old)});}
   function applyPosition(control,target,coalesce=false){
-    if(busy||hasPending)return false;
+    if(busy||otherPending||(positionEdit&&!editingPosition))return false;
     if(target===control.value)return true;
     const before=graphRef.current,next=moveChainOptic(before,control,target);
     if(equalValues(before,next))return false;
@@ -157,6 +165,16 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     const sequence=++loadSequence.current;setBusy('read');setError(null);setNotice(null);setNoticeTone(null);setPendingOpen(null);
     try{const record=await chainsApi.read(caseId,id);if(sequence!==loadSequence.current)return;install(record,true);await getRun(record,sequence);}
     catch(cause){if(sequence===loadSequence.current)setError(cause);}finally{if(sequence===loadSequence.current)setBusy('');}
+  }
+  async function reloadResult(){
+    // The requested revision can change while this read is in flight.
+    const sequence=++loadSequence.current;
+    try{
+      const record=await chainsApi.read(caseId,head);
+      if(sequence!==loadSequence.current)return;
+      setError(null);setNotice(null);setNoticeTone(null);
+      await getRun(record,sequence);
+    }catch(cause){if(sequence===loadSequence.current)setError(cause);}
   }
   async function refreshList(){try{setList((await chainsApi.list(caseId)).items);}catch(cause){setError(cause);}}
   useEffect(()=>{
@@ -205,8 +223,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     timer.current=setTimeout(()=>{try{flushDraft(cacheKey);}catch{setStorageError(true);}},200);
   },[graph,baseline,head,rawFields,pendingFields,loaded,cacheKey]);
   useEffect(()=>{
-    onSystemView?.({chainId:head,title:graph.title,dirty,ready:loaded,hasSystem:graph.nodes.length>0});
-  },[onSystemView,head,graph.title,graph.nodes.length,dirty,loaded]);
+    onSystemView?.({chainId:head,title:graph.title,dirty:dirty||hasPending,ready:loaded,hasSystem:graph.nodes.length>0});
+  },[onSystemView,head,graph.title,graph.nodes.length,dirty,hasPending,loaded]);
   useEffect(()=>{
     const flush=()=>{clearTimeout(timer.current);if(cacheKey)try{flushDraft(cacheKey);}catch{setStorageError(true);}};
     window.addEventListener('pagehide',flush);return ()=>{flush();window.removeEventListener('pagehide',flush);loadSequence.current++;};
@@ -230,6 +248,10 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   }
   async function appendStage(type){
     if(!type||busy)return;
+    if(type===oscillatorType&&cavityChoices(graphRef.current).length){
+      setOscillator(graphRef.current);
+      return;
+    }
     setBusy('append');setError(null);
     try{
       const before=graphRef.current;
@@ -238,12 +260,31 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       change(chain);if(next)inspect({node:next.uid,kind:'stage'});
     }catch(cause){setError(cause);}finally{setBusy('');}
   }
+  async function applyOscillator(options){
+    const changed=()=>graphRef.current!==oscillator || hasPending;
+    const stale=ui('链路已变化，请关闭并重新选择振荡源。','The chain changed. Close and select the oscillator again.');
+    if(changed())throw Error(stale);
+    setBusy('append');setError(null);
+    try{
+      const spec=oscillatorSpec('osc_'+localId(),options);
+      const {chain}=await chainsApi.appendStage(caseId,null,oscillatorType,spec);
+      if(changed())throw Error(stale);
+      const result=mergeOscillator(oscillator,chain,options.target,ui,spec);
+      change(result.graph);
+      setOscillator(null);
+      inspect({node:result.thermal,kind:'stage'});
+      setPanel('properties');
+      setNotice(options.target?['振荡源已连接到原腔「'+options.target.label+'」。','Oscillator bound to '+options.target.label+'.']:
+        ['已添加独立腔，未与原腔配准。','Added an independent cavity without a registration link.']);
+    }finally{setBusy('');}
+  }
   function addLayout(fromCanvas){
     const project=fromCanvas?structuredClone(canvas.project):emptyProject(),uid='layout_'+localId().replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48);
     const label=fromCanvas?project.title:ui('新光路区段','New optical section');
     const node={uid,label,kind:'layout',project,metadata:{evidence:fromCanvas?ui(`复制当前光路${canvas.sourceId?' #'+canvas.sourceId:''}${canvas.dirty?' 的未保存草稿':''}；之后独立编辑。`,`Copied current layout${canvas.sourceId?' #'+canvas.sourceId:''}${canvas.dirty?' including its unsaved draft':''}; edited independently afterward.`):'',assumptions:''}};
     const before=graphRef.current;
-    change({...before,title:before.title||ui('未命名光路','Untitled optical layout'),nodes:[...before.nodes,node]});
+    const importedTitle=fromCanvas?project.title?.trim().slice(0,200):'';
+    change({...before,title:before.title||importedTitle||ui('未命名光路','Untitled optical layout'),nodes:[...before.nodes,node]});
     select({node:uid,kind:'source',path:'primary',uid:'primary'});
   }
   function startPlacement(){
@@ -251,12 +292,12 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
     const layout=selected?.kind==='layout'?selected:graph.nodes.find(node=>node.kind==='layout');
     if(!layout)addLayout(false);
     else if(layout!==selected)select({node:layout.uid,kind:'source',path:'primary',uid:'primary'});
-    setPreset('');setPlacementFailure(null);setDrawing('optical');setPanel('placement');
+    setPreset(null);setPlacementFailure(null);setDrawing('optical');setPanel('placement');
   }
   function placeOptic(target,positionMm){
     if(busy||hasPending||panel!=='placement'||!preset)return;
     const before=graphRef.current,node=before.nodes.find(item=>item.uid===target?.node);
-    const placed=placeChainOptic(before,node,target,catalog?.presets[preset],{positionMm});
+    const placed=placeChainOptic(before,node,target,preset.model,{positionMm});
     if(placed.reason){setPlacementFailure(placed.reason);return;}
     setPlacementFailure(null);updateNode({...node,project:placed.project});
     select(placed.selection);setPanel('properties');
@@ -278,6 +319,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   async function save(execute=false,requireSuccess=false){
     if(requireSuccess)checkFileInputs();
     if(busy||hasPending||issues.length)return;setBusy(execute?'run':'save');setError(null);setNotice(null);setNoticeTone(null);
+    loadSequence.current++;
     let savedId=head,savedGraph=baseline;
     try{
       if(dirty||!head){
@@ -291,7 +333,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         const receipt=await chainsApi.run(caseId,savedId);
         const confirmed=await chainsApi.readRun(caseId,savedId,receipt.id);
         setExecution({receipt:confirmed,graph:savedGraph});setPorts(Object.fromEntries(confirmed.nodes.map(node=>[node.uid,{outputs:node.outputs||{},chainId:savedId}])));
-        const outcome=chainRunNotice(confirmed);
+        const outcome=chainRunNotice(confirmed,receipt);
         setNotice(outcome.notice);setNoticeTone(outcome.tone);
         if(outcome.tone!=='completed')openDock('results');
         onSaved?.();
@@ -303,10 +345,12 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   }
   useImperativeHandle(documentActions,()=>({
     checkFileInputs,
-    async agentBasis(){
+    async agentBasis(confirmSave){
       checkFileInputs();
       if(!graph.nodes.length)return null;
-      return dirty||!head ? await save(false,true) : head;
+      if(!dirty && head)return head;
+      if(!confirmSave())return false;
+      return await save(false,true);
     },
     async prepare(){
       checkFileInputs();
@@ -375,7 +419,9 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         <header><h3>{panel==='placement'?ui('添加元件','Add optic'):ui('属性','Properties')}</h3>
           <button type="button" aria-label={ui('关闭面板','Close panel')} title="Esc" onClick={()=>setPanel(null)}>×</button></header>
         {panel==='placement'&&selected?.kind==='layout'&&<ChainPlacementEditor node={selected} selection={selection}
-          catalog={catalog} disabled={Boolean(busy)||hasPending} preset={preset} onPreset={value=>{setPreset(value);setPlacementFailure(null);}}
+          catalog={catalog} disabled={Boolean(busy)||hasPending} preset={preset} onPreset={item=>{
+            setPreset({id:item.id,model:palettePrescription(item,catalog.presets)});setPlacementFailure(null);
+          }}
           onPlace={placeOptic} failure={placementFailure}/>}
         <div className="chain-inspector" hidden={panel!=='properties'} aria-label={ui('所选阶段参数','Selected stage parameters')}>
       {!selected&&<p>{ui('从画布选择一个光学元件。','Select an optic on the canvas.')}</p>}
@@ -389,7 +435,11 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             caseId={caseId} draft={node.project} revision={comparisonRevision} dirty={!comparisonRevision} plane={selectedComparison.plane}
             paths={selectedComparison.paths} disabled={Boolean(busy)} onOpenStudy={onOpenStudy} canvasReadout/>}
           <ChainLayoutEditor node={node} selection={selection?.node===node.uid?selection:{kind:'stage'}} onSelect={select} catalog={catalog} disabled={Boolean(busy)}
-            position={node.uid===selected?.uid&&selectedPosition?{...selectedPosition,disabled:hasPending}:null} onMove={applyPosition}
+            position={node.uid===selected?.uid&&selectedPosition?{
+              ...selectedPosition,disabled:otherPending||Boolean(positionEdit&&!editingPosition),
+              draft:editingPosition?positionEdit.text:null,
+              setDraft:text=>pending('optic-position',text===null?null:{...selection,text}),
+            }:null} onMove={applyPosition}
             conditionalPaths={inputRoles.get(node.uid)} rawFields={rawFields} setRawFields={setRawFields} onChange={project=>updateNode({...node,project})} onPending={value=>pending(node.uid+':layout-json',value)}/>
           {sectionRevisions.get(node.uid)&&
             <Link className="chain-section-analysis" to={`/cases/${caseId}?model_revision=${sectionRevisions.get(node.uid)}`}>
@@ -420,21 +470,25 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       </aside>;
   const snapshot=chainExportSnapshot({graph,head,dirty,pending:hasPending,run},ui);
   const runStale=Boolean(run&&!snapshot.run);
-  const dockTabs=[
-    {key:'results',
-      label:runStale?ui('上次仿真结果','Previous simulation results'):ui('仿真结果','Simulation results'),
-      badge:busy==='run'?ui('计算中','Running'):run?stateText(run.status,ui):null,
-      tone:busy==='run'?'running':run?.status,
+  const resultsTab=(run,runGraph)=>({
+      key:'results',
+      label:run?.preview?ui('实时预演','Live preview'):runStale?ui('上次仿真结果','Previous simulation results'):ui('仿真结果','Simulation results'),
+      badge:busy==='run'||run?.pending?ui('计算中','Running'):run?.error?ui('未完成','Unavailable'):run?stateText(run.status,ui):null,
+      tone:busy==='run'||run?.pending?'running':run?.status,
       content:<div className="chain-execution" aria-label={ui('全链路执行回执','System execution receipt')}>
-        {run?<>
+        {run?.pending?<p role="status">{ui('正在自动复算当前光路…','Updating the current optical layout…')}</p>:
+        run?.error?<p role="alert">{errorText(run.error)}</p>:
+        run?<>
           <div className="chain-execution-meta">
+            {run.preview?<span>{ui('当前光路 · 临时计算，未写入历史版本','Current layout · Preview only, not added to history')} · <strong>{stateText(run.status,ui)}</strong></span>:<>
             <span>{ui('系统版本','System revision')} #{run.chain_id} · {ui('执行记录','Execution record')} #{run.id} · <strong>{stateText(run.status,ui)}</strong></span>
             {busy==='run'?<span className="chain-notice inline">{ui('当前显示上一次完成的结果。','Showing the previous completed result.')}</span>:
               runStale&&<span className="chain-notice inline">{ui('这些结果对应已保存版本。当前改动待复算。','These results belong to the saved revision. Current edits are awaiting a run.')}</span>}
+            </>}
           </div>
           <ChainRunCards run={run} graph={runGraph} onOpenStudy={onOpenStudy}/>
           <div className="chain-run-nodes">
-            {run.nodes.map(receipt=><article key={receipt.uid} className={'chain-run-node '+receipt.status}>
+            {run.nodes.map(receipt=><article key={receipt.uid} className={'chain-run-node '+receipt.status} data-chain-receipt={'node-'+receipt.uid} tabIndex={-1}>
               <header className="chain-run-node-head">
                 <h4>{tidyNumbers(runGraph?.nodes.find(node=>node.uid===receipt.uid)?.label||receipt.uid)} · <span>{stateText(receipt.status,ui)}</span></h4>
                 <div className="chain-run-node-links">
@@ -442,8 +496,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
                   {receipt.revision_id&&<Link className="chain-link-button" to={`/cases/${caseId}?model_revision=${receipt.revision_id}`}>{ui('打开该光路保存版本','Open saved optical section')} #{receipt.revision_id} ↗</Link>}
                 </div>
               </header>
-              {receipt.message&&<p role={receipt.status==='failed'?'alert':undefined}>{errorText(receipt.message)}</p>}
-              {receipt.message && /waveform/i.test(String(receipt.message)) && (
+              {receipt.message&&<ChainStageMessage message={receipt.message} alert={receipt.status==='failed'}/>}
+              {missingWaveform(receipt.message) && (
                 <p className="chain-notice subtle">{ui('提示：纯近轴 ABCD 自由光路段不产生时域脉冲/功率波形。若需驱动 MOPA 放大或非线性频率转换级，请先通过「＋ 添加功能级 → 振荡源」建立光源功率/脉冲输出，或在本级输入中手动填写脉冲波形参数。','Tip: Passive ABCD optical sections do not emit a temporal/power waveform. Add an Oscillator stage (CW/Q-switched) upstream or specify input pulse waveform parameters to drive MOPA or nonlinear stages.')}</p>
               )}
               {receipt.summary&&<p className="chain-run-summary">{tidyNumbers(receipt.summary)}</p>}
@@ -454,7 +508,9 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             </article>)}
           </div>
         </>:<p className="field-note">{ui('尚未读取执行回执。保存并执行后，每个阶段会显示真实求解记录、可用输出和阻断原因。','No execution receipt loaded. After saving and executing, each stage shows its solver record, available outputs and any blocking issue.')}</p>}
-      </div>},
+      </div>});
+  const dockTabs=[
+    resultsTab(run,runGraph),
     {key:'settings',
       label:ui('阶段与接线','Stages & wiring'),
       badge:graph.nodes.length||null,
@@ -493,6 +549,9 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
       </div>},
   ];
   return <section className="system-chain-workbench" aria-label={ui('全链路系统工作台','System chain workbench')} onKeyDown={onWorkbenchKey}>
+    {active&&oscillator&&<ChainOscillator caseId={caseId} graph={oscillator} selected={selected} busy={Boolean(busy)}
+      onCancel={()=>setOscillator(null)} onApply={applyOscillator}
+      onInspect={node=>{setOscillator(null);inspect({node:node.uid,kind:'stage'});setPanel('properties');}}/>}
     {pendingOpen && <div className="chain-notice" role="alert"><p>{ui(`当前有未保存输入。打开系统 #${pendingOpen} 会替换当前草稿；可先导出副本。`,`There are unsaved inputs. Opening system #${pendingOpen} will replace this draft; export a copy first if needed.`)}</p>
       <div className="chain-notice-actions">
         <button type="button" onClick={()=>downloadJSON('system-chain-draft.json',{graph,rawFields,pendingFields})}>{ui('导出当前草稿','Export current draft')}</button>
@@ -518,7 +577,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         <button type="button" title={ui('重做 (Ctrl+Shift+Z)','Redo (Ctrl+Shift+Z)')} disabled={Boolean(busy)||!redo.length||hasPending} onClick={redoGraph}>{ui('重做','Redo')}</button>
         <button type="button" aria-expanded={panel==='properties'} disabled={!selected} onClick={()=>setPanel(previous=>previous==='properties'?null:'properties')}>{ui('属性','Properties')}</button>
         {nextComparison&&<button type="button" onClick={()=>{setDrawing('optical');select({node:nextComparison.node.uid,kind:'plane',path:'primary',uid:nextComparison.plane.uid});setPanel('properties');}}>{ui('模式匹配','Mode matching')}</button>}
-        <button type="button" aria-pressed={drawing==='calculation'} onClick={()=>setDrawing(d=>d==='calculation'?'optical':'calculation')}>{drawing==='calculation'?ui('光路图','Optical layout'):ui('计算接线','Calculation connections')}</button>
+        <button type="button" onClick={()=>setDrawing(d=>d==='calculation'?'optical':'calculation')}>{drawing==='calculation'?ui('返回光路图','Return to optical path'):ui('计算接线','Calculation connections')}</button>
       </div>
       <div className="chain-toolbar-group chain-toolbar-end">
         <ExportHub
@@ -534,7 +593,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
               { label: ui('阶段总数', 'Stages'), value: String(graph.nodes.length) },
               { label: ui('执行状态', 'Run status'), value: snapshot.run ? stateText(snapshot.run.status, ui) : ui('无匹配结果', 'No matching run') },
               ...snapshot.receivers.map(r => ({
-                label: `${r.wavelengthNm ? Number(r.wavelengthNm.toPrecision(6)) + ' nm ' : ''}${ui('接收输出', 'Receiver')}`,
+                label: `${r.wavelengthNm ? Number(r.wavelengthNm.toPrecision(6)) + ' nm ' : ''}${ui('接收输出', 'Receiver')} · ${r.label}${r.warnings.length ? ui(' ⚠ 见阶段限制', ' ⚠ See stage limits') : ''}`,
                 value: [formatQuantity(r.energyJ, 'J'), Number.isFinite(r.averagePowerW) ? formatQuantity(r.averagePowerW, 'W') : null, Number.isFinite(r.pulseWidthS) ? formatQuantity(r.pulseWidthS, 's') : null].filter(Boolean).join(' · '),
               })),
             ];
@@ -542,6 +601,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
               label: graph.nodes.find(n => n.uid === rn.uid)?.label || rn.uid,
               status: stateText(rn.status, ui),
               summary: tidyNumbers(rn.summary || ''),
+              warnings: snapshot.warnings.get(rn.uid),
+              message: rn.message,
               metrics: formatStageMetrics(rn.outputs),
             }));
             return {
@@ -558,13 +619,16 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         <button type="button" className="btn btn-primary chain-run-button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save(true)}>{busy==='run'?ui('全链路执行中…','Executing system…'):ui('保存并执行全链路','Save and execute system')}</button>
       </div>
     </div>
-    {(busy||notice||storageError||hasPending) && <div className="chain-feedback" data-tone={noticeTone || undefined} role={noticeTone === 'failed' ? 'alert' : 'status'}>
+    {(busy||notice||storageError||hasPending) && <div className="chain-feedback" data-tone={!busy ? noticeTone || undefined : undefined} role={!busy && noticeTone === 'failed' ? 'alert' : 'status'}>
       {busy&&<p>{busy==='run'?ui('正在逐段求解全链路物理引擎…','Running full-chain physics solvers…'):ui('正在读取或保存…','Loading or saving…')}</p>}
-      {notice&&<p>{ui(...notice)}</p>}{hasPending&&<p>{ui('有未应用或无效的文本输入；请在对应阶段修正、应用或撤回后保存。','Some text edits are invalid or unapplied. Correct, apply or discard them in their stage before saving.')}</p>}
+      {notice&&!busy&&!hasPending&&<p>{ui(...notice)}</p>}{otherPending&&<p>{ui('有未应用或无效的文本输入；请在对应阶段修正、应用或撤回后保存。','Some text edits are invalid or unapplied. Correct, apply or discard them in their stage before saving.')}</p>}
+      {positionEdit&&<p>{ui('元件位置尚未应用，计算仍对应原位置。','Position edit pending. The calculation still uses the previous position.')}
+        <button type="button" onClick={()=>inspect({kind:'element',node:positionEdit.node,path:positionEdit.path,uid:positionEdit.uid})}>{ui('返回位置输入','Review position')}</button>
+        <button type="button" onClick={()=>pending('optic-position',null)}>{ui('撤回位置修改','Discard position edit')}</button></p>}
       {storageError&&<p>{ui('浏览器草稿未能持久保存，请保留导出副本。','Browser draft persistence failed. Keep an exported copy.')}</p>}
     </div>}
     {error && <p className="error" role="alert">{errorText(error)} <button type="button" disabled={Boolean(busy)} onClick={()=>{
-      if(head){chainsApi.read(caseId,head).then(record=>getRun(record,loadSequence.current)).catch(setError);}else{
+      if(head){reloadResult();}else{
         setError(null);refreshList();workbenchApi.getProject(caseId,null,true).then(record=>setCatalog(record.element_catalog)).catch(setError);retry(n=>n+1);
       }
     }}>{ui('重新读取','Reload')}</button></p>}
@@ -621,7 +685,7 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
         run={run?.chain_id===head?run:null} previousRun={run?.chain_id!==head?run:null} runGraph={runGraph}
         selection={selection} onSelect={inspect} onDragSelect={select} reloadKey={attempt} editingDisabled={!loaded||Boolean(busy)||hasPending}
         panelOpen={Boolean(panel)} draftPending={hasPending} running={busy==='run'}
-        dockTabs={dockTabs} dock={dock} nudgeable={nudgeable} focusRange={focusRange}
+        dockTabs={dockTabs} resultsTab={resultsTab} dock={dock} nudgeable={nudgeable} focusRange={focusRange}
         onPlace={panel==='placement'&&preset?placeOptic:undefined} onCancelPlacement={()=>setPanel(null)}
         onEdit={(before,next)=>{if(graphRef.current===before)change(next);}}>
         {inspector}

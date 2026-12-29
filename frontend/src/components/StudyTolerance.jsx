@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {useErrorText,useUiText} from '../LanguageContext';
 import {chineseStudyText,studySpecText} from './studyTerms';
@@ -136,6 +137,10 @@ function WindowResult({data,report,fields,axisFields,selection,onOpen,onRefine,o
     onAsk(subject+'\n'+address+'\n',{artifact_ids:[report.id]});
   }
   return <section aria-label={ui('已采样的装调余量','Sampled adjustment margins')} className="tolerance-result">
+    {!!data.scope_warnings?.length && <details className="study-note">
+      <summary>{ui('部分采样点为试算，余量仅供估算。查看适用条件', 'Margins include estimated samples. View model limits')}</summary>
+      {data.scope_warnings.map(note=><p key={note}>{note}</p>)}
+    </details>}
     <Limits limits={data.limits}/>
     {selection.scope==='slice' && fixed.length>0 && <small>{ui('其余参数固定在 ','Other parameters are fixed at ')}{fixed.join(ui('，',', '))}.</small>}
     <p>{ui('名义点','Nominal point')} <strong>{numberText(point.position,field.unit)}</strong> · {ui(...stateNames[point.state])}{ui(`。本次核对 ${data.sample_count} 个采样位置。`,`. ${data.sample_count} positions checked.`)}</p>
@@ -146,7 +151,7 @@ function WindowResult({data,report,fields,axisFields,selection,onOpen,onRefine,o
         <Side key={side} window={data} {...{side,name,field,report,fields,selection,onOpen,onRefine,busy}}/>)}
     </div>:<p>{ui('从符合限值的名义点出发，才能查看两侧的装调余量。','Select a nominal point that satisfies the limits to view margins on both sides.')}</p>}
     <small>{ui('结论覆盖本次采样的位置和工况。相邻两点之间仍可能超限。','Acceptance applies to sampled positions and conditions. Values between samples can exceed limits.')}</small>
-    {onAsk && <button type="button" className="bench-text-btn" onClick={ask}>{ui('引用当前装调余量问 Agent','Ask Agent about these adjustment margins')}</button>}
+    {onAsk && <button type="button" className="bench-text-btn" onClick={ask}>{ui(`引用当前装调余量问 ${assistantName}`,`Ask ${assistantName} about these adjustment margins`)}</button>}
   </section>;
 }
 

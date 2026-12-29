@@ -1,5 +1,5 @@
 import React, {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {isBuiltInProvider, providerLabel, sameProvider} from '../brand';
+import {assistantName, isBuiltInProvider, providerLabel, sameProvider} from '../brand';
 import {workbenchApi} from '../api/workbench';
 import {API_BASE_URL} from '../api/client';
 import {localId} from '../api/localId';
@@ -1086,7 +1086,7 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
         onClick={()=>run({}, {}, successor, record.id).catch(cause=>setError(cause))}>
         {ui('用 v'+successor.version+' 重算原输入','Recalculate original inputs with v'+successor.version)}</button>}{readableBindings && installed &&
         <button type="button" disabled={busy} className="btn btn-secondary" onClick={()=>editRecordedInputs()}>{ui('用这些输入再算','Calculate again with these inputs')}</button>}
-      <button type="button" className="btn btn-secondary" onClick={()=>onAsk('关于「'+record.definition.title+'」计算记录 #'+record.id+'，',{artifact_ids:[record.id]})}>{ui('引用这次计算问 Agent','Ask Agent about this calculation')}</button></div>
+      <button type="button" className="btn btn-secondary" onClick={()=>onAsk('关于「'+record.definition.title+'」计算记录 #'+record.id+'，',{artifact_ids:[record.id]})}>{ui(`引用这次计算问 ${assistantName}`,`Ask ${assistantName} about this calculation`)}</button></div>
     </article>}
   </section>;
 }

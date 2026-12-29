@@ -14,6 +14,7 @@ Tools:
 - :func:`run_coating_tmm`    — re-export of :func:`coating_tool.evaluate_coating`.
 """
 from __future__ import annotations
+from fractions import Fraction
 import math
 import numpy as np
 
@@ -88,6 +89,16 @@ def _cavity_elements(l_mm: float, r2_mm: float, r1_mm: float, crystal: dict | No
     return round_trip, fwd
 
 
+def _cold_mode(l_mm, r1_mm, r2_mm, crystal):
+    length = Fraction(str(l_mm))
+    if crystal:
+        thickness = Fraction(str(crystal["thickness_mm"]))
+        length += thickness / Fraction(str(crystal["n"])) - thickness
+    first = None if r1_mm >= _FLAT_ROC_MM else r1_mm
+    second = None if r2_mm >= _FLAT_ROC_MM else r2_mm
+    return B.two_mirror_mode(first, second, length)
+
+
 def beam_envelope(
     l_mm: float,
     r1_mm: float,
@@ -118,13 +129,9 @@ def beam_envelope(
     two-mirror cavity gives an extrapolated waist outside the physical path.
     Older archived envelopes can contain a null waist without this distinction.
     """
-    round_trip, fwd = _cavity_elements(l_mm, r2_mm, r1_mm, crystal)
-    matrix = B.system_matrix(round_trip)
-    q = B.cavity_mode_q(matrix)
+    _, fwd = _cavity_elements(l_mm, r2_mm, r1_mm, crystal)
+    _, q = _cold_mode(l_mm, r1_mm, r2_mm, crystal)
     if q is None:
-        if B.stability(matrix)["stable"]:
-            return {"points": [], "waist": None, "waist_location": "unresolved",
-                    "note": "往返矩阵在数值退化附近，本次未能确定自洽基模包络。"}
         return {"points": [], "waist": None, "waist_location": "no_confined_mode",
                 "note": "该腔长不稳定或处于临界条件，无法确定受限基模包络。"}
 
@@ -188,15 +195,13 @@ def beam_envelope(
 
 def _analyze_length(l_mm: float, r1_mm: float, r2_mm: float, wavelength_nm: float, crystal: dict | None) -> dict:
     """Full mode analysis of one cavity geometry.  Raises ValueError on bad geometry."""
-    round_trip, fwd = _cavity_elements(l_mm, r2_mm, r1_mm, crystal)
-    m_rt = B.system_matrix(round_trip)
-    st = B.stability(m_rt)
+    _, fwd = _cavity_elements(l_mm, r2_mm, r1_mm, crystal)
+    product, q1 = _cold_mode(l_mm, r1_mm, r2_mm, crystal)
     out: dict[str, Any] = {
         "length_mm": float(l_mm),
-        "stability_m": round(st["m"], 6),
-        "stable": st["stable"],
+        "stability_m": round(float(2 * product - 1), 6),
+        "stable": q1 is not None,
     }
-    q1 = B.cavity_mode_q(m_rt)
     if q1 is None:
         return out
     out["w_on_mirror1_mm"] = round(B.w_from_q(q1, wavelength_nm), 5)
@@ -427,7 +432,7 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
     pm_type = str(config.get("pm_type") or config.get("shg_pm_type") or "I").upper()
 
     from .materials import load_materials
-    from .crystal_orientation import crystal_temperature_evidence, nonlinear_family, phase_matched_coefficients
+    from .crystal_orientation import NoPhaseMatch, crystal_temperature_evidence, nonlinear_family, phase_matched_coefficients
     from scipy.optimize import brentq
     crystal = nonlinear_family(crystal)
     families = load_materials()["_meta"]["nonlinear_crystals"]
@@ -447,20 +452,27 @@ def run_phase_match(config: dict[str, Any]) -> dict[str, Any]:
                 solution = phase_matched_coefficients(crystal,lambda1,lambda2,temperature,pm_type,cut,
                     angle_deg=config.get("angle_deg"),phi_deg=config.get("phi_deg"),tensor=config.get("tensor"),poling_period_um=period,dataset=dataset)
             except ValueError as exc:
+                warnings.extend(exc.warnings if isinstance(exc, NoPhaseMatch) else [str(exc)])
                 found.append({"plane":cut,"theta_deg":None,"phi_deg":None,"notes":str(exc)})
                 continue
+            # A supplied cut or grating period evaluates that configuration.
+            # Only a root (residual in rad/mm) qualifies for the matched port.
+            solution["phase_matched"] = bool(abs(solution["phase_mismatch_per_mm"]) <= 1e-9)
             solution.update(lambda1_nm=lambda1,lambda2_nm=lambda2 or lambda1,lambda3_nm=solution["sum_nm"],
                             process="SFG" if lambda2 else "SHG",type=pm_type)
             warnings.extend(solution["warnings"])
             found.append(solution)
-        matched = [r for r in found if r["theta_deg"] is not None]
-        output = {"status":"partial" if evidence["warnings"] else "completed",
+        evaluated = [r for r in found if r["theta_deg"] is not None]
+        matched = [r for r in evaluated if r["phase_matched"]]
+        if evaluated and not matched:
+            warnings.append("指定切角或极化周期仍有相位失配。调谐曲线仅供诊断，不能视为相位匹配解。")
+        output = {"status":"partial" if warnings else "completed",
                   "temperature_evidence":evidence,"tool":"phase_match","solutions":found,"matched":len(matched),
                   "warnings":list(dict.fromkeys(warnings)),
                   "disclaimer":"切角使用所列色散数据集，订购前可对照厂商的轴系与参考温度。",
                   "summary":f"{crystal.upper()} {pm_type} 类在所选主平面找到 {len(matched)} 个解。"}
-        if matched:
-            best=max(matched,key=lambda r:abs(r["d_eff_pm_per_v"]))
+        if evaluated:
+            best=max(matched or evaluated,key=lambda r:abs(r["d_eff_pm_per_v"]))
             def delta(angle,temp):
                 return phase_matched_coefficients(crystal,lambda1,lambda2,temp,pm_type,best["plane"],
                     angle_deg=angle,phi_deg=best["phi_deg"],assignment=best["assignment"],tensor=config.get("tensor"),

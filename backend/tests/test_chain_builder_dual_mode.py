@@ -27,6 +27,21 @@ def test_stage_compilation_roundtrips_and_advertises_ports_before_any_run():
         "components":[{"model":{"kind":"coupler"}},{"model":{"kind":"reflector"}}]})
 
 
+def test_auto_stage_ids_skip_existing_layouts_and_study_namespaces():
+    stages = [{"type": OSC, "uid": "stage02"}, {"type": DETECT, "uid": "stage04"},
+              {"type": DETECT}, {"type": DETECT}]
+    graph = compile_laser_chain({"stages": stages[:2]})
+    for stage in stages[2:]:
+        graph = append_chain_stage(graph, stage)
+    assert graph == compile_laser_chain({"stages": stages})
+    assert [n.uid for n in graph.nodes if n.kind == "layout"] == ["stage02", "stage04", "stage03", "stage05"]
+    edited = graph.model_dump(mode="json", by_alias=True)
+    edited["nodes"].append({"kind": "study", "uid": "stage06-source", "label": "独立光源",
+                            "method": "continuous_power_waveform", "inputs": {"power_w": 1}})
+    extended = append_chain_stage(edited, {"type": DETECT})
+    assert [n.uid for n in extended.nodes] == [n["uid"] for n in edited["nodes"]] + ["stage07", "stage07-receiver"]
+
+
 def test_draft_promotes_without_losing_parts_or_creating_empty_paths(client):
     case_id = client.post("/api/cases",json={"title":"草稿级联"}).json()["id"]
     root = f"/api/cases/{case_id}"

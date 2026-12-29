@@ -10,6 +10,8 @@ const STYLE_PROPS = [
 ];
 
 function csvCell(value) {
+  // Finite numeric prescriptions are data. Keep the spreadsheet guard for text.
+  if (Number.isFinite(value)) return String(value);
   const raw = value == null ? '' : String(value);
   const safe = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
   return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
@@ -296,8 +298,14 @@ export function exportEngineeringReportHtml({
       ).map(h => `<th>${h}</th>`).join('')
     }</tr></thead><tbody>${bomRows.map(r => `<tr><td>${escapeHtml(r.stage)}</td><td>${escapeHtml(r.index)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.kind)}</td><td>${escapeHtml(r.z_start_mm)}</td><td>${escapeHtml(r.length_mm)}</td><td>${escapeHtml(r.radius_mm)}</td><td>${escapeHtml(r.focal_mm)}</td><td>${escapeHtml(r.n)}</td><td>${escapeHtml(r.aoi_deg)}</td><td>${escapeHtml(r.w_t_um)}</td><td>${escapeHtml(r.w_s_um)}</td></tr>`).join('')}</tbody></table></section>`
     : '';
+  function stageNotes(stage) {
+    const warnings = Array.isArray(stage.warnings) ? stage.warnings : [];
+    return [stage.message, ...warnings]
+      .filter(note => typeof note === 'string' && note.trim())
+      .map(note => `<p class="stage-note">⚠ ${escapeHtml(note)}</p>`).join('');
+  }
   const receiptsHtml = stageReceipts.length
-    ? `<section><h2>${zh ? '逐阶段仿真回执与关键读数' : 'Stage Execution Receipts & Readings'}</h2>${stageReceipts.map(st => `<article class="stage-card"><header><strong>${escapeHtml(st.label)}</strong><span class="pill">${escapeHtml(st.status)}</span></header>${st.summary ? `<p>${escapeHtml(st.summary)}</p>` : ''}${st.metrics?.length ? `<dl class="stage-dl">${st.metrics.map(m => `<div><dt>${escapeHtml(m.label)}</dt><dd>${escapeHtml(m.value)}</dd></div>`).join('')}</dl>` : ''}</article>`).join('')}</section>`
+    ? `<section><h2>${zh ? '逐阶段仿真回执与关键读数' : 'Stage Execution Receipts & Readings'}</h2>${stageReceipts.map(st => `<article class="stage-card"><header><strong>${escapeHtml(st.label)}</strong><span class="pill">${escapeHtml(st.status)}</span></header>${stageNotes(st)}${st.summary ? `<p>${escapeHtml(st.summary)}</p>` : ''}${st.metrics?.length ? `<dl class="stage-dl">${st.metrics.map(m => `<div><dt>${escapeHtml(m.label)}</dt><dd>${escapeHtml(m.value)}</dd></div>`).join('')}</dl>` : ''}</article>`).join('')}</section>`
     : '';
 
   const html = `<!doctype html>
@@ -316,6 +324,7 @@ export function exportEngineeringReportHtml({
   .print-btn { padding: 7px 14px; border: 1px solid #0f766e; border-radius: 6px; background: #0f766e; color: #fff; font: 600 12px/1.2 inherit; cursor: pointer; }
   .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
   .kpi { border: 1px solid #cbd5e1; border-top: 3px solid #0f766e; border-radius: 7px; padding: 10px 12px; background: #f8fafc; }
+  .stage-note { color: #854600; font-weight: 600; overflow-wrap: anywhere; }
   .kpi-label { display: block; font-size: 11px; color: #475569; }
   .kpi strong { font-size: 16px; color: #0f172a; font-variant-numeric: tabular-nums; }
   .diagram-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 22px; background: #fff; break-inside: avoid; }

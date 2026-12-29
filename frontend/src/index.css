@@ -11,8 +11,8 @@ body {
   font-family: 'Inter', 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #0e181f;
-  color: #e7eef1;
+  background-color: var(--ui-bg, #1c1c1c);
+  color: var(--ui-text, #eeeeec);
 }
 
 code {

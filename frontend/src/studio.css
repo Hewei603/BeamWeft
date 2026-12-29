@@ -1,0 +1,142 @@
+/* The lab has a neutral shell. Reserve colour for traces, actions and evidence. */
+:root[data-theme] {accent-color:var(--ui-primary);scrollbar-color:var(--ui-border-strong) transparent;}
+:root[data-theme] .app,
+:root[data-theme] .app .navbar {background:var(--ui-bg);color:var(--ui-text);box-shadow:none;}
+:root[data-theme] .app .navbar {border-color:var(--ui-border-subtle);}
+.app .navbar .app-menu-panel {background:var(--ui-panel-elevated);backdrop-filter:none;}
+.app .navbar .app-menu-heading {font-weight:500;}
+.app .navbar :is(.app-menu-theme,.app-menu-lang,.provider-pill-neutral) {background:transparent;box-shadow:none;color:var(--ui-muted);border-color:transparent;}
+.app .navbar .provider-pill-label {color:var(--ui-muted);}
+.app .navbar :is(.app-menu-theme,.app-menu-lang,.app-menu-heading,.provider-pill-neutral):hover {background:var(--ui-control);color:var(--ui-text);}
+:root[data-theme] .app :is(.btn-primary,.home-create):not(:disabled) {background:var(--ui-primary);color:#fcfaf5;box-shadow:none;border-color:transparent;}
+:root[data-theme] .app :is(.btn-primary,.home-create):hover:not(:disabled) {background:var(--ui-primary-hover);}
+:root[data-theme] .home-page :is(.home-recent-item,.home-model-settings) {background:var(--ui-surface);box-shadow:none;border-color:var(--ui-border-subtle);}
+:root[data-theme] .home-page .home-recent-item:hover {background:var(--ui-panel-elevated);transform:none;border-color:var(--ui-border-strong);}
+:root[data-theme] .app .home-cover {background:transparent;}
+:root[data-theme] .app .case-project-bar {padding-block:.5rem;border-bottom:0;margin-bottom:0;}
+.app .case-project-name h1 {font-size:clamp(.97rem,1.15vw,1.16rem);font-weight:600;}
+.app .case-project-name :is(.project-file-location,.case-document-context) {color:var(--ui-muted);}
+:root[data-theme] .app .wb-primary-actions {background:transparent;border:0;gap:3px;}
+:root[data-theme] .wb-primary-actions .wb-seg {box-shadow:none; border:0; font-weight:500; background:transparent; color:var(--ui-muted); min-height:31px;}
+:root[data-theme] .wb-primary-actions .wb-seg:is(.active,:hover,[aria-pressed=true]) {color:var(--ui-text);background:var(--ui-control);}
+:root[data-theme] .app .wb-seg-agent {color:var(--ui-text);background:var(--ui-control);}
+:root[data-theme] .app .wb-seg-agent span {color:var(--ui-accent);}
+:root[data-theme] .app .wb-seg-agent[aria-pressed=true] {background:color-mix(in srgb,var(--ui-accent) 14%,var(--ui-surface));color:var(--ui-accent);}
+:root[data-theme] .app .case-file-save.btn {background:var(--ui-control);color:var(--ui-text);border:0;box-shadow:none;}
+:root[data-theme] .app .optical-bench {border-color:var(--ui-border-subtle);border-radius:14px;background:var(--ui-bg);box-shadow:none;}
+:root[data-theme] .optical-bench .bench-toolbar {background:var(--ui-surface);border-color:var(--ui-border-subtle);}
+:root[data-theme] .app .optical-bench .bench-diagram {background:var(--ui-bg);}
+.app .bench-toolbar .bench-heading {gap:10px;}
+.app .optical-bench .bench-head {gap:8px;padding:8px 12px;justify-content:flex-start;}
+.app .bench-toolbar .bench-actions {gap:3px;margin-inline-start:auto;}
+:root[data-theme] .app .optical-bench .bench-actions .btn {min-height:31px;font-size:13px;padding:.35rem .54rem;border-radius:7px;box-shadow:none;border-color:transparent;}
+:root[data-theme] .app .optical-bench .bench-actions .btn-secondary {background:transparent;color:var(--ui-text);}
+:root[data-theme] .app .optical-bench .bench-actions .bench-palette-toggle {background:var(--ui-control);color:var(--ui-text);}
+:root[data-theme] .app .optical-bench .bench-actions .btn:disabled {opacity:.56;background:transparent;color:var(--ui-muted);}
+:root[data-theme] .app .optical-bench .bench-actions .btn-secondary:is(:hover,[aria-expanded=true]):not(:disabled) {background:var(--ui-control-hover);}
+:root[data-theme] .optical-bench .bench-toolbar .bench-tool>summary {color:var(--ui-muted);font-weight:500;font-size:13px;}
+.app .optical-bench .bench-toolbar>.bench-tool {padding-inline:.55rem;}
+:root[data-theme] .app .optical-bench :is(.bench-inspector,.bench-inspector-bar,.draft-scan-drawer,.bench-tool-body) {background:var(--ui-surface);color:var(--ui-text);border-color:var(--ui-border-subtle);}
+:root[data-theme] .app .optical-bench :is(.bench-inspector,.bench-caption,.bench-viewport,.bench-source,.bench-parameter-grid,.draft-scan-axis) :is(input:not([type=checkbox],[type=range]),select,textarea) {background-color:var(--ui-control);color:var(--ui-text);border-color:var(--ui-border);box-shadow:none;}
+:root[data-theme] .app .optical-bench .bench-inspector :is(label,small),:root[data-theme] .optical-bench :is(.bench-version,.bench-state-source,.bench-caption label.bench-projection,.bench-hint,.bench-legend,.bench-footer) {color:var(--ui-muted);border-color:var(--ui-border-subtle);}
+:root[data-theme] .optical-bench .bench-measure {background:var(--ui-panel);border-color:var(--ui-border);border-inline-start:2px solid var(--ui-accent);border-radius:8px;}
+:root[data-theme] .optical-bench .bench-measure strong {font-size:1.12rem;line-height:1.3;color:var(--ui-text);}
+:root[data-theme] .optical-bench :is(.bench-position-form,.bench-probe,.bench-source,.draft-scan-axis,.draft-scan-empty) {background:var(--ui-panel);border-color:var(--ui-border-subtle);color:var(--ui-text);}
+:root[data-theme] .app .optical-bench :is(.bench-open-inspector,.bench-view-actions button,.bench-inspector .btn-secondary) {color:var(--ui-text);border-color:var(--ui-border-subtle);background:var(--ui-control);box-shadow:none;}
+:root[data-theme] .app .optical-bench :is(.bench-open-inspector,.bench-view-actions button,.bench-inspector .btn-secondary):hover:not(:disabled) {background:var(--ui-control-hover);}
+:root[data-theme] .app .optical-bench .bench-view-actions button[aria-pressed=true] {color:var(--ui-accent);border-color:var(--ui-accent);}
+:root[data-theme] .app .optical-bench .bench-plot-scroll {background:var(--ui-surface);border:1px solid var(--ui-border-subtle);border-radius:12px;}
+:root[data-theme=dark] .app .optical-bench .bench-plot-scroll {background:var(--ui-inset);}
+:root[data-theme=dark] .optical-bench .bench-grid {stroke:#404040;}
+:root[data-theme=dark] .optical-bench .bench-svg :is(.bench-legend-name,text) {fill:#d8d7d3;}
+:root[data-theme=light] .optical-bench .incident-source-face {stroke:#a36025;}
+:root[data-theme=light] .optical-bench .incident-source-port {stroke:#a36025;fill:#e1b476;}
+.app .optical-bench .incident-source-face {stroke-width:1.25;}
+.app .optical-bench .incident-source:hover .incident-source-face {stroke-width:2.5;}
+.app .optical-bench .bench-caption {gap:6px 10px;}
+:root[data-theme] .app .wb-results :is(.wb-answer,.wb-next,.wb-pending,.wb-questions,.wb-numerical,.wb-tool,.wb-evidence-card) {background:var(--ui-surface);border-color:var(--ui-border-subtle);color:var(--ui-text);}
+:root[data-theme] .app .wb-results :is(.wb-answer,.wb-next,.wb-pending,.wb-questions,.wb-numerical,.wb-tool,.wb-evidence-card) :is(h3,h4,li) {color:var(--ui-text);}
+:root[data-theme] .app .wb-results {background:var(--ui-bg);border-color:var(--ui-border-subtle);color:var(--ui-text);}
+:root[data-theme] .app .wb-results :is(.wb-markdown,.wb-tool) pre {background:var(--ui-inset);color:var(--ui-text);}
+:root[data-theme] .app .wb-results .wb-tabs button.active {color:var(--ui-accent);background:var(--ui-control);}
+:root[data-theme] .app .wb-results :is(.wb-tabs button:not(.active),.wb-goal,.wb-pending>p,.wb-evidence-intro p,.wb-muted) {color:var(--ui-muted);}
+:root[data-theme] .app .bench-diagram :is(.bench-cursor-panel,.probe-reading,.probe-readings,.bench-live-study,.bench-center-readout) {background:var(--ui-panel);color:var(--ui-text);border-color:var(--ui-border);}
+:root[data-theme] .app .bench-diagram .bench-probe {padding:10px;border-radius:8px;}
+/* A nested fieldset groups inputs. Let its owning panel supply the surface. */
+:root[data-theme] .app :is(.bench-inspector,.bench-probe,.bench-source,.bench-live-study,.registered-sections,.op-workspace,.chain-inspector,.chain-side-panel) fieldset {
+  background:transparent;
+  border-color:var(--ui-border);
+}
+:root[data-theme] .app :is(.optical-bench,.op-workspace,.system-chain-workbench) select :is(option,optgroup) {
+  background:var(--ui-panel-elevated);
+  color:var(--ui-text);
+}
+:root[data-theme] .app :is(.bench-cursor-position,.bench-probe,.registered-sections,.bench-live-study,.op-workspace,.chain-inspector)
+  :is(input:not([type=range],[type=radio],[type=checkbox]),select,textarea) {
+  background-color:var(--ui-control);
+  color:var(--ui-text);
+  border-color:var(--ui-border);
+}
+:root[data-theme] .app :is(.bench-inspector,.registered-sections,.op-workspace,.chain-inspector)
+  .scrub-field:not(.is-scrubbing) {background:var(--ui-control);}
+:root[data-theme] .app :is(.bench-inspector,.registered-sections,.op-workspace,.chain-inspector)
+  .scrub-field:focus-within {border-color:var(--ui-focus);}
+:root[data-theme] .app :is(.registered-sections,.bench-live-study,.op-workspace,.chain-inspector) .btn-secondary,
+:root[data-theme] .app :is(.bench-shared-indices,.element-order) button {
+  background:var(--ui-control);color:var(--ui-text);border-color:var(--ui-border);box-shadow:none;
+}
+:root[data-theme] .app :is(.registered-sections,.bench-live-study,.op-workspace,.chain-inspector) .btn-secondary:hover:not(:disabled),
+:root[data-theme] .app :is(.bench-shared-indices,.element-order,.section-actions,.section-model) button:hover:not(:disabled) {
+  background:var(--ui-control-hover);border-color:var(--ui-border-strong);
+}
+:root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.study-state-value,.wb-table-wrap,.study-output) :is(th,td) {
+  border-color:var(--ui-border-subtle);
+}
+:root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.study-origins,.study-scan-point,.study-scroll th,.study-scroll tr > :first-child) {
+  background:var(--ui-panel-elevated);color:var(--ui-text);
+}
+:root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.wb-engine,.wb-muted,.study-project-basis,.study-origins small,.study-state-value caption,.study-state-value tbody th) {color:var(--ui-muted);}
+:root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.study-state-value summary,.study-origins button) {color:var(--ui-link);}
+:root[data-theme] .app .bench-live-study {padding-inline:.75rem;border-radius:var(--radius-md);}
+:root[data-theme] .app .registered-sections :is(.section-plot,.fit-figure svg,.meter-plot,.power-result) {background:var(--ui-inset);border-color:var(--ui-border-subtle);}
+:root[data-theme] .app .registered-sections :is(.section-plot,.fit-figure svg,.meter-plot) text {fill:var(--ui-muted);}
+:root[data-theme] .app .registered-sections .section-plot .bench-grid {stroke:var(--ui-border-strong);}
+:root[data-theme] .app .wb-legacy-details {color:var(--ui-text);background:var(--ui-surface);}
+:root[data-theme] .app .wb-legacy-details .wb-table-wrap :is(th,td) {color:var(--ui-text);border-color:var(--ui-border);}
+:root[data-theme] .app .wb-primary-actions .wb-seg-agent[aria-pressed=true] span {color:inherit;}
+.app .optical-bench .bench-caption > strong {font-weight:500;font-size:13px;}
+.app .optical-bench .bench-diagram {padding:10px 13px;}
+.lab-plot-plane[hidden] {display:none;}
+:root[data-theme] .app .optical-bench .bench-empty-path {background:var(--ui-bg);min-width:0;grid-template-columns:minmax(0,1fr);padding:clamp(12px,2vw,32px);gap:16px;}
+:root[data-theme] .app .bench-empty-path .bench-launchpad {min-width:0;background:var(--ui-surface);border-color:var(--ui-border-subtle);border-radius:12px;box-shadow:none;}
+.bench-optics:has(.bench-empty-path) {container-type:inline-size;}
+.bench-empty-path .lab-viewport {margin:0;}
+.bench-empty-path .lab-note {margin-top:8px;}
+.bench-empty-path .optic-palette-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));}
+:root[data-theme] .app .bench-empty-path .optic-card {border-color:transparent;background:transparent;box-shadow:none;border-radius:8px;}
+:root[data-theme] .app .bench-empty-path .optic-card:hover:not(:disabled) {background:var(--ui-control);}
+:root[data-theme] .app .bench-empty-path .optic-card-icon {background:var(--ui-inset);color:var(--ui-accent);}
+:root[data-theme] .app .bench-empty-path .optic-card-copy small {color:var(--ui-muted);}
+:root[data-theme] .app .bench-empty-path .bench-launchpad-head select {color:var(--ui-text);background:var(--ui-control);border-color:var(--ui-border);}
+@container (min-width:900px) {
+  :root[data-theme] .app .optical-bench .bench-empty-path:has(.lab-viewport) {grid-template-columns:minmax(0,1fr) clamp(22rem,32cqw,30rem);padding:14px;align-items:start;}
+  .bench-empty-path:has(.lab-viewport) .bench-launchpad {padding:14px;}
+  .bench-empty-path:has(.lab-viewport) .optic-palette-grid {max-height:clamp(210px,37svh,500px);}
+  .bench-empty-path .lab-stage {height:clamp(390px,62svh,760px);}
+}
+@container (max-width:899px) {
+  .bench-empty-path .lab-stage {height:clamp(235px,36svh,350px);}
+  .bench-empty-path .bench-launchpad {padding:12px;}
+  .bench-empty-path .optic-palette-tabs {flex-wrap:wrap;}
+}
+@media(min-width:761px) and (max-width:1360px){
+  .app .bench-toolbar .bench-actions {margin-inline-start:0;}
+  .app .optical-bench .bench-head {padding:6px 9px;gap:5px;}
+}
+@media(max-width:760px){
+  .app .bench-toolbar .bench-actions {margin-inline-start:0;}
+  .app .optical-bench .bench-diagram {padding:8px;}
+  .app .optical-bench .bench-toolbar>.bench-tool {padding-inline:0;}
+  .app .optical-bench .bench-toolbar {row-gap:5px;}
+}
+@media print{.lab-plot-plane[hidden]{display:block;}}

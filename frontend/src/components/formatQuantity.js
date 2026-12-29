@@ -2,7 +2,7 @@
 // choose a readable prefix and significant figures for labels and summaries.
 
 const prefixes = [
-  [1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f'],
+  [1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f'], [1e-18, 'a'],
 ];
 const prefixable = new Set(['J', 'W', 'Hz', 'V', 'A', 's']);
 
@@ -18,6 +18,7 @@ export function formatQuantity(value, unit = '', digits = 4) {
   const displayUnit = unit === '1' || unit === 'dimensionless' ? '' : unit;
   if (!displayUnit || !prefixable.has(displayUnit) || value === 0) return significant(value, digits) + (displayUnit ? ' ' + displayUnit : '');
   const magnitude = Math.abs(value);
+  if (magnitude < prefixes.at(-1)[0]) return value.toExponential(digits - 1) + ' ' + displayUnit;
   const [scale, prefix] = prefixes.find(([factor]) => magnitude >= factor * 0.9995) || prefixes.at(-1);
   const scaled = value / scale;
   const text = Math.abs(scaled) >= 100 ? scaled.toFixed(Math.max(0, digits - 3))

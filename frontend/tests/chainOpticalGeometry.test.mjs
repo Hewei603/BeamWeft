@@ -12,6 +12,49 @@ const endpoint=(node,plane_uid,path_uid='primary') => ({node,plane_uid,path_uid}
 const link=(from,to) => ({from,to,basis:'Known coincident reference planes from the experiment.'});
 const graph=(nodes,physical_links=[],edges=[]) => ({title:'Generic geometry test',nodes,physical_links,edges});
 
+function converter(uid,input,output,model,ports) {
+  const section=layout(uid,[space('crystal',2)],input,[plane('in','crystal',0),plane('out','crystal',2)]);
+  section.stage_type='frequency_conversion_stage';
+  section.stage_output={node:uid+'-study',port:'waveform',channel_uid:ports.at(-1),wavelength_nm:output};
+  return [section,{uid:uid+'-study',kind:'study',section:uid,method:'nonlinear_waveform_cascade',
+    crystal_field:{element_uid:'crystal'},inputs:{stages:[{ports,model}]}}];
+}
+
+test('SHG and SFG register a common axis through generated exits without inventing light',()=>{
+  const green=converter('shg',1064,532,{process:'shg',fundamental_nm:1064},['ir','green']);
+  const uv=converter('sfg',532,1064/3,{process:'sfg',first_nm:532,second_nm:1064},['green','ir','uv']);
+  const receiver=layout('screen',undefined,1064/3);
+  const scene=chainOpticalGeometry(graph([...green,...uv,receiver],[
+    link(endpoint('shg','out'),endpoint('sfg','in')),link(endpoint('sfg','out'),endpoint('screen','in'))]));
+  assert.deepEqual(scene.gaps,[]);
+  assert.deepEqual(scene.links.map(l=>l.from.wavelength_nm),[532,1064/3]);
+  assert.deepEqual(scene.sections.map(s=>s.offset_mm),[0,2,4]);
+  assert.deepEqual(scene.sections.flatMap(s=>s.traces),[]);
+  assert.equal(scene.sections[2].deferredFields.length,1);
+  assert.equal(green[0].project.system.wavelength_nm,1064);
+});
+
+test('conversion metadata cannot register a different port, wavelength, study, or non-exit plane',()=>{
+  const [source,study]=converter('shg',1030,515,{process:'shg',fundamental_nm:1030},['in','out']);
+  const receiver=layout('screen',undefined,515);
+  const valid=(from=endpoint('shg','out'),node=source,calc=study)=>
+    chainOpticalGeometry(graph([node,calc,receiver],[link(from,endpoint('screen','in'))])).links[0].valid;
+  assert.equal(valid(),true);
+  assert.equal(valid(endpoint('shg','in')),false);
+  source.project.incident_paths=[{uid:'arm',wavelength_nm:1030,target_uid:'crystal',through_uid:'crystal',elements:[]}];
+  assert.equal(valid(endpoint('shg','out','arm')),false);
+  for(const change of [{port:'power_waveform'},{channel_uid:'in'},{wavelength_nm:532},{node:'other'}]){
+    assert.equal(valid(undefined,{...source,stage_output:{...source.stage_output,...change}}),false);
+  }
+  for(const change of [{section:'screen'},{method:'prepare_crystal_drive'},{crystal_field:{element_uid:'removed'}}]){
+    assert.equal(valid(undefined,source,{...study,...change}),false);
+  }
+  study.inputs.stages[0].model.fundamental_nm=1064;
+  assert.equal(valid(),false);
+  receiver.project.system.wavelength_nm=1030;
+  assert.equal(valid(),true);
+});
+
 test('reference-plane registration places every optical element in true mm, including negative-z pump optics',()=>{
   const oscillator=layout('osc',[mirror('rear'),space('rod',10),space('cavity',70),mirror('oc')],1064,
     [plane('front','rod',0),plane('output','cavity',70)]);

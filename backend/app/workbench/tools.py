@@ -58,6 +58,7 @@ from .policy_records import save_policy_comparison
 from .tolerance_refinement import RefineStudyTolerance, refine_tolerance
 from .study_search import StudyReassessment, StudySearch, layout_search_parameters, reassess_search, run_search, search_measures
 from ..project_details import ProjectDetails, project_details
+from .agent_unlock import check_chain_locks, check_unlock
 from .discovery import CapabilityDirectory, CapabilitySearch
 from .context import attachment_page
 from .device_laws import device_definition
@@ -344,7 +345,8 @@ def _inventory_write_input(args, *, case, task, db, creating):
     return (ManualItemCreate.model_validate(values) if creating else ManualItemPatch.model_validate(values)), provenance
 
 
-async def execute(name, args, *, db, case, task, provider, session_id, attachment_ids, working=None, system_binding=None):
+async def execute(name, args, *, db, case, task, provider, session_id, attachment_ids, working=None, system_binding=None,
+                  persist_design=True):
     system_view = working.get("chain_id") if working and working.get("kind") == "system_chain" else None
     bound_chain = system_binding or system_view
     if name == "read_system_chain":
@@ -361,6 +363,8 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         if bound_chain and selected_chain != bound_chain:
             raise ValueError(f"请从本轮正在使用的整机 #{bound_chain} 修改或复算。")
         if name == "save_system_chain":
+            if selected_chain is not None:
+                check_chain_locks(read_chain(db, case.id, selected_chain)["graph"], args.graph)
             return save_chain(db,case.id,args,registry=STUDIES)
         if name == "update_system_chain_layout":
             updated = update_chain_layout(db,case.id,args,registry=STUDIES)
@@ -507,9 +511,9 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         db.refresh(task)
         if task.status == "cancelled":
             raise ValueError("Task stopped before project save")
-        allow = bool(args.unlock_quote.strip()) and args.unlock_quote.strip() in task.goal
-        if args.unlock_quote and not allow:
-            raise ValueError("Unlock quote must be present in the current user request")
+        allow = bool(args.unlock_quote.strip())
+        if allow:
+            check_unlock(db, case.id, task.goal, args)
         return save_working_project(db, case.id, args, working, allow_unlock=allow)
     if name == "import_design_project":
         artifact = db.get(GeneratedContent, args.content_id)
@@ -768,6 +772,8 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
             raise ValueError("Task stopped; no new design or case facts were saved")
         design.update({"changes": changes, "intake_notes": notes,
                        "intake_files": [{key: value for key, value in page.items() if key != "text"} for page in readings]})
+        if not persist_design:
+            return {"status": design["status"], "engineering_design": design, "saved": False}
         content = {"engineering_design": design, "summary": design.get("summary", ""), "_usage": extraction.get("_usage", {})}
         artifact = GeneratedContent(case_id=case.id, content_type="plan", content=content, prompt_version="workbench-linear-tool-v1")
         apply_usage_to_generated(artifact, content)

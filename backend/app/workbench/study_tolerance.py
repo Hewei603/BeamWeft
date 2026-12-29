@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..models import GeneratedContent
 from ..study_api import StrictInput
-from .study_search import StudySearch, _exceeds, _numeric
+from .study_search import StudySearch, _exceeds, _numeric, _with_scope, candidate_evidence
 
 
 class StudyTolerance(StrictInput):
@@ -80,7 +80,7 @@ def sampled_cells(recipe, rows, limits, digests):
         receipt = "unavailable"
         if expected_digest and run_id in digests:
             receipt = "matched" if expected_digest == digests[run_id] else "mismatch"
-        recorded[tuple(coords)].append({"row_index": index, "run_id": run_id if run_id in digests else None,
+        recorded[tuple(coords)].append({**_with_scope([row]), "row_index": index, "run_id": run_id if run_id in digests else None,
                                         "solver_identity": receipt, "state": state, "reason": reason, "issues": issues})
 
     cells = []
@@ -95,7 +95,7 @@ def sampled_cells(recipe, rows, limits, digests):
             state = require_all_samples({row["state"] for row in witnesses})
             decisive = next(row for row in witnesses if row["state"] == state)
             reason, issues = decisive["reason"], decisive["issues"]
-        cells.append({"coordinates": list(coords), "state": state, "reason": reason, "issues": issues,
+        cells.append({**_with_scope(witnesses), "coordinates": list(coords), "state": state, "reason": reason, "issues": issues,
                       "expected_rows": count, "rows": witnesses})
     return cells
 
@@ -112,7 +112,10 @@ def _point(position, settings, entries, ambiguous, anchor_index):
         state = "unknown"
         reason = "同一坐标对应多个不同的联动设定，不能唯一标定这一档。请选择可区分各档位的坐标。"
         row, index, issues = {}, None, []
-    return {"position":position, "coordinates":None if ambiguous else list(settings[0]),
+    # The displayed witness may be nominal even when another member of the same
+    # position is uncalibrated. Keep the limits of all participating members.
+    return {**_with_scope(entry[-1] for entry in entries),
+            "position":position, "coordinates":None if ambiguous else list(settings[0]),
             "state":state, "row_index":index, "run_id":row.get("run_id"), "counts":counts,
             "witness_coordinates":row.get("coordinates"), "reason":reason, "issues":issues,
             **({"alternative_coordinates":[list(s) for s in settings]} if ambiguous else {})}
@@ -161,15 +164,15 @@ def _inspect(report, request, digests):
             continue
         for witness in cell["rows"]:
             observations[position].append((witness["state"], witness["reason"], witness["issues"], witness["row_index"],
-                                           {"run_id": witness["run_id"], "coordinates": list(coords)}))
+                                           {**witness, "coordinates": list(coords)}))
 
     positions = sorted(settings)
     points = [_point(p, settings[p], observations[p], len(settings[p]) > 1, request.row_index) for p in positions]
     at = positions.index(anchor[start + request.coordinate_index])
     nominal = points[at]
-    return {**request.model_dump(), "baseline_id":report["baseline_id"], "paths":axis.paths,
+    return {**request.model_dump(), **_with_scope(points), "baseline_id":report["baseline_id"], "paths":axis.paths,
             "coordinate_path":axis.paths[request.coordinate_index], "limits":limits, "sample_count":len(points),
-            "stations":[{key:p[key] for key in ("position", "state", "row_index", "run_id")} for p in points],
+            "stations":[{key:p[key] for key in ("position", "state", "row_index", "run_id", "scope_warnings") if key in p} for p in points],
             "nominal":nominal, "lower":_side(nominal, reversed(points[:at])), "upper":_side(nominal, points[at+1:])}
 
 
@@ -190,8 +193,13 @@ def read_tolerance_source(bind, case_id, search_id):
                 raise ValueError(f"第 {index + 1} 条候选记录的计算引用格式不完整，请核对原比较。")
             if row.get("run_id"):
                 ids.add(row["run_id"])
-        digests = dict(records.filter(GeneratedContent.id.in_(ids)).filter_by(content_type="scientific_study")
-                       .with_entities(GeneratedContent.id, GeneratedContent.content["solver_receipt"]["sha256"].as_string()).all())
+        digests, scope = candidate_evidence(records.filter_by(content_type="scientific_study"), ids)
+        if scope:
+            # Enrich the view without editing the original saved comparison.
+            report = {**report, "rows": [
+                {**row, **_with_scope([row, {"scope_warnings": scope.get(row.get("run_id"), [])}])}
+                for row in report["rows"]
+            ]}
         return report, digests
 
 

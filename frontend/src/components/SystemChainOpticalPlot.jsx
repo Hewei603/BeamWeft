@@ -1,5 +1,7 @@
 import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {useErrorText,useUiText} from '../LanguageContext';
+import {useUiText} from '../LanguageContext';
+import ChainSpatialIssue from './ChainSpatialIssue';
+import {spatialDiagnostic} from './chainRunSummary';
 import {svgButton,useAxialGesture} from './usePointerGesture';
 import {chainOpticalDragControl,moveChainOptic} from './chainOpticalDrag';
 import {chainCamera,zoomChainCamera} from './systemChainModel';
@@ -12,6 +14,7 @@ import {opticalMedia} from './opticalMedia';
 import {mirrorOrientation} from './opticSurface';
 import {chainAnchorPosition} from './chainOpticalGeometry';
 import {layoutCallouts,textWidth} from './calloutLayout';
+import {pointOpticPlanes,opticHitZone} from './chainHitZones';
 import './SystemChainOpticalPlot.css';
 
 const finite=Number.isFinite;
@@ -100,8 +103,10 @@ const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid
     const color=preview?cavityModeColor:wavelengthColor(trace.wavelength_nm);
     return <g key={trace.node+'/'+trace.path_uid+'/'+trace.axis+'/'+index} className={'chain-optical-trace '+trace.axis+(preview?' cavity-preview':'')} data-envelope-node={trace.node} data-envelope-path={trace.path_uid||'primary'} data-envelope-axis={trace.axis}
       data-envelope-wavelength={trace.wavelength_nm} data-envelope-basis={trace.field_basis}
-      style={{'--chain-beam-color':color}}>
-      <title>{waveText(trace.wavelength_nm,ui)} · {trace.axis} · {preview
+      style={{'--chain-beam-color':color,opacity:trace.reference ? .35 : undefined}}>
+      <title>{waveText(trace.wavelength_nm,ui)} · {trace.axis} · {trace.reference
+        ?ui('上次计算参考 · 当前光路复算中','Previous solution · Updating')
+        :preview
         ?ui('腔模预览 · 本征模半径','Cavity mode preview · eigenmode radius')
         :trace.solution_basis==='hot-cavity-mode'
         ?ui('当前出光工况的热腔模 · 高斯半径','Hot-cavity mode at the emission operating point · Gaussian radius')
@@ -115,7 +120,7 @@ const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid
   });
 });
 
-function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragControl,onDrag,onPlace,registeredInput=false}) {
+function OpticalTrain({section,route,planes,mid,x,selection,onSelect,radiusRange,projection,dragControl,onDrag,onPlace,registeredInput=false}) {
   const ui=useUiText(),branch=Boolean(route),path=branch?route.path.uid:'primary';
   const rows=branch?route.rows:section.positions;
   const project=branch?route.arm:section.project;
@@ -124,14 +129,34 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
   const active=(kind,uid)=>selection?.node===section.uid&&selection.kind===kind&&selection.uid===uid&&(selection.path||'primary')===path;
   const source=branch?route.sourceZ:section.offset_mm;
   const deferredField=section.deferredFields?.some(item=>item.pathUid===path);
-  const referenceInput=registeredInput||deferredField||(branch?!rows.length:project.system.mode==='standing_wave'||!rows.length);
-  const inputLabel=deferredField?ui('空间场接口 · 尚无上游横向场','Field interface · upstream transverse field unavailable'):ui('输入参考面','Input reference plane');
+  // Use samples at the exact input plane. A registered join, cavity mode
+  // or unknown branch must not look like a local emitter.
+  const faces=[];
+  if(!registeredInput&&!deferredField&&radiusRange&&finite(source)){
+    for(const trace of section.traces){
+      if(trace.path_uid!==path||trace.field_basis!=='specified-source'||(projection!=='both'&&trace.axis!==projection))continue;
+      const [z,radius]=trace.segments[0]?.[0]||[];
+      if(!finite(z)||Math.abs(z-source)>1e-8||!finite(radius)||radius<=0)continue;
+      faces.push({axis:trace.axis,radius,extent:Math.min(beamHeight,radius/radiusRange*beamHeight),color:wavelengthColor(trace.wavelength_nm)});
+    }
+  }
+  const referenceInput=!faces.length;
+  const extent=faces.reduce((max,face)=>Math.max(max,face.extent),10);
+  const inputLabel=deferredField?ui('空间场接口 · 尚无上游横向场','Field interface · upstream transverse field unavailable'):
+    referenceInput?ui('输入参考面','Input reference plane'):
+      ui('给定截面 · 上游未建模','Specified input · upstream not modeled')+' · '+faces.map(face=>
+        (face.axis==='tangential'?'T ':'S ')+number(face.radius*1000)+' µm').join(' / ');
   return <>
     {finite(source)&&<g className={'chain-optical-source'+(referenceInput?' reference':'')+(active('source',path)?' selected':'')}
       transform={`translate(${x(source)} ${referenceInput?mid-70:mid})`}
       {...svgButton(()=>choose('source',path))} aria-label={(deferredField?ui('查看空间场接口 ','Inspect field interface '):ui('查看光源与输入面 ','Inspect source and input plane '))+(branch?route.path.name:section.label)}>
       {referenceInput?<><circle r="3"/><rect x="-6" y="-6" width="12" height="12" fill="transparent" stroke="none"/></>
-        :<><path d="M-20 -6H-11L-3 -2V2L-11 6H-20Z M0 -12V12"/><rect x="-24" y="-22" width="35" height="44" fill="transparent" stroke="none"/></>}
+        :<>{faces.map((face,i)=>i>0&&Math.abs(face.extent-faces[0].extent)<.2?null:
+          <path key={face.axis} className="chain-source-face" data-radius-mm={face.radius} data-axis={face.axis}
+            d={`M5 ${-face.extent}H0V${face.extent}H5`} fill="none" stroke={face.color}
+            strokeDasharray={face.axis==='sagittal'?'4 3':undefined}/>)}
+          <path d="M-18 -4L-9 0L-18 4Z"/>
+          <rect x="-21" y={-extent} width="24" height={2*extent} fill="transparent" stroke="none"/></>}
       <title>{inputLabel} · {number(source)} mm</title>
     </g>}
     {onPlace&&!branch&&!rows.length&&<g className="chain-optical-drop-zone" {...svgButton(()=>onPlace({node:section.uid,path,kind:'source',uid:path}))}
@@ -143,6 +168,7 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
       const {element,start,end}=row;if(!element||!finite(start)||!finite(end))return null;
       const medium=media[row.index??i]||{region:'air'},air=element.kind==='space'&&medium.region==='air'&&!element.clear_aperture;
       const chosen=active('element',element.uid),a=x(start),b=x(end),h=medium.region==='air'?45:55;
+      const hit=opticHitZone(planes,start,end,a,b);
       const activate=()=>choose('element',element.uid);
       const movable=!air&&dragControl({node:section.uid,path,kind:'element',uid:element.uid});
       const place=(event)=>{
@@ -152,6 +178,7 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
       };
       const isDispersionAir = air && /展宽|压缩|光栅|棱镜|色散|stretch|compress|grating|prism|chirp/i.test(`${section.label || ''} ${element.name || ''}`);
       return <g key={element.uid||i} className={'chain-optical-element'+(chosen?' selected':'')+(air?' air-gap':'')+(movable?' movable':'')}
+        pointerEvents={!air&&hit.contact?'none':undefined}
         data-chain-node={section.uid} data-path-uid={path} data-element-uid={element.uid} data-start-mm={start} data-end-mm={end}
         {...svgButton(activate,Boolean(movable))} onPointerDown={movable?event=>onDrag(event,movable,activate):undefined}
         aria-label={ui('编辑 ','Edit ')+section.label+' / '+element.name} aria-pressed={chosen}>
@@ -179,7 +206,7 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
             ['lens','thin_lens','astigmatic_lens'].includes(element.kind)?<ThinLensSymbol x={a} y={mid} halfHeight={h} focal={element.focal_mm??element.focal_t_mm} className="bench-glyph"/>:
               element.clear_aperture&&medium.region==='air'?<ApertureGlyph x={a} y={mid} halfHeight={h} aperture={element.clear_aperture} axis="tangential" className="bench-glyph"/>:
                 end===start?<path className="bench-glyph" d={`M${a} ${mid-h}V${mid+h}`}/>:null}
-          <rect className="chain-optical-hit" x={a-8} y={mid-h-4} width={Math.max(16,b-a+16)} height={2*h+8}/>
+          <rect className="chain-optical-hit" pointerEvents="fill" x={hit.x} y={mid-h-4} width={hit.width} height={2*h+8}/>
           {chosen&&<text className="chain-optical-selected-position" x={(a+b)/2} y={mid+98} textAnchor="middle">z {number(start)} mm</text>}
         </>}
       </g>;
@@ -189,9 +216,9 @@ function OpticalTrain({section,route,mid,x,selection,onSelect,radiusRange,dragCo
 
 // Geometry and all beam samples arrive from exact-version calculated evidence. This
 // component performs presentation transforms only; it never solves a beam.
-export default function SystemChainOpticalPlot({scene,wavelengths,spatial,selection,onSelect,onDragSelect,graph,beginMove,editingDisabled,onPlace,onCancelPlacement,
+export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,selection,onSelect,onDragSelect,graph,beginMove,editingDisabled,onPlace,onCancelPlacement,
   busy=false,onShowReceivers,outputStates=[],showCavityModes,onShowCavityModes,nudgeable=false}) {
-  const ui=useUiText(),errorText=useErrorText(),svg=useRef(null),shell=useRef(null),clip=useId();
+  const ui=useUiText(),svg=useRef(null),shell=useRef(null),clip=useId();
   const pointer=useAxialGesture(false,graph,beginMove);
   const [size,setSize]=useState({width:1000,height:570}),[cameraState,setCameraState]=useState(null),[projection,setProjection]=useState('both');
   const [fullscreen,setFullscreen]=useState(false),[expanded,setExpanded]=useState(false),[viewError,setViewError]=useState('');
@@ -204,7 +231,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
   const frameKey=lanes.map(lane=>lane.key).join('|'),camera=cameraState?.key===frameKey?cameraState.camera:null;
   const setCamera=value=>setCameraState(previous=>({key:frameKey,camera:typeof value==='function'?value(previous?.key===frameKey?previous.camera:null):value}));
   // Extra space above and below the drawing keeps the floating toolbar and legend off the optics.
-  const bounds={x:0,y:-90,width:Math.max(1020,x(zMax)+70),height:Math.max(300,lanes.length*laneHeight+42)+90+34};
+  const topInset=size.width>=900?66:90;
+  const bounds={x:0,y:-topInset,width:Math.max(1020,x(zMax)+76),height:Math.max(300,lanes.length*laneHeight+42)+topInset+34};
   const view=chainCamera(bounds,size,camera);
   const visibleZ={start:(view.x-90)/xScale+zMin,end:(view.x+view.width-90)/xScale+zMin};
   const radii=sections.flatMap(section=>visibleTraces(section).flatMap(trace=>(trace.segments||[]).flatMap(part=>profileInView(part,[],visibleZ).flatMap(segment=>segment.map(point=>point[1]).filter(value=>finite(value)&&value>=0)))));
@@ -353,6 +381,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
               : ticks;
           const localRoute=lane.local?{...lane.route,rows:lane.route.local_rows,sourceZ:0,endZ:localLength}:lane.route;
           const title=lane.branch?lane.route.path.name:lane.sections.map(section=>section.label).join(' → ');
+          const trains=lane.sections.map(section=>({section,route:lane.branch?localRoute:null})).concat(lane.branch?[]:lane.inline);
+          const planes=pointOpticPlanes(trains);
           const wholePath=!lane.branch&&lane.sections.length>1&&lane.sections.every(section=>section.registered);
           return <g key={lane.key} data-optical-lane={lane.key} className={lane.branch?'chain-optical-lane branch':'chain-optical-lane'}>
             <text className="chain-optical-lane-title" x="16" y={center-98}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{independentLane?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
@@ -360,14 +390,14 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
             {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-62}V${center+56}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+94} textAnchor="middle">{tick.label}</text></g>)}
             {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${laneX(laneZMin)} ${center-sign*beamHeight}H${laneX(laneZMax)}`}/>
               <text className="chain-optical-tick" x="56" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*radiusRange*1000):sign?'—':'0'}</text></g>)}
-            <text className="chain-optical-axis-label" x={lane.local?1000:laneX(laneZMax)+12} y={center+94}>{lane.local?'z local / mm':'z / mm'}</text>
+            <text className="chain-optical-axis-label" x={lane.local?990:laneX(laneZMax)+26} y={center+(lane.local?112:94)} textAnchor={lane.local?'end':'start'}>{lane.local?'z local / mm':'z / mm'}</text>
             {finite(first)&&finite(last)&&<path className="chain-optical-axis-extent" d={`M${x(first)} ${center}H${x(last)}`}/>}
-            {lane.sections.map(section=><OpticalTrain key={section.uid} section={section} route={lane.branch?localRoute:null} mid={center} x={laneX} selection={selection} onSelect={onSelect}
-              radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+(localRoute?.path.uid||'primary'))}/>)}
-            {!lane.branch&&lane.inline.map(({section,route})=><OpticalTrain key={section.uid+'/'+route.path.uid} section={section} route={route} mid={center} x={x} selection={selection} onSelect={onSelect}
-              radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+route.path.uid)}/>)}
+            {lane.sections.map(section=><OpticalTrain planes={planes} key={section.uid} section={section} route={lane.branch?localRoute:null} mid={center} x={laneX} selection={selection} onSelect={onSelect}
+              projection={projection} radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+(localRoute?.path.uid||'primary'))}/>)}
+            {!lane.branch&&lane.inline.map(({section,route})=><OpticalTrain planes={planes} key={section.uid+'/'+route.path.uid} section={section} route={route} mid={center} x={x} selection={selection} onSelect={onSelect}
+              projection={projection} radiusRange={traces.length?radiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+route.path.uid)}/>)}
             {traces.length>0&&<BeamEnvelopes traces={traces} xOrigin={zMin} xScale={xScale} mid={center} radiusRange={radiusRange} projection={projection}/>}
-            <LaneLabels mid={center} x={laneX} onSelect={onSelect} trains={lane.sections.map(section=>({section,route:lane.branch?localRoute:null})).concat(lane.branch?[]:lane.inline)}
+            <LaneLabels mid={center} x={laneX} onSelect={onSelect} trains={trains}
               receivers={(wavelengths?.markers||[]).filter(marker=>marker.role==='receiver'&&marker.at?.planeUid&&laneFor(marker.at.nodeUid,marker.at.pathUid||'primary')===lane).map(marker=>{const at=resolve(marker.at);return at&&{key:'receiver-'+marker.key,at:at.x,label:ui('接收面','Receiver'),title:marker.channelUid+' · '+marker.wavelengthNm+' nm',select:{node:marker.at.nodeUid,path:marker.at.pathUid||'primary',kind:'plane',uid:marker.at.planeUid}};}).filter(Boolean)}/>
             {!lane.branch&&lane.sections.flatMap(section=>(section.planes||[]).map(plane=>finite(plane.z_mm)&&<g key={section.uid+'/'+plane.uid} className={'chain-optical-plane'+(selection?.node===section.uid&&selection?.uid===plane.uid?' selected':'')} {...svgButton(()=>onSelect?.({node:section.uid,path:'primary',kind:'plane',uid:plane.uid}))} aria-label={ui('查看观察面 ','Inspect observation plane ')+plane.name}>
               <path pointerEvents="none" d={`M${x(plane.z_mm)} ${center-63}V${center+63}`}/><circle cx={x(plane.z_mm)} cy={center+68} r="4"/><rect x={x(plane.z_mm)-9} y={center+58} width="18" height="23" fill="transparent" stroke="none"/>
@@ -400,7 +430,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
     </svg>
     <div className="chain-optical-legend chain-optical-hud bottom" aria-label={ui('图例','Legend')}>
       <span>━ T {ui('切向','tangential')}</span><span>┄ S {ui('弧矢','sagittal')}</span><span>┄ {ui('波形传递','waveform transfer')}</span>
-      <span className="chain-optical-cavity-key">━ {ui('白线 · 腔模预览','Cavity mode preview')}</span>
+      {showCavityModes&&sections.some(section=>section.cavityModes?.length>0)&&<span className="chain-optical-cavity-key">━ {ui('腔模预览','Cavity mode preview')}</span>}
       <span className="chain-optical-info" title={ui('包络来自指定光源传播、腔模或已求解的横向场。彩点和虚线标记已计算的波长通道；颜色表示波长，不代表功率。','Envelopes show propagated sources, cavity modes, or solved transverse fields. Colored markers and dashed links identify computed wavelength channels; color encodes wavelength, not power.')}>ⓘ</span>
       <span className="chain-optical-hint">{hint}</span>
     </div>
@@ -420,16 +450,15 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,select
             {' '}{number(row.field?.power_w)} W · t = {number(row.time_ns)} ns</p>
         </div>;
       })}
-      {!fullscreen&&!expanded&&spatial.field_record_id&&spatial.receivers?.length>0&&<button type="button" className="chain-return" onClick={onShowReceivers}>
+      {!fullscreen&&!expanded&&(spatial.field_record_id||run?.preview)&&spatial.receivers?.length>0&&<button type="button" className="chain-return" onClick={onShowReceivers}>
         {ui('查看接收面光斑','Go to receiver spot')}</button>}
       {spatial.grid_convergence?.passed&&<p>{ui('网格加密核验通过，光斑与功率的最大相对变化','Grid refinement passed, maximum relative change in radius and power')}
         {' '}{number(100*spatial.grid_convergence.max_relative_change)}%</p>}
-      {(spatial.issues||[]).map(item=>{
-        const stage=graph?.nodes.find(node=>node.uid===item.uid);
-        const reason=item.message===`阶段 ${item.uid} 尚无可用计算结果。`
-          ? ui('本阶段未产生可传播的光场。可在仿真结果中查看缺失的输入。','This stage produced no field to propagate. Check the run summary for missing inputs.')
-          : errorText(item.message);
-        return <p key={item.uid}>{stage&&<><strong>{stage.label}</strong> · </>}{reason}</p>;
+      {(spatial.issues||[]).map((item,index)=>{
+        const issue=spatialDiagnostic(item,run,graph);
+        if(item.message===`阶段 ${item.uid} 尚无可用计算结果。`)
+          issue.message=ui('本阶段未产生可传播的光场。可在仿真结果中查看缺失的输入。','This stage produced no field to propagate. Check the run summary for missing inputs.');
+        return <ChainSpatialIssue key={item.uid+'-'+index} issue={issue}/>;
       })}
     </details>}
     {notes.length>0&&<details className="chain-optical-issues"><summary>{ui('空间登记与证据提示','Spatial registration and evidence notes')} · {notes.length}</summary>{notes.map((issue,index)=><p key={index}>{typeof issue==='string'?issue:ui(issue.message||JSON.stringify(issue),issue.message_en||issue.message||JSON.stringify(issue))}</p>)}</details>}

@@ -210,7 +210,8 @@ RECEIVER=Study("waveform_receiver_readout","指定波长与观察面的波形读
     WaveformReceiver,receiver_readout,metrics={"energy_j":"窗口光能 / J","peak_power_w":"峰值 / W","average_power_w":"周期平均 / W"},
     input_ports={"waveform":WAVEFORM_PORT,"layout":LAYOUT,"wavelength_nm":WAVELENGTH},
     registration_inputs={"waveform":"registration","layout":"registration"},
-    output_ports={"waveform":WAVEFORM_PORT,"peak_power_w":at_wavelength(OUTGOING_POWER),
+    output_ports={"waveform":WAVEFORM_PORT,"peak_power_w":at_wavelength(
+            OUTGOING_POWER.model_copy(update={"label":"接收峰值功率","power_basis":"peak"})),
         "energy_j":at_wavelength(Port(quantity="optics.time-window-energy",label="接收窗口光能",unit="J",scale=1)),
         "average_power_w":at_wavelength(Port(quantity="laser.time-averaged-output-power",label="接收周期平均功率",unit="W",scale=1))},
     chart=("原始时间 / ns","接收功率 / W",[("所选通道","time_ns","power_w","lines")]))

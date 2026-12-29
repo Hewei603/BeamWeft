@@ -41,6 +41,46 @@ export function chainReferencePlane(project, endpoint) {
   return referencePlane(project,endpoint,benchLayout(project));
 }
 
+// The primary wavelength describes the input of a conversion stage. At its
+// exit the declared generated channel can share that axis with the residual
+// input. This validates a geometric handoff only, never a field or its power.
+function matchesGeneratedExit(nodes,layout,geometry,from,to) {
+  const out=layout.stage_output;
+  if(layout.stage_type!=='frequency_conversion_stage'||layout.project.system.mode!=='single_pass'||
+    from.path_uid!=='primary'||!samePosition(from.z_mm,geometry.positions.at(-1)?.end)||
+    !out?.channel_uid||!finite(out.wavelength_nm)||!sameWavelength(out.wavelength_nm,to.wavelength_nm))return false;
+  const study=nodes.find(n=>n.uid===out.node);
+  if(study?.kind!=='study'||study.section!==layout.uid||
+    !geometry.positions.some(row=>row.element.uid&&row.element.uid===study.crystal_field?.element_uid))return false;
+  let incident,generated;
+  if(study.method==='nonlinear_waveform_cascade'&&out.port==='waveform') {
+    const stages=study.inputs?.stages;
+    if(!Array.isArray(stages)||stages.length!==1)return false;
+    const {ports,model}=stages[0]||{};
+    if(!model||!Array.isArray(ports)||ports.some(p=>typeof p!=='string'||!p)||ports.at(-1)!==out.channel_uid||
+      ports.length!==(['sfg','dfg'].includes(model.process)?3:2)||new Set(ports).size!==ports.length)return false;
+    if(model.process==='shg'){
+      incident=model.fundamental_nm;
+      generated=incident/2;
+    }else if(model.process==='sfg'&&finite(model.second_nm)&&model.second_nm>0){
+      incident=model.first_nm;
+      generated=1/(1/incident+1/model.second_nm);
+    }else if(model.process==='dfg'&&finite(model.signal_nm)&&model.signal_nm>model.pump_nm){
+      incident=model.pump_nm;
+      generated=1/(1/incident-1/model.signal_nm);
+    }else if(model.process==='raman'&&finite(model.raman_shift_cm1)&&model.raman_shift_cm1>0){
+      incident=model.pump_nm;
+      generated=1e7/(1e7/incident-model.raman_shift_cm1);
+    }
+  }else if(study.method==='nanosecond_opo_model'&&out.port==='power_waveform'&&out.channel_uid==='idler'){
+    incident=study.inputs?.pump_nm;
+    const signal=study.inputs?.signal_nm;
+    if(finite(signal)&&signal>incident)generated=1/(1/incident-1/signal);
+  }
+  return finite(incident)&&sameWavelength(incident,from.wavelength_nm)&&
+    finite(generated)&&generated>0&&sameWavelength(generated,out.wavelength_nm);
+}
+
 function savedSegments(plane, offset) {
   if (!plane) return [];
   if (!Array.isArray(plane.profile)) return profileSegments(plane).flatMap(segment =>
@@ -146,8 +186,13 @@ export function chainOpticalGeometry(graph, analysesByNode={}, spatial=null) {
       return node ? {...referencePlane(node.project,endpoint,geometry.get(node.uid)),node:node.uid,plane_uid:endpoint.plane_uid} : invalid('区段不存在。');
     };
     const from = resolve(link.from), to = resolve(link.to);
-    const compatible = from.valid && to.valid && finite(from.wavelength_nm) && finite(to.wavelength_nm) &&
-      from.wavelength_nm > 0 && to.wavelength_nm > 0 && sameWavelength(from.wavelength_nm,to.wavelength_nm);
+    const known=from.valid&&to.valid&&finite(from.wavelength_nm)&&finite(to.wavelength_nm)&&
+      from.wavelength_nm>0&&to.wavelength_nm>0;
+    if(known&&!sameWavelength(from.wavelength_nm,to.wavelength_nm)&&
+      matchesGeneratedExit(nodes,byUid.get(from.node),geometry.get(from.node),from,to)){
+      from.wavelength_nm=byUid.get(from.node).stage_output.wavelength_nm;
+    }
+    const compatible = known&&sameWavelength(from.wavelength_nm,to.wavelength_nm);
     if (!compatible) {
       const reason = !from.valid ? from.error : !to.valid ? to.error : '配准两端需要已知且相同的波长。';
       issues.push(issue('invalid_registration',reason,{link_uid:uid},'The reference planes or their wavelength registration are invalid.'));
@@ -275,6 +320,19 @@ export function chainOpticalGeometry(graph, analysesByNode={}, spatial=null) {
 }
 
 const thermalOutputMethods = new Set(['scan_bound_thermal_cavity','scan_saved_thermal_cavity']);
+
+// A cold eigenmode can be stable even when the pumped system has no
+// solution. Keep that diagnostic in 2D without implying 3D laser output.
+export function thermalDisplay(graph,section,run,updating,localReady) {
+  if(section.project.system.mode==='single_pass')return null;
+  const thermal=graph.edges.some(edge=>edge.from_node===section.uid&&edge.from_port==='v1/layout'&&
+    edge.to_input==='layout'&&graph.nodes.some(node=>node.uid===edge.to_node&&thermalOutputMethods.has(node.method)));
+  if(!thermal)return null;
+  if(updating&&localReady)return 'cold-preview';
+  if(!run&&!updating&&localReady)return 'cold-only';
+  if(run&&!section.traces.some(t=>t.path_uid==='primary'&&t.field_basis==='solved-field'))return 'no-field';
+  return null;
+}
 
 function registeredOutputPower(graph, run, link) {
   const nodes = new Map(graph.nodes.map(node=>[node.uid,node]));

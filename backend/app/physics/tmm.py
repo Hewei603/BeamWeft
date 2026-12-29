@@ -1,8 +1,8 @@
 """Thin-film transfer-matrix (characteristic-matrix / Abeles) solver.
 
 Computes reflectance ``R``, transmittance ``T`` and absorptance ``A`` of a
-stratified isotropic multilayer coating on a semi-infinite substrate, for any
-angle of incidence and s/p polarization, with dispersive (and optionally lossy)
+stratified isotropic multilayer coating on a semi-infinite substrate, for finite
+incidence angles below grazing and s/p polarization, with dispersive (and optionally lossy)
 layer indices.
 
 Physics reference: Born & Wolf, *Principles of Optics*, and H. A. Macleod,
@@ -21,6 +21,7 @@ from __future__ import annotations
 import cmath
 import math
 from dataclasses import dataclass, field
+from decimal import Context, Decimal, localcontext
 
 import numpy as np
 
@@ -63,7 +64,102 @@ class Stack:
         return index_of(self.substrate, wavelength_nm) if isinstance(self.substrate, str) else complex(self.substrate)
 
 
-def _cos_theta(n: complex, n0_sin0: complex) -> complex:
+def _cutoff_cos_squared(n: float, incident: float, angle: float) -> float:
+    """Recompute Snell's radicand before the rounded sine loses which side of cutoff we are on."""
+    # The decimal expansion preserves the original binary64 inputs. At
+    # |angle| <= 90°, the sine series remainder after x^59 is < 1e-70.
+    with localcontext(Context(prec=60)):
+        rad = Decimal.from_float(float(angle)) * Decimal(
+            "3.141592653589793238462643383279502884197169399375105820974944592"
+        ) / 180
+        term = sine = rad
+        for k in range(2, 60, 2):
+            term *= -rad * rad / (k * (k + 1))
+            sine += term
+        ratio = Decimal.from_float(incident) * sine / Decimal.from_float(n)
+        return float((1 - ratio) * (1 + ratio))
+
+
+def _check_product_condition(factors, limit):
+    """Check amplification of a perturbation in each layer using actual partial products.
+
+    A local error dL contributes P dL S, with P and S the preceding and
+    following matrices. Use their infinity norms instead of multiplying
+    individual norm bounds, which can grow even for a sequence of identities.
+    """
+    a = d = 1
+    b = c = 0
+    for prefix_norm, cs, upper, lower in reversed(factors):
+        suffix_norm = max(abs(a) + abs(b), abs(c) + abs(d))
+        layer_norm = abs(cs) + max(abs(upper), abs(lower))
+        if prefix_norm * layer_norm * suffix_norm > limit:
+            raise ValueError("膜系内部相消超出可分辨范围，请核对层厚、角度与波长。")
+        # Prepend this layer to the suffix for the next check.
+        a, b, c, d = (cs * a + upper * c, cs * b + upper * d,
+                      lower * a + cs * c, lower * b + cs * d)
+
+
+def _resolved_matrix(indices, thicknesses, wavelength, angle, pol, incident, transverse):
+    """Multiply resonant layer matrices before rounding to binary64.
+
+    Grazing linewidths shrink with normal flux. In frustrated total internal
+    reflection, large evanescent terms can cancel even at moderate angles.
+    Use an isolated precision context so concurrent studies cannot change it.
+    """
+    from mpmath import mp
+
+    ctx = mp.clone()
+    ctx.dps = 80
+    ci = ctx.cospi(ctx.mpf(float(angle)) / 180)
+    n0 = ctx.mpc(incident)
+    a = d = bound = size = ctx.one
+    b = c = scale = ctx.zero
+    factors = []
+    for index, thickness in zip(indices, thicknesses):
+        n = ctx.mpc(complex(index))
+        q2 = (n - n0) * (n + n0) + (n0 * ci)**2
+        if n != n0 and index == transverse:
+            q2 = ctx.zero
+        q = ctx.sqrt(q2)
+        length = 2 * ctx.pi * float(thickness) / float(wavelength)
+        phase = length * q
+        if abs(phase) > ctx.mpf("1e20"):
+            raise ValueError("膜层相位超出可分辨范围，请核对波长和膜厚单位。")
+        # Remove a positive factor exp(|Im phase|) from both trig functions.
+        attenuation = abs(phase.imag)
+        front = ctx.exp(ctx.j * phase - attenuation)
+        back = ctx.exp(-ctx.j * phase - attenuation)
+        cs = (front + back) / 2
+        factor = (front - back) / (2 * q) if q else ctx.j * length
+        scale += attenuation
+        if pol == "s":
+            upper, lower = factor, factor * q2
+        else:
+            upper, lower = factor * q2 / (n * n), factor * n * n
+        prefix_norm = max(abs(a) + abs(b), abs(c) + abs(d))
+        a, b = a * cs + b * lower, a * upper + b * cs
+        c, d = c * cs + d * lower, c * upper + d * cs
+        bound *= abs(cs) + max(abs(upper), abs(lower))
+        size = max(abs(a), abs(b), abs(c), abs(d))
+        if not size:
+            raise ValueError("膜系内部相消超出可分辨范围，请核对层厚、角度与波长。")
+        if size > 1e90:
+            a, b, c, d = a / size, b / size, c / size, d / size
+            # Keep the same common scale in every split P L S.
+            cs, upper, lower = cs / size, upper / size, lower / size
+            bound /= size
+            scale += ctx.log(size)
+            size = ctx.one
+        factors.append((prefix_norm, cs, upper, lower))
+    # Reserve 40 decimal digits. A loose global bound only triggers the
+    # tighter check, never a rejection by itself.
+    limit = size * ctx.mpf("1e40")
+    if bound > limit:
+        _check_product_condition(factors, limit)
+    return complex(a), complex(b), complex(c), complex(d), float(scale)
+
+
+def _cos_theta(n: complex, n0_sin0: complex, n0: complex, angle: float) -> complex:
     """Physical-branch cos(theta) in a medium of index ``n = n' - i n''``.
 
     ``n0_sin0 = n_incident * sin(theta_incident)`` is conserved (Snell).  With
@@ -73,7 +169,24 @@ def _cos_theta(n: complex, n0_sin0: complex) -> complex:
     """
     n = complex(n)
     sin2 = (n0_sin0 / n) ** 2
-    cos = cmath.sqrt(1.0 - sin2)
+    radicand = 1.0 - sin2
+    # Below 1e-3, subtraction can amplify sine roundoff by more than
+    # three orders of magnitude. Re-evaluate, never clamp an interval to zero.
+    # Preserve an explicitly matched wavevector (e.g. an index supplied
+    # as n0*sin(theta) in the caller's binary64 arithmetic). No tolerance
+    # band is used: the two adjacent representable indices are distinct.
+    if n != n0_sin0 and not n0.imag and abs(radicand) < 1e-3:
+        if n.imag:
+            from mpmath import mp
+
+            ctx = mp.clone()
+            ctx.dps = 80
+            index = ctx.mpc(n)
+            transverse = n0.real * ctx.sinpi(ctx.mpf(float(angle)) / 180)
+            radicand = complex((index - transverse) * (index + transverse) / (index * index))
+        else:
+            radicand = _cutoff_cos_squared(n.real, n0.real, angle)
+    cos = cmath.sqrt(radicand)
     ncos = n * cos
     if ncos.real < 0 or (ncos.real == 0 and ncos.imag > 0):
         cos = -cos
@@ -105,8 +218,11 @@ def solve_RT(
 
     Assumes a **lossless incident medium** (the closed-form ``R = |r|^2`` and
     ``T = 4 Re(eta0) Re(eta_s)/|eta0 B + C|^2`` are exact only then). The substrate and layers may be
-    lossy.  At exactly grazing incidence (90 deg) the physical limit ``R=1,
-    T=0`` is returned to avoid the ``n/cos`` singularity for p-polarization.
+    lossy. Exactly at grazing incidence only the one-sided limits of a
+    homogeneous path and of a single interface are returned. A general
+    layered system may be resonant, and has zero incident normal flux.
+    An index exactly equal to the computed transverse index is treated
+    as specifying cutoff. Adjacent inputs are evaluated at higher precision.
 
     Parameters use raw arrays so this stays a tight numeric kernel; higher-level
     callers use :func:`spectrum` / the coating tool.
@@ -116,15 +232,28 @@ def solve_RT(
 
     n0 = complex(n_incident)
     ns = complex(n_substrate)
+    if not -90 <= aoi_deg <= 90:
+        raise ValueError("Angle of incidence must be within ±90 degrees")
     theta0 = math.radians(aoi_deg)
-    if abs(math.cos(theta0)) < 1e-12:
+    if abs(aoi_deg) == 90:
+        if ns == n0 and all(d == 0 or n == n0 for n, d in zip(layers_n, layers_d_nm)):
+            if amplitudes:
+                return 0., 1., 0., 0j, 1.+0j
+            return 0., 1., 0.
+        if any(d != 0 for d in layers_d_nm):
+            raise ValueError("At 90 degrees the incident normal flux vanishes. Evaluate a finite angle below 90.")
         if amplitudes:
-            return 1., 0., 0., -1.+0j, 0j
+            return 1., 0., 0., (-1.+0j if pol == "s" else 1.+0j), 0j
         return 1., 0., 0.
     n0_sin0 = n0 * math.sin(theta0)
 
-    cos0 = _cos_theta(n0, n0_sin0)
-    coss = _cos_theta(ns, n0_sin0)
+    # Near grazing, sin(theta0) can round to unity while cos(theta0) is
+    # still resolvable. Reuse that cosine in every exactly matched medium.
+    cos0 = abs(math.cos(theta0))
+    grazing = cos0 < math.ulp(1.) ** .25 and len(layers_n) > 0
+    if cos0 < math.ulp(1.) ** .25:
+        cos0 = math.sin(math.radians(90. - abs(aoi_deg)))
+    coss = cos0 if ns == n0 else _cos_theta(ns, n0_sin0, n0, aoi_deg)
     eta0 = _admittance(n0, cos0, pol)
     # A scaled forward substrate field keeps the p admittance finite at the
     # critical angle. Its normal flux is Re(conj(E) H) in both polarizations.
@@ -133,13 +262,21 @@ def solve_RT(
     # Characteristic matrix of the stack (product of layer matrices).
     m11, m12, m21, m22 = 1.0, 0.0, 0.0, 1.0
     log_scale = 0.0
+    lossless = not n0.imag and not ns.imag
+    attenuation_sum = 0.
+    phase_sum = 0.
+    peak = magnitude = 1.
+    cancellation = False
     wavenumber = math.tau / float(wavelength_nm)
     for n_layer, d_nm in zip(layers_n, layers_d_nm):
         n_layer = complex(n_layer)
-        cosj = _cos_theta(n_layer, n0_sin0)
+        cosj = cos0 if n_layer == n0 else _cos_theta(n_layer, n0_sin0, n0, aoi_deg)
         phase_scale = wavenumber * float(d_nm)
         delta = phase_scale * n_layer * cosj
         attenuation = abs(delta.imag)
+        lossless = lossless and not n_layer.imag
+        attenuation_sum += attenuation
+        phase_sum += abs(delta)
         if attenuation > 1:
             # Evaluate exp(±iδ) after removing their common positive scale.
             # This retains the reflected field even when transmission underflows.
@@ -161,10 +298,30 @@ def solve_RT(
         m21, m22 = m21 * cd + m22 * lower, m21 * upper + m22 * cd
         # Lossless reflectors can also produce an exponentially large product.
         magnitude = max(abs(m11), abs(m12), abs(m21), abs(m22))
+        peak = max(peak, magnitude)
+        # An inverse section can cancel a reflecting prefix, then amplify
+        # its roundoff until the final magnitude hides that cancellation.
+        if magnitude < peak / 4 and peak > 1. and peak * peak * phase_sum > 1e4:
+            cancellation = True
         if magnitude > 1e100:
             m11, m12 = m11 / magnitude, m12 / magnitude
             m21, m22 = m21 / magnitude, m22 / magnitude
             log_scale += math.log(magnitude)
+            # This rescaling changes units, not the optical field gain.
+            peak /= magnitude
+            magnitude = 1.
+
+    # Normal flux vanishes at grazing, and two evanescent barriers can
+    # cancel exponentially large terms at a transmission resonance. A small
+    # residual in R+T alone cannot identify a resolved answer.
+    # A reflecting prefix followed by its inverse amplifies phase errors
+    # by the square of the field gain. Include this even at normal incidence.
+    if (grazing or cancellation or (len(layers_n) > 1 and attenuation_sum > 2.)
+            or phase_sum * math.ulp(1.) > 1e-10 * cos0):
+        m11, m12, m21, m22, log_scale = _resolved_matrix(
+            layers_n, layers_d_nm, wavelength_nm, aoi_deg, pol, n0, n0_sin0)
+        if ns == n0:
+            exit_e, exit_h = 1., eta0
 
     b = m11 * exit_e + m12 * exit_h
     c = m21 * exit_e + m22 * exit_h
@@ -176,6 +333,10 @@ def solve_RT(
     exit_flux = (exit_e.conjugate() * exit_h).real
     T = 4.0 * eta0.real * exit_flux * math.exp(-2 * log_scale) / abs(denom) ** 2
     A = 1.0 - R - T
+    if not math.isfinite(A) or A < -1e-10:
+        raise ValueError("被动膜系功率超出物理范围，请核对消光系数、角度、膜厚和波长。")
+    if lossless and abs(A) > 1e-10:
+        raise ValueError("无损膜系功率不守恒，当前结果不可用。请核对角度、膜厚和波长。")
     if amplitudes:
         return R,T,A,r,2*eta0*exit_e*math.exp(-log_scale)/denom
     return R, T, A

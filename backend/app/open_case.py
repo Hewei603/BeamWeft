@@ -178,6 +178,16 @@ def _restore(archive, stage, final, digest):
     if any(n > 1 for n in Counter(e.filename for e in entries).values()):
         raise PackageError("同一成员在案例包中出现多次，请重新导出。")
     manifest = _read_json(archive, "manifest.json")
+    # Desktop imports the manifest, whereas scientific exports also expose
+    # individual records. Never select one of two contradictory results.
+    members = set(archive.namelist())
+    for row in manifest["generated_contents"]:
+        kind = re.sub(r"[^a-zA-Z0-9_.-]", "_", row["content_type"])
+        member = f"generated/{kind}-{_id(row['id'])}.json"
+        if member in members:  # Earlier documents can contain the manifest alone.
+            standalone = _read_json(archive, member)
+            if json.dumps(standalone, sort_keys=True) != json.dumps(row["content"], sort_keys=True):
+                raise PackageError(f"{member} 与工程清单中的记录不一致。请核对源工程并重新导出。")
     view = opening_view(archive, manifest["generated_contents"])
     legacy = "package_format" not in manifest
     limits = manifest.get("source_id_limits", {})

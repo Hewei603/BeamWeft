@@ -110,6 +110,7 @@ def run_active_q_switch(args):
     return _attach_default_audit(args, active_q_switch(args))
 
 
+STEADY_PUMP = at_wavelength(OUTGOING_POWER.model_copy(update={"power_basis":"steady","label":"连续泵浦功率"}),"pump_nm")
 CW_POWER=at_wavelength(OUTGOING_POWER.model_copy(update={"label":"连续波模型输出功率"}),"signal_nm")
 AVERAGE_POWER=at_wavelength(Port(quantity="laser.time-averaged-output-power",label="调 Q 周期平均输出功率（不可替代瞬时功率）",unit="W",scale=1),"signal_nm")
 LASER_DYNAMICS_STUDIES=(
@@ -118,7 +119,7 @@ LASER_DYNAMICS_STUDIES=(
           SaturatedCW,cw_power_curve,
           {"output_power_w":"连续输出 / W","threshold_pump_w":"入射泵浦阈值 / W","slope_efficiency":"模型斜率效率"},
           chart=("入射泵浦 / W", "输出功率 / W", [("连续输出", "power_curve.pump_w", "power_curve.output_w", "lines")]),
-          input_ports={"pump_power_w":at_wavelength(OUTGOING_POWER,"pump_nm"),"pump_nm":WAVELENGTH,"signal_nm":WAVELENGTH,
+          input_ports={"pump_power_w":STEADY_PUMP,"pump_nm":WAVELENGTH,"signal_nm":WAVELENGTH,
                        "absorption_fraction":ABSORPTION_FRACTION},
           output_ports={"output_power_w":CW_POWER,"signal_nm":WAVELENGTH},keywords=("CW","连续","Nd:YAG","gain","saturation","饱和","输出功率","阈值")),
     Study("active_q_switch","四能级主动调 Q 周期动力学","1",
@@ -133,7 +134,7 @@ LASER_DYNAMICS_STUDIES=(
           table=("convergence_log",{"period":"周期","boundary_relative_change":"状态变化",
                                     "pulse_energy_relative_change":"能量变化","cycle_output_energy_j":"周期能量 / J",
                                     "energy_relative_residual":"守恒残差"}),
-          input_ports={"pump_power_w":at_wavelength(OUTGOING_POWER,"pump_nm"),"pump_nm":WAVELENGTH,"signal_nm":WAVELENGTH,
+          input_ports={"pump_power_w":STEADY_PUMP,"pump_nm":WAVELENGTH,"signal_nm":WAVELENGTH,
                        "absorption_fraction":ABSORPTION_FRACTION},
           output_ports={"average_power_w":AVERAGE_POWER,
                         "power_waveform":Port(quantity="laser.power-waveform",label="全周期输出功率波形",unit="W",scale=1,shape="state"),

@@ -27,6 +27,7 @@ Conventions (fixed across the module):
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 
 import numpy as np
@@ -100,15 +101,11 @@ def interface_curved(radius_mm: float, n1: float, n2: float) -> np.ndarray:
 
 def slab(thickness_mm: float, n: float, aoi_deg: float = 0., plane: str = "tangential",
          brewster: bool = False, n_env: float = 1.) -> np.ndarray:
-    """A plane-parallel slab of index ``n`` immersed in air.
-
-    Equivalent single matrix ``[[1, t/n], [0, 1]]`` (the well-known focal-shift
-    result); the surrounding index is assumed 1 on both sides.
-    """
+    """Slab with the same medium on both sides, in physical ray-slope coordinates."""
     angle = math.atan(n / n_env) if brewster and not aoi_deg else math.radians(aoi_deg)
     cosine_t = math.sqrt(1 - (n_env * math.sin(angle) / n)**2)
     scale = math.cos(angle) / cosine_t if plane == "tangential" else 1.
-    return free_space(float(thickness_mm) / n * scale**2)
+    return free_space(float(thickness_mm) * n_env / n * scale**2)
 
 
 def matrix(a: float, b: float, c: float, d: float) -> np.ndarray:
@@ -208,6 +205,17 @@ def system_matrix(elements) -> np.ndarray:
     return total
 
 
+def _mode_discriminant(M: np.ndarray) -> float:
+    """Discriminant of the fixed-point quadratic for a unit-determinant round trip."""
+    (a, b), (c, d) = M
+    # Near a self-image the trace rounds to ±2 even for a confined mode.
+    # The equivalent difference form keeps the small departures from ±I.
+    # Away from ±I use the trace to avoid cancellation in large matrix terms.
+    if abs(a - d) < 0.1 and abs(abs(a + d) - 2) < 1e-5:
+        return (a - d)**2 + 4.0 * b * c
+    return (a + d - 2.) * (a + d + 2.)
+
+
 def stability(M: np.ndarray) -> dict:
     """Stability of a round-trip ABCD matrix.
 
@@ -216,7 +224,7 @@ def stability(M: np.ndarray) -> dict:
     returned here — see :func:`two_mirror_cavity`).
     """
     m = 0.5 * (M[0, 0] + M[1, 1])
-    return {"m": float(m), "stable": bool(abs(m) < 1.0), "marginal": bool(abs(abs(m) - 1.0) < 1e-9)}
+    return {"m": float(m), "stable": bool(_mode_discriminant(M) < 0), "marginal": bool(abs(abs(m) - 1.0) < 1e-9)}
 
 
 def cavity_mode_q(M: np.ndarray) -> complex | None:
@@ -228,10 +236,9 @@ def cavity_mode_q(M: np.ndarray) -> complex | None:
     """
     a = M[0, 0]
     c, d = M[1, 0], M[1, 1]
-    if abs(c) < 1e-15:
+    if c == 0:
         return None
-    # (A+D)^2 - 4 = discriminant of C q^2 + (D-A) q - B = 0 (using det=1).
-    disc = (a + d) ** 2 - 4.0
+    disc = _mode_discriminant(M)
     if disc >= 0:
         return None  # unstable or marginal: no complex confined mode
     root = np.sqrt(complex(disc))  # imaginary
@@ -239,6 +246,46 @@ def cavity_mode_q(M: np.ndarray) -> complex | None:
     q2 = ((a - d) - root) / (2.0 * c)
     q = q1 if q1.imag > 0 else q2
     return q if q.imag > 0 else None
+
+
+def symmetric_cavity_q(radius_mm: float, length_mm: float) -> complex | None:
+    """Exact mirror-plane q from symmetry and the mirror curvature constraint."""
+    half = length_mm / 2
+    if half <= 0 or radius_mm <= half or radius_mm == length_mm or not math.isfinite(radius_mm):
+        return None
+    return complex(-half, math.sqrt(half) * math.sqrt(radius_mm - half))
+
+
+def two_mirror_mode(r1, r2, reduced_length, *, solve_mode=True):
+    """Return exact g1*g2 and reduced q just after M1 for a normal, lens-free cavity.
+
+    Reconstruct the decimal prescription as in thermal_lens_margin. Computing
+    the discriminant from a rounded round trip can flip its sign at either
+    stability boundary. Keep both small differences exact through the root.
+    """
+    length = Fraction(str(reduced_length))
+
+    def g(radius):
+        if radius is None or math.isinf(radius):
+            return Fraction(1)
+        return 1 - length / Fraction(str(radius))
+
+    a, b = g(r1), g(r2)
+    product = a * b
+    if not solve_mode or length <= 0 or not 0 < product < 1:
+        return product, None
+    # Solve the fixed point algebraically in reduced coordinates. The sign
+    # of the real part distinguishes a virtual waist beyond either mirror.
+    denominator = a + b - 2 * product
+    real = length * b * (a - 1) / denominator
+    imag2 = length**2 * product * (1 - product) / denominator**2
+    try:
+        q = complex(float(real), math.sqrt(float(imag2)))
+    except OverflowError as exc:
+        raise ValueError("腔模超出数值范围，请核对长度和曲率单位。") from exc
+    if not q.imag > 0 or not math.isfinite(q.imag):
+        raise ValueError("腔模超出数值范围，请核对长度和曲率单位。")
+    return product, q
 
 
 def two_mirror_cavity(radius1_mm: float, radius2_mm: float, length_mm: float, wavelength_nm: float) -> dict:
@@ -258,15 +305,16 @@ def two_mirror_cavity(radius1_mm: float, radius2_mm: float, length_mm: float, wa
     r1, r2, ell = float(radius1_mm), float(radius2_mm), float(length_mm)
     g1 = 1.0 - ell / r1
     g2 = 1.0 - ell / r2
-    g1g2 = g1 * g2
+    product, q1 = two_mirror_mode(r1, r2, ell)
+    g1g2 = float(product)
     on_boundary = abs(g1g2) < 1e-12 or abs(g1g2 - 1.0) < 1e-12
-    stable = 0.0 <= g1g2 <= 1.0
+    stable = q1 is not None
     out = {
         "g1": g1,
         "g2": g2,
         "g1g2": g1g2,
         "stable": bool(stable),
-        "marginal": bool(stable and on_boundary),
+        "marginal": bool(0.0 <= g1g2 <= 1.0 and on_boundary),
         "length_mm": ell,
         "waist_w0_mm": float("nan"),
         "w_on_mirror1_mm": float("nan"),
@@ -274,12 +322,8 @@ def two_mirror_cavity(radius1_mm: float, radius2_mm: float, length_mm: float, wa
         "waist_from_mirror1_mm": float("nan"),
     }
 
-    # Round-trip matrix at mirror 1 and its Gaussian eigenmode.
-    round_trip = system_matrix([free_space(ell), mirror_curved(r2), free_space(ell), mirror_curved(r1)])
-    q1 = cavity_mode_q(round_trip)
     if q1 is None:
-        return out  # unstable or exactly marginal: no confined mode
-
+        return out
     out["w_on_mirror1_mm"] = w_from_q(q1, wavelength_nm)
     q2 = propagate_q(free_space(ell), q1)
     out["w_on_mirror2_mm"] = w_from_q(q2, wavelength_nm)

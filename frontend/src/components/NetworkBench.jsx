@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, {useMemo, useRef, useState} from 'react';
 import {localId} from '../api/localId';
 import DeviceParameters from './DeviceParameters';
@@ -428,7 +429,7 @@ export default function NetworkBench({inspector,project,result,onEdit,beginGestu
       <details><summary>模型依据与范围</summary><p>{solved?.scope||'单色、线性被动散射。每个端口代表一个模式，连接两端的横模与偏振基底须对应。'}</p>
         <label>模型依据<textarea value={network.basis??''} onChange={e=>update({basis:e.target.value})}/></label>
         {solved?.origins?.map(o=><p key={terminalKey(o.terminal)}>工程取值 · {o.path_name} · {o.element_name} · {o.watts?.join(' 至 ')??'待补'} W</p>)}</details>
-      <button type="button" onClick={()=>onAsk(component?'的「'+labels.get(uid)+'」端口 '+port:'',at)}>引用端口光路问 Agent</button>
+      <button type="button" onClick={()=>onAsk(component?'的「'+labels.get(uid)+'」端口 '+port:'',at)}>引用端口光路问 {assistantName}</button>
     </fieldset></aside>
   </section></NetworkFieldContext.Provider>;
 }

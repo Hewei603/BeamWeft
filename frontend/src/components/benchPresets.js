@@ -314,6 +314,18 @@ export const PALETTE_ITEMS = [
   },
 ];
 
+// A palette card is a prescription. Several cards share one backend
+// parameter editor (e.g. both signs of mirror radius use "concave").
+export function palettePrescription(item, presets) {
+  if (!item) return null;
+  const built = item.build?.();
+  const registered = presets?.[item.presetKey];
+  if (built?.kind === 'registered' && registered?.prescription?.study === built.prescription.study) {
+    return { ...structuredClone(registered), name: built.name };
+  }
+  return built ?? registered ?? null;
+}
+
 export const SYSTEM_TEMPLATES = [
   {
     id: 'plano_concave',
@@ -663,14 +675,20 @@ export function appendElementGroup(project, groupElements) {
 }
 
 /* ---- User-saved lightweight reusable module library (localStorage) ---- */
-export function loadSavedGroups() {
-  try {
-    const raw = globalThis.localStorage?.getItem(SAVED_GROUPS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+function readGroups() {
+  const raw = globalThis.localStorage.getItem(SAVED_GROUPS_KEY);
+  const parsed = raw == null ? [] : JSON.parse(raw);
+  if (!Array.isArray(parsed) || !parsed.every(group =>
+    typeof group?.id === 'string' && typeof group.name === 'string' && Array.isArray(group.elements) &&
+    group.elements.every(element => typeof element?.kind === 'string'))) {
+    throw new Error('Invalid module library');
   }
+  return parsed;
+}
+
+export function loadSavedGroups() {
+  try { return readGroups(); }
+  catch { return null; }
 }
 
 export function saveCustomGroup(name, elements) {
@@ -682,10 +700,8 @@ export function saveCustomGroup(name, elements) {
     delete copy.component_origin;
     return copy;
   });
-  const list = [{ id: localId(), name: cleanName, count: stripped.length, elements: stripped }, ...loadSavedGroups()].slice(0, 24);
-  try {
-    globalThis.localStorage?.setItem(SAVED_GROUPS_KEY, JSON.stringify(list));
-  } catch { /* ignore quota */ }
+  const list = [{ id: localId(), name: cleanName, count: stripped.length, elements: stripped }, ...readGroups()].slice(0, 24);
+  globalThis.localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify(list));
   return list;
 }
 
@@ -706,9 +722,7 @@ export function filterPaletteItems(items = PALETTE_ITEMS, { category = 'all', qu
 }
 
 export function deleteCustomGroup(groupId) {
-  const list = loadSavedGroups().filter(g => g.id !== groupId);
-  try {
-    globalThis.localStorage?.setItem(SAVED_GROUPS_KEY, JSON.stringify(list));
-  } catch { /* ignore */ }
+  const list = readGroups().filter(g => g.id !== groupId);
+  globalThis.localStorage.setItem(SAVED_GROUPS_KEY, JSON.stringify(list));
   return list;
 }

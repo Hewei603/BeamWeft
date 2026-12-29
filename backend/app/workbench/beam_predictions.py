@@ -65,7 +65,9 @@ def fitted_curvature(fit, position):
     """Physical second-moment/equivalent wavefront radius in the homogeneous measurement medium."""
     delta = position - fit["waist_z_mm"]
     zr = fit["waist_radius_mm"] / fit["divergence_half_angle_rad"]
-    if abs(delta) <= 32 * max(map(math.ulp, (position, fit["waist_z_mm"], zr))):
+    # Wavefront flatness depends on delta / z_R. A large coordinate
+    # origin must not erase a resolvable displacement from the waist.
+    if abs(delta) <= 32 * math.ulp(zr):
         return None
     curvature = delta + (zr / delta) * zr
     if not math.isfinite(curvature):

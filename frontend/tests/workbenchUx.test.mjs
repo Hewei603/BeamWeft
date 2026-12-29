@@ -15,6 +15,13 @@ test('formatQuantity scales SI units cleanly without altering dimensionless or l
   assert.equal(tidyNumbers('紫外 354.6666666666667 nm 输出'), '紫外 354.6667 nm 输出');
 });
 
+test('weak receiver readings preserve significant digits and never round finite signals to zero', () => {
+  assert.equal(formatQuantity(2.29916381857802e-18, 'J'), '2.299 aJ');
+  assert.equal(formatQuantity(1.1e-19, 'J'), '1.100e-19 J');
+  assert.equal(formatQuantity(-3.811e-23, 'W'), '-3.811e-23 W');
+  assert.equal(formatQuantity(0, 'W'), '0 W');
+});
+
 test('layoutCallouts keeps left-edge and dense wavelength labels inside viewport bounds across rows', () => {
   const placed = layoutCallouts([
     {key: 'pump', anchor: 10, width: textWidth('808 nm')},

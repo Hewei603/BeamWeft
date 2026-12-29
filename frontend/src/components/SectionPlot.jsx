@@ -4,7 +4,7 @@ import { axialPixel, displayProfile, positionText, profileInView } from './plotV
 import {useAxialGesture} from './usePointerGesture';
 
 const X0 = 69, X1 = 898, axisY = 106;
-const colors = { primary: '#71d5ce', incident: '#f3ad72' };
+const colors = { primary: 'var(--section-primary)', incident: 'var(--section-incident)' };
 const fmt = v => Number(v.toPrecision(4));
 
 export default function SectionPlot({ draft, result, host, route, section, readings, disabled, beginGesture }) {
@@ -41,7 +41,7 @@ export default function SectionPlot({ draft, result, host, route, section, readi
     <text x={X0} y="18">光束半径 / μm</text>
     {[0,0.5,1].map(f=><g key={f}><line x1={X0} x2={X1} y1={axisY-f*65} y2={axisY-f*65} className="bench-grid"/>
       <text x={X0-8} y={axisY-f*65+4} textAnchor="end">{largest || f===0 ? fmt(largest*1000*f) : '—'}</text></g>)}
-    {Number.isFinite(section?.z_mm) && <line x1={x(section.z_mm)} x2={x(section.z_mm)} y1="29" y2="164" stroke="#dce9f3" strokeDasharray="3 3"/>}
+    {Number.isFinite(section?.z_mm) && <line x1={x(section.z_mm)} x2={x(section.z_mm)} y1="29" y2="164" stroke="var(--ui-text)" strokeDasharray="3 3"/>}
     {lines.map(({type,axis,plane})=>{
       const parts=profileInView(plane.profile,plane.profile_breaks,view);
       const d=parts.filter(part=>part.length>1).map(part=>displayProfile(part,.25*largest/65)
@@ -59,7 +59,7 @@ export default function SectionPlot({ draft, result, host, route, section, readi
     })}
     {readings.map(r=><g key={r.id} data-reading={r.id} stroke={r.beam_uid==='primary'?colors.primary:colors.incident} strokeWidth="2">
       <title>{r.source_path} · {r.locator} · {r.conditions}</title>
-      {r.measured_minus_model_mm.tangential!=null && <circle cx={x(r.z_mm)} cy={y(r.radii_mm.tangential)} r="5" fill="#101e29"/>}
+      {r.measured_minus_model_mm.tangential!=null && <circle cx={x(r.z_mm)} cy={y(r.radii_mm.tangential)} r="5" fill="var(--ui-inset)"/>}
       {r.measured_minus_model_mm.sagittal!=null && <rect x={x(r.z_mm)-5} y={y(r.radii_mm.sagittal)-5} width="10" height="10" fill="none"/>}
     </g>)}
     {Array.from({length:hi===lo?1:5},(_,i)=>{const z=lo+(hi-lo)*i/4;return <text key={i} x={x(z)} y="197" textAnchor="middle">{positionText(z)}</text>;})}

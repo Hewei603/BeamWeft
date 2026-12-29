@@ -300,7 +300,7 @@ export default function ChainBeamProfile({scene,busy=false,headingId,outputState
       </div>}
       {!!readings.length&&<div className="chain-beam-readout" aria-hidden="true">
         <b>z {showNumber(cursor.z)} mm</b>
-        {readings.map(reading=><span key={reading.key} style={{color:curveColor(reading.field_basis,reading.wavelength)}}>
+        {readings.map(reading=><span key={reading.key} style={{'--beam-profile-wave':curveColor(reading.field_basis,reading.wavelength)}}>
           {waveLabel(reading.wavelength)} {reading.axis==='tangential'?'T':'S'} ·{' '}
           {reading.values.map(sample=>(sample.interpolated?'≈':'')+showNumber(sample.value*1000)).join(' / ')} μm
           {basisText(reading,ui)}

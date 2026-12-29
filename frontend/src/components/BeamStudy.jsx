@@ -5,6 +5,7 @@ import { workbenchApi } from '../api/workbench';
 import { FilePreview } from './CaseFiles';
 import { FitCheckResult, HoldoutResult, PredictAt, PredictedWidths } from './BeamFitCheck';
 import {studySpecText} from './studyTerms';
+import {omittedStationText} from './beamWidths';
 import './BeamStudy.css';
 
 const valueText = (v, digits=5) => Number.isFinite(v) ? String(Number(v.toPrecision(digits))) : '—';
@@ -141,8 +142,8 @@ export function StudyResult({item,caseId,onForecast,onUseFit}) {
         <tbody>{[['waist_z_mm','束腰位置 / mm',1],['waist_radius_mm','束腰半径 / μm',1000],
           ['divergence_half_angle_rad','发散半角 / mrad',1000],['bpp_mm_mrad','束腰半径 × 发散半角 / mm·mrad',1]].map(([key,label,scale])=>{
             const r=fit.leave_one_position_out[key];
-            return r && <tr key={key}><td>{studySpecText(ui,label)}</td><td>{valueText(r.min*scale)}</td><td>{valueText(r.omitted_at_min_mm)}</td>
-              <td>{valueText(r.max*scale)}</td><td>{valueText(r.omitted_at_max_mm)}</td></tr>;
+            return r && <tr key={key}><td>{studySpecText(ui,label)}</td><td>{valueText(r.min*scale)}</td><td>{omittedStationText(r,'min',scale,ui,valueText)}</td>
+              <td>{valueText(r.max*scale)}</td><td>{omittedStationText(r,'max',scale,ui,valueText)}</td></tr>;
           })}</tbody></table></div>}
       <p>{ui('计算时各位置等权，最小化实测半径与模型半径的平方差。','The fit minimizes squared radius errors with equal weight at each position.')}{fit.squared_radius_m2!=null && <>{ui(`如果先平方半径再拟合，传播因子为 ${valueText(fit.squared_radius_m2)}。两种结果的差异表明估计对误差口径有多敏感。`,` Fitting the squared radii gives a propagation factor of ${valueText(fit.squared_radius_m2)}. Their difference measures sensitivity to the choice of residual.`)}</>}</p>
       <p>{ui('坐标零点的整体偏移会等量移动所报束腰。仪器的宽度标定比例会同时改变半径和发散角。区分这两项需要独立的位置基准和横向标定。','An offset of the coordinate origin shifts the reported waist by the same amount. The instrument’s width scale changes both radius and divergence. Independent position and transverse calibration are needed to distinguish them.')}</p>

@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, {useEffect, useRef, useState} from 'react';
 import {workbenchApi} from '../api/workbench';
 import {modelFields} from './modelFields';
@@ -73,7 +74,7 @@ export default function ModelInputComparison({caseId, referenceId, revision, rea
       {result.next_offset!=null && <button type="button" disabled={busy} onClick={()=>read(true)}>更多差异</button>}
       {onAsk && <button type="button" className="bench-text-btn" onClick={()=>onAsk(
         '请对照基准版本 #'+referenceId+' 与'+nameOf(result.target)+' 的工程输入。\n',
-        {project_revision_id:targetRevision,followCanvas:!targetRevision,artifact_ids:[referenceId]})}>引用这两份模型问 Agent ↗</button>}
+        {project_revision_id:targetRevision,followCanvas:!targetRevision,artifact_ids:[referenceId]})}>引用这两份模型问 {assistantName} ↗</button>}
     </>}
   </details>;
 }

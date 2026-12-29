@@ -195,6 +195,9 @@ class PowerCurve(StrictInput):
             raise ValueError("请提供内联数组 (pump_w/output_w) 或 CSV 文件 (data_file)，不要同时提供。")
         if self.data_file is None and (self.pump_w is None or self.output_w is None):
             raise ValueError("请提供 pump_w 与 output_w 数组，或提供带表头的 CSV 文件 data_file。")
+        if self.data_file is None and (self.pump_column or self.output_column or
+                                      self.pump_unit not in (None, "W") or self.output_unit not in (None, "W")):
+            raise ValueError("pump_w 和 output_w 数组须以 W 提供。列名及其他单位仅适用于 CSV 文件 data_file。")
         return self
 
 
@@ -220,7 +223,9 @@ class CausticData(StrictInput):
     radius_column: str | None = Field(default=None, title="光束半径/直径列名")
     z_unit: Literal["m", "cm", "mm", "um", "µm", "μm", "nm"] | None = Field(default=None, title="z 列单位")
     radius_unit: Literal["m", "cm", "mm", "um", "µm", "μm", "nm"] | None = Field(default=None, title="光束宽度列单位")
-    width_kind: Literal["radius", "diameter"] = Field(default="radius", title="测量列是半径还是直径（diameter 自动除以 2）")
+    width_kind: Literal["radius", "diameter"] | None = Field(
+        default=None, title="CSV 光束宽度口径（留空按表头识别半径或直径）",
+        description="diameter 直径自动除以 2。未指定且表头无明确口径时按半径处理并提示核对。数组 radius_mm 须直接给半径。")
     holdout_positions_mm: list[float] | None = Field(default=None, min_length=1, max_length=3000,
         title="留作检验的位置 / mm", description="这些测点只用来检查预测误差。相同位置的重复读数一起留出。")
     acquisition_ids: list[Annotated[str, Field(min_length=1, max_length=500)]] | None = Field(
@@ -240,6 +245,9 @@ class CausticData(StrictInput):
         if self.data_file is None:
             if self.z_mm is None or self.radius_mm is None:
                 raise ValueError("请提供 z_mm 与 radius_mm 数组，或提供带表头的 CSV 文件 data_file。")
+            if (self.z_column or self.radius_column or self.width_kind == "diameter" or
+                    self.z_unit not in (None, "mm") or self.radius_unit not in (None, "mm")):
+                raise ValueError("z_mm 和 radius_mm 数组须直接提供毫米位置与毫米半径。列名、直径及其他单位仅适用于 CSV 文件 data_file。")
             if len(self.z_mm) != len(self.radius_mm) or (self.acquisition_ids is not None and len(self.acquisition_ids) != len(self.z_mm)):
                 raise ValueError("轴向位置、半径以及已填写的采集标识须逐条对应。")
             if any(radius <= 0 for radius in self.radius_mm):

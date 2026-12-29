@@ -231,6 +231,7 @@ def _power(args):
     out = {**fit, "pump_basis": args.pump_basis, "data_source": args.data_source or (csv_meta["file"] if csv_meta else ""), "data": data}
     if csv_meta is not None:
         out["csv_ingestion"] = csv_meta
+        out["warnings"] = [*csv_meta["warnings"], *fit.get("warnings", [])]
     return out
 
 
@@ -246,12 +247,8 @@ def _caustic(args):
             x_kind="length",
             y_kind="length",
             role="caustic",
+            width_kind=args.width_kind,
         )
-        if args.width_kind == "diameter":
-            radius = [r / 2.0 for r in radius]
-            csv_meta["width_kind"] = "diameter (divided by 2 to radius)"
-        else:
-            csv_meta["width_kind"] = "radius"
         csv_meta["file"] = args.data_file.relative_path or csv_meta["file"]
         if any(r <= 0 for r in radius):
             raise ValueError("CSV 中的每条光束半径都须大于零。")
@@ -259,6 +256,9 @@ def _caustic(args):
             raise ValueError("采集标识长度须与 CSV 数据行数一致。")
     else:
         z, radius = args.z_mm, args.radius_mm
+    source = args.data_source or (csv_meta["file"] if csv_meta else "")
+    ingestion = {"csv_ingestion": csv_meta} if csv_meta else {}
+    csv_warnings = csv_meta["warnings"] if csv_meta else []
     held = None
     if args.holdout_positions_mm:
         readings = [{"input_index": i+1, "z_mm": at, "radius_mm": width, "raw_width": width}
@@ -274,26 +274,24 @@ def _caustic(args):
     except UnresolvedCaustic as exc:
         if not exc.repeatability["repeated_positions"]:
             raise
-        return {"status":"partial", "repeatability":exc.repeatability, "source":args.data_source,
-                "warnings":[str(exc)], "output_limits":dict.fromkeys(BEAM_FIT_PORTS,str(exc)),
+        return {"status":"partial", "repeatability":exc.repeatability, "source":source, **ingestion,
+                "warnings":[*csv_warnings, str(exc)], "output_limits":dict.fromkeys(BEAM_FIT_PORTS,str(exc)),
                 "data":{"z_mm":z,"radius_mm":radius}, **({"holdout":held} if held else {})}
     if held:
         assess_holdout(held, fit, {"width_definition":"radius", "width_unit":"mm"})
         fit["holdout"] = held
         fit["data"]["held_z_mm"] = [p["z_mm"] for p in held["points"]]
         fit["data"]["held_radius_mm"] = [p["radius_mm"] for p in held["points"]]
+    fit["prediction_warnings"] = [*csv_warnings, *fit["prediction_warnings"]]
     geometry = MeasuredCaustic(waist_radius_mm=fit["waist_radius_mm"], waist_z_mm=fit["waist_z_mm"],
                                divergence_half_angle_rad=fit["divergence_half_angle_rad"], sampled_range_mm=(min(z),max(z)),
-                               measurement_basis=args.data_source, prediction_warnings=fit["prediction_warnings"])
+                               measurement_basis=source, prediction_warnings=fit["prediction_warnings"])
     assumptions = [f"按真空波长 {args.wavelength_nm:g} nm 和介质折射率 {args.medium_n:g} 换算 M²。"] if fit["m2"] is not None else []
     if held:
         assumptions.extend([held["grouping_note"], held["uncertainty_note"]])
     register_fitted_plane(fit, geometry.sampled_range_mm, args)
-    out = {**fit, "status": fit["quality"], "source": args.data_source or (csv_meta["file"] if csv_meta else ""), "geometry":geometry.model_dump(),
-            "warnings":fit["fit_warnings"], "assumptions":assumptions}
-    if csv_meta is not None:
-        out["csv_ingestion"] = csv_meta
-    return out
+    return {**fit, "status": fit["quality"], "source": source, "geometry": geometry.model_dump(), **ingestion,
+            "warnings": [*csv_warnings, *fit["fit_warnings"]], "assumptions": assumptions}
 
 
 def _sections(args):
@@ -372,12 +370,13 @@ BUILTINS = (
           output_requirements=HEAT_REQUIREMENTS,
           chart=("径向位置 / mm","相对侧壁温升 / K",[("下界","profile.radius_mm","profile.low_k","lines"),
                                                    ("上界","profile.radius_mm","profile.high_k","lines")])),
-    Study("fit_power_curve", "泵浦与输出功率拟合", "2", "从同一工况的功率对估计阈值和斜率效率。标明泵浦口径和数据来源。", PowerCurve, _power,
+    Study("fit_power_curve", "泵浦与输出功率拟合", "3", "从同一工况的功率对估计阈值和斜率效率。标明泵浦口径和数据来源。", PowerCurve, _power,
           {"threshold_pump": "拟合阈值 / W", "slope_efficiency_pct": "斜率效率 / %", "model_r_squared": "整体拟合 R²"},
+          accepts_inputs_from=(("BeamWeft", "2"),),
           chart=("泵浦功率 / W", "输出功率 / W", [("输入数据", "data.pump_w", "data.output_w", "markers"),
                                             ("分段拟合", "data.fit_pump_w", "data.fit_output_w", "lines")]),
           input_ports={"pump_w": POWER_SERIES, "output_w": POWER_SERIES}, paired_inputs=(("pump_w", "output_w"),)),
-    Study("fit_beam_caustic", "实测光束焦散拟合", "5", "在同一均匀传播段用实测半径拟合束腰和发散。可指定留用的轴向位置，在这些位置核对预测误差。M² 还需要真空波长和对应折射率，二阶矩解释取决于宽度口径。", CausticData, _caustic,
+    Study("fit_beam_caustic", "实测光束焦散拟合", "6", "在同一均匀传播段用实测半径拟合束腰和发散。可指定留用的轴向位置，在这些位置核对预测误差。M² 还需要真空波长和对应折射率，二阶矩解释取决于宽度口径。", CausticData, _caustic,
           {"waist_z_mm": "束腰位置 / mm", "waist_radius_mm": "束腰半径 / mm", "divergence_half_angle_rad": "发散半角 / rad",
            "bpp_mm_mrad": "束腰半径 × 发散半角 / mm·mrad", "m2": "等效 M²",
            "repeatability.pooled_within_sd_mm":"同位置读数的合并标准差 / mm",
@@ -389,7 +388,7 @@ BUILTINS = (
           chart=("轴向位置 / mm", "光束半径 / mm", [("拟合用测点", "data.z_mm", "data.radius_mm", "markers"),
                                               ("留出测点", "data.held_z_mm", "data.held_radius_mm", "markers"),
                                               ("拟合", "data.curve_z_mm", "data.curve_radius_mm", "lines")]),
-          accepts_inputs_from=(("BeamWeft", "4"),),
+          accepts_inputs_from=(("BeamWeft", "4"), ("BeamWeft", "5")),
           input_ports={"z_mm": POSITION, "radius_mm": RADIUS, "wavelength_nm": WAVELENGTH},
           paired_inputs=(("z_mm", "radius_mm"), ("z_mm", "radius_mm", "acquisition_ids")),
           output_ports=BEAM_FIT_PORTS, output_requirements={**{k: ("z_mm","radius_mm","wavelength_nm","medium_n")
@@ -520,9 +519,16 @@ def _available(study, output, sources=None, assessments=None):
     available = {}
     def describe(port, value, context):
         offer = PublishedPort.describe(port, value, context)
+        if offer:
+            # Persist even the empty tuple to distinguish pre-scope archives.
+            offer.scope_warnings = tuple(output.get("scope_warnings", ()))
         inherited = (sources or {}).get(port.inherit_conditions_from, {})
         if offer and inherited:
             offer.condition_values = {**inherited, **offer.condition_values}
+        if (offer and offer.quantity == "optics.power" and offer.power_basis is None and
+                any(c.get("optics.power.time-basis") == "peak" for c in (sources or {}).values())):
+            offer.power_basis = "peak"
+            offer.label = "峰值工况下的" + offer.label
         return offer
     for path, port in study.output_ports.items():
         assessment = (assessments or {}).get(path)
@@ -620,6 +626,71 @@ def _saved_study_output(db, case_id, reference):
     return declaration, _output_value(output, path)
 
 
+def _has_peak_source(db, case_id, reference):
+    """Read only the power edges of older archives, without rewriting their receipts."""
+    pending = [(reference.run_id, reference.port)]
+    seen = set()
+    content = GeneratedContent.content
+    while pending:
+        run, field = pending.pop()
+        if (run, field) in seen:
+            continue
+        seen.add((run, field))
+        row = db.query(content[("available_outputs", field)], content["connections"]).filter(
+            GeneratedContent.id == run, GeneratedContent.case_id == case_id,
+            GeneratedContent.content_type == "scientific_study").one_or_none()
+        if not row or not isinstance(row[0], dict) or row[0].get("quantity") != "optics.power":
+            continue
+        if field == "peak_power_w" or row[0].get("power_basis") == "peak":
+            return True
+        for link in (row[1] or {}).values():
+            if isinstance(link, dict) and type(link.get("run_id")) is int and isinstance(link.get("port"), str):
+                pending.append((link["run_id"], link["port"]))
+    return False
+
+
+def _legacy_scope(db, case_id, reference):
+    """Guard reuse of pre-scope dispersion results without rewriting old calculations."""
+    content = GeneratedContent.content
+    pending = [(reference.run_id, reference.port)]
+    seen, notes = set(), []
+    while pending:
+        run, path = pending.pop()
+        if (run, path) in seen:
+            continue
+        seen.add((run, path))
+        row = db.query(content[("available_outputs", path)], content[("definition", "name")].as_string(),
+                       content[("inputs", "elements")], content["connections"]).filter(
+            GeneratedContent.id == run, GeneratedContent.case_id == case_id,
+            GeneratedContent.content_type == "scientific_study").one_or_none()
+        if not row or not isinstance(row[0], dict):
+            notes.append("历史引用路径不完整，无法核实上游模型的适用范围，请复核源计算。")
+            continue
+        port, method, elements, links = row
+        if port.get("scope_warnings") is not None:
+            notes.extend(PublishedPort.model_validate(port).scope_warnings)
+            continue
+        if method == "ultrafast_dispersion_compressor":
+            if not isinstance(elements, list):
+                notes.append("历史色散计算缺少材料信息，无法核实温区，请重新计算。")
+                elements = []
+            for el in elements:
+                if not isinstance(el, dict) or el.get("kind") not in ("material", "prism_pair"):
+                    continue
+                temperature = el.get("temperature_c")
+                if type(temperature) in (int, float):
+                    from ..physics.materials import validate_temperature
+                    validate_temperature(temperature)
+                notes.append(f"历史色散计算（{el.get('material', '?')}，{temperature} °C）"
+                             "缺少适用范围记录，未核实该温区的标定，仅供试算，请重新计算。")
+        if links is not None and not isinstance(links, dict):
+            raise ValueError("历史记录的来源绑定格式无效，无法核实上游模型的适用范围。")
+        for link in (links or {}).values():
+            if isinstance(link, dict) and type(link.get("run_id")) is int and isinstance(link.get("port"), str):
+                pending.append((link["run_id"], link["port"]))
+    return tuple(dict.fromkeys(notes))
+
+
 def frozen_quantity(db, case_id, reference, projects=None):
     """Read the same case-scoped, immutable quantity for discovery and execution."""
     origin = None
@@ -640,6 +711,11 @@ def frozen_quantity(db, case_id, reference, projects=None):
         if not declaration:
             raise UnpublishedOutput(f"当前案例中的计算 #{reference.run_id} 未提供可用输出 {reference.port}。")
     port = PublishedPort.model_validate(declaration)
+    if isinstance(reference, ResultReference) and port.scope_warnings is None:
+        port.scope_warnings = _legacy_scope(db, case_id, reference)
+    if (isinstance(reference, ResultReference) and port.quantity == "optics.power" and
+            port.power_basis is None and _has_peak_source(db, case_id, reference)):
+        port = port.model_copy(update={"power_basis": "peak", "label": "峰值工况下的" + port.label})
     # Legacy records may predate connects_as. Derive lossless shapes from their saved value.
     offer = PublishedPort.describe(port, value)
     if offer is None:
@@ -666,6 +742,7 @@ def _resolve(db, case_id, study, raw, connections):
     inputs = dict(raw)
     tables = {}
     projects, origins, condition_sources = {}, {}, {}
+    scope = []
     for field, reference in connections.items():
         target = study.input_ports.get(field)
         table_text = isinstance(reference, FileColumnReference) and field in study.text_column_inputs
@@ -681,8 +758,12 @@ def _resolve(db, case_id, study, raw, connections):
         source, value, origin = frozen_quantity(db, case_id, reference, projects)
         if origin is not None:
             origins[field] = origin
+            scope.extend(origin.get("scope_warnings", ()))
+        scope.extend(source.scope_warnings or ())
         inputs[field] = source.value_for(target, value, reference.registration)
         condition_sources[field] = source.condition_values
+        if source.power_basis == "peak":
+            condition_sources[field] = {**source.condition_values, "optics.power.time-basis": "peak"}
     values, evidence = resolve_table_inputs(db, case_id, study, tables)
     inputs.update(values)
     layout_origin = origins.get(study.live_layout, {})
@@ -698,7 +779,7 @@ def _resolve(db, case_id, study, raw, connections):
         resolved = validated.model_dump(mode="json")
         for key, values in condition_sources.items():
             study.input_ports[key].check_conditions(values, resolved)
-    transfers = list(dict.fromkeys(note for origin in origins.values() for note in origin.get("scope_warnings", ())))
+    transfers = list(dict.fromkeys(scope))
     for match in study.condition_matches:
         anchor, other = condition_sources.get(match.anchor, {}), condition_sources.get(match.other, {})
         differences = [f"{caption}（{anchor[key]} 与 {other[key]}）" for key, caption in match.keys.items()
@@ -768,6 +849,19 @@ def compute_study(study, provider, validated, *, preview=False):
         raise ValueError(f"「{study.title}」返回了无法保存的数值或对象。请检查求解器输出。") from exc
 
 
+def _qualified_output(output, transfers):
+    """Only explicitly scoped notes travel across edges. Keep local diagnostics local."""
+    own = output.get("scope_warnings", [])
+    if not isinstance(own, list) or not all(isinstance(note, str) and note.strip() for note in own):
+        raise ValueError("计算结果的 scope_warnings 必须是非空文本组成的列表。")
+    scope = list(dict.fromkeys([*own, *transfers]))
+    if not scope:
+        return output
+    warnings = output.get("warnings", [])
+    return {**output, "scope_warnings": scope,
+            "warnings": [*warnings, *(note for note in scope if note not in warnings)]}
+
+
 def preview_connected_study(db, case_id, study, provider, inputs, connections):
     """Resolve frozen inputs against the currently edited layout without creating any archive rows."""
     refs = _source_references(study, inputs, connections)
@@ -776,9 +870,7 @@ def preview_connected_study(db, case_id, study, provider, inputs, connections):
         if study.uses_original_files:
             _bind_originals(model, db, case_id, files)
         result = compute_study(study, provider, model, preview=True)
-    if transfers:
-        result["warnings"] = [*result.get("warnings", []), *transfers]
-    return result
+    return _qualified_output(result, transfers)
 
 
 def _preset_fields(model, prefix=""):
@@ -919,9 +1011,7 @@ def run_study(bind, case_id, study, provider, args, task_id=None, *, connections
         existing = query.one_or_none()
         if existing:
             return response(existing, "reused")
-        output = compute_study(study, provider, validated)
-        if transfers:
-            output = {**output, "warnings": [*output.get("warnings", []), *transfers]}
+        output = _qualified_output(compute_study(study, provider, validated), transfers)
         if task_id is not None and db.query(AgentTask.status).filter_by(case_id=case_id, id=task_id).with_for_update().scalar() != "running":
             raise ValueError("任务已停止，本次计算结果没有写入。")
         try:

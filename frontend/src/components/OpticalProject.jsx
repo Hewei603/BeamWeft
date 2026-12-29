@@ -1,9 +1,12 @@
+import {assistantName} from '../brand';
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {useLanguage, useUiText} from '../LanguageContext';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api/workbench';
 import {chainsApi} from '../api/chains';
+import ChainOscillator from './ChainOscillator.jsx';
+import {cavityChoices,checkOscillator,oscillatorSpec,oscillatorType} from './chainOscillator.js';
 import { inventoryApi } from '../api/inventory';
 import ScientificPlot from './ScientificPlot';
 import OpticalFieldView from './OpticalFieldView';
@@ -111,6 +114,7 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
   useLayoutEffect(() => history.subscribe(() => setSnapshot(history.getSnapshot())), [history]);
   const {project:draft, dirty, canUndo, canRedo, undoLabel, redoLabel} = snapshot;
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [promotion,setPromotion]=useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const returnAfterRetry=useRef(false);
   useLayoutEffect(()=>{
@@ -789,9 +793,9 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
   const feedback = <>
     {availableAlternatives}
     {pending && <p role="status" className="bench-hint" data-agent-model={activeTask?.model_basis?.revision_id ?? ''}>
-      {activeTask ? <>Agent 任务 #{activeTask.id}{activeTask.model_basis?.revision_id
+      {activeTask ? <>{assistantName} 任务 #{activeTask.id}{activeTask.model_basis?.revision_id
         ? ' 从'+(activeTask.model_basis.kind==='draft'?'快照':'工程')+' #'+activeTask.model_basis.revision_id+' 开始'
-        : activeTask.model_basis?.kind==='empty' ? ' 从空白光路开始' : ''}。{activeTask.execution_owner_state==='unverified' && '任务状态待核对。'}</> : '正在提交 Agent 任务。'}
+        : activeTask.model_basis?.kind==='empty' ? ' 从空白光路开始' : ''}。{activeTask.execution_owner_state==='unverified' && '任务状态待核对。'}</> : `正在提交 ${assistantName} 任务。`}
       {t('caseDetail.versionSaveWhileAgent')}</p>}
     {draftNotice && <p role="status" className="bench-hint">{Array.isArray(draftNotice) ? ui(...draftNotice) : draftNotice?.requested != null ? preservedDraftNotice(draftNotice.caseId, draftNotice.requested, ui) : draftNotice}</p>}
     {cache.warning && <p role="alert">{cache.warning} <button onClick={downloadDraft}>{ui('导出草稿','Export draft')}</button></p>}
@@ -800,6 +804,24 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       disabled={busy || raw != null || positionPending} onDownload={downloadDraft} onApply={applyMerge} />}
   </>;
   return <section className="op-workspace" tabIndex={-1} aria-label="工程参数编辑器" onKeyDown={historyShortcut} onChangeCapture={captureField} onBlurCapture={leaveField}>
+    {promotion&&createPortal(<ChainOscillator promote caseId={caseId} graph={promotion.graph} busy={busy}
+      onCancel={()=>setPromotion(null)} onInspect={()=>setPromotion(null)}
+      onApply={async options=>{
+        const checkDraft=()=>{
+          if(!mounted.current||editEpoch.current!==promotion.epoch)
+            throw Error(ui('自由实验台已更新，请关闭并重新核对。','The bench has changed. Close and review it again.'));
+        };
+        checkDraft();
+        setBusy(true);
+        try{
+          const spec=oscillatorSpec('stage01',options);
+          const {chain}=await chainsApi.appendStage(caseId,null,oscillatorType,spec);
+          checkDraft();
+          checkOscillator(chain,spec,ui);
+          const record=await chainsApi.save(caseId,{...chain,title:options.target.project.title||chain.title});
+          if(mounted.current){setPromotion(null);setSearch({chain:String(record.id)});onProjectChanged?.();}
+        }finally{if(mounted.current)setBusy(false);}
+      }}/>,document.body)}
     {benchHost && createPortal(<OpticalBench key={caseId} fileActions={benchFileActions} catalog={catalog} liveStudies={state.live_studies} caseId={caseId} versions={state.revisions} savedStudyId={savedStudyId} onOpenStudy={onOpenStudy} onUseQuantity={onUseQuantity} files={files} refreshToken={refreshToken} draft={draft} current={current} dirty={dirty} disabled={busy}
       studyOrigin={studyOrigin}
       onMaterialReadings={setMaterialReadings} readWorkingDraft={dirty || positionPending || rawPending ? readWorkingDraft : null}
@@ -809,8 +831,17 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
       error={error} onEdit={edit} beginGesture={beginGesture} canUndo={canUndo && !rawPending} canRedo={canRedo && !rawPending}
       onUndo={() => travel('undo')} onRedo={() => travel('redo')} undoLabel={undoLabel} redoLabel={redoLabel} onSave={save} unlock={unlock}
       onPromote={async()=>{
-        setBusy(true);setError('');
+        setError('');
         try{
+          const project=inspectEditor();
+          const graph={nodes:[{kind:'layout',uid:'stage01',label:project.title,project}],edges:[]};
+          const [choice]=cavityChoices(graph);
+          if(choice&&!choice.reason){
+            setPromotion({graph,epoch:editEpoch.current});
+            return;
+          }
+          if(!window.confirm(ui('将按模板创建并保存一条独立多级链路，保留自由实验台原稿。请在运行前核对振荡模型、材料、泵浦和已有热透镜，模板默认值未按实物校准。','Create and save a separate chain using template defaults? The original bench draft is retained. Verify the oscillator, material, pump and thermal lenses before running.')))return;
+          setBusy(true);
           const record=await chainsApi.promote(caseId,readEditor());
           if(mounted.current){setSearch({chain:String(record.id)});onProjectChanged?.();}
         }catch(cause){if(mounted.current)setError(cause.message);}
@@ -835,21 +866,21 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
             onClick={()=>benchFileActions.current?.inspectElement(selectedObject.pathUid,selectedObject.entries[0].index,'plot')}>在光路图中定位</button>}
           <dl><dt>工程身份</dt><dd>{selectedObject.pathName} · {selectedObject.entries.length} 个模型元素</dd><dt>库存关联</dt><dd>{selectedObject.inventoryIds.length ? selectedObject.inventoryIds.map(id => `#${id}`).join('、') : '尚未绑定'} · <Link to="/inventory">查阅元件库 ↗</Link></dd></dl>
           {selectedObject.role === 'crystal' && <details><summary>展开晶体内部结构</summary><ol>{selectedObject.entries.filter(entry => entry.element.length_mm > 0).map(entry => <li key={entry.element.uid}>{entry.element.name} · {entry.element.length_mm} mm · n={entry.element.n ?? '待补'}</li>)}</ol></details>}
-          <details><summary>来源与待核实项 · {selectedObject.unknowns.length} 项</summary>{selectedObject.sources.length ? selectedObject.sources.map((source, index) => <p key={index}>{source}</p>) : <p>当前对象没有单独记录参数来源，请补充资料或让 Agent 核对。</p>}{selectedObject.unknowns.length ? <ul>{selectedObject.unknowns.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p>未记录待核实项；这不等于参数已全部测量确认。</p>}</details>
+          <details><summary>来源与待核实项 · {selectedObject.unknowns.length} 项</summary>{selectedObject.sources.length ? selectedObject.sources.map((source, index) => <p key={index}>{source}</p>) : <p>当前对象没有单独记录参数来源，请补充资料或让 {assistantName} 核对。</p>}{selectedObject.unknowns.length ? <ul>{selectedObject.unknowns.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p>未记录待核实项；这不等于参数已全部测量确认。</p>}</details>
           {inventoryItems.map(item => <details key={item.id}><summary>库存 #{item.id} · {item.name}</summary><p>{item.material || '材料未注明'} · 数量 {item.quantity ?? '未知'} · {item.location || '位置未注明'}</p><p>{item.raw_spec || '没有原始标签文字'}</p>{item.crystal_spec?.coating_note && <p>端面：{item.crystal_spec.coating_note}</p>}</details>)}
           {inventoryIdsKey && inventoryState.key !== inventoryIdsKey && <p className="op-object-help" role="status">读取关联库存资料…</p>}{inventoryState.key === inventoryIdsKey && inventoryState.errors.length > 0 && <p className="wb-error" role="alert">部分库存资料未能读取：{inventoryState.errors.join('；')}</p>}
-          {!stockSupported && <p className="op-object-help">此类对象可直接编辑模型参数。库存参数的自动映射尚未覆盖时，请把元件资料和目标交给 Agent 核对建模。</p>}
+          {!stockSupported && <p className="op-object-help">此类对象可直接编辑模型参数。库存参数的自动映射尚未覆盖时，请把元件资料和目标交给 {assistantName} 核对建模。</p>}
           </>}
-          <div className="op-object-actions"><button className="btn btn-primary" onClick={() => onAsk(`关于「${selectedObject.title}」：\n`, objectRefs)}>向 Agent 提问</button><button className="btn btn-secondary" disabled={busy} onClick={() => editObject()}>编辑参数</button>{stockSupported && <button className="btn btn-secondary" disabled={objectActionsDisabled} onClick={() => pickStock(selectedObject,'objects')}>选择库存元件</button>}</div>
+          <div className="op-object-actions"><button className="btn btn-primary" onClick={() => onAsk(`关于「${selectedObject.title}」：\n`, objectRefs)}>向 {assistantName} 提问</button><button className="btn btn-secondary" disabled={busy} onClick={() => editObject()}>编辑参数</button>{stockSupported && <button className="btn btn-secondary" disabled={objectActionsDisabled} onClick={() => pickStock(selectedObject,'objects')}>选择库存元件</button>}</div>
           {stockSupported && stockBlock && <p className="op-object-help">{stockBlock}</p>}
           {current && (dirty || (!trial && !latestRevision)) && <button className="btn btn-secondary" disabled={busy} onClick={() => loadRevision(state.revisions[0]?.id)}>{dirty ? '放弃草稿并读取最新工程' : '读取最新工程'}</button>}
         </article>}
       </div>
       {pickerTarget?.area==='objects' && stockPicker}
     </section>}
-    {!current && !dirty && <p className="wb-muted">尚未保存光路版本。<button className="btn btn-secondary" onClick={() => onAsk('请结合本案例的目标和已有信息，建立适用的光学工程；说明已知条件与待核实参数。')}>让 Agent 整理工程</button></p>}
+    {!current && !dirty && <p className="wb-muted">尚未保存光路版本。<button className="btn btn-secondary" onClick={() => onAsk('请结合本案例的目标和已有信息，建立适用的光学工程；说明已知条件与待核实参数。')}>让 {assistantName} 整理工程</button></p>}
     {error && <p role="alert" className="wb-error">{error}</p>}{notice && <p role="status" className="op-notice">{notice}</p>}
-    {changeRefs && <div className="component-success"><p>工程变更已保存。可基于这一版本提出下一步目标，Agent 将收到准确的工程和元件引用。</p><button className="btn btn-secondary" onClick={() => onAsk('基于这次工程变更，我希望：\n', changeRefs)}>围绕这次变更提问 →</button><small>只准备输入内容，由你补充并发送。</small></div>}
+    {changeRefs && <div className="component-success"><p>工程变更已保存。可基于这一版本提出下一步目标，{assistantName} 将收到准确的工程和元件引用。</p><button className="btn btn-secondary" onClick={() => onAsk('基于这次工程变更，我希望：\n', changeRefs)}>围绕这次变更提问 →</button><small>只准备输入内容，由你补充并发送。</small></div>}
     {analysis && <OpticalFieldView analysis={analysis} system={current.project.system} parts={current.project.parts} componentContext={current.project.component_context} scopeWarnings={current.project.component_context?.scope_warnings} revisionLabel={`已存版本 #${sourceId}`} />}
     {(current || dirty) && <ProjectEvidence project={draft} caseId={caseId}/>}
     <details ref={settings} className="op-settings" open={!current || undefined}><summary>编辑工程参数与已有元件约束</summary>

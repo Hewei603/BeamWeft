@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, { useEffect, useState } from 'react';
 import { workbenchApi } from '../api/workbench';
 import DetectorPositionBound from './DetectorPositionBound';
@@ -76,7 +77,7 @@ export function BeamComparisonResult({item,caseId,onAsk}) {
     <small>对照记录 #{item.id}</small>
     <ReadingOriginal key={item.id} caseId={caseId} source={item.source}/>
     {onAsk && <button type="button" className="bench-text-btn" onClick={()=>onAsk('关于实测对照 #'+item.id+'：\n',
-      {artifact_ids:[item.id],project_revision_id:item.revision_id})}>引用实测对照问 Agent</button>}
+      {artifact_ids:[item.id],project_revision_id:item.revision_id})}>引用实测对照问 {assistantName}</button>}
   </article>;
 }
 

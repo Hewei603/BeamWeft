@@ -1,10 +1,12 @@
 # Local desktop runtime: SQLite library, optical solvers, files and model providers.
 fastapi>=0.115,<1.0
+starlette>=1.3.1,<2
 uvicorn[standard]>=0.32,<1.0
 sqlalchemy>=2.0,<3.0
 pydantic>=2.10,<3.0
 pydantic-settings>=2.6,<3.0
 numpy>=1.26,<3.0
+mpmath==1.3.0
 scipy>=1.11,<2.0
 alembic>=1.14,<2.0
 python-multipart>=0.0.12,<1.0

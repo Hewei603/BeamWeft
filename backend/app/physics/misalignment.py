@@ -1,5 +1,6 @@
 """Closed ray axis of a coplanar cavity with affine mirror and lens perturbations."""
 import math
+from collections import Counter, defaultdict
 import numpy as np
 from scipy.integrate import quad
 from scipy.special import ndtr
@@ -122,14 +123,71 @@ def _inject_thermal_lens(system, focal_mm, gain_uid=None):
     return Cavity.model_validate(data)
 
 
-def _error_value(perturbation, key):
-    if perturbation is None:
-        return 0.0
-    if key == "tilt_t_urad":
-        return float(perturbation.tilt_t_urad) + 1000.0 * float(getattr(perturbation, "tilt_t_mrad", 0.0))
-    if key == "tilt_s_urad":
-        return float(perturbation.tilt_s_urad) + 1000.0 * float(getattr(perturbation, "tilt_s_mrad", 0.0))
-    return float(getattr(perturbation, key, 0.0))
+def _axis_errors(elements, errors, output_uid):
+    """Accumulate independent perturbations in the nominal transverse frame."""
+    counts = Counter(e.uid for e in elements)
+    grouped = defaultdict(list)
+    for error in errors:
+        grouped[error.uid].append(error)
+    references = set(grouped)
+    if output_uid is not None:
+        references.add(output_uid)
+    unknown = references - counts.keys()
+    if unknown:
+        raise ValueError(f"失调元件或输出参考面未出现在谐振腔中（未知：{sorted(unknown)}；可用：{sorted(counts)}）。")
+    for uid in references:
+        if not uid or counts[uid] != 1:
+            raise ValueError(f"失调元件或输出参考面 uid「{uid}」应非空且唯一。请为对应元件分配独立标识。")
+
+    result = {"t": {}, "s": {}}
+    for element in elements:
+        rows = grouped.get(element.uid, ())
+        for axis in result:
+            tilt = math.fsum(term for row in rows for term in (
+                getattr(row, f"tilt_{axis}_urad"), 1000.0 * getattr(row, f"tilt_{axis}_mrad")
+            ))
+            if tilt and element.kind != "mirror":
+                raise ValueError(f"元件「{element.uid}」的倾斜超出当前模型范围。仅反射镜支持倾斜扰动。")
+            shift = math.fsum(getattr(row, f"decenter_{axis}_um") for row in rows)
+            result[axis][element.uid] = (tilt, shift)
+    return result
+
+
+def _shift_response(matrix):
+    """Affine correction per µm of transverse shift: x' = M (x - d) + d."""
+    return np.array([1.0 - matrix[0, 0], -matrix[1, 0]]) * 0.001
+
+
+def _probe_ray(system, trajectory, path, errors, plane, z):
+    """At a shared z use the first solved exit face, before subsequent thin optics."""
+    from ..workbench.optics import _matrix, paraxial_sections
+
+    elements = system.elements
+    z0 = 0.0
+    for idx, (element, face) in enumerate(zip(elements, trajectory, strict=True)):
+        z1 = face["z_mm"]
+        if abs(z - z1) <= 1e-12:
+            return path[idx]
+        if z < z1:
+            # In a ring the first element starts at the last element's exit.
+            incoming = path[(idx - 1) % len(elements)]
+            depth = z - z0
+            if depth <= 1e-12:
+                return incoming
+            if element.kind == "thick_lens":
+                entrance, drift, _ = paraxial_sections(element, system.wavelength_nm, length=depth)
+                matrix = drift.matrix(plane) @ entrance.matrix(plane)
+            elif element.kind in {"space", "grin"}:
+                matrix = _matrix(element.model_copy(update={"length_mm": depth}), plane, system.wavelength_nm)
+            else:
+                raise ValueError(
+                    f"元件「{element.uid or element.name}」只给出端面传递矩阵，无法计算内部探针。"
+                    f"请将探针放在 {z0:g} 或 {z1:g} mm 端面。"
+                )
+            _, shift = errors[element.uid]
+            return matrix @ incoming + _shift_response(matrix) * shift
+        z0 = z1
+    return path[len(elements) - 1]
 
 
 def cavity_misalignment(p):
@@ -160,6 +218,7 @@ def cavity_misalignment(p):
             system = _inject_thermal_lens(system, p.thermal_focal_mm, p.gain_uid)
             thermal_state = {"thermal_focal_mm": float(p.thermal_focal_mm), "source": "explicit_thermal_focal_mm"}
 
+    adjusted = _axis_errors(system.elements, p.errors, p.output_uid)
     geometry=analyze_system(system,profile=False,stamp=False)
     if not geometry["stable_both_planes"]:
         return {"status":"unstable","trajectory":[],"sensitivity":[], **({"thermal_state": thermal_state} if thermal_state else {})}
@@ -168,11 +227,6 @@ def cavity_misalignment(p):
     forward=list(range(1 if standing else 0,len(elems)))
     trip=[(j,False) for j in forward]+([(j,True) for j in reversed(forward[:-1])]+[(0,True)] if standing else [])
     axes=("tangential","sagittal")
-    adjusted={error.uid:error for error in p.errors}
-    known={e.uid for e in elems}
-    unknown=set(adjusted)-known
-    if unknown or (p.output_uid is not None and p.output_uid not in known):
-        raise ValueError(f"失调元件或输出参考面的标识未出现在谐振腔中（未知：{sorted(unknown)}；可用：{sorted(known)}）。")
     exit_at=next((i for i,e in enumerate(elems) if e.uid==p.output_uid),len(elems)-1)
     total_length = sum(x.length_mm for x in elems)
     if any(z > total_length + 1e-9 for z in (p.probe_positions_mm or ())):
@@ -190,14 +244,15 @@ def cavity_misalignment(p):
                 m=np.array([[d,b],[c,a]])
             local=np.eye(3)
             local[:2,:2]=m
-            deflection=np.zeros(2)
+            tilt, shift = adjusted[suffix][e.uid]
+            deflection = _shift_response(m)
+            local[:2, 2] = deflection * shift
             if e.kind=="mirror":
-                deflection[1]=2e-6*(math.cos(math.radians(e.aoi_deg)) if plane=="sagittal" else 1.)
-                error_key="tilt_"+suffix+"_urad"
-            else:
-                deflection=(np.eye(2)-m)[:,0]*.001
-                error_key="decenter_"+suffix+"_um"
-            local[:2,2]=deflection*_error_value(adjusted.get(e.uid),error_key)
+                # Mirror sensitivities are per µrad of tilt. A curved mirror can
+                # also be displaced, independently of rotation about its vertex.
+                projection = math.cos(math.radians(e.aoi_deg)) if plane == "sagittal" else 1.0
+                deflection = np.array([0.0, 2e-6 * projection])
+                local[:2, 2] += deflection * tilt
             transfers.append((i,local,deflection))
         def closed(unit=None):
             rt=np.eye(3)
@@ -239,32 +294,12 @@ def cavity_misalignment(p):
 
     probes = []
     if p.probe_positions_mm:
-        z_starts = []
-        acc = 0.0
-        for e in elems:
-            z_starts.append((acc, acc + e.length_mm))
-            acc += e.length_mm
         for z_req in p.probe_positions_mm:
             zf = float(z_req)
             entry = {"z_mm": zf}
             for plane, suffix in zip(axes, ("t", "s")):
-                vec = None
-                if zf <= 1e-12 and 0 in plane_paths[suffix]:
-                    vec = plane_paths[suffix][0]
-                else:
-                    for idx, (z0, z1) in enumerate(z_starts):
-                        e = elems[idx]
-                        if e.length_mm > 0 and z0 - 1e-12 <= zf <= z1 + 1e-12:
-                            prev_vec = plane_paths[suffix].get(idx - 1, plane_paths[suffix].get(0))
-                            dz = max(0.0, min(e.length_mm, zf - z0))
-                            m_part = _matrix(e.model_copy(update={"length_mm": dz}), plane, system.wavelength_nm)
-                            vec = m_part @ prev_vec
-                            break
-                        if abs(zf - z1) <= 1e-12 and idx in plane_paths[suffix]:
-                            vec = plane_paths[suffix][idx]
-                            break
-                if vec is None:
-                    vec = plane_paths[suffix][len(elems) - 1]
+                vec = _probe_ray(system, trajectory, plane_paths[suffix], adjusted[suffix], plane,
+                                 min(zf, total_length))
                 off_mm = float(vec[0])
                 entry[f"offset_{suffix}_mm"] = off_mm
                 entry[f"offset_{suffix}_um"] = off_mm * 1000.0
@@ -278,6 +313,9 @@ def cavity_misalignment(p):
         return {"labels":[e["uid"]+" · "+e["axis"] for e in group],
                 "value":[e["abs_offset_mm_per_unit"] for e in group]}
     out = {"status":"completed","trajectory":trajectory,"sensitivity":ordered,
+           "coordinate_convention": "偏心沿展开光路的横轴计量，光阑中心取给定的入口面坐标。"
+                                    "angle 为约化光线斜率（正入射介质中为 nθ，单位 mrad）。"
+                                    "同一轴向位置取首个元件的出射面，后续薄元件作用见 trajectory。",
            "sensitivity_plot":sensitivity_plot("tilt_urad"),"decenter_plot":sensitivity_plot("decenter_um"),
            "output":trajectory[exit_at]}
     if thermal_state is not None:

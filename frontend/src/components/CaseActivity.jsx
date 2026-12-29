@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React from 'react';
 import {Link} from 'react-router-dom';
 import {useLanguage} from '../LanguageContext';
@@ -12,9 +13,9 @@ export default function CaseActivity({item,compact=false}) {
     const hasWork=studies>0||(item.opening_revision_id??item.revision_id)!=null||files>0;
     const summary=lang==='zh'
       ? (hasWork?['手工工程',studies>0&&`已存计算 ${studies} 项`,files>0&&`实验资料 ${files} 份`].filter(Boolean).join(' · ')
-        :'空白工程 · 可从光路画布或 Agent 对话开始')
+        :`空白工程 · 可直接搭光路，或向 ${assistantName} 提问`)
       : (hasWork?['Manual project',studies>0&&`${studies} saved calculation${studies===1?'':'s'}`,files>0&&`${files} file${files===1?'':'s'}`].filter(Boolean).join(' · ')
-        :'Empty project · Start on the optical canvas or with Agent');
+        :`Empty project · Start on the optical canvas or ask ${assistantName}`);
     return <p className="case-activity muted-activity">{summary}</p>;
   }
   const url=caseWorkspaceUrl(item);

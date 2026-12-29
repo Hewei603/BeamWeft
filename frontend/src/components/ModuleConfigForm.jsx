@@ -160,8 +160,8 @@ export function buildModuleConfig(moduleType, values = {}) {
     const aoi = num('aoi_deg', 'coatAoi');
     if (aoi !== null) config.aoi_deg = aoi;
   } else if (moduleType === 'power_curve') {
-    config.pump_unit = values.pump_unit || 'W';
-    config.output_unit = values.output_unit || 'W';
+    if (values.pump_unit) config.pump_unit = values.pump_unit;
+    if (values.output_unit) config.output_unit = values.output_unit;
     const oc = num('output_coupler_T_pct', 'ocT');
     if (oc !== null) config.output_coupler_T_pct = oc;
     if ((values.label || '').trim()) config.label = values.label.trim();
@@ -216,8 +216,9 @@ export function configToFormValues(moduleType, config = {}) {
     }
     put('aoi_deg', config.aoi_deg);
   } else if (moduleType === 'power_curve') {
-    put('pump_unit', config.pump_unit || 'W');
-    put('output_unit', config.output_unit || 'W');
+    for (const key of ['pump_unit', 'output_unit']) {
+      put(key, ['µW', 'uW'].includes(config[key]) ? 'μW' : config[key]);
+    }
     put('output_coupler_T_pct', config.output_coupler_T_pct);
     put('label', config.label);
   } else if (moduleType === 'stability') {
@@ -247,7 +248,9 @@ export default function ModuleConfigForm({ moduleType, values, onChange }) {
             {t(`caseDetail.modulesTab.form.${field.label}`)}
             {field.kind === 'select' ? (
               <select value={values[field.key] || ''} onChange={(e) => onChange(field.key, e.target.value)}>
-                <option value="">{t('caseDetail.modulesTab.form.keepDefault')}</option>
+                <option value="">{moduleType === 'power_curve'
+                  ? q('自动读取表头（无单位时按 W）', 'Use CSV header (W if unspecified)')
+                  : t('caseDetail.modulesTab.form.keepDefault')}</option>
                 {field.options.map((opt) => <option key={opt} value={opt}>
                   {field.optionLabels?.[opt] ? q(...field.optionLabels[opt]) : (field.key.endsWith('_unit') ? opt : opt.toUpperCase())}
                 </option>)}

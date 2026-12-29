@@ -122,6 +122,11 @@ def _n_real_from_model(entry: dict, lambda_um: float, temperature_c: float = 20.
     raise ValueError(f"Unsupported dispersion model '{model}'")
 
 
+def validate_temperature(temperature_c):
+    if not math.isfinite(temperature_c) or temperature_c <= -273.15:
+        raise ValueError("材料温度必须为有限数并高于绝对零度（−273.15 °C）。")
+
+
 def index_of(material: str, wavelength_nm: float, temperature_c: float = 20.) -> complex:
     """Complex refractive index ``n - i k`` of *material* at *wavelength_nm*.
 
@@ -129,6 +134,7 @@ def index_of(material: str, wavelength_nm: float, temperature_c: float = 20.) ->
     file; a positive ``k`` denotes loss with the ``n - ik`` sign convention used
     by the TMM solver.
     """
+    validate_temperature(temperature_c)
     entry = load_materials()[resolve_material(material)]
     lambda_um = wavelength_nm * 1e-3
     n_real = _n_real_from_model(entry, lambda_um, temperature_c)
@@ -155,16 +161,20 @@ def dispersion_derivatives(material, wavelength_nm, temperature_c=20.):
     """Cauchy derivatives of the analytic dispersion law, in powers of micrometres."""
     entry = load_materials()[resolve_material(material)]
     w = wavelength_nm / 1000
-    n = n_real(material, wavelength_nm, temperature_c)
+    n_real(material, wavelength_nm, temperature_c)  # Validate the real centre and material domain.
     radius = w * .006
     samples = 24
+    # Real Taylor coefficients give Im n(w + r exp(it)) = Σ a_k r^k sin(kt).
+    # Project onto the sine modes directly. This avoids differencing two
+    # rounded real indices near unity to recover small second derivatives.
     values = []
     for j in range(samples):
-        phase = cmath.exp(1j * math.tau * j / samples)
-        x = w + radius * phase
-        values.append((_n_real_from_model(entry, x, temperature_c) + _thermal_correction(entry, x, temperature_c) - n, phase))
-    return tuple(math.factorial(i)*math.fsum((v / z**i).real for v,z in values)/(samples*radius**i)
-                 for i in (1,2,3))
+        angle = math.tau * j / samples
+        x = w + radius * cmath.exp(1j * angle)
+        value = _n_real_from_model(entry, x, temperature_c) + _thermal_correction(entry, x, temperature_c)
+        values.append((value.imag, angle))
+    return tuple(2 * math.factorial(i) * math.fsum(v * math.sin(i * t) for v, t in values)
+                 / (samples * radius**i) for i in (1, 2, 3))
 
 
 def group_index(material, wavelength_nm, temperature_c=20.):
@@ -182,6 +192,21 @@ def tod_fs3_per_mm(material, wavelength_nm, temperature_c=20.):
     return -1000*wavelength**4*(3*second+wavelength*third)/(math.tau**2*.299792458**3)
 
 
+def _temperature_note(entry, key, temperature_c):
+    """Flag an unverified operating temperature separately from spectral coverage."""
+    reference = entry.get("reference_temperature_c", 20.)
+    if temperature_c == reference:
+        return ""
+    if entry["model"] == "gayer":
+        basis = "采用材料模型内置的温度项"
+    elif ("dn_dt_polynomial" in entry or entry.get("dn_dt_coefficients")
+          or entry.get("thermo_mechanical", {}).get("dn_dt_per_k")):
+        basis = f"折射率按 {reference:g} °C 参考值作线性热光修正"
+    else:
+        basis = "缺少热光修正，按参考温度折射率估算"
+    return f"{key} 在 {temperature_c} °C 时{basis}，未核实该温区的标定，仅供试算。"
+
+
 @dataclass(frozen=True)
 class IndexInfo:
     material: str
@@ -191,12 +216,14 @@ class IndexInfo:
     in_range: bool
     confidence: str
     source: str
+    temperature_note: str = ""
 
 
 def index_info(material: str, wavelength_nm: float, temperature_c: float = 20.) -> IndexInfo:
     """Return the index plus provenance / validity metadata for honest reporting.
 
-    Never raises: the ``in_range`` flag is determined from the declared range
+    The ``in_range`` flag tests the wavelength alone, without thermal calibration.
+    It is determined from the declared range
     *before* evaluating, and if the dispersion formula fails (out past a
     Sellmeier pole) ``n``/``k`` come back as ``nan`` rather than propagating the
     exception.
@@ -207,17 +234,25 @@ def index_info(material: str, wavelength_nm: float, temperature_c: float = 20.) 
     lo, hi = entry.get("valid_range_um", [0.0, math.inf])
     in_range = lo <= lambda_um <= hi
     try:
+        validate_temperature(temperature_c)
+    except ValueError as exc:
+        return IndexInfo(key, wavelength_nm, math.nan, math.nan, False,
+                         "invalid", entry.get("source", ""), str(exc))
+    note = _temperature_note(entry, key, temperature_c)
+    try:
         val = index_of(material, wavelength_nm, temperature_c)
         n, k = val.real, -val.imag
     except (ValueError, ZeroDivisionError):
         n = k = float("nan")
+        in_range = False
     return IndexInfo(
         material=key,
         wavelength_nm=wavelength_nm,
         n=n,
         k=k,
         in_range=in_range,
-        confidence=entry.get("confidence", "unknown"),
+        confidence="temperature_unverified" if note else entry.get("confidence", "unknown"),
+        temperature_note=note,
         source=entry.get("source", ""),
     )
 

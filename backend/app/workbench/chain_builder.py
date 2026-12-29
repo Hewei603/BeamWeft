@@ -204,7 +204,15 @@ def _append(graph, s, default_wavelength):
     sections = [n for n in graph["nodes"] if n["kind"]=="layout"]
     previous = sections[-1] if sections else None
     upstream = _editable_output(graph,previous) if previous else None
-    uid = s.uid or f"stage{len(sections)+1:02d}"
+    uid = s.uid
+    if not uid:
+        # Edited graphs can have gaps or surviving child nodes such as
+        # stage04-thermal. Reserve each entire stage namespace on append.
+        reserved = {n["uid"].partition("-")[0] for n in graph["nodes"]}
+        index = len(sections) + 1
+        while f"stage{index:02d}" in reserved:
+            index += 1
+        uid = f"stage{index:02d}"
     name = s.label or LABELS[s.type]
     # A generated oscillator must start with the same card as its rate/thermal
     # study. An authored layout, elements or chain wavelength remain authoritative.

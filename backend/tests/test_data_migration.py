@@ -5,7 +5,11 @@ leftovers after an update, or re-copying on every start and resurrecting deleted
 records. Every test here pins the "only fill an empty target, never touch a
 populated one" contract.
 """
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
+
+import pytest
 
 from app.data_migration import migrate_legacy_data
 
@@ -27,6 +31,49 @@ def make_legacy_repo(tmp_path):
     (repo / "backend" / "vector_store").mkdir()
     (repo / "backend" / "vector_store" / "index.bin").write_bytes(b"idx")
     return repo
+
+
+def test_migrates_committed_wal_rows_only(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "backend").mkdir(parents=True)
+    legacy = repo / "backend" / "laserclaw.db"
+    data = tmp_path / "新工程"
+    settings = make_settings(tmp_path, data)
+    with closing(sqlite3.connect(legacy)) as writer:
+        assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("CREATE TABLE experiment_cases (id INTEGER PRIMARY KEY)")
+        writer.execute("INSERT INTO experiment_cases VALUES (1)")
+        writer.commit()
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        writer.execute("INSERT INTO experiment_cases VALUES (2)")
+        writer.commit()
+        writer.execute("INSERT INTO experiment_cases VALUES (3)")
+        assert (legacy.parent / "laserclaw.db-wal").stat().st_size > 0
+        migrate_legacy_data(settings, repo_root=repo)
+        with closing(sqlite3.connect(data / "beamweft.db")) as migrated:
+            assert migrated.execute("SELECT id FROM experiment_cases ORDER BY id").fetchall() == [(1,), (2,)]
+        assert migrate_legacy_data(settings, repo_root=repo) == []
+        assert writer.execute("SELECT id FROM experiment_cases ORDER BY id").fetchall() == [(1,), (2,), (3,)]
+
+
+def test_migration_does_not_overwrite_an_intervening_database(tmp_path, monkeypatch):
+    import shutil
+
+    repo = make_legacy_repo(tmp_path)
+    data = tmp_path / "data"
+    target = data / "beamweft.db"
+    copy = shutil.copy2
+
+    def competing_copy(source, staging):
+        copy(source, staging)
+        target.write_bytes(b"another startup")
+
+    monkeypatch.setattr(shutil, "copy2", competing_copy)
+    with pytest.raises(FileExistsError):
+        migrate_legacy_data(make_settings(tmp_path, data), repo_root=repo)
+    assert target.read_bytes() == b"another startup"
+    assert not list(data.glob(".beamweft-*"))
 
 
 def test_copies_all_three_when_target_empty(tmp_path):

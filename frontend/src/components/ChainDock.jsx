@@ -28,8 +28,24 @@ export default function ChainDock({tabs,request}){
   useEffect(()=>{
     if(!request?.key)return;
     write(TAB_KEY,request.key);write(OPEN_KEY,true);
-    requestAnimationFrame(()=>root.current?.scrollIntoView({block:'nearest',behavior:'smooth'}));
-  },[request?.seq,request?.key]);
+    const frame=requestAnimationFrame(()=>{
+      const dock=root.current;
+      if(!dock)return;
+      if(request.key==='results'){
+        const panel=dock.querySelector('.chain-dock-panel:not([hidden])');
+        if(panel){
+          // A stage ID is project data, so compare directly instead of using
+          // it in a selector. Always scope the jump to this dock and run.
+          const target=request.receipt&&Array.from(panel.querySelectorAll('[data-chain-receipt]'))
+            .find(item=>item.dataset.chainReceipt===request.receipt);
+          panel.scrollTop=target?panel.scrollTop+target.getBoundingClientRect().top-panel.getBoundingClientRect().top-8:0;
+          target?.focus({preventScroll:true});
+        }
+      }
+      dock.scrollIntoView({block:'nearest',behavior:'smooth'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[request?.seq,request?.key,request?.receipt]);
   function resize(event){
     if(event.button!==0)return;
     event.preventDefault();

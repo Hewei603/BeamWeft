@@ -7,6 +7,14 @@ from .materials import load_materials,n_real,index_info
 from .nonlinear import _inplane_index,energy_conserving_third,_TYPE_ASSIGNMENTS
 
 
+class NoPhaseMatch(ValueError):
+    """A negative root search still carries the material-domain evidence."""
+
+    def __init__(self, warnings):
+        super().__init__("给定温度、偏振和主平面内没有相位匹配根。")
+        self.warnings = warnings
+
+
 def crystal_temperature_evidence(temperature_c):
     """Separate the point used for the coefficients from a documented fit range.
 
@@ -53,6 +61,8 @@ def phase_matched_coefficients(material,first_nm,second_nm=None,temperature_c=20
     warnings = sorted({f"{item.material}：{item.wavelength_nm:g} nm 超出色散实测区间。"
                        for row in infos for item in row if not item.in_range})
     warnings.extend(temperature["warnings"])
+    if not np.isfinite(indices).all() or (indices <= 0).any():
+        raise ValueError("晶体色散模型在参与波长处无有效正折射率，请核对波长和材料。")
     d = np.asarray(tensor if tensor is not None else data["d"])
     if d.shape != (3,6):
         raise ValueError("光学主轴系压缩张量需为 3×6（xx, yy, zz, yz, zx, xy）。")
@@ -130,7 +140,7 @@ def phase_matched_coefficients(material,first_nm,second_nm=None,temperature_c=20
                 "temperature_evidence":temperature,
                 "tensor_source":"运行输入提供的光学主轴系实测或标定张量" if tensor is not None else data["source"]})
     if not candidates:
-        raise ValueError("给定温度、偏振和主平面内没有相位匹配根。")
+        raise NoPhaseMatch(warnings)
     return max(candidates,key=lambda row:abs(row["d_eff_pm_per_v"]))
 
 

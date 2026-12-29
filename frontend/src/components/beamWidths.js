@@ -33,3 +33,10 @@ export function readingAxis(axis, aligned) {
   if (aligned === false) return axis==='tangential'?'仪器轴 1':'仪器轴 2';
   return axis==='tangential'?'T':'S';
 }
+
+export function omittedStationText(range, bound, scale, ui, format) {
+  const pair = range['reflected_omissions_at_' + bound];
+  if (!Array.isArray(pair) || pair.length !== 2) return format(range['omitted_at_' + bound + '_mm']);
+  const label = ui('对称位置，各自的拟合值', 'Reflected positions, individual fits');
+  return label + ' ' + pair.map(({z_mm, estimate}) => z_mm + ' mm → ' + (estimate * scale)).join(' / ');
+}

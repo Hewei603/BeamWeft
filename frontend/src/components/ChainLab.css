@@ -1,0 +1,105 @@
+/* Keep stage controls subdued. Spectral color belongs to the traces and dots. */
+:root[data-theme] .app .system-chain-workbench{box-shadow:none;background:var(--ui-bg);border-color:var(--ui-border-subtle)}
+:root[data-theme] .system-chain-workbench .chain-document-bar{gap:.4rem;padding-bottom:.46rem;margin-bottom:.32rem}
+:root[data-theme] .chain-document-bar .chain-toolbar-group{gap:.15rem .2rem}
+:root[data-theme] .system-chain-workbench .chain-version-picker{background:var(--ui-surface);border-color:var(--ui-border-subtle)}
+:root[data-theme] .chain-document-bar .chain-stage-select{border-color:transparent!important;background:var(--ui-control)!important;color:var(--ui-text)!important}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>button{border-color:transparent;box-shadow:none;background:transparent;color:var(--ui-text);font-size:var(--text-sm);font-weight:500}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>.chain-place{background:var(--ui-control)}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>button:is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled){background:var(--ui-control-hover)}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>.chain-run-button{background:var(--ui-primary);color:#fcfaf5}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>.chain-run-button:hover:not(:disabled){background:var(--ui-primary-hover)}
+:root[data-theme] .system-chain-workbench .chain-kpi-strip{gap:.16rem .45rem;background:transparent;border:none;padding:.1rem 0;margin:0 0 .28rem}
+:root[data-theme] .chain-kpi-strip :is(.chain-kpi,.chain-kpi-state){border:0;border-radius:var(--radius-sm);box-shadow:none;padding:.18rem .44rem;background:transparent;font-weight:500;color:var(--ui-muted)}
+:root[data-theme] .chain-kpi-strip button:hover{background:var(--ui-control)}
+:root[data-theme] .system-chain-workbench :is(.chain-kpi-wave,.chain-kpi strong,.chain-kpi-card dd,.chain-run-summary,.chain-port-readings td){color:var(--ui-text)}
+:root[data-theme] .chain-kpi-strip .chain-kpi-wave{font-weight:500}
+:root[data-theme] .chain-kpi-strip .chain-kpi-wave i{box-shadow:inset 0 0 0 1px #0002}
+:root[data-theme] .chain-kpi-strip :is(.chain-kpi-state.partial,.chain-kpi.warn),:root[data-theme] .system-chain-workbench .chain-dock-badge.partial{color:var(--ui-warning)}
+:root[data-theme] .chain-kpi-strip :is(.chain-kpi-state.failed,.chain-kpi.failed),:root[data-theme] .system-chain-workbench .chain-dock-badge:is(.blocked,.failed){color:var(--ui-danger)}
+:root[data-theme] .chain-kpi-strip .chain-kpi-state.completed,:root[data-theme] .system-chain-workbench .chain-dock-badge.completed{color:var(--ui-success)}
+:root[data-theme] .chain-optical-plot .chain-optical-frame,:root[data-theme] .system-chain-canvas>svg{background:var(--ui-inset);border-color:var(--ui-border-subtle)}
+:root[data-theme] .chain-optical-toolbar :is(label,button,.chain-optical-zoom,.chain-optical-zoom button,label select){border-color:var(--ui-border-subtle);color:var(--ui-text);background:var(--ui-surface);box-shadow:none;backdrop-filter:none}
+:root[data-theme] .chain-optical-toolbar button:hover:not(:disabled){background:var(--ui-control);border-color:var(--ui-border)}
+:root[data-theme] .chain-optical-toolbar .chain-optical-zoom output{color:var(--ui-muted)}
+:root[data-theme] .chain-optical-plot .chain-optical-legend>span{background:transparent;color:var(--ui-muted);border:0;padding:.1rem 0}
+:root[data-theme] .chain-optical-plot .chain-optical-legend .chain-optical-cavity-key{color:var(--ui-text)}
+:root[data-theme] .chain-optical-plot svg :is(.chain-optical-tick,.chain-optical-axis-label,.chain-optical-scale-label,.chain-optical-gap-label){fill:var(--ui-muted)}
+:root[data-theme] .chain-optical-plot svg :is(.chain-optical-element-name,.chain-optical-lane-title){fill:var(--ui-text)}
+:root[data-theme] .chain-optical-plot svg :is(.chain-optical-element-name,.chain-optical-selected-position,.chain-optical-wavelength text,.chain-optical-wave-transfer text){stroke:var(--ui-inset)}
+:root[data-theme=light] .chain-optical-plot svg .chain-optical-wavelength text{fill:color-mix(in srgb,var(--chain-wavelength-color) 52%,#241f18)}
+.chain-optical-source:is(:hover,.selected) .chain-source-face{stroke-width:2.6}
+:root[data-theme] .chain-optical-frame .chain-optical-loading{background:var(--ui-surface);color:var(--ui-muted);border-color:var(--ui-border)}
+:root[data-theme] .system-chain-workbench :is(.chain-side-panel,.chain-side-panel header,.chain-dock,.chain-position-field,.chain-receiver-chart,.chain-run-node,.chain-kpi-card,.chain-stage-list){background:var(--ui-surface);box-shadow:none;backdrop-filter:none}
+:root[data-theme] .system-chain-workbench :is(.chain-position-nudge button,.chain-side-panel input:not([type=range],[type=checkbox]),.chain-side-panel select,.chain-side-panel textarea,.chain-arm-picker select,.chain-lab-bar select,.lab-meter select){background:var(--ui-control);color:var(--ui-text);border-color:var(--ui-border);box-shadow:none}
+:root[data-theme] .system-chain-workbench .chain-dock{border-color:var(--ui-border-subtle)}
+:root[data-theme] .system-chain-workbench :is(.chain-dock-tabs,.chain-dock-resize){background:transparent;border-color:var(--ui-border-subtle)}
+:root[data-theme] .chain-dock .chain-dock-resize::after{background:var(--ui-border-strong)}
+:root[data-theme] .chain-dock .chain-dock-resize:hover::after{background:var(--ui-accent)}
+:root[data-theme] .chain-dock .chain-dock-tabs button[role=tab]{font-weight:500;color:var(--ui-muted);background:transparent;border-color:transparent;box-shadow:none}
+:root[data-theme] .chain-dock .chain-dock-tabs button[role=tab]:is(.active,:hover){color:var(--ui-text);background:var(--ui-control)}
+:root[data-theme] .system-chain-workbench .chain-dock-badge{color:var(--ui-muted);background:transparent;padding:0}
+:root[data-theme] .system-chain-workbench .chain-element-kind{background:var(--ui-control);color:var(--ui-muted);border-color:transparent}
+:root[data-theme] .app .system-chain-canvas svg .chain-stage{fill:var(--ui-surface);stroke:var(--ui-border-strong)}
+:root[data-theme] .app .system-chain-canvas svg .chain-stage.selected{stroke:var(--ui-accent)}
+:root[data-theme] .app .system-chain-canvas svg .chain-stage-header rect{fill:var(--ui-control)}
+:root[data-theme] .app .system-chain-canvas svg :is(.chain-stage-header,.chain-typed-edge) text{fill:var(--ui-text)}
+
+/* The integrated 2D camera and export reference survive a visit to the table. */
+.chain-show-lab .chain-drawing>.chain-optical-plot{display:none}
+.chain-lab-bar,.chain-section-notes{display:flex;align-items:center;gap:.5rem .85rem;flex-wrap:wrap;color:var(--ui-muted);font-size:var(--text-sm,.813rem)}
+.chain-lab-bar{margin-bottom:.5rem}
+.system-chain-workbench .chain-lab-bar label{margin:0;flex-direction:row;align-items:center;gap:.45rem;flex:1 1 15rem;white-space:nowrap}
+.chain-lab-bar select{width:auto;flex:0 1 24rem;text-overflow:ellipsis}
+.chain-lab-bar button.chain-source-link,.chain-section-notes button{border:0;background:transparent;padding:.2rem .3rem;color:var(--ui-muted);font-size:inherit}
+.chain-lab-bar button.chain-source-link{margin-inline-start:auto}
+.chain-lab-bar .chain-source-link span,.chain-section-notes button,.chain-source-caution strong{color:var(--ui-warning)}
+.chain-lab-bar button.chain-source-link:hover,.chain-section-notes button:hover{color:var(--ui-text);text-decoration:underline}
+.chain-section-view{min-width:0;flex:1}
+.system-chain-workbench .chain-arm-picker{flex-direction:row;align-items:center;color:var(--ui-muted)}
+.chain-arm-picker select{width:auto;flex:0 1 16rem}
+.chain-section-notes{padding:.38rem 0 0;font-size:var(--text-xs,.75rem);gap:.15rem .75rem}
+.system-chain-workbench .chain-section-notes button{min-height:24px}
+.chain-stage-root:has(.chain-show-lab){container-type:inline-size}
+.chain-show-lab.with-panel .chain-side-panel{position:relative;inset:auto;width:auto;max-height:60vh;background:var(--ui-panel)}
+.chain-show-lab.with-panel .chain-side-panel header{background:var(--ui-panel)}
+@container (min-width:860px){
+  .chain-main-stage.chain-show-lab.with-panel{grid-template-columns:minmax(0,1fr) clamp(285px,30%,360px)}
+}
+.chain-source-list{color:var(--ui-text);font-size:var(--text-sm,.813rem);line-height:1.55;font-variant-numeric:tabular-nums}
+.chain-source-list :is(p,h4){margin:0 0 .5rem}
+.chain-source-list p,.chain-source-row small{color:var(--ui-muted)}
+.chain-source-list h4{margin-top:1rem}
+.chain-source-caution{padding:.3rem .65rem;border-inline-start:2px solid var(--ui-warning);margin-bottom:.55rem}
+.chain-source-caution p:last-child{margin:0}
+.chain-source-row{border-top:1px solid var(--ui-border-subtle)}
+.chain-source-row summary{cursor:pointer;padding:.48rem 0;display:flex;align-items:baseline;gap:.4rem .65rem;flex-wrap:wrap}
+.chain-source-row summary::before{content:'▸';color:var(--ui-muted)}
+.chain-source-row[open] summary::before{content:'▾'}
+.chain-source-row summary:hover{color:var(--ui-link)}
+.chain-source-row summary strong{margin-inline-start:auto;font-size:.95em;font-weight:550}
+.chain-source-state{min-width:4em;color:var(--ui-muted)}
+.chain-source-state[data-state=bound]{color:var(--ui-success)}
+.chain-source-state:is([data-state=missing],[data-state=unconfirmed]){color:var(--ui-warning)}
+@media(max-width:620px){
+  :root[data-theme] .app .system-chain-workbench{padding:.38rem}
+  :root[data-theme] .chain-document-bar .chain-toolbar-group>button{padding-inline:.35rem}
+  :root[data-theme] .chain-document-bar .chain-toolbar-end{margin-inline-start:0}
+  :root[data-theme] .chain-kpi-strip :is(.chain-kpi,.chain-kpi-state){font-size:var(--text-xs);padding-inline:.2rem}
+  :root[data-theme] .chain-dock .chain-dock-tabs button[role=tab]{font-size:var(--text-xs);padding:.22rem .36rem}
+  .chain-lab-bar{gap:.25rem}
+  .system-chain-workbench .chain-lab-bar label{order:1;flex-basis:100%}
+  .chain-lab-bar button.chain-source-link{font-size:var(--text-xs,.75rem)}
+}
+@media print{
+  .chain-lab-bar,.chain-section-view{display:none}
+  .chain-show-lab .chain-drawing>.chain-optical-plot{display:flex}
+}
+/* A second lane adds a full 236 drawing units. Reserve legible 2D labels on laptops. */
+@media(min-width:900px){
+  .system-chain-workbench .chain-optical-plot:not(:fullscreen,.expanded) .chain-optical-frame:has(.chain-optical-lane~.chain-optical-lane){
+    min-height:clamp(556px,65svh,676px);
+  }
+}
+.system-chain-workbench .chain-optical-plot svg :is(.chain-optical-tick,.chain-optical-gap-label,.chain-optical-element-name,.chain-optical-axis-label,.chain-optical-scale-label){font-size:12px}
+:root[data-theme] .chain-dock .chain-notice.subtle{background:var(--ui-panel);border-color:var(--ui-border);border-inline-start-color:var(--ui-accent);color:var(--ui-muted)}

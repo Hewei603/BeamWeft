@@ -73,7 +73,7 @@ export default function CapabilityBrowser({caseId, onSelect, selected='', select
     <div className="capability-search-row">
       <label className="capability-search-field">{onSelect?ui('查找计算方法','Search calculation methods'):ui('查找工具与方法','Search tools and methods')}
         <input type="search" value={query} maxLength={500}
-          placeholder={ui('搜索物理量、方法名称或关键词（支持 64 项计算引擎）…','Search quantity, method name or keyword (64 physics engines)…')}
+          placeholder={ui('搜索物理量、方法名称或关键词…','Search by quantity, method or keyword…')}
           onChange={e=>{setQuery(e.target.value);setCategory('');}}/>
       </label>
       {onSelect && <label className="capability-quick-select">{ui('快速切换','Quick jump')}

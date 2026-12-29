@@ -3,18 +3,20 @@ import {chainsApi} from '../api/chains';
 import {useErrorText,useUiText} from '../LanguageContext';
 import ScientificPlot from './ScientificPlot';
 
-export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavelength}) {
+export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavelength,measurement}) {
   const ui=useUiText(), errorText=useErrorText();
-  const [result,setResult]=useState(null);
+  const [archive,setArchive]=useState(null);
+  const result=measurement?{data:measurement}:archive;
   const [fullWindow,setFullWindow]=useState(false);
   useEffect(()=>{
+    if(measurement||!runId||!chainId)return;
     const controller=new AbortController();
     chainsApi.receiverIntensity(caseId,chainId,runId,receiverId,controller.signal).then(
-      data=>{if(!controller.signal.aborted)setResult({data});},
-      error=>{if(!controller.signal.aborted)setResult({error});},
+      data=>{if(!controller.signal.aborted)setArchive({data});},
+      error=>{if(!controller.signal.aborted)setArchive({error});},
     );
     return ()=>controller.abort();
-  },[caseId,chainId,runId,receiverId]);
+  },[caseId,chainId,runId,receiverId,measurement]);
 
   const image=result?.data?.intensity, radii=result?.data?.radii_mm, centers=result?.data?.centers_mm;
   const label=ui('接收面实算光强','Computed receiver irradiance')+' · '+wavelength+' nm';

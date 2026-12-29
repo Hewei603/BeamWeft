@@ -1,3 +1,4 @@
+import {assistantName} from '../brand';
 import React, {useEffect,useState} from 'react';
 import {workbenchApi} from '../api/workbench';
 import {widthNames} from './beamWidths';
@@ -57,7 +58,7 @@ export function PredictionCheckResult({caseId,item,onAsk}) {
     </details>}
     <ReadingOriginal key={item.id} caseId={caseId} source={item.source}/>
     {onAsk && <button type="button" className="bench-text-btn" onClick={()=>onAsk('关于实测检验 #'+item.id+' 与预测比较 #'+item.prediction_id+'：\n',
-      {artifact_ids:[item.id,item.prediction_id],project_revision_id:item.revision_id})}>引用这次检验问 Agent</button>}
+      {artifact_ids:[item.id,item.prediction_id],project_revision_id:item.revision_id})}>引用这次检验问 {assistantName}</button>}
   </article>;
 }
 

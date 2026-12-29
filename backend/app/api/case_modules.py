@@ -29,7 +29,7 @@ from ..inventory.evaluator import evaluate_candidates
 from ..literature import run_literature_search
 from ..observability.audit import record_audit
 from ..physics.toolkit import run_cavity_design, run_coating_tmm, run_phase_match
-from ..physics.measurement_data import numeric_rows, power_in_watts, power_scale
+from ..physics.measurement_data import numeric_rows, power_in_watts, power_scale, read_named_csv_columns
 from .original_io import checked_original, download_file, restore_file
 from ..schemas import (
     CaseComponentItemCreate,
@@ -240,9 +240,9 @@ def _load_curve_csv(filepath: str, unit: str = "fraction") -> dict[str, Any] | N
     try:
         if unit not in {"percent", "fraction"}:
             raise ValueError("请选择镀膜CSV的R/T单位：percent（百分数）或 fraction（0–1）。")
-        rows = numeric_rows(filepath, max_columns=3)
+        rows = numeric_rows(filepath, max_columns=3, coating_unit=unit)
         if not rows:
-            return None
+            raise ValueError("镀膜 CSV 没有波长和反射率数据。")
         factor = 0.01 if unit == "percent" else 1.0
         curve = {"wl_nm": [row[0] for row in rows], "R": [row[1] * factor for row in rows],
                  "source": os.path.basename(filepath), "input_unit": unit, "normalized_unit": "fraction",
@@ -250,8 +250,8 @@ def _load_curve_csv(filepath: str, unit: str = "fraction") -> dict[str, Any] | N
         if len(rows[0]) == 3:
             curve["T"] = [row[2] * factor for row in rows]
         return curve
-    except OSError:
-        return None
+    except OSError as exc:
+        raise ValueError("无法读取镀膜 CSV，请检查文件并重新上传。") from exc
 
 
 def _split_data_line(line: str) -> list[str]:
@@ -262,16 +262,15 @@ def _split_data_line(line: str) -> list[str]:
     return line.split()
 
 
-def _load_xy_csv(filepath: str) -> tuple[list[float], list[float]] | None:
-    """Load a two-column numeric data file (pump, output); headers skipped.
-
-    Accepts .csv/.tsv/.txt with comma, tab, semicolon, or whitespace separators
-    (all are advertised upload formats), so the delimiter is detected per line
-    rather than assumed from the extension.
-    """
+def _load_xy_csv(filepath: str, *, pump_unit=None, output_unit=None, ingestion=None) -> tuple[list[float], list[float]] | None:
+    """Load powers in watts, preserving the legacy headerless pump/output pair format."""
     try:
-        rows = numeric_rows(filepath)
-        return ([row[0] for row in rows], [row[1] for row in rows]) if len(rows) >= 3 else None
+        pump, output, meta = read_named_csv_columns(
+            filepath, x_unit=pump_unit, y_unit=output_unit, allow_headerless_power=True,
+        )
+        if ingestion is not None:
+            ingestion.update(meta)
+        return (pump, output) if len(pump) >= 3 else None
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -300,6 +299,7 @@ def _run_power_curve(module: CaseModule, db: Session, config: dict[str, Any]) ->
     pump = inline.get("pump")
     output = inline.get("output")
     source: str | None = "inline"
+    csv_meta = {}
     if not (pump and output):
         data_file = _first_file(module, {".csv", ".txt", ".tsv"})
         if data_file is None:
@@ -307,20 +307,23 @@ def _run_power_curve(module: CaseModule, db: Session, config: dict[str, Any]) ->
                     "message": "上传两列数据文件(泵浦功率, 输出功率)或在 config.data 中内联 pump/output 数组。"}
         try:
             with checked_original(data_file) as (path, _):
-                loaded = _load_xy_csv(path)
+                loaded = _load_xy_csv(path, pump_unit=config.get("pump_unit") or None,
+                                      output_unit=config.get("output_unit") or None, ingestion=csv_meta)
         except ValueError as exc:
             return {"status": "failed", "message": str(exc)}
         if loaded is None:
             return {"status": "failed", "message": "数据文件无法解析出至少 3 行两列数值。"}
         pump, output = loaded
         source = data_file.filename
-
-    input_units = {"pump": config.get("pump_unit", "W"), "output": config.get("output_unit", "W")}
-    try:
-        pump = power_in_watts(pump, input_units["pump"])
-        output = power_in_watts(output, input_units["output"])
-    except (ValueError, TypeError) as exc:
-        return {"status": "failed", "message": f"功率数据无法换算：{exc}"}
+        csv_meta["file"] = source
+        input_units = {"pump": csv_meta["x_unit"], "output": csv_meta["y_unit"]}
+    else:
+        input_units = {"pump": config.get("pump_unit") or "W", "output": config.get("output_unit") or "W"}
+        try:
+            pump = power_in_watts(pump, input_units["pump"])
+            output = power_in_watts(output, input_units["output"])
+        except (ValueError, TypeError) as exc:
+            return {"status": "failed", "message": f"功率数据无法换算：{exc}"}
     fit = fit_power_curve(pump, output)
     if fit.get("status") != "completed":
         return fit
@@ -328,8 +331,7 @@ def _run_power_curve(module: CaseModule, db: Session, config: dict[str, Any]) ->
     units = {"pump": "W", "output": "W"}
     # keep a (downsampled) copy of the measured points so the UI can plot them
     step = max(1, len(pump) // 120)
-    points = {"pump": [round(float(p), 4) for p in pump[::step]],
-              "output": [round(float(o), 4) for o in output[::step]]}
+    points = {"pump": pump[::step], "output": output[::step]}
     result: dict[str, Any] = {
         "status": "completed",
         "tool": "power_curve",
@@ -338,13 +340,14 @@ def _run_power_curve(module: CaseModule, db: Session, config: dict[str, Any]) ->
         "output_coupler_T_pct": _coupler_pct(config.get("output_coupler_T_pct")),
         "units": units,
         "input_units": input_units,
+        **({"csv_ingestion": csv_meta, "warnings": [*csv_meta["warnings"], *fit["warnings"]]} if csv_meta else {}),
         "data_contract": "power-w-v1",
         "data_source": source,
         "n_points": fit["points_total"],
         "fit": fit,
         "summary": (
-            f"阈值 {fit['threshold_pump']} {units['pump']}, "
-            f"斜率效率 {fit['slope_efficiency_pct']}% (R²={fit['r_squared']})"
+            f"阈值 {fit['threshold_pump']:.6g} {units['pump']}, "
+            f"斜率效率 {fit['slope_efficiency_pct']:.6g}% (R²={fit['r_squared']:.6g})"
         ),
     }
 

@@ -355,6 +355,30 @@ def _task_running(bind, case_id, task_id):
 def run_chain(bind, case_id, chain_id, registry, task_id=None):
     with Session(bind) as db:
         graph = SystemChain.model_validate(read_chain(db, case_id, chain_id)["graph"])
+    data, fields = _execute_graph(bind, case_id, graph, registry, task_id)
+    data = {"chain_id": chain_id, **data}
+    if fields and _task_running(bind, case_id, task_id):
+        spatial = data["spatial"]
+        field_data = {"chain_id": chain_id, "mode": spatial["mode"], "fields": fields}
+        with Session(bind) as db:
+            field_record = _save_record(db, case_id, SPATIAL_FIELDS,
+                                        snapshot_request_key("chain-spatial:", field_data), field_data)
+            spatial["field_record_id"] = field_record.id
+    # Deduplicate concurrent executions only if their frozen records and outcomes agree.
+    identity = [chain_id, [{k: v for k, v in step.items() if k != "execution"} for step in data["nodes"]]]
+    if "spatial" in data:
+        identity.append(data["spatial"])
+    with Session(bind) as db:
+        row = _save_record(db, case_id, RUN, snapshot_request_key("chain-run:", identity), data)
+        return {"id": row.id, **data}
+
+
+def _execute_graph(bind, case_id, graph, registry, task_id=None):
+    """Execute the same registered stages and spatial checks in either store.
+
+    Each stage commits its inputs and outputs on bind to resolve downstream
+    references. Live previews therefore supply an isolated in-memory bind.
+    """
     nodes = {node.uid: node for node in graph.nodes}
     dependencies = defaultdict(list)
     for edge in graph.edges:
@@ -411,8 +435,9 @@ def run_chain(bind, case_id, chain_id, registry, task_id=None):
     status = "completed" if not incomplete and all(step["status"] in good for step in steps) else "partial"
     if failed and not any(step.get("study_run_id") or step.get("revision_id") for step in steps):
         status = "blocked"
-    data = {"chain_id": chain_id, "status": status, "nodes": steps, "incomplete_endpoints": incomplete,
+    data = {"status": status, "nodes": steps, "incomplete_endpoints": incomplete,
             "warnings": [step["uid"] for step in steps if step["status"] == "partial" or step.get("model_status") == "partial"]}
+    fields = {}
     if graph.physical_links or any(supports_spatial_snapshot(node) for node in graph.nodes):
         ids = {step["uid"]: step["study_run_id"] for step in steps if step.get("study_run_id")}
         with Session(bind) as db:
@@ -424,16 +449,4 @@ def run_chain(bind, case_id, chain_id, registry, task_id=None):
             data["spatial"] = spatial
             if spatial["status"] != "completed" and status == "completed":
                 data["status"] = "partial"
-        if fields and _task_running(bind, case_id, task_id):
-            field_data = {"chain_id": chain_id, "mode": spatial["mode"], "fields": fields}
-            with Session(bind) as db:
-                field_record = _save_record(db, case_id, SPATIAL_FIELDS,
-                                            snapshot_request_key("chain-spatial:", field_data), field_data)
-                spatial["field_record_id"] = field_record.id
-    # Deduplicate concurrent executions only if their frozen records and outcomes agree.
-    identity = [chain_id, [{k: v for k, v in step.items() if k != "execution"} for step in steps]]
-    if "spatial" in data:
-        identity.append(data["spatial"])
-    with Session(bind) as db:
-        row = _save_record(db, case_id, RUN, snapshot_request_key("chain-run:", identity), data)
-        return {"id": row.id, **data}
+    return data, fields

@@ -1,0 +1,106 @@
+.bw-table {
+  position:relative;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  isolation:isolate;
+  container-type:inline-size;
+  background:radial-gradient(ellipse at 48% 54%,#373839 0%,#242526 50%,#1c1c1c 94%);
+  --lab-tools:#212122e8;
+  --lab-ink:#e1e3e3;
+  --lab-sel:#94ebd7;
+  --lab-line:#ffffff1c;
+  --lab-copy:#adafaf;
+}
+.bw-table[data-light=true] {
+  background:radial-gradient(ellipse at 50% 60%,#e0dcd5 0%,#f5f2eb 76%);
+  --lab-tools:#faf8f2e8;
+  --lab-ink:#343638;
+  --lab-sel:#065d51;
+  --lab-line:#23242426;
+  --lab-copy:#616361;
+}
+.bw-table-canvas,.bw-table-canvas canvas {
+  display:block;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  touch-action:none;
+  cursor:grab;
+}
+.bw-table-canvas canvas:focus-visible{outline:2px solid var(--lab-sel);outline-offset:-2px}
+.bw-table .bw-table-camera {
+  position:absolute;
+  display:flex;
+  gap:1px;
+  padding:3px;
+  top:12px;
+  right:12px;
+  background:var(--lab-tools);
+  border:1px solid var(--lab-line);
+  border-radius:10px;
+  box-shadow:0 2px 6px #0000000a;
+}
+.bw-table .bw-table-camera button {
+  display:grid;
+  place-items:center;
+  color:var(--lab-ink);
+  border:0;
+  box-shadow:none;
+  background:transparent;
+  border-radius:6px;
+  padding:0;
+  width:30px;
+  min-width:0;
+  height:29px;
+  min-height:0;
+}
+.bw-table .bw-table-camera button:disabled {opacity:.45;cursor:wait}
+.bw-table .bw-table-camera button:not(:disabled):hover,.bw-table .bw-table-camera button:focus-visible {
+  background:var(--lab-line);
+  color:var(--lab-sel);
+}
+.bw-table-label:not([hidden]) {display:flex;gap:8px;}
+.bw-table-label span {overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.bw-table-label b {font-weight:500;flex-shrink:0;}
+.bw-table-label {
+  position:absolute;
+  pointer-events:none;
+  transform:translate(-50%,-100%);
+  max-width:min(282px,100%);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  padding:5px 9px;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+  border-radius:7px;
+  border:1px solid var(--lab-line);
+  background:var(--lab-tools);
+  color:var(--lab-sel);
+}
+.bw-table-help {
+  position:absolute;
+  bottom:10px;
+  left:16px;
+  pointer-events:none;
+  font-size:11px;
+  line-height:1.5;
+  color:var(--lab-copy);
+}
+.bw-table-help[role=status] {
+  padding:3px 7px;
+  border-radius:5px;
+  color:var(--lab-ink);
+  background:var(--lab-tools);
+}
+@container (max-width:270px) {
+  .bw-table .bw-table-camera {max-width:calc(100% - 24px);flex-wrap:wrap}
+}
+@container (max-width:480px) {
+  .bw-table .bw-table-help[aria-hidden=true]{display:none}
+}
+@media (pointer:coarse){
+  .bw-table .bw-table-help[aria-hidden=true]{display:none}
+}

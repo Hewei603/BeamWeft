@@ -122,12 +122,47 @@ function canOpenAir(project, boundary) {
   });
 }
 
+// Air and mounts have different semantics. A station in the adjustable air
+// behind an optic stays on the table as the optic slides. A station inside
+// an optic moves with the material. A fixed station bounds a movable end.
+function constrainStations(project,positions,control) {
+  if(!project.observation_planes?.length)return control;
+  const {before,after,openAt,value}=control;
+  const displacement=i=>Number(before!=null&&i>before)-Number(after!=null&&i>after)+
+    (openAt!=null&&i>=openAt?(before==null?1:-1):0);
+  const end=positions.at(-1)?.end??0;
+  const movingPlanes=new Set();
+  const spaceDepths=new Map();
+  let {min,max}=control;
+  for(const plane of project.observation_planes) {
+    if(plane.position_reference==='fixed_z'){
+      if(displacement(positions.length)>0 && Number.isFinite(plane.z_mm) && plane.z_mm>=0 && plane.z_mm<=end)
+        min=Math.max(min,value-(end-plane.z_mm));
+      continue;
+    }
+    const row=positions.find(r=>r.element.uid===plane.target_uid);
+    const depth=plane.depth_mm;
+    if(!row || !Number.isFinite(depth) || depth<0 || row.start+depth>row.end)continue;
+    if(row.index===before){
+      min=Math.max(min,value-Math.max(0,row.element.length_mm-depth));
+    }else if(row.index===after){
+      max=Math.min(max,value+depth);
+      spaceDepths.set(plane.uid,{target:row.index,depth});
+    }else if(displacement(row.index)!==0){
+      movingPlanes.add(plane.uid);
+    }
+  }
+  const hint=control.hint+(movingPlanes.size?'绑定在移动元件上的观察面一同移动。':'')+
+    (min>control.min || max<control.max?'移动范围受观察面位置限制。':'');
+  return {...control,min,max,hint,movingPlanes,spaceDepths};
+}
+
 export function positionControl(project, index, positions = benchPositions(project)) {
   const row = positions[index];
   if (!row) return null;
   if (adjustableGap(project, index)) {
-    return { value: row.end, min: row.start, max: row.start + 1e6, before: index,
-      label: '段末位置', hint: '改变这一空气段的长度，后续元件随段末一起平移。' };
+    return constrainStations(project,positions,{ value: row.end, min: row.start, max: row.start + 1e6, before: index,
+      label: '段末位置', hint: '改变这一空气段的长度，后续元件随段末一起平移。' });
   }
   const { first, last, group: assembly } = objectRange(project, index);
   const atEnd = last === positions.length - 1;
@@ -142,10 +177,10 @@ export function positionControl(project, index, positions = benchPositions(proje
   if (min === max && (!leftExists || (!atEnd && !rightExists))) return null;
   const openAt = !leftExists ? first : !atEnd && !rightExists ? last + 1 : null;
   const group = assembly ? '「' + assembly.name + '」的 ' + assembly.element_uids.length + ' 个元素整体移动。' : '';
-  return { value: row.start, min, max, before: leftExists ? first - 1 : undefined,
+  return constrainStations(project,positions,{ value: row.start, min, max, before: leftExists ? first - 1 : undefined,
     after: rightExists ? last + 1 : undefined, openAt, label: '入射面位置',
     hint: group + (openAt != null ? '移开时形成同等长度的空气间距（n = 1）。' : '') +
-      (atEnd ? '移动末端元件会改变光路总长。' : '其余元件保持原位。') };
+      (atEnd ? '移动末端元件会改变光路总长。' : '其余元件保持原位。') });
 }
 
 export function elementMarkerZ(project,row) {
@@ -161,13 +196,23 @@ export function moveAlongAxis(project, control, position, newGapUid) {
     const length = Number(element.length_mm) + (index === control.before ? delta : -delta);
     return { ...element, length_mm: Math.max(0, length) };
   });
+  let next={...project,system:{...project.system,elements}};
   if (control.openAt != null) {
     elements.splice(control.openAt, 0, freeSpace('空气间距', Math.abs(delta), newGapUid));
     const parts = (project.parts || []).map(part => part.element_index < control.openAt ? part :
       {...part, element_index:part.element_index + 1});
-    return {...project, parts, system:{...project.system, elements}};
+    next={...next,parts};
   }
-  return { ...project, system: { ...project.system, elements } };
+  if(control.spaceDepths?.size){
+    const observation_planes=project.observation_planes.map(plane=>{
+      const entry=control.spaceDepths.get(plane.uid);
+      if(!entry)return plane;
+      const index=entry.target+Number(control.openAt!=null && control.openAt<=entry.target);
+      return {...plane,depth_mm:Math.max(0,Math.min(elements[index].length_mm,entry.depth-delta))};
+    });
+    next={...next,observation_planes};
+  }
+  return next;
 }
 
 export function benchLayout(project) {

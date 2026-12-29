@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {useLanguage} from '../LanguageContext';
 import {useTheme} from '../ThemeContext';
-import {productName} from '../brand';
+import {assistantName, productName} from '../brand';
 import {nativeFileId, nativeRequiresSaveAs} from '../api/client';
 import AgentSettings from './AgentSettings';
 import {OpenProjectFile} from './ProjectFile';
@@ -17,7 +17,7 @@ const copy = {
     start:'快速入门', keys:'键盘快捷键', close:'关闭',
     guide:['在「文件」中新建工程，只需输入名称。也可以打开已保存的 .beamweft 工程文件。',
       '在光路图选中元件，可以拖动或输入位置。选择「保存新版本并复算」，即可查看该版本的计算结果。',
-      '把测量原件放进工程的「实验资料」。在工程对话里描述目标，Agent 可以读取原件并调用物理工具。'],
+      `把测量原件放进工程的「实验资料」，再向右侧的 ${assistantName} 描述目标。它可以读取原件并调用物理工具。`],
     keysText:['Ctrl / ⌘ + S　保存工程或系统版本','Ctrl / ⌘ + Z　撤销当前光路修改','Ctrl / ⌘ + Shift + Z　重做光路修改','← / →（Shift ×10）　微调所选元件位置','Delete　移除所选光学元件','Esc　关闭面板、取消放置或收起菜单']
   },
   en: {
@@ -26,7 +26,7 @@ const copy = {
     start:'Getting started', keys:'Keyboard shortcuts', close:'Close',
     guide:['Choose File and create a project with a name, or open an existing .beamweft project.',
       'Select an element on the optical diagram. Drag it or enter a position, then save and recalculate to see the result for that revision.',
-      'Add measurement files to the project and describe your goal in the project conversation. The Agent can read the files and run optical tools.'],
+      `Add measurement files to the project and describe your goal to ${assistantName} in the chat on the right. It can read the files and run optical tools.`],
     keysText:['Ctrl / ⌘ + S　Save project or system revision','Ctrl / ⌘ + Z　Undo optical edit','Ctrl / ⌘ + Shift + Z　Redo optical edit','← / → (Shift ×10)　Nudge selected optic','Delete　Remove selected optic','Esc　Close panel, cancel placement or menu']
   }
 };
@@ -100,7 +100,7 @@ export default function AppMenu({statusSlot = null}) {
     resources:<><Link to="/inventory">{t('nav.inventory')}</Link><Link to="/lab-documents">{t('nav.labDocs')}</Link>
       <Link to="/literature">{t('nav.literature')}</Link></>,
     settings:<>{license?.edition==='commercial' && <button onClick={()=>showDialog('license')}>{lang==='zh'?'桌面版授权…':'Desktop license…'}</button>}<button onClick={()=>showDialog('settings')}>{t('agentSettings.open')}</button>
-      <button onClick={()=>command(toggleTheme)}>{theme === 'dark' ? (lang === 'zh' ? '☀ 切换陶瓷白亮色' : '☀ Switch to Light theme') : (lang === 'zh' ? '☾ 切换曜石黑暗色' : '☾ Switch to Dark theme')}</button>
+      <button onClick={()=>command(toggleTheme)}>{theme === 'dark' ? (lang === 'zh' ? '☀ 切换暖色' : '☀ Switch to Light theme') : (lang === 'zh' ? '☾ 切换暗色' : '☾ Switch to Dark theme')}</button>
       <button onClick={()=>command(()=>setLang(lang === 'zh' ? 'en' : 'zh'))}>{lang === 'zh' ? 'English' : '简体中文'}</button></>,
     help:<><button onClick={()=>showDialog('start')}>{words.start}</button>
       <button onClick={()=>showDialog('keys')}>{words.keys}</button></>
@@ -121,7 +121,7 @@ export default function AppMenu({statusSlot = null}) {
         {statusSlot}
         <button type="button" className="app-menu-theme"
           aria-label={theme === 'dark' ? (lang === 'zh' ? '切换为亮色模式' : 'Switch to light theme') : (lang === 'zh' ? '切换为暗色模式' : 'Switch to dark theme')}
-          title={theme === 'dark' ? (lang === 'zh' ? '切换为陶瓷白亮色主题' : 'Switch to Ceramic Light theme') : (lang === 'zh' ? '切换为曜石黑暗色主题' : 'Switch to Obsidian Dark theme')}
+          title={theme === 'dark' ? (lang === 'zh' ? '切换为暖色主题' : 'Switch to Warm light theme') : (lang === 'zh' ? '切换为暗色主题' : 'Switch to Dark theme')}
           onClick={toggleTheme}>
           <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
           <span>{theme === 'dark' ? (lang === 'zh' ? '亮色' : 'Light') : (lang === 'zh' ? '暗色' : 'Dark')}</span>

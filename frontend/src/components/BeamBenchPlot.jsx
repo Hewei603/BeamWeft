@@ -326,7 +326,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     onSelect(index);
     start(event,positionControl(project,index,positions),moveAlongAxis,onInspect);
   };
-  const incidentTrain = {route:activeRoute, selected:armSelection, x, y, mid, view, left, right:axisEnd,
+  const incidentTrain = {route:activeRoute, selected:armSelection, x, y, mid, view, left, right:axisEnd,vertical,
     heightForOptic, projection, hasPhysicalScale:showPhysicalPupils, disabled, onSelect:onSelectArm, onInspect, start};
   const draw = (analysis, baseline) => analysis && Object.entries(analysis.planes).map(([axis, plane]) => {
     return <g key={axis} data-curve={baseline ? 'baseline' : axis} className={baseline ? 'bench-base' : 'bench-' + axis}>
@@ -514,7 +514,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
         if (isLocal && !inView(target)) changeCamera(revealPosition(view,bounds,target));
         onEdit(moveObservationPlane(project,probeControl,target));
       }}>
-      <title>{`${probe.name} · z = ${positionText(probeZ)} mm · ${ui('拖动或按左右键移动观察面','Drag or press Left/Right to move observation plane')}`}</title>
+      <title>{`${probe.name} · z = ${positionText(probeZ)} mm · ${disabled ? ui('当前只读','Read only') : ui('拖动或按左右键移动观察面','Drag or press Left/Right to move observation plane')}`}</title>
       <line x1={x(probeZ)} x2={x(probeZ)} y1="64" y2={222+extra} strokeDasharray="4 4" />
       <circle className="bench-probe-grip" cx={x(probeZ)} cy="61" r="10" />
       <path d={`M ${x(probeZ)-5} 59 h10 l-5 7 z`}/>
@@ -539,7 +539,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
         onFocus={() => onSelect(row.index)}
         onPointerDown={e=>startHostMove(e,row.index)}>
         <title>{title}</title>
-        {selected && <text x={handle-left<110?Math.max(handle,left+8):handle} y="41" style={{fontSize:'11px',fill:'#d8b98a',fontWeight:600}} textAnchor={handle-left<110?'start':axisEnd-handle<110?'end':'middle'}>{gap ? ui('段尾','End') : ui('入射面','Entrance')} · {Number.isFinite(z) ? Number(z.toFixed(4)).toString() : positionText(z)} mm</text>}
+        {selected && <text x={handle-left<110?Math.max(handle,left+8):handle} y="41" style={{fontSize:'12px',fill:'var(--ui-champagne)',fontWeight:600}} textAnchor={handle-left<110?'start':axisEnd-handle<110?'end':'middle'}>{gap ? ui('段尾','End') : ui('入射面','Entrance')} · {Number.isFinite(z) ? Number(z.toFixed(4)).toString() : positionText(z)} mm</text>}
         {gap ? <path className="bench-glyph" d={'M' + (handle - 6) + ' '+(rowY-10)+' l6 9 6 -9 z'} /> :
           air ? <line className="bench-glyph" x1={handle} x2={handle} y1={rowY-6} y2={rowY+2}/> :
           row.element.kind === 'lens' ? <ThinLensSymbol className="bench-glyph" x={handle} y={mid} halfHeight={halfHeight} focal={row.element.focal_mm}/> :

@@ -16,12 +16,12 @@ from ..models import AgentTask, GeneratedContent
 from ..solver_receipt import solver_cache_key
 from ..study_compat import port_conditions
 from ..version import provider_display_name
-from ..study_api import PublishedPort, StrictInput
+from ..study_api import PublishedPort, ResultReference, StrictInput
 from .authoring import layout_receipt
 from .project_outputs import LAYOUT, FrozenProjectOutputs, published_project_outputs
 from .projects import read_project, validate_locked_parts
 from .scoped_parameters import parameter_label, scan_bindings
-from .studies import StudyFailure, _output_value, recorded_study_inputs, run_study
+from .studies import StudyFailure, _legacy_scope, _output_value, recorded_study_inputs, run_study
 from .study_inputs import WorkingDraft, capture_snapshot
 from .study_replay import _rebind_port, _row_address
 
@@ -47,6 +47,25 @@ class SearchAxis(StrictInput):
         start, stop, count = self.samples.start, self.samples.stop, self.samples.count
         return [start, *[[a*(1-i/(count-1)) + b*(i/(count-1)) for a,b in zip(start, stop)]
                          for i in range(1, count-1)], stop]
+
+    def for_execution(self):
+        """Preserve old grid receipts, but never lose a mathematically integral sample to interpolation."""
+        if isinstance(self.samples, list):
+            return self
+        grid = self.points()
+        steps = self.samples.count - 1
+        changed = False
+        for col, (start, stop) in enumerate(zip(self.samples.start, self.samples.stop)):
+            if not (start.is_integer() and stop.is_integer()):
+                continue
+            for i in range(1, steps):
+                value, remainder = divmod(int(start) * (steps-i) + int(stop) * i, steps)
+                if not remainder and grid[i][col] != float(value):
+                    grid[i][col] = float(value)
+                    changed = True
+        # Tolerance and reassessment rebuild the exact grid from the archived
+        # recipe. Only changed axes need a new explicit list of coordinates.
+        return self.model_copy(update={"samples": grid}) if changed else self
 
     @model_validator(mode="after")
     def matching_columns(self):
@@ -392,12 +411,46 @@ def _assess_row(row, measures, value_for):
     row.update(state="outside" if outside else "unavailable" if issues else "feasible", outside=outside)
 
 
+def _with_scope(rows):
+    """Return distinct model limits for exactly the contributing samples."""
+    notes = list(dict.fromkeys(note for row in rows for note in row.get("scope_warnings", ())))
+    return {"scope_warnings": notes} if notes else {}
+
+
+def candidate_evidence(studies, ids):
+    """Read only identity and published limits, including for the cached-value path."""
+    data = GeneratedContent.content
+    records = studies.filter(GeneratedContent.id.in_(ids)).with_entities(
+        GeneratedContent.id, GeneratedContent.case_id, data["solver_receipt"]["sha256"].as_string(),
+        data["output"]["scope_warnings"], data[("definition", "name")].as_string(),
+        data[("available_outputs", "pulse_energy_j", "scope_warnings")],
+        data[("available_outputs", "energy_j", "scope_warnings")])
+    digests, scope = {}, {}
+    for rid, case_id, digest, notes, method, pulse, energy in records:
+        # Pre-qualification archives can contain physically impossible temperatures.
+        # Apply the same provenance checks as a direct connection to that calculation.
+        if method in ("ultrafast_dispersion_compressor", "waveform_receiver_readout"):
+            port, limits = (("pulse_energy_j", pulse) if method == "ultrafast_dispersion_compressor"
+                            else ("energy_j", energy))
+            if limits is None:
+                limits = list(_legacy_scope(studies.session, case_id, ResultReference(run_id=rid, port=port)))
+            if notes is None and limits:
+                notes = limits
+        digests[rid] = digest
+        if notes is not None:
+            if not isinstance(notes, list) or not all(isinstance(note, str) and note.strip() for note in notes):
+                raise ValueError(f"计算 #{rid} 的适用范围记录不完整，请核对原计算。")
+            scope[rid] = notes
+    return digests, scope
+
+
 def _save_search(db, case_id, report, rows, measures, task_id, *, creation_evidence=None):
     _rank_feasible(rows, measures)
     unavailable = sum(r["state"] == "unavailable" for r in rows)
     incomplete = sum(r["state"] == "unavailable" or bool(r.get("measure_issues")) for r in rows)
     preferred = [i for i, row in enumerate(rows) if row.get("preferred")]
-    report.update(status="needs_input" if unavailable == len(rows) else "partial" if incomplete else "completed",
+    report.update(**_with_scope(rows),
+                  status="needs_input" if unavailable == len(rows) else "partial" if incomplete else "completed",
                   ranking_mode="pareto" if any(m.direction for m in measures) else "feasibility",
                   rows=rows, feasible=sum(r["state"] == "feasible" for r in rows), preferred=len(preferred),
                   preferred_indices=preferred, unavailable=unavailable, incomplete=incomplete,
@@ -502,6 +555,7 @@ def grid_evaluator(db, case_id, args, registry, task_id=None, *, on_run=None):
             captured = record["solver_receipt"]
             solvers[captured["sha256"]] = captured
             row.update(run_id=record["id"], solver_sha256=captured["sha256"], science_status=receipt.get("status","completed"))
+            row.update(_with_scope([receipt]))
             current = {"output":receipt, "definition":record, "available_outputs":record["available_outputs"]}
             if receipt.get("status","completed") not in {"completed","partial"}:
                 raise ValueError(receipt.get("message") or receipt.get("summary") or "候选超出模型适用范围。")
@@ -517,6 +571,7 @@ def grid_evaluator(db, case_id, args, registry, task_id=None, *, on_run=None):
 
 def run_search(bind, case_id, args, registry, task_id=None):
     with Session(bind) as db:
+        args = args.model_copy(update={"axes": [axis.for_execution() for axis in args.axes]})
         report, evaluate = grid_evaluator(db, case_id, args, registry, task_id)
         rows = [evaluate([value for group in combination for value in group])
                 for combination in product(*(axis.points() for axis in args.axes))]
@@ -614,13 +669,13 @@ def reassess_search(bind, case_id, args, *, task_id=None):
         needs_output = defaultdict(list)
         candidate_ids = {row["run_id"] for row in source["rows"] if row.get("run_id")}
         content = GeneratedContent.content
-        digests = dict(studies.filter(GeneratedContent.id.in_(candidate_ids)).with_entities(
-            GeneratedContent.id, content["solver_receipt"]["sha256"].as_string()).all())
+        digests, scope = candidate_evidence(studies, candidate_ids)
         for index, previous in enumerate(source["rows"]):
             row = {k: previous[k] for k in ("coordinates", "run_id", "solver_sha256", "science_status") if k in previous}
             row["values"] = {}
             rows.append(row)
             rid = previous.get("run_id")
+            row.update(_with_scope([previous, {"scope_warnings": scope.get(rid, [])}]))
             if not rid:
                 row.update(state="unavailable", message=previous.get("message") or "该组合没有保存的候选计算。")
             elif rid not in digests:

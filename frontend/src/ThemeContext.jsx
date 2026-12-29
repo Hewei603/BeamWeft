@@ -58,8 +58,8 @@ export function plotlyTheme(theme = 'dark') {
   if (theme === 'light') {
     return {
       paper_bgcolor: 'rgba(0,0,0,0)',
-      plot_bgcolor: '#ffffff',
-      fontColor: '#16202a',
+      plot_bgcolor: '#fcfaf5',
+      fontColor: '#292823',
       gridColor: 'rgba(15, 23, 42, 0.09)',
       zeroColor: 'rgba(15, 23, 42, 0.24)',
       accentPrimary: '#0f766e',
@@ -69,8 +69,8 @@ export function plotlyTheme(theme = 'dark') {
   }
   return {
     paper_bgcolor: 'rgba(0,0,0,0)',
-    plot_bgcolor: '#080e14',
-    fontColor: '#d7e6ec',
+    plot_bgcolor: '#1c1c1c',
+    fontColor: '#e9e8e5',
     gridColor: 'rgba(186, 214, 224, 0.08)',
     zeroColor: 'rgba(186, 214, 224, 0.18)',
     accentPrimary: '#5eead4',

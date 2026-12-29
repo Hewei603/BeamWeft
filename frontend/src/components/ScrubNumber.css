@@ -146,8 +146,8 @@
 
 /* Light theme polish */
 :root[data-theme="light"] .scrub-field {
-  background: #ffffff;
-  border-color: rgba(15, 28, 42, 0.16);
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
 }
 :root[data-theme="light"] .scrub-field:hover:not(.is-disabled) {
   border-color: rgba(13, 116, 107, 0.45);
@@ -157,10 +157,10 @@
   border-color: #0d746b;
 }
 :root[data-theme="light"] .scrub-handle {
-  color: #3d5263;
+  color: var(--ui-text);
 }
 :root[data-theme="light"] .scrub-unit {
-  color: #506577;
+  color: var(--ui-muted);
 }
 :root[data-theme="light"] .scrub-grip {
   color: #0b6f66;

@@ -1,4 +1,4 @@
-import {isBuiltInProvider} from '../brand';
+import {assistantName, isBuiltInProvider} from '../brand';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useErrorText,useUiText} from '../LanguageContext';
 import {studySpecText} from './studyTerms';
@@ -256,7 +256,11 @@ const Results=React.memo(function Results({caseId,report,files,openFiles,onOpen,
   return <section aria-label={ui('候选比较结果','Candidate comparison results')}><p>{ui(`已比较 ${ordered.length} 个组合，满足约束 ${report.feasible} 个。`,`Compared ${ordered.length} combinations. ${report.feasible} satisfy the constraints.`)}{ranked?ui(` 其中 ${report.preferred} 个保留为优选。`,` ${report.preferred} are preferred.`):ui(' 本次仅按约束筛选。',' This run applies constraints only.')}
     {outside>0 && <>{ui(` 超出约束 ${outside} 个。`,` ${outside} fall outside the constraints.`)}{partialOutside>0 && ui(`其中 ${partialOutside} 个还有评价量缺失。`,` ${partialOutside} of these also lack evaluation metrics.`)}</>}
     {report.unavailable>0 && <>{ui(`另有 ${report.unavailable} 个缺少可比较的结果，仍待核对。`,` Another ${report.unavailable} lack comparable results and need review.`)}</>}</p>
-    {onAsk && <button type="button" className="bench-text-btn" onClick={()=>onAsk('关于候选比较 #'+report.id+'，',{artifact_ids:[report.id]})}>{ui('与 Agent 讨论这次比较','Discuss this comparison with Agent')}</button>}
+    {onAsk && <button type="button" className="bench-text-btn" onClick={()=>onAsk('关于候选比较 #'+report.id+'，',{artifact_ids:[report.id]})}>{ui(`与 ${assistantName} 讨论这次比较`,`Discuss this comparison with ${assistantName}`)}</button>}
+    {!!report.scope_warnings?.length && <details className="study-note">
+      <summary>{ui('部分方案为试算，优选仅表示模型内的排序。查看适用条件', 'Some candidates are estimates. Ranking applies within the model. View limits')}</summary>
+      {report.scope_warnings.map(note=><p key={note}>{note}</p>)}
+    </details>}
     {report.refinement && <RefinedBoundary {...{report,options,onSource,busy}} onOpen={visit}/>}
     {ranked && <small>{ui('优选表示本次取值中，没有其他可行组合能改善至少一个目标，同时保持其余目标同样好或更好。','A preferred candidate is one for which no other feasible combination improves any objective while keeping all others at least as good.')}</small>}
     {report.source_search_id && <div className="search-lineage">
@@ -284,6 +288,7 @@ const Results=React.memo(function Results({caseId,report,files,openFiles,onOpen,
           onClick={()=>onSource(r.measurement_source_search_id ?? report.root_search_id)}>{ui('首轮取值 #','Original reading #')}{r.measurement_source_search_id ?? report.root_search_id}</button>}
       </td>)}
         <td>{verdict(r,ranked,ui)}
+          {r.scope_warnings?.map(note=><small key={note}>{note}</small>)}
           {r.science_status==='partial' && ui(' · 部分计算',' · Partial calculation')}{r.outside?.length>0 && <small>{r.outside.map(k=>studySpecText(ui,report.measures[k].label)).join(ui('、',', '))}</small>}
           {source?.rows[r.index] && verdict(source.rows[r.index],hasObjectives(source),ui)!==verdict(r,ranked,ui) &&
             <small>{ui('原评价为','Original assessment: ')}{verdict(source.rows[r.index],hasObjectives(source),ui)}</small>}

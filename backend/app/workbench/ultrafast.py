@@ -8,7 +8,7 @@ from .nonlinear_power import PowerWaveform,WAVEFORM_PORT
 class DispersionElement(StrictInput):
     kind: Literal["material","grating_pair","prism_pair","chirped_mirror","gti"]
     material: str = "fused_silica"
-    temperature_c: float = 20.
+    temperature_c: float = Field(default=20., gt=-273.15, allow_inf_nan=False, title="材料温度 / °C")
     length_mm: float = Field(default=0.,ge=0)
     insertion_mm: float = Field(default=0.,ge=0)
     separation_mm: float = Field(default=10.,ge=0)

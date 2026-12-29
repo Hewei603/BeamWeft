@@ -7,6 +7,7 @@ round trip. Coplanar T/S planes only, no rotated astigmatism or nonparaxial solv
 from __future__ import annotations
 
 import json
+from fractions import Fraction
 import math
 from dataclasses import dataclass
 from functools import cache
@@ -781,8 +782,40 @@ def trace_element(element, plane, q, z, wavelength_nm, effective_wl, samples_per
     return q, exit_point, samples, waists, breaks
 
 
+def _reduced_drift(paths, plane):
+    """Exact equivalent B for supported unpowered paths, in reduced coordinates."""
+    if any(e.aoi_deg or e.brewster for e in paths):
+        return None
+    length = Fraction(0)
+    for e in paths[1:-1]:
+        if e.kind == "matrix":
+            # Use only an explicit pure translation in the requested axis.
+            # The reciprocal traversal has the same B, including for identity.
+            values = e.matrix_s if plane == "sagittal" and e.matrix_s is not None else e.matrix_t
+            if values is None or values[0] != 1 or values[2] != 0 or values[3] != 1:
+                return None
+            length += Fraction(str(values[1]))
+            continue
+        if not (e.kind == "space" or (e.kind == "grin" and not e.gradient_per_mm)
+                or (e.kind == "thick_lens" and e.front_radius_mm is None and e.back_radius_mm is None)):
+            return None
+        if e.n is None or (e.index_reference is not None and
+                           (e.index_reference.model != "air" or e.n != 1)):
+            return None
+        length += Fraction(str(e.length_mm)) / Fraction(str(e.n))
+    return length if length > 0 else None
+
+
 def axis_geometry(system, plane, forward=None):
     """First-order ray transfer, independent of the incident Gaussian field."""
+    matrix, info, _ = axis_solution(system, plane, forward, solve_mode=False)
+    return matrix, info
+
+
+def axis_solution(system, plane, forward=None, *, solve_mode=True, native_forward=False):
+    """Solve geometry and optionally its mode, trusting only the internal matrix sequence."""
+    if system.mode == "standing_wave" and not system.elements:
+        raise ValueError("驻波腔需要给定端镜与传播光路。")
     paths = system.elements
     outward = paths[1:] if system.mode == "standing_wave" else paths
     matrices = list(forward) if forward is not None else [_matrix(e, plane, system.wavelength_nm) for e in outward]
@@ -793,6 +826,7 @@ def axis_geometry(system, plane, forward=None):
         matrices.append(_matrix(paths[0], plane))
     matrix = ray_matrix_product(matrices) if system.mode == "single_pass" else B.system_matrix(matrices)
     info = {"matrix": matrix.tolist()}
+    q = None
     if system.mode == "single_pass":
         # After the exit plane in air a parallel input ray has y(z)=(A+zC)y(0).
         a, c = float(matrix[0, 0]), float(matrix[1, 0])
@@ -804,10 +838,22 @@ def axis_geometry(system, plane, forward=None):
             info["collimated_focus_note"] = "平行入射光在该轴没有可表示的有限几何焦点。"
     else:
         info.update(B.stability(matrix))
-        if (system.mode == "standing_wave" and paths[0].kind == paths[-1].kind == "mirror"
-                and all(e.kind == "space" and e.n == 1 for e in paths[1:-1])):
+        two_mirrors = (system.mode == "standing_wave" and len(paths) >= 3
+                       and paths[0].kind == paths[-1].kind == "mirror")
+        if two_mirrors and all(e.kind == "space" and e.n == 1 for e in paths[1:-1]):
             info["g_product"] = (1 + info["m"])/2
-    return matrix, info
+        # Externally supplied transforms can represent a different optical train.
+        length = _reduced_drift(paths, plane) if two_mirrors and (forward is None or native_forward) else None
+        if length is not None:
+            product, q = B.two_mirror_mode(paths[0].radius_mm, paths[-1].radius_mm, length, solve_mode=solve_mode)
+            info["stable"] = 0 < product < 1
+            info["m"] = float(2 * product - 1)
+            info["marginal"] = abs(abs(info["m"]) - 1) < 1e-9
+            if "g_product" in info:
+                info["g_product"] = float(product)
+        elif solve_mode and info["stable"]:
+            q = B.cavity_mode_q(matrix)
+    return matrix, info, q
 
 
 def axis_metadata(source, wavelength):
@@ -887,7 +933,7 @@ def analyze_system(config: OpticalSystem | dict, *, profile=True, stamp=True) ->
         result["scope"].extend(warnings)
     for plane in axes:
         forward = [_matrix(el, plane, system.wavelength_nm) for el in outward]
-        matrix, info = axis_geometry(system, plane, forward)
+        matrix, info, q = axis_solution(system, plane, forward, native_forward=True)
         info.update(metadata[plane])
         if profile:
             info.update(center_profile(((el, el.n) for el in outward), source, plane, system.wavelength_nm,
@@ -910,8 +956,6 @@ def analyze_system(config: OpticalSystem | dict, *, profile=True, stamp=True) ->
                     partial_axis_faces(info, source, plane, paths, system.wavelength_nm, forward)
                 result["planes"][plane] = info
                 continue
-        else:
-            q = B.cavity_mode_q(matrix) if info["stable"] else None
         if q is None:
             info.update({"samples": [], "elements": [], "message": "No confined Gaussian eigenmode (unstable or marginal)."})
             result["planes"][plane] = info

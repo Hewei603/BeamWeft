@@ -63,6 +63,11 @@ def four_level_gain(args):
         raise ValueError("四能级模型参数超出数值范围，请核对单位。") from exc
     if not math.isfinite(endpoint):
         raise ValueError("增益超出数值范围，请核对截面、有效面积和泵浦功率。")
+    # The modal average cannot exceed the gain of a fully inverted rod,
+    # including for nonuniform pump profiles or a reabsorbing transition.
+    maximum = args.emission_cm2 * args.ion_density_cm3 * args.gain_length_mm / 10
+    if endpoint > maximum and not math.isclose(endpoint, maximum, rel_tol=1e-14):
+        raise ValueError("最大吸收泵浦对应的反转超过可用离子数，不能外推小信号增益。请核对离子密度、增益长度、面积和功率范围。")
     return {"status": "completed", "log_gain_per_w": slope, "curve": _curve(
         args, [0., args.max_absorbed_w], [baseline, endpoint], "quasi_three_level" if absorption else "ideal_four_level"),
         "summary": "给定工况内的单程小信号模增益。曲线纵轴为功率增益的自然对数。",
