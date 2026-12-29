@@ -1,9 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {acceptActivity,activityLabel,designLog,lastMilestone,resultChainId,runOutcome,stageLabel,executionTimeline,activityHighlights,steerState} from '../src/components/agentRunActivity.js';
+import {acceptActivity,activityLabel,designLog,lastChainChange,lastMilestone,milestoneChainId,resultChainId,runOutcome,stageLabel,executionTimeline,activityHighlights,steerState} from '../src/components/agentRunActivity.js';
 
 const en = (_, english) => english;
 const tool = {type:'tool_start', tool:'solve', tool_call_id:31};
+
+test('grouped reads retain their identities after reconnect without duplicating live calls',()=>{
+  const batch=[31,32,33].map(id=>({tool_call_id:id,title:'read',tool_status:'completed'}));
+  const task={id:3,steps:[{step_index:1,purpose:'Last check',tool_call_id:33,batch}]};
+  const rows=executionTimeline(task,acceptActivity(null,3,tool,1));
+  assert.deepEqual(rows.map(row=>row.call),[31,32,33]);
+  assert.deepEqual(rows.map(row=>row.purpose),[undefined,undefined,'Last check']);
+  assert.ok(rows.every(row=>row.status==='completed' && row.stepIndex===1));
+});
+
+test('saved chains and solver receipts refresh compact tasks before the answer arrives',()=>{
+  const task={id:8,status:'running',tools:[],steps:[]};
+  for(const [title,call,status] of [['save_system_chain',41,'completed'],['run_system_chain',42,'partial'],
+    ['update_system_chain_layout',43,'completed'],['run_system_chain',44,'completed']]){
+    const prior=lastChainChange(task);
+    const step={title,tool_call_id:call,tool_status:'running'};
+    task.steps.push(step);
+    assert.equal(lastChainChange(task),prior);
+    step.tool_status=status;
+    assert.equal(lastChainChange(task),call);
+  }
+  task.steps.push({title:'read_system_chain',tool_call_id:45,tool_status:'completed'});
+  assert.equal(lastChainChange(task),44);
+});
+
+test('a compact chat milestone opens the clicked revision, never another solve or a run ID',async()=>{
+  const step={title:'run_system_chain',tool_call_id:44};
+  const task={id:8,status:'running',steps:[step],tools:[]};
+  const full={...task,tools:[
+    {name:step.title,id:42,output:{chain_id:28,id:30}},
+    {name:step.title,id:44,output:{chain_view:{chain_id:32},id:36}},
+    {name:step.title,id:46,output:{chain_id:37,id:38}},
+  ]};
+  assert.equal(await milestoneChainId(task,step,async id=>{assert.equal(id,8);return full;}),32);
+  assert.equal(await milestoneChainId(full,{...step,tool_call_id:42},assert.fail),28);
+  assert.equal(await milestoneChainId(task,step,async()=>({...full,id:7})),null);
+  assert.equal(await milestoneChainId(task,step,async()=>({...task,tools:[{name:step.title,id:44,output:{id:36}}]})),null);
+  assert.equal(await milestoneChainId(task,{...step,title:'review_design'},assert.fail),null);
+});
 
 test('preserve purposes and comparison links when long runs replay a short tail',()=>{
   const steps=Array.from({length:32},(_,i)=>({

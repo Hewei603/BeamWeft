@@ -59,7 +59,7 @@ def record(obj):
     row = {key: getattr(obj, key) for key in fields(type(obj))}
     if isinstance(row.get("metadata_json"), dict):
         row["metadata_json"] = {k: v for k, v in row["metadata_json"].items() if k != "filepath"}
-    if isinstance(obj, AgentToolCall) and obj.tool_name in {"workbench_request", "design_request"}:
+    if isinstance(obj, AgentToolCall) and obj.tool_name in {"workbench_request", "design_request", "mcp_request"}:
         row["input_json"] = {k: v for k, v in (obj.input_json or {}).items() if k not in {"principal", "execution_owner"}}
     return row
 
@@ -123,7 +123,7 @@ def _history(db, case, generated, sources, principal):
     def rows(model, relation):
         return db.query(model).filter(relation).order_by(model.id).all()
 
-    tasks = rows(AgentTask, (AgentTask.case_id == case.id) & AgentTask.mode.in_(["design", "workbench"]))
+    tasks = rows(AgentTask, (AgentTask.case_id == case.id) & AgentTask.mode.in_(["design", "workbench", "mcp"]))
     if tasks:
         from importlib.util import find_spec
         from .run_ownership import owner_state

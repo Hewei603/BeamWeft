@@ -214,7 +214,8 @@ export default function ChainBeamProfile({scene,busy=false,headingId,outputState
 
   return <section className={'chain-beam-profile'+(fill?' fill':'')} aria-labelledby={headingId||id+'-heading'} aria-busy={busy||undefined}>
     <header className="chain-beam-heading">
-      <h3 id={headingId||id+'-heading'}>{ui('全链路光束半径','Beam radius along the system')}</h3>
+      <h3 id={headingId||id+'-heading'}>{scene?.focusUid?ui('区段光束半径','Section beam radius'):
+        ui('全链路光束半径','Beam radius along the system')}</h3>
       {frame&&<output className="chain-beam-range" data-z-start={view.start} data-z-end={view.end} data-y-max-um={yLimit===null?undefined:yLimit*1000}>
         z {showNumber(view.start)} – {showNumber(view.end)} mm
         {yLimit!==null&&<span>{ui('纵轴','Y axis')} {logScale?showNumber(10**logScale.lo*1000)+' – ':'0 – '}{showNumber(yLimit*1000)} μm{logScale?' · log':''}</span>}

@@ -19,12 +19,7 @@ from app.storage_paths import database_path
 
 @pytest.fixture
 def kit(monkeypatch):
-    workbench = Path(__file__).resolve().parents[2]
-    runtime = workbench.parent / "toolkit/runtime"
-    if not (runtime / "beamweft.py").is_file():
-        runtime = workbench / "toolkit/runtime"
-    if not (runtime / "beamweft.py").is_file():
-        pytest.skip("Sibling or submodule toolkit checkout required")
+    runtime = Path(__file__).resolve().parents[1] / "batch"
     monkeypatch.syspath_prepend(str(runtime))
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     import beamweft

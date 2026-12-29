@@ -3,12 +3,13 @@ import { casesApi } from '../api/cases';
 import { localId } from '../api/localId';
 import MeasurementView from './MeasurementView';
 import { useLanguage } from '../LanguageContext';
+import './CaseMaterials.css';
 
 export function FileUpload(props) {
   return props.transfers ? <UploadQueue {...props} /> : <p role="status">正在读取工程归档身份…</p>;
 }
 
-function UploadQueue({caseId, onBusyChange, transfers, disabled = false, composer = false}) {
+function UploadQueue({caseId, onBusyChange, transfers, disabled = false, composer = false, pickerRef}) {
   const {lang}=useLanguage();
   const input = useRef(null), folder = useRef(null), replaceInput = useRef(null), replacing = useRef(null);
   const [notice,setNotice] = useState('');
@@ -33,14 +34,14 @@ function UploadQueue({caseId, onBusyChange, transfers, disabled = false, compose
     if (item && file) upload([{key:item.key,file,reselected:true}]);
   }
   return <div className="case-file-upload">
-    <div className="action-row">
-      <input ref={input} type="file" multiple hidden onChange={choose} />
+    <input ref={pickerRef || input} type="file" disabled={locked} multiple hidden onChange={choose} />
+    {!pickerRef && <div className="action-row">
       <button type="button" className="btn btn-secondary" disabled={locked} onClick={() => input.current.click()}>
-        {composer ? (lang==='en' ? '＋ Attach' : '＋ 附件') : (lang==='en' ? 'Choose files' : '选择文件')}
+        {lang==='en' ? 'Choose files' : '选择文件'}
       </button>
       {!composer && <><input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={choose} />
         <button type="button" className="btn btn-secondary" disabled={locked} onClick={() => folder.current.click()}>{lang==='en' ? 'Choose a folder' : '选择文件夹'}</button></>}
-    </div>
+    </div>}
     {notice && <div role="status" className="field-note">{notice}</div>}
     {snapshot.warning && <div role="alert">{snapshot.warning}</div>}
     {!!missing.length && <div role="alert">

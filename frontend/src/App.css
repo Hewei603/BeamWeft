@@ -110,7 +110,7 @@ html.theme-switching *::after {
   text-transform: uppercase;
 }
 :where(.app select option, .app select optgroup) {
-  background: #0d151d;
+  background: var(--ui-panel-elevated);
   color: var(--ui-text);
 }
 
@@ -918,9 +918,6 @@ select {
 .agent-settings-actions span { overflow-wrap: anywhere; }
 .agent-settings-success { color: #9de0c0; margin-top: 1rem; font-size: 0.88rem; }
 .agent-settings-footnote { margin-top: 1rem; color: var(--ui-muted); font-size: 0.78rem; line-height: 1.65; }
-.agent-settings-cli { display: flex; flex-direction: column; gap: 0.7rem; }
-.agent-settings-cli .agent-settings-hint { overflow-wrap: anywhere; }
-.agent-settings-cli code { color: #cbd5f5; user-select: all; }
 
 @media (max-width: 640px) {
   .agent-settings { padding: 1.25rem; }
@@ -1228,8 +1225,6 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
 .power-chart .data-point { fill: rgba(94, 234, 212, 0.85); }
 .checkbox-row { flex-direction: row !important; align-items: center; gap: 8px; margin-top: 8px; }
 .muted { color: #8b8799; }
-.case-current-project{grid-column:1/-1;background:#152232;border-color:#36516b;color:#deebf6}
-.case-current-project h3{font-size:16px;line-height:1.8;margin:14px 0}.case-current-project p{font-size:13px;line-height:1.85;color:#c0d1e1}
 .case-current-project .table-scroll{max-height:370px}.case-current-project td:first-child{min-width:180px;white-space:normal}.case-current-project th{white-space:nowrap}
 
 /* Shared controls and responsive navigation for the 1.8 maintenance release. */

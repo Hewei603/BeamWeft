@@ -44,6 +44,25 @@ def test_dialogue_pages_are_complete_stable_and_confined_to_the_project_session(
     assert client.get(url+"/messages", params={"before_id":100000}).json()["messages"] == []
 
 
+def test_batch_receipts_survive_compact_and_full_history(client, db):
+    case_id = client.post("/api/cases", json={"title": "Instrument notes"}).json()["id"]
+    task = AgentTask(case_id=case_id, mode="workbench", status="completed", goal="Inspect records")
+    db.add(task)
+    db.flush()
+    step = AgentStep(task_id=task.id, step_index=1, title="Read", status="completed")
+    db.add(step)
+    db.flush()
+    calls = [AgentToolCall(task_id=task.id, step_id=step.id, tool_name=name, status="completed")
+             for name in ("read_workspace", "read_artifact", "read_artifact")]
+    db.add_all(calls)
+    db.commit()
+    for include in (False, True):
+        data = client.get(f"/api/cases/{case_id}/workbench", params={"include_latest_tools": include}).json()
+        saved = data["runs"][0]["steps"][0]
+        assert [c["tool_call_id"] for c in saved["batch"]] == [c.id for c in calls]
+        assert saved["tool_call_id"] == calls[-1].id
+
+
 def test_recent_task_summaries_batch_steps_and_results(client, db):
     case_id = client.post("/api/cases", json={"title":"temperature sweep"}).json()["id"]
     for i in range(26):

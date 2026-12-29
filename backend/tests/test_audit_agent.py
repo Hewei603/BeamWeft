@@ -1,5 +1,35 @@
 import pytest
-from app.workbench.service import validate_finish, _reported_quantities
+from app.workbench.service import validate_finish, _reported_quantities, _calculated_values
+
+
+def test_followup_accepts_solver_output_but_not_a_partial_page_or_user_text():
+    source = {"status": "completed", "chain_id": 23, "nodes": [{"uid":"out", "status":"completed"}],
+              "spatial":{"status":"completed", "grid_convergence":{"passed":True}, "unit_power_sources":["src"],
+                         "receivers":[{"uid":"cam", "channel_uid":"green", "wavelength_nm":515.0,
+                                       "field":{"power_w":1.0, "radii_mm":{"tangential":0.73,"sagittal":0.73}}}]}}
+    receipt = {"complete_output":True, "content_type":"system_chain_run", "content":source}
+    values = _calculated_values("read_artifact", receipt)
+    assert values and values == _calculated_values("run_system_chain", source)
+    assert values == _calculated_values("read_tool_result", {"source_status":"completed", "status":"completed",
+                                        "name":"run_system_chain", "output":source, "complete_output":True})
+    assert _calculated_values("read_tool_result", {"source_status":"completed", "status":"completed",
+                              "name":"read_workspace", "output":source, "complete_output":True}) is None
+    for invalid in [{"content_type":"workbench"}, {"complete_output":False}, {"content":dict(source,status="failed")}]:
+        assert _calculated_values("read_artifact", {**receipt, **invalid}) is None
+    for claim, status in [("光斑直径 1.46 mm", "completed"), ("spot radius 730 µm", "completed"),
+                          ("光斑直径 0.73 mm", "partial"), ("输出功率为 1 W", "partial")]:
+        result = validate_finish(dict(status="completed", summary=claim, evidence_tool_call_ids=[3],
+                                      facts=[{"kind":"calculated", "statement":claim}]),
+                                 {3:"completed"}, tools={3:"read_artifact"}, quantities={3:values})
+        assert result.status == status
+
+
+def test_saved_study_is_checked_using_outputs_only():
+    receipt = {"content_type":"scientific_study", "complete_output":True,
+               "content":{"inputs":{"output_w":5}, "output":{"status":"completed", "output_w":2}}}
+    assert _calculated_values("read_artifact", receipt) == (("W", "", 2),)
+    receipt["content"]["output"]["status"] = "partial"
+    assert _calculated_values("read_artifact", receipt) is None
 
 
 @pytest.mark.parametrize("name", ["list_inventory", "read_inventory_item", "search_knowledge", "search_literature"])

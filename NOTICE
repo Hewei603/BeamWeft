@@ -4,3 +4,7 @@ Copyright 2026 Tundracally (BeamWeft Contributors)
 This product includes software developed for the BeamWeft open-source laser
 and optical system simulation project (https://beamweft.com/ and
 https://github.com/Tundracally/BeamWeft).
+
+The batch interface incorporates BeamWeft Agent Toolkit code and documentation
+from https://github.com/Tundracally/BeamWeft-toolkit, revision 8ee3ded,
+Copyright 2026 Tundracally (BeamWeft Contributors), Apache-2.0.

@@ -2,6 +2,7 @@ import React, {lazy, Suspense, useMemo, useState} from 'react';
 import {useUiText} from '../LanguageContext';
 import {benchScene,foldIncidence,launchAt,placementZ} from './labScene';
 import {withTableBounds} from './labPath';
+import {terminalItems} from './observationMotion';
 import {adjustableGap} from './benchGeometry';
 import {PALETTE_ITEMS} from './benchPresets';
 import {customPrescription,opticDraft,opticFields,placementCards} from './opticPrescription';
@@ -137,16 +138,14 @@ function readFolds(key){
 
 function TableFolds({scene,picked,preferences,update,select}){
   const ui=useUiText();
-  if(scene.foldIssue){
-    return <div className="lab-fold-issue">{scene.foldIssue}
-      {scene.invalidFold&&<button type="button" className="bench-text-btn" onClick={()=>select(scene.invalidFold)}>{ui('定位折镜','Select mirror')}</button>}
-    </div>;
-  }
-  if(!scene.turns?.length)return null;
+  const issue=scene.foldIssue&&<div className="lab-fold-issue">{scene.foldIssue}
+    {scene.invalidFold&&<button type="button" className="bench-text-btn" onClick={()=>select(scene.invalidFold)}>{ui('定位折镜','Select mirror')}</button>}
+  </div>;
+  if(!scene.turns?.length || (issue&&!scene.allPaths))return issue||null;
   const {folded,turns}=scene;
   const turn=turns.find(t=>t.key===picked?.key)||turns[0];
   const label=t=>t.label+' · '+fmt(t.z)+' mm';
-  return <div className="lab-fold" role="group" aria-label={ui('台面布局','Table layout')}>
+  return <>{issue}<div className="lab-fold" role="group" aria-label={ui('台面布局','Table layout')}>
     <div className="lab-fold-switch">
       <button type="button" aria-pressed={folded} onClick={()=>update({...preferences,unfolded:false})}>{ui('平面折叠','Folded')}</button>
       <button type="button" aria-pressed={!folded} onClick={()=>update({...preferences,unfolded:true})}>{ui('展开','Unfolded')}</button>
@@ -163,16 +162,16 @@ function TableFolds({scene,picked,preferences,update,select}){
         {ui('两臂夹角 ','Arm angle ')}{fmt(2*turn.aoi)}° · {ui('折向仅供布局','Display only')}
       </span>
     </>}
-  </div>;
+  </div></>;
 }
 
-export default function LabViewport({project,analysis,stale,previewNote,selectedKey,onSelect,beginSlide,getBounds,pathUid,suppressSource,onReturn,placement,blank=false}){
+export default function LabViewport({project,analysis,stale,previewNote,selectedKey,onSelect,beginSlide,getBounds,pathUid,suppressSource,onReturn,placement,blank=false,buildScene,foldScope}){
   const ui=useUiText();
   const [failed,setFailed]=useState(false);
   const [showGuide,setShowGuide]=useState(true);
   const [linkedKey,setLinkedKey]=useState(null);
   if(linkedKey && linkedKey!==selectedKey)setLinkedKey(null);
-  const prefKey=foldKey(project);
+  const prefKey=buildScene?'beamweft:system-fold:'+JSON.stringify([globalThis.location?.pathname,foldScope]):foldKey(project);
   const [preference,setPreference]=useState(()=>({key:prefKey,data:readFolds(prefKey)}));
   if(preference.key!==prefKey)setPreference({key:prefKey,data:readFolds(prefKey)});
   function updateFolds(next){
@@ -180,13 +179,14 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
     try{globalThis.localStorage?.setItem(prefKey,JSON.stringify(next));}catch{/* Session-only in private mode. */}
   }
   const data=useMemo(()=>blank?{min:0,max:0,items:[],beams:[],widths:[],magnification:1,gaps:[],channels:[]}:
+    buildScene?buildScene(preference.data,ui):
     benchScene(project,analysis,{pathUid,suppressSource,preferences:preference.data,ui}),
-    [blank,project,analysis,pathUid,suppressSource,preference,ui]);
+    [blank,buildScene,project,analysis,pathUid,suppressSource,preference,ui]);
   const movable=Boolean(beginSlide);
   const scene=useMemo(()=>{
     if(!getBounds || !movable)return {...data,showGuide,stale};
-    const items=data.items.map(item=>{
-      const bounds=getBounds(item.key);
+    const items=terminalItems(data,getBounds,ui).map(item=>{
+      const bounds=getBounds(item.slideKey||item.key);
       // Let users deliberately move a linked assembly/branch as one, but
       // never override a missing solver control or a shared folded vertex.
       if(item.locked && !data.normals?.has(item.key) && bounds?.min<bounds?.max){
@@ -196,7 +196,7 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
       return withTableBounds(item,bounds,data);
     });
     return {...data,items,showGuide,stale};
-  },[data,getBounds,movable,showGuide,stale,linkedKey,selectedKey]);
+  },[data,getBounds,movable,showGuide,stale,linkedKey,selectedKey,ui]);
   const picked=scene.items.find(item=>item.key===selectedKey) || scene.gaps.find(item=>item.key===selectedKey);
   const select=key=>{
     const item=scene.items.find(row=>row.key===key)||scene.gaps.find(row=>row.key===key);
@@ -212,7 +212,8 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
     <div className="lab-stage">
       {failed?fallback:<TableBoundary fallback={fallback} onFailure={()=>setFailed(true)}>
         <Suspense fallback={<div className="lab-offline" role="status">{ui('正在载入实验台…','Loading lab…')}</div>}>
-          <LabTable scene={scene} previewNote={previewNote} selectedKey={selectedKey} onSelect={select} beginSlide={beginSlide} onFailure={()=>setFailed(true)}/>
+          <LabTable scene={scene} previewNote={previewNote} selectedKey={selectedKey} onSelect={select}
+            beginSlide={beginSlide&&((key,z,item)=>beginSlide(item.slideKey||key,z,item,scene))} onFailure={()=>setFailed(true)}/>
         </Suspense>
       </TableBoundary>}
     </div>
@@ -221,12 +222,14 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
       {(scene.items.length>0||scene.gaps.length>0) && <select aria-label={ui('实验台对象','Lab object')} value={picked?.key||''} onChange={e=>select(e.target.value)}>
         <option value="" disabled>{ui('选择实验台对象','Select an object')}</option>
         {scene.items.map(item=><option value={item.key} key={item.key}>{item.label} · {fmt(item.z)} mm</option>)}
-        {!!scene.gaps.length && <optgroup label={ui('空气段','Air gaps')}>{scene.gaps.map(gap=>
+        {!!scene.gaps.length && <optgroup label={ui('空气段','Air gaps')}>{scene.gaps.filter(gap=>!scene.items.some(item=>item.terminal&&item.key===gap.key)).map(gap=>
           <option key={gap.key} value={gap.key}>{gap.label} · {fmt(gap.z)} – {fmt(gap.end)} mm</option>)}</optgroup>}
       </select>}
       {picked && <output>z {fmt(picked.z)}{picked.end>picked.z?' – '+fmt(picked.end):''} mm
         {picked.kind==='source' && <> · {Number.isFinite(picked.radius)?ui('给定截面','Input')+' · T '+fmt(picked.radius*1000)+' µm':ui('参考面 · 半径待补','Reference · Missing radius')}</>}
         {picked.kind==='gap' && <> · {ui('空气段，无实体','Air gap, no mount')}</>}
+        {picked.terminal && <> · {ui('拖动会改变末段传播距离并复算','Drag to resize the final free-space interval and recalculate')}</>}
+        {picked.kind==='probe'&&!picked.terminal && <> · {ui('取样位置，不截断光束','Sampling station · no beam stop')}</>}
         {picked.locked && <> · {picked.lockReason}</>}
         {picked.linked && <button type="button" className="bench-text-btn" aria-pressed={!picked.locked}
           onClick={()=>setLinkedKey(picked.locked?picked.key:null)}>
@@ -236,21 +239,26 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
           <button type="button" className="bench-text-btn" onClick={()=>updateFolds({...preference.data,unfolded:true})}>
             {ui('展开调整位置','Unfold to adjust position')}
           </button>}
-        {picked.min!=null && <> · {ui('可轴向拖动','Drag along axis')} {fmt(picked.min)} – {fmt(picked.max)} mm</>}
+        {!picked.terminal&&picked.min!=null && <> · {ui('可轴向拖动','Drag along axis')} {fmt(picked.min)} – {fmt(picked.max)} mm</>}
         {!picked.locked && picked.min==null && picked.kind!=='gap' && movable && <> · {picked.kind==='source'?
           ui('输入参考面，调整相邻间距可改变物距','Input reference. Adjust adjacent spacing for object distance.'):
           ui('当前无可移动余量，请检查相邻空气段、端面或参考面','No travel available. Check adjacent gaps and reference planes.')}</>}
       </output>}
-      <div className="lab-traces">{scene.channels.map(c=><span key={c.key} title={c.label}>
+      {!!scene.sharedStations?.length&&<span title={scene.sharedStations.flatMap(s=>s.labels).join('\n')}>
+        {scene.sharedStations.length===1?'z '+fmt(scene.sharedStations[0].z)+' mm · ':''}
+        {ui('同位元件可在列表中逐一选择','Select coincident optics individually in the list')}
+      </span>}
+      <div className="lab-traces">{(scene.legend||scene.channels).map(c=><span key={c.key} title={c.label}>
         <i style={{backgroundColor:c.color}}/>{fmt(c.wavelength)} nm
-        {c.mode==='cavity' && ' '+c.label}
+        {c.mode==='cavity' && ' '+(c.modeLabel??c.label)}
         {c.status==='missing'?ui(' · 暂无 T 包络',' · No T envelope'):c.status==='spot'?ui(' · 仅截面',' · Plane only'):null}
         {c.status!=='missing'&&!c.paired && ui(' · 仅 T 示意',' · T guide only')}
       </span>)}</div>
     </div>}
     {blank?<div className="lab-note">{ui('实验台为空。选择器件或载入模板后显示光路。','Select an optic or a template to start building the path.')}</div>:<div className="lab-note">
       {scene.unplaced && ui('支路位置未定。','Incident path unplaced. ')}
-      {scene.armCount>1 && ui('仅显示当前支路。','Selected branch only. ')}
+      {scene.armCount>1&&!scene.allPaths && ui('仅显示当前支路。','Selected branch only. ')}
+      {scene.separated && ui('分行间距仅供示意。','Row spacing is illustrative. ')}
       {!failed&&scene.beams.length>0 && <label className="lab-guide" title={ui('半透明层按 T 半径绘制。取消勾选只看等比层，细束可能小于一个像素。','The translucent guide uses the T radius. Without it, thin beams may be smaller than one pixel.')}>
         <input type="checkbox" checked={showGuide} onChange={e=>setShowGuide(e.target.checked)}/>
         {ui('T 轴辅助包络','T guide')} ×{Number(scene.magnification.toPrecision(3))}

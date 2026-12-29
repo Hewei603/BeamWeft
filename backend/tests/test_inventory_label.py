@@ -79,13 +79,17 @@ def test_demo_mode_does_not_fabricate_label_reading(client):
     assert "演示模式" in response.json()["detail"]
 
 
-def test_connection_failure_remains_actionable(client, monkeypatch, tmp_path):
-    from app.providers.codex_exec import CodexExecProvider
-    monkeypatch.setattr(inventory_label, "get_ai_provider", lambda: CodexExecProvider(path=str(tmp_path / "missing.exe")))
+def test_connection_failure_remains_actionable(client, monkeypatch):
+    async def unavailable(*args):
+        error = RuntimeError("private diagnosis")
+        error.status_code = 401
+        raise error
+
+    monkeypatch.setattr(inventory_label, "get_ai_provider", lambda: SimpleNamespace(agent_turn=unavailable))
     response = client.post("/api/inventory/recognize-label", files=image_file(), headers=REVIEWER)
     assert response.status_code == 502
-    assert "未找到 Codex" in response.json()["detail"]
-    assert "可执行文件路径" in response.text and "没有入库" in response.text
+    assert "认证失败" in response.json()["detail"] and "private diagnosis" not in response.text
+    assert "API Key" in response.text and "没有入库" in response.text
 
 
 def test_label_setup_error_never_exposes_provider_details(client, monkeypatch):

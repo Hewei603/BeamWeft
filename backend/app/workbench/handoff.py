@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import math
 
+from ..providers.base import ProviderNotConfigured
 from .contracts import FailureHandoff
 from .tools import capability_title
 from .studies import _output_value
@@ -18,8 +19,9 @@ class Cause:
 
 def exception_cause(exc):
     kind = type(exc).__name__
-    if kind == "CodexExecError":
-        return Cause(exc.category, exc.reason, exc.basis, "后端运行者", exc.action)
+    if isinstance(exc, ProviderNotConfigured):
+        return Cause("configuration", "尚未配置模型 API。", "旧版接入方式已停用，未向模型发出请求。",
+                     "配置负责人", "在模型设置中选择 API 服务商并保存，再继续任务。")
     status = getattr(exc, "status_code", None)
     body = getattr(exc, "body", None)
     error = body.get("error", body) if isinstance(body, dict) else {}
@@ -248,7 +250,7 @@ def build_handoff(task, cause, *, remaining=None, actions=(), diagnostic_ids=Non
     pending = remaining or "原目标尚无已验证的模型最终答复，其余工作有待核对。"
     if remaining is None and progress and all(item["kind"] == "discovery" for item in progress):
         pending = "目前只有方法或目录的查阅记录，尚无本轮科学计算结果，也没有已验证的模型最终答复。"
-    action_kind = {"authentication":"review_settings", "model_rejected":"review_settings", "model_response":"review_settings",
+    action_kind = {"configuration":"review_settings", "authentication":"review_settings", "model_rejected":"review_settings", "model_response":"review_settings",
                    "owner_unverified":"check_owner", "cancelled":"continue_after_fix","owner_released":"inspect_record",
                    "interrupted":"inspect_record","execution_limit":"inspect_record", "needs_input":"supply_information",
                    "tool_input":"inspect_record","partial_result":"inspect_record","unsupported":"inspect_record"}.get(cause.category,"external_action")

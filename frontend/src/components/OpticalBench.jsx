@@ -1,4 +1,5 @@
 import {assistantName} from '../brand';
+import {ActivityRail,CanvasScope} from './CanvasActivity';
 import {useMenuAction} from './menuCommands';
 import React, { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ComponentLibrary from './ComponentLibrary';
@@ -412,7 +413,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
     plotTarget?.kind==='source' && draft.system.mode==='single_pass' ? 'source' :
     viewingArm ? 'arm:'+ownerUid+':'+(armRow?rowKey(armRow):'source') : 'main:'+selectedKey;
   function pickTableItem(key,item){
-    if(item.kind==='probe')selectProbe(item.uid);
+    if(item.kind==='probe'&&item.uid)selectProbe(item.uid);
     else if(key==='source'){
       setInspectArm(false);
       setPlotTarget({kind:'source',reveal:true});
@@ -685,7 +686,8 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
       <p key={label} className="bench-hint">{label} · {axis.message}</p>)}
     {positions.length>0 && <button type="button" className="btn btn-secondary" onClick={()=>setLaunchFit(prev=>({id:null, seq:(prev?.seq||0)+1}))}>{ui('从实测拟合接入光束','Launch beam from measurements')}</button>}
   </details>;
-  return <section ref={panel} tabIndex={-1} className="optical-bench" aria-label={ui('交互光路工作台','Interactive optical bench')}
+  return <CanvasScope kind="project" version={current?.revision_id} snapshot={current?.project} dirty={edited||saveBlocked}>
+  <section ref={panel} tabIndex={-1} className="optical-bench" aria-label={ui('交互光路工作台','Interactive optical bench')}
     onKeyDown={event=>{
       if(disabled || networkView || event.defaultPrevented || event.altKey ||
         event.target.closest('input,textarea,select,[contenteditable="true"],.wb-conversation,.lab-viewport')||
@@ -820,6 +822,7 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
     {scanOpen && positions.length > 0 && <DraftScan key={JSON.stringify(draft.system.elements.map(e=>[e.uid,e.kind]))} caseId={caseId} catalog={catalog}
       project={draft} readProject={()=>readWorkingDraft?.().project??draft} onApplyPoint={applyScanPoint} onClose={()=>setScanOpen(false)}/>}
     <div className="bench-workarea" data-conversation={conversationOpen || undefined}><div className="bench-optics">
+    <ActivityRail/>
     {draftFeedback}
     {!networkView && <BenchRevisionDelta current={current} dirty={edited} onSelect={pickTableItem}/>}
     {networkInputStatus && <p role="status" className="bench-hint" data-network-input-status>{networkInputStatus}
@@ -1127,5 +1130,5 @@ export default function OpticalBench({ fileActions, catalog, liveStudies, caseId
 
     {(error || screenError) && <p role="alert" className="wb-error">{error || screenError}</p>}
     </div><div id="bench-conversation" className="bench-conversation-host" ref={setConversationHost}/></div>
-  </section>;
+  </section></CanvasScope>;
 }

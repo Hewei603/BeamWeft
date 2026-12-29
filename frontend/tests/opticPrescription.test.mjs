@@ -5,7 +5,15 @@ import {URL} from 'node:url';
 import {PALETTE_ITEMS, palettePrescription} from '../src/components/benchPresets.js';
 import {appendOptic, emptyProject, withElementParameter} from '../src/components/benchGeometry.js';
 import {placeChainOptic} from '../src/components/chainOpticalPlacement.js';
-import {customPrescription, opticDraft, opticFields, elementParameters, placementCards} from '../src/components/opticPrescription.js';
+import {customPrescription, opticCaption, opticDraft, opticFields, elementParameters, placementCards} from '../src/components/opticPrescription.js';
+
+test('current optical readings never come from editable names',()=>{
+  const e=Object.freeze({name:'Stock 75 mm', kind:'thin_lens',focal_mm:-90});
+  const ui=(_,en)=>en;
+  assert.equal(opticCaption(e,ui),'Current f = -90 mm · Stock 75 mm');
+  assert.equal(opticCaption({...e, focal_mm:42},ui),'Current f = 42 mm · Stock 75 mm');
+  assert.equal(opticCaption({kind:'mirror',name:'M',radius_mm:null},ui),'Current Flat · M');
+});
 
 const {presets,models} = JSON.parse(readFileSync(new URL('../../backend/app/workbench/element_catalog.json', import.meta.url)));
 const card = id => PALETTE_ITEMS.find(item => item.id === id);

@@ -14,7 +14,7 @@ import stat
 import uuid
 from pathlib import Path
 
-from sqlalchemy import Column, ForeignKey, Integer, String, event, update
+from sqlalchemy import JSON, Column, ForeignKey, Integer, String, event, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import object_session
 
@@ -32,6 +32,7 @@ class WorkspaceBinding(Base):
     __tablename__ = "workspace_bindings"
     case_id = Column(Integer, ForeignKey("experiment_cases.id", ondelete="CASCADE"), primary_key=True)
     directory_id = Column(String(32), nullable=False, unique=True)
+    linked_folder = Column(JSON, nullable=True)
 
 
 @event.listens_for(ExperimentCase, "after_delete")
@@ -43,7 +44,8 @@ def _forget_binding(mapper, connection, case):
         connection.execute(table.delete().where(table.c.case_id == case.id))
 
 
-MAX_FILES = 256
+MAX_FILES = 2048
+MAX_BATCH_FILES = 256
 MAX_BATCH_BYTES = 128 * 1024**2
 MAX_OUTPUT_BYTES = 2 * 1024**2
 _OUTPUT_FORMATS = {".txt", ".md", ".csv", ".json"}
@@ -81,6 +83,33 @@ def _directory(parent, name, create=False):
     return path
 
 
+def _folder_identity(path):
+    """Pin an explicitly selected directory. Reject a changed or redirected root."""
+    if (not path.is_absolute() or path.drive.startswith("\\\\") or path == path.parent
+            or path == Path.home() or ".." in path.parts):
+        raise ValueError("请选择一个本机项目子目录。")
+    try:
+        for parent in reversed(path.parents):
+            _safe_stat(parent, directory=True)
+        info = _safe_stat(path, directory=True)
+    except OSError:
+        raise ValueError(_IO_ERROR) from None
+    return {"path": str(path), "dev": info.st_dev, "ino": info.st_ino}
+
+
+def link_workspace(db, case, folder):
+    """Only accept a user's native picker selection, never a path in an API payload."""
+    if not desktop_available() or db.get_bind().dialect.name != "sqlite":
+        raise ValueError("请从本机桌面工作台关联文件夹。")
+    identity = _folder_identity(Path(folder))
+    result = db.execute(insert(WorkspaceBinding).values(
+        case_id=case.id, directory_id=uuid.uuid4().hex, linked_folder=identity,
+    ).on_conflict_do_nothing(index_elements=["case_id"]))
+    if not result.rowcount:
+        raise ValueError("工程已启用工作区，请刷新。")
+    return Path(folder)
+
+
 def _workspace_root(db, case, *, enable=False):
     if not desktop_available() or db is None or db.get_bind().dialect.name != "sqlite":
         return None
@@ -94,6 +123,11 @@ def _workspace_root(db, case, *, enable=False):
         return None
     if not re.fullmatch(r"[a-f0-9]{32}", binding.directory_id):
         raise ValueError("工作区记录无效。")
+    if binding.linked_folder is not None:
+        path = Path(binding.linked_folder["path"])
+        if _folder_identity(path) != binding.linked_folder:
+            raise ValueError("所选文件夹已被替换，请断开后重新选择。")
+        return path
     library = library_data_root()
     if library.drive.startswith("\\\\"):
         raise ValueError("请使用本机资料库。")
@@ -136,7 +170,9 @@ def _write_root(db, case):
     root = workspace_root(db, case)
     # Serialize attachment lookup with insertion. Desktop SQLite sessions
     # otherwise begin their write transaction only after the existence check.
-    locked = db.execute(update(WorkspaceBinding).where(WorkspaceBinding.case_id == case.id)
+    binding = db.get(WorkspaceBinding, case.id)
+    locked = db.execute(update(WorkspaceBinding).where(WorkspaceBinding.case_id == case.id,
+                        WorkspaceBinding.directory_id == binding.directory_id)
                         .values(directory_id=WorkspaceBinding.directory_id))
     if not locked.rowcount:
         raise ValueError("工程工作区已变更，请重新打开。")
@@ -152,6 +188,22 @@ def _parts(path):
             or not p.isprintable() or _RESERVED.match(p) or re.search(r'[\\:*?"<>|]', p) for p in parts):
         raise ValueError(_BAD_PATH)
     return parts
+
+
+def workspace_folder(root, relative):
+    """Recognize a directory request using the same containment checks as files."""
+    if relative in (None, ".", "./"):
+        return ""
+    relative = relative.removesuffix("/")
+    try:
+        for part in _parts(relative):
+            path = root / part
+            if not stat.S_ISDIR(path.lstat().st_mode):
+                return None
+            root = _directory(root, part)
+    except OSError:
+        return None
+    return relative + "/"
 
 
 def _file(root, relative, *, create=False):
@@ -229,10 +281,11 @@ def _receipts(db, case_id, names):
         return {}
     result = {}
     rows = db.query(Attachment.id, Attachment.relative_path, Attachment.filename, Attachment.content_hash).filter(
-        Attachment.case_id == case_id, (Attachment.relative_path.in_(names) |
-                                       (Attachment.relative_path.is_(None) & Attachment.filename.in_(names))))
+        Attachment.case_id == case_id)
+    wanted = set(names)
     for key, relative, name, digest in rows:
-        result.setdefault(relative or name, {})[(digest or "").lower()] = key
+        if (relative or name) in wanted:
+            result.setdefault(relative or name, {})[(digest or "").lower()] = key
     return result
 
 
@@ -305,7 +358,10 @@ def sync_files(db, case, paths=None):
         except OSError:
             raise ValueError(_IO_ERROR) from None
         paths = [row["path"] for row in rows if row["status"] == "new"]
-    if len(paths) > MAX_FILES:
+        if len(paths) > MAX_BATCH_FILES:
+            result["truncated"] = True
+            paths = paths[:MAX_BATCH_FILES]
+    if len(paths) > MAX_BATCH_FILES:
         raise ValueError("请选择不超过 256 个文件。")
     receipts = _receipts(db, case.id, paths)
     budget = MAX_BATCH_BYTES
@@ -321,7 +377,7 @@ def sync_files(db, case, paths=None):
 
 def include_files(db, case, attachment_ids):
     root = workspace_root(db, case)
-    if len(attachment_ids) > MAX_FILES:
+    if len(attachment_ids) > MAX_BATCH_FILES:
         raise ValueError("请选择不超过 256 个附件。")
     result = {"files": [], "errors": [], "truncated": False}
     uploads = Path(get_settings().upload_dir)

@@ -3,6 +3,13 @@ from abc import ABC, abstractmethod
 from typing import Any, Dict, List
 
 
+class ProviderNotConfigured(RuntimeError):
+    """No model may be called until the user selects a provider."""
+
+    def __init__(self):
+        super().__init__("旧版接入方式已停用，请在模型设置中选择 API 服务商并保存。")
+
+
 class ModelTurnError(RuntimeError):
     """A locally worded diagnostic for an incomplete or unusable model turn."""
 

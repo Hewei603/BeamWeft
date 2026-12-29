@@ -60,9 +60,13 @@ Each Agent inspection carries its own tool record and a workbench link with the 
 
 ### Keeping project files together
 
-On the local desktop, open **Weft Agent → 工作区 → 启用工作区**. Each project has its own folder. Use **打开文件夹** to add files, copy selected project attachments into it, or export a dated component library snapshot. The CSV distinguishes stock from model revisions. Changes to the snapshot leave the shared library intact.
+On the local desktop, open **Weft Agent → + → Workspace**. Choose **使用已有文件夹** to link a local research folder through the system picker, or **新建专用文件夹** to start with an empty folder. The picker is only available to the local user. An Agent cannot select a directory. Disconnecting a linked folder preserves the originals and the archived copies. If the folder was replaced, disconnect it and select the new directory.
+
+The list displays up to 2,048 files, includes searches across pages and archives up to 256 changes per batch. Hidden items and symbolic links are excluded from reads. Use **打开文件夹** to add files, copy selected project attachments into it, or export a dated component library snapshot. The CSV distinguishes stock from model revisions. Changes to the snapshot leave the shared library intact.
 
 Refresh after editing a file outside BeamWeft. Archiving preserves a copy linked to its relative path and SHA-256. A changed file gets a new attachment. Archive the files you want to carry with an exported project. The folder binding stays on this computer.
+
+The `read_workspace` tool accepts a relative folder to list its contents, or a relative file to read an archived snapshot. For a JSON file up to 8 MiB, `json_path` selects exact keys and zero-based indices. An empty array inspects the root. For example, `["samples", 3]` reads the fourth sample. Nested arrays and objects show their sizes until selected explicitly. Use the original text view for sequential reading.
 
 In the default task mode, Weft Agent can list paths and archive the files it reads for calculations. File contents it uses can reach the configured model provider. In restricted modes, archive relevant inputs first. To get a report or data file, explicitly request a workspace export. The Agent can create Markdown, TXT, CSV and JSON under **结果**. Existing files are preserved. Choose the filename in the reply to open its archived copy or the calculation link to inspect the values and conditions.
 

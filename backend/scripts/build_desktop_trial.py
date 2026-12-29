@@ -16,7 +16,8 @@ from app.version import APP_VERSION  # noqa: E402
 
 
 PUBLIC_ART = ("beamweft.png", "background.png", "optical-relay.webp", "optical-relay-small.webp")
-DESKTOP_SCRIPTS = ("desktop_launcher", "desktop_status", "serve_desktop_ui", "open_case_bundle", "choose_project_location")
+DESKTOP_SCRIPTS = ("desktop_launcher", "desktop_status", "serve_desktop_ui", "open_case_bundle",
+                   "choose_project_location", "native_library", "beamweft_mcp", "connect_mcp")
 RUNTIME_DATA = ("physics/data/materials.json", "physics/data/laser_media.json", "workbench/element_catalog.json", "workbench/action_labels.json", "workbench/study_examples.json")
 
 
@@ -56,10 +57,13 @@ def build_interface(stage, dist):
 
 def runtime_sources():
     for name in ("LICENSE", "NOTICE", "CHANGELOG.md", "Launch-BeamWeft.bat", "backend/requirements-desktop.txt",
-                 "backend/requirements.txt", "backend/alembic.ini", "docs/GUIDE_V2.md", "docs/CODEX_EXEC.md",
-                 "docs/WORKBENCH.md", "docs/AGENT_FAILURES.md", "docs/WINDOWS_TRIAL.md"):
+                 "backend/requirements.txt", "backend/alembic.ini", "docs/GUIDE_V2.md", "docs/MODEL_API.md",
+                 "docs/WORKBENCH.md", "docs/AGENT_FAILURES.md", "docs/WINDOWS_TRIAL.md", "docs/MCP.md"):
         yield REPO / name
     yield from source_files(REPO / "backend/app", {".py"})
+    yield from (p for p in source_files(REPO / "backend/batch", {".py"}) if not p.name.startswith("test_"))
+    yield from source_files(REPO / "skills/beamweft", {".md"})
+    yield from source_files(REPO / "examples/v2", {".beamweft"})
     yield from (REPO / "backend/app" / name for name in RUNTIME_DATA)
     yield from source_files(REPO / "backend/alembic", {".py", ".mako"})
     yield from (REPO / "backend/scripts" / (name + ".py") for name in DESKTOP_SCRIPTS)

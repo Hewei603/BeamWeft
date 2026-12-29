@@ -15,12 +15,16 @@ from app.workbench.task_scope import ScopeError, TaskScope
     "帮我搭一条成像光路看看效果怎么样",
     "照着图把这套东西搭起来",
     "复现工作区那篇论文",
+    "按我们最后定的方案重新搭一遍，跑跑仿真。原文件别动。",
+    "帮我重建这个实验。请勿更改原始文件。",
+    "Reproduce the setup. Don't edit the original files.",
     "Please reproduce this optical system and simulate it.",
 ])
 def test_plain_language_build_allows_revisions_and_runs_only_in_scope(message):
     from types import SimpleNamespace
 
     scope = TaskScope(message, workspace=True)
+    assert scope.capture_files and not scope.export_files
     assert scope.persist_design
     scope.check("save_system_chain", None)
     scope.check("run_system_chain", SimpleNamespace(chain_id=1))

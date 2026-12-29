@@ -64,7 +64,8 @@ export default function IncidentRails({project, media, projection, routes, activ
             <rect x={x(row.start)-5} y={y-3} width={Math.max(14,x(row.end)-x(row.start)+10)} height="15" fill="transparent"/>
           </g>)}
         {inView(endZ) && <circle cx={x(endZ)} cy={y} r="2.7" className="rail-stop"><title>已接入段终点 {positionText(endZ)} mm</title></circle>}
-        {inView(sourceZ) && <g {...svgButton(activate(null))} aria-label={'选择光源 '+path.name} data-source-z={sourceZ}>
+        {inView(sourceZ) && <g {...svgButton(activate(null))} aria-label={'选择光源 '+path.name} data-source-z={sourceZ}
+          data-path-uid={path.uid} data-source-uid={path.uid}>
           <title>{path.name} 源面 · {positionText(sourceZ)} mm</title>
           <path className="rail-source" d={`M${x(sourceZ)-8} ${y-6}l9 6 -9 6z`}/>
           <rect x={x(sourceZ)-14} y={y-10} width="14" height="20" fill="transparent"/>
@@ -75,6 +76,7 @@ export default function IncidentRails({project, media, projection, routes, activ
           const z=sourceZ+r.start, px=x(z), control=incidentControl(route,r.index);
           const chosen=selected?.uid===path.uid && selected.index===r.index;
           return <g key={r.element.uid || r.index} {...svgButton(activate(r.index),true)} aria-pressed={chosen}
+            data-path-uid={path.uid} data-element-uid={r.element.uid}
             aria-label={'选择 '+path.name+' / '+r.element.name+'（'+(r.index+1)+'）'} data-element-z={z}
             className={'rail-optic'+(control && !disabled?' movable':'')+(chosen?' selected':'')}
             onPointerDown={e=>{

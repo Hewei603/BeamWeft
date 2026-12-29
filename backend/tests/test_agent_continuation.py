@@ -473,18 +473,22 @@ def test_receipt_snapshots_do_not_mutate_after_commit():
     assert not before["productive_calls"] and len(state.receipt()["productive_calls"])==1
 
 
-def test_codex_directory_preserves_system_graph_union_schema():
-    from app.providers.codex_exec import _tool_directory_text
-    definitions=schemas([*service.STARTING_TOOLS,"save_optical_project"])
-    directory=json.loads(_tool_directory_text(definitions))
-    restored={}
-    for tool in directory["tools"]:
-        schema=tool["parameters"]
-        schema["$defs"]={**schema.get("$defs",{}),**{name:directory["shared_defs"][name] for name in tool.get("import_defs",[])}}
-        if not schema["$defs"]:
-            schema.pop("$defs")
-        restored[tool["name"]]=schema
-    assert restored=={tool["name"]:tool["parameters"] for tool in definitions}
+def test_native_tool_schemas_resolve_references_within_each_definition():
+    def local_refs(value):
+        if isinstance(value, dict):
+            if "$ref" in value:
+                yield value["$ref"]
+            for item in value.values():
+                yield from local_refs(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from local_refs(item)
+
+    definitions = schemas([*service.STARTING_TOOLS, "save_optical_project"])
+    for tool in definitions:
+        schema = tool["parameters"]
+        for ref in local_refs(schema):
+            assert ref.startswith("#/$defs/") and ref.split("/")[-1] in schema["$defs"], tool["name"]
 
 
 def test_chain_handoff_reports_executed_and_blocked_nodes():

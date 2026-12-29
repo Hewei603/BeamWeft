@@ -45,6 +45,8 @@ def test_sampled_field_packing_and_absolute_power():
     np.testing.assert_array_equal(stored.array(), field.array())
     report = stored.measurement(include_intensity=True)
     assert report["power_w"] == pytest.approx(3., rel=1e-7)
+    assert report["grid_peak_w_per_mm2"] == pytest.approx(float(np.abs(stored.array()).max())**2)
+    assert report["grid_peak_w_per_mm2"] > np.max(report["intensity"]["density_w_per_mm2"])
     assert report["radii_mm"]["tangential"] == pytest.approx(.31, rel=1e-7)
     assert report["width_basis"] == "second_moment"
     raster = report["intensity"]

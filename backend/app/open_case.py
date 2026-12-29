@@ -147,7 +147,7 @@ def _fill(conn, archive, manifest, history, stage, final, legacy):
     for row in history.get("sessions", []):
         _insert(conn, AgentChatSession, row, case_id=case_id)
     for row in history.get("tasks", []):
-        if row["mode"] not in {"workbench", "design"} or row["status"] in {"pending", "running"}:
+        if row["mode"] not in {"workbench", "design", "mcp"} or row["status"] in {"pending", "running"}:
             raise PackageError("案例包包含未完成或未知类型的实验任务。请在源工作台重新导出。")
         _insert(conn, AgentTask, row, case_id=case_id)
     for name, model in (("messages", AgentChatMessage), ("steps", AgentStep), ("tool_calls", AgentToolCall)):

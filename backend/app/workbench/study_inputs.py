@@ -124,7 +124,8 @@ def snapshot_operation_key(db, case_id, draft, prefix, request_identity):
     return snapshot_request_key(prefix, identity)
 
 
-def save_variant(db, case_id, request, *, operation_key=None, note="保存独立光路方案", study_input=None):
+def save_variant(db, case_id, request, *, operation_key=None, note="保存独立光路方案", study_input=None,
+                 report_execution=False):
     if request.source_revision_id != request.base_revision_id:
         source = read_project(db, case_id, request.source_revision_id) if request.source_revision_id else None
         if not source or source.get("model_kind") != "draft" or source.get("base_revision_id") != request.base_revision_id:
@@ -139,13 +140,16 @@ def save_variant(db, case_id, request, *, operation_key=None, note="保存独立
             saved = capture_snapshot(db, case_id, request, note, operation_key=key, variant_name=request.variant_name,
                                      study_input=study_input, saved_variant=True)
             db.commit()
+            if report_execution:
+                saved["execution"] = "computed"
             return saved
         except IntegrityError:
             db.rollback()
             previous = lookup.one_or_none()
             if previous is None:
                 raise
-    return {"status": "completed", **read_project(db, case_id, previous.id)}
+    return {"status": "completed", **read_project(db, case_id, previous.id),
+            **({"execution": "reused"} if report_execution else {})}
 
 
 def begin_study(db, case_id, working, source_id=None, variant_name=None):

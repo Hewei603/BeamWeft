@@ -58,8 +58,7 @@
 :root[data-theme] .app .wb-results :is(.wb-answer,.wb-next,.wb-pending,.wb-questions,.wb-numerical,.wb-tool,.wb-evidence-card) :is(h3,h4,li) {color:var(--ui-text);}
 :root[data-theme] .app .wb-results {background:var(--ui-bg);border-color:var(--ui-border-subtle);color:var(--ui-text);}
 :root[data-theme] .app .wb-results :is(.wb-markdown,.wb-tool) pre {background:var(--ui-inset);color:var(--ui-text);}
-:root[data-theme] .app .wb-results .wb-tabs button.active {color:var(--ui-accent);background:var(--ui-control);}
-:root[data-theme] .app .wb-results :is(.wb-tabs button:not(.active),.wb-goal,.wb-pending>p,.wb-evidence-intro p,.wb-muted) {color:var(--ui-muted);}
+:root[data-theme] .app .wb-results :is(.wb-goal,.wb-pending>p,.wb-evidence-intro p,.wb-muted) {color:var(--ui-muted);}
 :root[data-theme] .app .bench-diagram :is(.bench-cursor-panel,.probe-reading,.probe-readings,.bench-live-study,.bench-center-readout) {background:var(--ui-panel);color:var(--ui-text);border-color:var(--ui-border);}
 :root[data-theme] .app .bench-diagram .bench-probe {padding:10px;border-radius:8px;}
 /* A nested fieldset groups inputs. Let its owning panel supply the surface. */
@@ -92,7 +91,7 @@
 :root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.study-state-value,.wb-table-wrap,.study-output) :is(th,td) {
   border-color:var(--ui-border-subtle);
 }
-:root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.study-origins,.study-scan-point,.study-scroll th,.study-scroll tr > :first-child) {
+:root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.study-origins,.study-scan-point) {
   background:var(--ui-panel-elevated);color:var(--ui-text);
 }
 :root[data-theme] .app :is(.bench-live-study,.chain-inspector,.op-workspace) :is(.wb-engine,.wb-muted,.study-project-basis,.study-origins small,.study-state-value caption,.study-state-value tbody th) {color:var(--ui-muted);}

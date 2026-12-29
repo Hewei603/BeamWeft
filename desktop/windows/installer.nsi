@@ -24,11 +24,25 @@ SetCompressor /FINAL zlib
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
+Var Isolated
 Function .onInit
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_OK|MB_ICONSTOP "BeamWeft requires Windows 10/11 x64."
     Abort
+  ${EndIf}
+  ; A separate acceptance install must not replace an existing user's
+  ; shortcuts, file associations or uninstall registration.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ISOLATED" $1
+  ${IfNot} ${Errors}
+    StrCpy $Isolated "isolated"
+    ${If} $INSTDIR == "$LOCALAPPDATA\Programs\BeamWeft"
+    ${OrIf} ${FileExists} "$INSTDIR\*.*"
+      SetErrorLevel 11
+      Abort
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -54,11 +68,25 @@ Section
     ${EndIf}
   ${EndIf}
   SetOutPath "${APPDIR}"
-  File /r "${STAGE}\*"
+  File /r /x "BeamWeft-MCP.exe" "${STAGE}\*"
   FileOpen $0 "${APPDIR}\.beamweft-payload" w
   FileWrite $0 "BeamWeft Windows payload"
   FileClose $0
+  ; The stdio host keeps one stable command path even if a previous session
+  ; still has the launcher open. New sessions follow the selected payload.
+  SetOutPath "$INSTDIR"
+  SetOverwrite try
+  File "${STAGE}\BeamWeft-MCP.exe"
+  SetOverwrite on
+  FileOpen $0 "$INSTDIR\mcp-version.txt" w
+  FileWrite $0 "${PRODUCT_VERSION}-${BUILD_ID}"
+  FileClose $0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ${If} $Isolated == "isolated"
+    FileOpen $0 "$INSTDIR\.isolated" w
+    FileClose $0
+    Return
+  ${EndIf}
   Delete "$SMPROGRAMS\BeamWeft.lnk"
   CreateShortCut "$SMPROGRAMS\BeamWeft.lnk" "${APPDIR}\BeamWeft.exe"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "BeamWeft"
@@ -80,6 +108,9 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
+  Delete "$INSTDIR\BeamWeft-MCP.exe"
+  Delete "$INSTDIR\mcp-version.txt"
+  IfFileExists "$INSTDIR\.isolated" cleanup_payload
   Delete "$SMPROGRAMS\BeamWeft.lnk"
   DeleteRegKey HKCU "${UNINSTKEY}"
   DeleteRegKey HKCU "Software\Classes\BeamWeft.Project"
@@ -90,6 +121,8 @@ Section "Uninstall"
     DeleteRegValue HKCU "Software\Classes\.beamweft" ""
   ${EndIf}
   DeleteRegKey /ifempty HKCU "Software\Classes\.beamweft"
+  cleanup_payload:
+  Delete "$INSTDIR\.isolated"
   FindFirst $1 $2 "$INSTDIR\versions\*"
   loop:
     StrCmp $2 "" done

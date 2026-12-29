@@ -945,7 +945,8 @@ def _same_saved_values(old, new):
     return isinstance(old, bool) == isinstance(new, bool) and old == new
 
 
-def run_study(bind, case_id, study, provider, args, task_id=None, *, connections=None, reuse_inputs_from=None):
+def run_study(bind, case_id, study, provider, args, task_id=None, *, connections=None, reuse_inputs_from=None,
+              verification=None):
     def response(row, execution):
         definition = {k: v for k, v in row.content["definition"].items() if k != "inputs"}
         receipt = {**row.content["output"], "study_record": {"id": row.id, **definition,
@@ -986,6 +987,8 @@ def run_study(bind, case_id, study, provider, args, task_id=None, *, connections
         inputs = validated.model_dump(mode="json")
         captured = study_solver_receipt(study, provider, inputs=validated)
         identity = [study.name, provider, study.version, solver_cache_key(captured), inputs]
+        if verification is not None:
+            identity.append({"independent_check": verification})
         authored = {}
         preset_fields = sorted(_preset_fields(validated))
         if preset_fields:

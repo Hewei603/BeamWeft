@@ -22,10 +22,18 @@ from ..observability.audit import record_audit
 from ..observability.usage import apply_usage_to_generated
 from ..physics.case_context import compute_case_physics
 from ..providers import get_ai_provider
+from ..providers.base import ProviderNotConfigured
 from ..schemas import GeneratedContentResponse, GenerateRequest
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _generation_provider():
+    try:
+        return get_ai_provider()
+    except ProviderNotConfigured as exc:
+        raise HTTPException(503, str(exc)) from None
 
 
 def _get_case_or_404(case_id: int, db: Session) -> ExperimentCase:
@@ -165,7 +173,7 @@ async def generate_plan(
     """Generate an experiment plan with retrieval citations."""
     case = _get_case_or_404(case_id, db)
     assert_case_edit(db, case, principal)
-    provider = get_ai_provider()
+    provider = _generation_provider()
     # The cavity search is unbounded, user-controlled CPU work: compute it ONCE
     # and off the event loop so one case cannot stall the whole server.
     case_data = _full_case_data(case)
@@ -196,7 +204,7 @@ async def generate_troubleshooting(
     case_data = _full_case_data(case)
     retrieval = _prepare_rag(case, "troubleshooting", case_data, request, db)
     basis = _generation_basis(case_data)
-    provider = get_ai_provider()
+    provider = _generation_provider()
     content, latency_ms = await _run_generation("troubleshooting", provider.generate_troubleshooting(case.symptoms, case_data))
     _attach_retrieval(content, retrieval)
     content["generation_basis"] = {**basis, "retrieval_run_id": retrieval.get("retrieval", {}).get("run_id")}
@@ -213,7 +221,7 @@ async def generate_report(
     """Generate an experiment report."""
     case = _get_case_or_404(case_id, db)
     assert_case_edit(db, case, principal)
-    provider = get_ai_provider()
+    provider = _generation_provider()
     case_data = _full_case_data(case)
     retrieval = _prepare_rag(case, "report", case_data, request, db)
     basis = _generation_basis(case_data)

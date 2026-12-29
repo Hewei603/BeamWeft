@@ -67,16 +67,20 @@ export default function StudyPlots({definition, output, inputs, filename, onPoin
     : plot.yTitle;
   const xRange = isSpectrum && !fullSpan && frame.xRange ? frame.xRange : undefined;
   return <section className="study-observables" aria-label={ui('分项物理量曲线','Physical-quantity plots')}>
-    <div className="action-row" style={{justifyContent:'space-between',marginBottom:'.4rem'}}>
-      {plots.length>1 ? <label style={{margin:0}}>{ui('查看变化趋势','Select trend')}<select value={plot.key} onChange={e=>setSelected(e.target.value)}>
-        {plots.map(item=><option key={item.key} value={item.key}>{item.title}</option>)}</select></label> : <h5 style={{margin:0}}>{plot.title}</h5>}
-      {isSpectrum && frame.peak > 0 && <div className="action-row" style={{gap:'.3rem'}}>
+    <div className="study-result-heading">
+      {plots.length>1 ? <label>{ui('查看变化趋势','Select trend')}<select value={plot.key} onChange={e=>setSelected(e.target.value)}>
+        {plots.map(item=><option key={item.key} value={item.key}>{item.title}</option>)}</select></label> : <h5>{plot.title}</h5>}
+      {isSpectrum && frame.peak > 0 && <div className="action-row">
         <button type="button" aria-pressed={specMode==='norm'} onClick={()=>setSpecMode('norm')}>{ui('归一化','Norm')}</button>
         <button type="button" aria-pressed={specMode==='db'} onClick={()=>setSpecMode('db')}>dB</button>
         <button type="button" aria-pressed={specMode==='raw'} onClick={()=>setSpecMode('raw')}>{ui('原始值','Raw')}</button>
         {frame.xRange && <button type="button" aria-pressed={!fullSpan} onClick={()=>setFullSpan(f=>!f)}>
           {fullSpan ? ui('聚焦谱宽','Focus band') : ui('全频宽','Full span')}
         </button>}
+      </div>}
+      {valid && <div className="action-row study-plot-exports">
+        <button type="button" className="btn btn-secondary" onClick={async()=>{try{await host.current?.exportImage('svg');setError('');}catch(e){setError(e);}}}>{ui('导出 SVG','Export SVG')}</button>
+        <button type="button" className="btn btn-secondary" onClick={async()=>{try{await host.current?.exportImage('png');setError('');}catch(e){setError(e);}}}>{ui('导出 PNG','Export PNG')}</button>
       </div>}
     </div>
     {notes.length>0 && <div className="study-plot-validity" role="status"><strong>{valid?ui('曲线仅连接可用数值，未通过检查的点留空。','Only valid points are joined. Failed checks leave gaps.'):ui('此曲线暂无可绘制的已确认数值。','There are no verified values to plot.')}</strong>
@@ -89,9 +93,5 @@ export default function StudyPlots({definition, output, inputs, filename, onPoin
         yaxis:{title:{text:yTitle},...(isSpectrum && specMode==='db'?{range:[-50,2]}:{}),gridcolor:'rgba(186,214,224,0.08)',zerolinecolor:'rgba(186,214,224,0.18)'},
         legend:{orientation:'h',y:1.12},paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'#080e14',font:{color:'#d7e6ec',size:12},
       }}/>}
-    {valid && <div className="action-row" style={{marginTop:'.4rem'}}>
-      <button type="button" className="btn btn-secondary" onClick={async()=>{try{await host.current?.exportImage('svg');setError('');}catch(e){setError(e);}}}>{ui('导出 SVG','Export SVG')}</button>
-      <button type="button" className="btn btn-secondary" onClick={async()=>{try{await host.current?.exportImage('png');setError('');}catch(e){setError(e);}}}>{ui('导出 PNG','Export PNG')}</button>
-    </div>}
     {error && <p role="alert">{errorText(error)}</p>}</section>;
 }

@@ -11,8 +11,10 @@ scipy>=1.11,<2.0
 alembic>=1.14,<2.0
 python-multipart>=0.0.12,<1.0
 Pillow>=10.4,<13
+matplotlib>=3.8,<4
 aiofiles>=24.1,<25.0
 httpx>=0.27,<1.0
+mcp>=1.14,<2
 openai>=2.26,<3.0
 anthropic
 pypdf>=5.1,<7.0

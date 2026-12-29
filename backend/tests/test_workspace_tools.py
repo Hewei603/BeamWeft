@@ -106,6 +106,45 @@ def local_case(client, db, tmp_path, monkeypatch):
     return root,run
 
 
+def test_structured_workspace_read_uses_verified_selected_record(local_case, db):
+    root, run = local_case
+    data = {"samples": [{"x": 1, "array": [1] * 5000}, {"x": 2, "profile": [1.5, 2.5]}]}
+    (root / "run.json").write_text(json.dumps(data), encoding="utf8")
+    (root / "bad.json").write_text('{"key":1,"key":2}', encoding="utf8")
+    record, _, _ = run("帮我跑仿真，原文件别动。", [
+        ("read_workspace", {"path": "run.json", "json_path": []}),
+        ("read_workspace", {"path": "run.json", "json_path": ["samples", 1]}),
+        ("read_workspace", {"path": "run.json", "json_path": ["samples", 1, "profile", 0]}),
+        ("read_workspace", {"path": "run.json", "json_path": ["samples", -1]}),
+        ("read_workspace", {"path": "run.json", "json_path": ["samples", 9]}),
+        ("read_workspace", {"path": "bad.json", "json_path": ["key"]}),
+        ("finish", {"summary": "查阅完成。", "status": "partial"}),
+    ])
+    head, row, field = [call["output"] for call in record["tools"][:3]]
+    assert json.loads(head["text"])["samples"] == {"size": 2, "type": "array"}
+    assert json.loads(row["text"]) == {"x": 2, "profile": {"size": 2, "type": "array"}}
+    assert float(field["text"]) == 1.5
+    assert field["integrity"] == "verified" and field["content_hash"] == head["content_hash"]
+    assert [c["status"] for c in record["tools"][3:6]] == ["failed"] * 3
+
+
+def test_read_folder_by_relative_path_lists_only_its_files(local_case, db):
+    root, run = local_case
+    for name in ("runs/7", "runs/71"):
+        (root / name).mkdir(parents=True)
+        (root / name / "result.json").write_text("{}", encoding="utf-8")
+    record, _, _ = run("只查阅工作区。", [
+        ("read_workspace", {"path": "runs/7"}),
+        ("read_workspace", {"path": "runs/7/"}),
+        ("read_workspace", {"path": "runs/../"}),
+        ("finish", {"summary": "查阅完成。", "status": "partial"}),
+    ], tool_access="inspect")
+    for call in record["tools"][:2]:
+        assert [f["path"] for f in call["output"]["files"]] == ["runs/7/result.json"]
+    assert record["tools"][2]["status"] == "failed"
+    assert not db.query(Attachment).count()
+
+
 def test_directory_read_snapshot_and_output_are_linked(local_case,db):
     root,run=local_case
     record,reply,definitions=run("读取工作区数据，导出原始读取记录为 JSON 文件。",[

@@ -5,6 +5,7 @@ import ReceiverPowerComparison from './ReceiverPowerComparison';
 import ChainSpatialIssue from './ChainSpatialIssue';
 import {spatialLimitation} from './chainRunSummary';
 import {receiverSelection} from './chainReceiverSelection';
+import {absolutePowerAvailable} from './beamProbe';
 
 const number=value=>Number.isFinite(value)?Number(value.toPrecision(5)).toString():'—';
 
@@ -41,7 +42,7 @@ export default React.memo(function ChainReceiverView({caseId,graph,run,saved,sel
       <ReceiverPowerComparison row={selected}/>
       {preview&&!measurement?<p role="status">{ui('该接收面没有可用的预演光强网格。','No preview irradiance grid is available for this receiver.')}</p>:
         <ChainReceiverSpot key={`${preview?'preview':run.id}:${selected.uid}`} caseId={caseId} chainId={run.chain_id} runId={run.id}
-          measurement={measurement} receiverId={selected.uid} wavelength={number(selected.wavelength_nm)} />}
+          absolute={absolutePowerAvailable(run.spatial)} measurement={measurement} receiverId={selected.uid} wavelength={number(selected.wavelength_nm)} />}
     </>:<>
       <p role="status">{message}</p>
       {firstIssue&&<ChainSpatialIssue issue={firstIssue}/>}

@@ -3,10 +3,9 @@
 :root[data-theme] .system-chain-workbench .chain-document-bar{gap:.4rem;padding-bottom:.46rem;margin-bottom:.32rem}
 :root[data-theme] .chain-document-bar .chain-toolbar-group{gap:.15rem .2rem}
 :root[data-theme] .system-chain-workbench .chain-version-picker{background:var(--ui-surface);border-color:var(--ui-border-subtle)}
-:root[data-theme] .chain-document-bar .chain-stage-select{border-color:transparent!important;background:var(--ui-control)!important;color:var(--ui-text)!important}
-:root[data-theme] .chain-document-bar .chain-toolbar-group>button{border-color:transparent;box-shadow:none;background:transparent;color:var(--ui-text);font-size:var(--text-sm);font-weight:500}
-:root[data-theme] .chain-document-bar .chain-toolbar-group>.chain-place{background:var(--ui-control)}
-:root[data-theme] .chain-document-bar .chain-toolbar-group>button:is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled){background:var(--ui-control-hover)}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>:is(button,.chain-stage-select){border-color:transparent;box-shadow:none;background:transparent;color:var(--ui-text);font-size:var(--text-sm);font-weight:500;line-height:1.35}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>:is(.chain-place,.chain-stage-select){background:var(--ui-control)}
+:root[data-theme] .chain-document-bar .chain-toolbar-group>:is(button,.chain-stage-select):is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled){background:var(--ui-control-hover)}
 :root[data-theme] .chain-document-bar .chain-toolbar-group>.chain-run-button{background:var(--ui-primary);color:#fcfaf5}
 :root[data-theme] .chain-document-bar .chain-toolbar-group>.chain-run-button:hover:not(:disabled){background:var(--ui-primary-hover)}
 :root[data-theme] .system-chain-workbench .chain-kpi-strip{gap:.16rem .45rem;background:transparent;border:none;padding:.1rem 0;margin:0 0 .28rem}
@@ -48,9 +47,14 @@
 /* The integrated 2D camera and export reference survive a visit to the table. */
 .chain-show-lab .chain-drawing>.chain-optical-plot{display:none}
 .chain-lab-bar,.chain-section-notes{display:flex;align-items:center;gap:.5rem .85rem;flex-wrap:wrap;color:var(--ui-muted);font-size:var(--text-sm,.813rem)}
-.chain-lab-bar{margin-bottom:.5rem}
+.chain-view-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin:3px 0 8px}
+:root[data-theme] .system-chain-workbench .chain-view-line>.chain-kpi-strip{min-width:0;margin:0;padding:0}
+.chain-lab-bar{flex:1 1 21rem;min-width:0}
+.chain-lab-bar:has(label){flex-basis:34rem}
+.chain-lab-bar .lab-view-switch{flex-shrink:0}
+.chain-show-lab .lab-viewport{margin-top:0}
 .system-chain-workbench .chain-lab-bar label{margin:0;flex-direction:row;align-items:center;gap:.45rem;flex:1 1 15rem;white-space:nowrap}
-.chain-lab-bar select{width:auto;flex:0 1 24rem;text-overflow:ellipsis}
+.chain-lab-bar select{width:auto;flex:0 1 18rem;text-overflow:ellipsis}
 .chain-lab-bar button.chain-source-link,.chain-section-notes button{border:0;background:transparent;padding:.2rem .3rem;color:var(--ui-muted);font-size:inherit}
 .chain-lab-bar button.chain-source-link{margin-inline-start:auto}
 .chain-lab-bar .chain-source-link span,.chain-section-notes button,.chain-source-caution strong{color:var(--ui-warning)}

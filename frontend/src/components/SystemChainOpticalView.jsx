@@ -3,6 +3,7 @@ import {workbenchApi} from '../api/workbench';
 import {useUiText,useErrorText} from '../LanguageContext';
 import ChainDock from './ChainDock';
 import {ChainRunStrip} from './ChainRunSummary.jsx';
+import {useAgentSolve} from './CanvasActivity';
 import {savedPreview} from './benchGeometry';
 import {createBenchLayoutSelector} from './benchSolverLayout';
 import {equalValues} from './projectDraft';
@@ -17,7 +18,7 @@ import ChainReceiverView from './ChainReceiverView';
 import {LabViewSwitch} from './LabViewport';
 import ChainLabSection from './ChainLabSection';
 import ChainEvidence from './ChainEvidence';
-import {chainSources,labSection} from './chainLab';
+import {chainSources,labSection,sectionView} from './chainLab';
 import './ChainLab.css';
 
 function SectionEvidence({caseId,node,revision,publish}) {
@@ -74,13 +75,14 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
   const [sections,setSections]=useState({});
   const [move,setMove]=useState(null);
   const [view,setView]=useState('2d');
+  const [singleSection,setSingleSection]=useState(false);
   const [showCavityModes,setShowCavityModes]=useState(true);
   const moving=move?.before===graph?move:null;
   const displayGraph=moving?.draft||graph;
-  function beginMove(before){
+  function beginMove(before,{laneOffsets}={}){
     let draft=before;
     return {
-      update(next){draft=next;setMove(next===before?null:{before,draft:next});},
+      update(next){draft=next;setMove(next===before?null:{before,draft:next,laneOffsets});},
       finish(){setMove(null);if(draft!==before)onEdit(before,draft);},
       cancel(){setMove(null);},
     };
@@ -110,11 +112,12 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
   const errors=requests.filter(item=>item.active?.error||item.active?.missing);
   const pending=requests.some(({node,active})=>!active&&(node.project.system.elements.length||node.project.network?.components?.length));
   const unchanged=!draftPending&&Boolean(baseline&&equalValues(baseline,displayGraph));
+  const agentRunning=useAgentSolve()&&unchanged;
   const archived=unchanged&&!running&&run?.chain_id===revisionId?run:null;
   const origin=run||previousRun;
   const original=run?baseline:runGraph;
   const live=useLiveChain(caseId,origin?.chain_id,origin?.id,original,displayGraph,
-    !editingDisabled&&!running&&!draftPending&&!archived,Boolean(moving));
+    !editingDisabled&&!running&&!agentRunning&&!draftPending&&!archived,Boolean(moving));
   const preview=live.data||((live.pending||live.error)?{preview:true,pending:live.pending,error:live.error}:null);
   const currentRun=archived||live.data;
   const channels=useArchivedChannels(caseId,archived,archived?chainWavelengthRecordIds(graph,archived):[],reloadKey);
@@ -130,7 +133,10 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
       .map(trace=>changed?.has(section.uid)&&trace.field_basis==='solved-field'?{...trace,reference:true}:trace),
   }))}),[geometry,showCavityModes,changed]);
   const section=labSection(geometry,displayGraph,selection);
-  const request=requests.find(item=>item.node===section?.node);
+  const multiple=geometry.sections.length>1;
+  const overview=multiple&&!singleSection;
+  const focusUid=singleSection&&multiple?section.uid:null;
+  const drawing=useMemo(()=>sectionView(scene,focusUid),[scene,focusUid]);
   const showLab=view==='3d'&&!!section&&!onPlace;
   const sources=useMemo(()=>chainSources(displayGraph,currentRun),[displayGraph,currentRun]);
   const outputStates=chainOutcouplingStates(scene,displayGraph,currentRun,running||live.pending);
@@ -144,13 +150,14 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
     const fields=spatial||(reference&&{segments:reference.segments?.filter(s=>!changed.has(s.node_uid))});
     return chainOpticalGeometry(displayGraph,fresh,fields);
   },[stale,reference,scene,requests,displayGraph,spatial,changed]);
+  const profiles=useMemo(()=>sectionView(readings,focusUid),[readings,focusUid]);
   const wait=live.pending||pending||stale;
   const stripStale=!preview&&(!unchanged||Boolean(receiverRun&&!receiverFromCurrentRevision));
   const tabs=[
     {key:'profile',label:ui('光束半径','Beam radius'),content:<>
       {!unchanged&&!preview&&missingField&&<p className="chain-notice" role="status">{ui('光路有未保存的改动。执行全链路后更新下游光束曲线。','This draft has unsaved edits. Run the system to update downstream beam curves.')}</p>}
       {(unchanged||live.data)&&missingField&&<p className="chain-notice subtle" role="status">{ui('没有接收到计算光场的区段会留空。执行结果中可查看原因。','Sections without a computed input field are left blank. See the run results for details.')}</p>}
-      <ChainBeamProfile scene={readings} busy={wait} outputStates={outputStates} focusRange={focusRange} fill/>
+      <ChainBeamProfile scene={profiles} busy={wait} outputStates={outputStates} focusRange={focusRange} fill/>
     </>},
     {key:'receivers',label:ui('接收面光斑','Receiver spot'),content:
       <ChainReceiverView key={`${caseId}:${revisionId}`} caseId={caseId}
@@ -163,30 +170,36 @@ export default function SystemChainOpticalView({caseId,graph,baseline,revisionId
   return <>
     {requests.map(({node,revision})=><SectionEvidence key={`${node.uid}:${reloadKey}`} caseId={caseId} node={node} revision={revision}
       publish={value=>setSections(previous=>({...previous,[node.uid]:{...value,reloadKey}}))}/>)}
-    <ChainRunStrip run={receiverRun} graph={preview?displayGraph:runGraph} onRetry={live.retry}
-      outputStates={outputStates} stale={stripStale} running={running} onOpen={dock?.open}/>
-    {!!section&&<div className="chain-lab-bar">
-      {onPlace?<span>{ui('在二维光路上放置元件 · Esc 取消','Place optics on the 2D path · Esc to cancel')}</span>:
-        <LabViewSwitch view={showLab?'3d':'2d'} onChange={setView}/>}
-      {showLab&&<label>{ui('区段','Section')}
-        <select value={section.uid} aria-label={ui('三维光路区段','3D optical section')}
-          onChange={event=>(onDragSelect||onSelect)({node:event.target.value,kind:'stage'})}>
-          {geometry.sections.map((row,index)=><option key={row.uid} value={row.uid}>{index+1} · {row.label||row.uid}</option>)}
-        </select>
-      </label>}
-      <button type="button" className="chain-source-link" onClick={()=>dock?.open('sources')}>
-        {ui('输入来源','Input sources')}{sources.assumptions.length>0&&<span> · {ui(sources.assumptions.length+' 项假设',sources.assumptions.length+' assumed')}</span>}
-      </button>
-    </div>}
+    <div className="chain-view-line">
+      <ChainRunStrip run={receiverRun} graph={preview?displayGraph:runGraph} onRetry={live.retry}
+        outputStates={outputStates} stale={stripStale} running={running||agentRunning} onOpen={dock?.open}/>
+      {!!section&&<div className="chain-lab-bar">
+        {onPlace?<span>{ui('在二维光路上放置元件 · Esc 取消','Place optics on the 2D path · Esc to cancel')}</span>:
+          <LabViewSwitch view={showLab?'3d':'2d'} onChange={setView}/>}
+        {multiple&&<label title={ui('切换显示范围，计算仍沿整机连接传递','Change the view while keeping all system dependencies')}>{ui('区段','Section')}
+          <select value={overview?'':section.uid} aria-label={showLab?ui('三维光路区段','3D optical section'):ui('二维光路区段','2D optical section')}
+            onChange={event=>{
+              const node=event.target.value;
+              setSingleSection(Boolean(node));
+              if(node&&selection?.node!==node)(onDragSelect||onSelect)({node,kind:'stage'});
+            }}>
+            {multiple&&<option value="">{ui('整机 · '+geometry.sections.length+' 个区段','Full system · '+geometry.sections.length+' sections')}</option>}
+            {geometry.sections.map((row,index)=><option key={row.uid} value={row.uid}>{index+1} · {row.label||row.uid}</option>)}
+          </select>
+        </label>}
+        <button type="button" className="chain-source-link" onClick={()=>dock?.open('sources')}>
+          {ui('输入来源','Input sources')}{sources.assumptions.length>0&&<span> · {ui(sources.assumptions.length+' 项假设',sources.assumptions.length+' assumed')}</span>}
+        </button>
+      </div>}
+    </div>
     <div className={'chain-main-stage'+(panelOpen?' with-panel':'')+(showLab?' chain-show-lab':'')}>
       <div className="chain-drawing" data-export-pending={wait||Boolean(moving)||undefined} aria-label={ui('光路图','Optical layout')}>
-        {showLab&&<ChainLabSection key={section.uid} graph={graph} scene={geometry} section={section}
-          analysis={analyses[section.uid]} beginMove={beginMove} currentRun={currentRun}
-          updating={changed?.has(section.uid)} localReady={Boolean(request?.active?.data)}
-          stale={Boolean(changed?.has(section.uid)&&reference)||(!request?.active&&Boolean(section.has_analysis))}
+        {showLab&&<ChainLabSection key={overview?'':'section:'+section.uid} graph={graph} scene={geometry} section={overview?null:section}
+          analyses={analyses} requests={requests} changed={changed} reference={reference} beginMove={beginMove} laneOffsets={moving?.laneOffsets} currentRun={currentRun}
           selection={selection} onSelect={onSelect} onDragSelect={onDragSelect}
-          disabled={editingDisabled} onSources={()=>dock?.open('sources')} onReturn={()=>setView('2d')}/>}
-        <SystemChainOpticalPlot scene={scene} wavelengths={wavelengths} spatial={spatial} run={currentRun} selection={selection} onSelect={onSelect} busy={wait}
+          disabled={editingDisabled} onSources={()=>dock?.open('sources')} onReceivers={()=>dock?.open('receivers')} onReturn={()=>setView('2d')}/>}
+        <SystemChainOpticalPlot scene={drawing} wavelengths={wavelengths} spatial={spatial} run={currentRun} selection={selection} onSelect={onSelect} busy={wait}
+          onShowSystem={()=>setSingleSection(false)}
           graph={graph} beginMove={beginMove} editingDisabled={editingDisabled} onDragSelect={onDragSelect} nudgeable={nudgeable}
           outputStates={outputStates} showCavityModes={showCavityModes} onShowCavityModes={setShowCavityModes}
           onPlace={editingDisabled?undefined:onPlace} onCancelPlacement={onCancelPlacement} onShowReceivers={()=>dock?.open('receivers')}/>

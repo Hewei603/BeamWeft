@@ -32,6 +32,15 @@ _READ = {
     "search_capabilities", "inspect_tool", "find_study_usage", "compare_project_inputs",
     "inspect_study_tolerance", "inspect_adjustment_policy", "find_replacement_candidates",
 }
+
+
+def is_read_batch(calls, remaining):
+    """One bounded research decision. Tool permissions still apply per call."""
+    return (1 < len(calls) <= min(8, remaining) and
+            all(isinstance(call, dict) and isinstance(call.get("name"), str)
+                and call["name"] in _READ for call in calls))
+
+
 _REVISIONS = MODEL_WRITE_TOOLS | {"save_system_chain", "update_system_chain_layout", "begin_optical_study"}
 _WRITES = _REVISIONS | {
     "edit_project_details", "capture_component_model", "create_inventory_item", "update_inventory_item",
@@ -42,14 +51,20 @@ _FIELDS = {"title": r"\b(?:rename|name|title)\b|名称|标题|改名|重命名",
            "description": r"\b(?:notes?|description)\b|备注|描述|说明"}
 _EDIT = re.compile(r"\b(?:rename|set|change|modify|edit|update|clear)\b|改为|改成|改名|设置|设为|换为|清空|修改|重命名")
 _WRITE = re.compile(r"\b(?:save|create|store|persist|write|edit|rename|change|modify|update|alter|adopt|unlock)\b"
-                    r"|保存|另存|写入|修改|编辑|改动|改名|创建|新建|更新|采用|解锁")
+                    r"|保存|另存|存(?:[一二两三]|\d+)版|写入|修改|编辑|改动|改名|创建|新建|更新|采用|解锁")
 _EXPORT = re.compile(r"\b(?:export|write|save|create|generate)\b|导出|写入|写回|另存|保存|生成|新建|创建")
 _FILE = re.compile(r"\b(?:workspace|files?|markdown|csv|json|txt|md)\b|工作区|文件|文档|归档", re.ASCII)
 _DESIGN_OBJECT = re.compile(r"\b(?:design|layout|model|optical project)\b|光路|设计|模型|方案")
 _READ_ONLY = re.compile(r"\bread[ -]only\b|只读|(?:只|仅)查阅|仅供讨论")
+_SOURCE_FILES = r"原(?:始)?(?:文件|资料|文档|件)"
+_LEAVE_ALONE = r"(?:不要|别|勿|禁止)(?:动|改动?|修改|更改|覆盖|删除)"
+_KEEP_ORIGINALS = re.compile(
+    rf"(?:请)?(?:{_SOURCE_FILES}{_LEAVE_ALONE}|{_LEAVE_ALONE}{_SOURCE_FILES})"
+    r"|(?:please )?(?:do not|don't|never) (?:change|edit|modify|overwrite|touch) (?:the )?"
+    r"(?:original|source) (?:files?|documents?)")
 _BUILD = re.compile(
     r"\b(?:design|build|rebuild|recreate|reproduce|replicate|optimize|assemble|replace|import|insert|adjust|apply|place|bind)\b"
-    r"|设计(?!的|思路|建议|分析|方法|过程|说明)|建模|优化|替换|更换|导入|插入|调整|设置|改为|改成|放置|绑定"
+    r"|设计(?!的|思路|建议|分析|方法|过程|说明)|建模|优化|替换|更换|换成|换为|导入|插入|调整|设置|改为|改成|放置|绑定"
     # Chinese result complements and classifiers also express a build request.
     # Do not treat a bare 搭 (as in 搭配) or a reference to past work as an action.
     r"|(?:复现|重建|还原|搭(?:建|起来|出来|好|一下|一遍|一搭|一?套|一?个|一?条))"
@@ -62,7 +77,7 @@ _REQUEST = re.compile(r"^\s*(?:(?:please|only|just|then|first|next|also|separate
 _INQUIRY = re.compile(r"\b(?:should|whether|what|why|how|if|would it|can i)\b|"
                       r"是否|应不应该|能否|如何|怎么|什么|要不要|可否|好吗|吗\s*$|合适|如果|假如")
 _RUN = re.compile(r"\b(?:run|execute|simulate|compute|calculate|execution|simulation|calculation)\b|执行|运行|计算|仿真|复算|跑")
-_DENY = re.compile(r"\b(?:not|never|don't|cannot|no|without)\b|禁止|不要|不准|不得|不许|不允许|不做|不运行|不执行|不保存|不用|无需|不必|勿|(?<!分)别")
+_DENY = re.compile(r"\b(?:not|never|don't|cannot|no|without)\b|禁止|不要|不准|不得|不许|不允许|不做|不运行|不执行|不保存|不换|不存|不用|无需|不必|勿|(?<!分)别")
 _RETRACT = re.compile(r"\b(?:withdraw|revoke|cancel|retract)\b|撤回|撤销|取消")
 _ADVICE = re.compile(r"\b(?:read[ -]only|advice|advise|suggest\w*|propos\w*|discuss|explain|review|analy[sz]e|analysis|summari[sz]e)\b"
                      r"|只读|分析|讨论|建议|解释|仅查看|仅核对")
@@ -70,7 +85,7 @@ _QUOTED = re.compile(r'''“[^”]*”|‘[^’]*’|"[^"]*"|《[^》]*》|「[^
 _SYSTEM = re.compile(r"(?:\bsystems?(?: chains?)?|\bchains?|整机(?:版本)?|方案|系统链?)\s*#\s*\d+")
 _COUNT = re.compile(r"\b(?:save|create|store|write)\s+(?:(?:only|exactly|at most|just|a)\s+)*(one|single|two|three|\d+)\b"
                     r"|\b(?:save|store|write)\b[^.;]{0,70}?\b(once|twice)\b"
-                    r"|(?:保存|另存|创建|新建|存)[^。；,]{0,32}?([一二两三]|\d+)(?:个|份|条|次)")
+                    r"|(?:保存|另存|创建|新建|存)[^。；,]{0,32}?([一二两三]|\d+)(?:个|份|条|次|版)")
 _NUMBERS = dict.fromkeys(("one", "single", "once", "一"), 1) | dict.fromkeys(("two", "twice", "二", "两"), 2) | {"three": 3, "三": 3}
 
 
@@ -203,6 +218,11 @@ class TaskScope:
                 elif _RUN.search(words):
                     denied.add("run")
                 if not fields and (_WRITE.search(words) or not _RUN.search(words)):
+                    # Leaving source documents alone does not prohibit a separate
+                    # simulation or its evidence receipts in the case archive.
+                    if workspace and _KEEP_ORIGINALS.fullmatch(words.strip()):
+                        denied.add("export")
+                        continue
                     # Keeping the layout unchanged still allows an explicitly
                     # requested data export. A general write ban covers both.
                     design_only = (workspace and _DESIGN_OBJECT.search(words) and _EDIT.search(words)
@@ -257,7 +277,7 @@ class TaskScope:
         # Use the same quotation and withdrawal filtering as other task operations.
         unrestricted = spec.mode == "execute" and spec.write_tools is None and spec.save_limit is None
         self.capture_files = workspace and unrestricted and (self.run or self.write) and "write" not in denied
-        self.export_files = (workspace and export_requested and spec.mode == "execute" and "write" not in denied and not ask_only
+        self.export_files = (workspace and export_requested and spec.mode == "execute" and not ({"write", "export"} & denied) and not ask_only
                              and not self.retracted and spec.save_limit is None
                              and (spec.write_tools is None or "write_workspace" in spec.write_tools))
 

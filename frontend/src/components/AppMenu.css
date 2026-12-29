@@ -43,6 +43,9 @@
 .app-menu-help li { margin:.6rem 0; line-height:1.65; }
 @media (max-width:600px) {
   .navbar.app-menu { gap:.3rem; padding:.2rem .5rem; }
+  .app-menu-groups { flex:1; min-width:0; }
+  .app-menu-trailing { flex:none; gap:.2rem; }
+  .app-menu :is(.app-menu-theme,.app-menu-lang) { padding-inline:.36rem; }
   .app-menu .product-wordmark span { display:none; }
   .app-menu .brand-optics { margin:0; }
   .app-menu-heading { padding:.4rem .42rem; min-height:40px; }

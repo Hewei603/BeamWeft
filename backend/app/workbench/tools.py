@@ -358,7 +358,7 @@ def _inventory_write_input(args, *, case, task, db, creating):
 
 
 async def execute(name, args, *, db, case, task, provider, session_id, attachment_ids, working=None, system_binding=None,
-                  persist_design=True, workspace_capture=False):
+                  persist_design=True, workspace_capture=False, require_current_chain=False):
     if name in WORKSPACE_TOOLS:
         return await asyncio.to_thread(run_workspace_tool, db.get_bind(), task.id,
                                        _workbench_principal(db, task), args, workspace_capture)
@@ -380,14 +380,15 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         if name == "save_system_chain":
             if selected_chain is not None:
                 check_chain_locks(read_chain(db, case.id, selected_chain)["graph"], args.graph)
-            return save_chain(db,case.id,args,registry=STUDIES)
+            return save_chain(db,case.id,args,registry=STUDIES,require_current=require_current_chain)
         if name == "update_system_chain_layout":
-            updated = update_chain_layout(db,case.id,args,registry=STUDIES)
+            updated = update_chain_layout(db,case.id,args,registry=STUDIES,require_current=require_current_chain)
             return {"status":"completed", "id":updated["id"], "parent_id":updated["parent_id"],
                     "title":updated["graph"]["title"], "last_run":updated["last_run"],
                     "summary":f"已修改指定光路区段并保存为整机版本 #{updated['id']}。"}
         title = read_chain(db, case.id, args.chain_id)["graph"]["title"]
-        receipt = await asyncio.to_thread(run_chain,db.get_bind(),case.id,args.chain_id,STUDIES,task.id)
+        receipt = await asyncio.to_thread(run_chain,db.get_bind(),case.id,args.chain_id,STUDIES,task.id,
+                                          recompute=args.recompute)
         return {**receipt, "title":title}
     if name == "edit_project_details":
         principal = _workbench_principal(db, task)
@@ -588,7 +589,7 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         return {"status": "completed", "content_id": artifact.id, "candidate": args.candidate, "analysis": result}
     if name == "read_tool_result":
         call = db.query(AgentToolCall).join(AgentTask).filter(AgentToolCall.id == args.tool_call_id, AgentTask.case_id == case.id).first()
-        if not call or call.tool_name == "workbench_request":
+        if not call or call.tool_name in {"workbench_request", "design_request", "mcp_request"}:
             raise ValueError("当前案例找不到这个工具调用编号。执行记录中的工具调用可用 tool_call_id 读取；分析记录中的已存计算请用 read_artifact 和 content_id 读取。")
         output = _result_at_path(call.output_json, args.path)
         output = _record_page(output, args.offset, args.limit)
@@ -596,6 +597,7 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         states = {call.status,original_status}
         status = "needs_input" if states & {"failed","needs_input","unsupported"} else "partial" if "partial" in states else "completed"
         return {"status": status, "source_tool_call_id": call.id, "source_status": call.status, "name": call.tool_name,
+                "complete_output": not args.path and args.offset is None,
                 "original_input": call.input_json, "output": output}
     if name == "analyze_mode_overlap":
         layout, record = overlap_input(db, case.id, args, working)
@@ -715,7 +717,8 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         if "engineering_design" in item.content:
             notes = ["thermal_focal_mm is air-equivalent and internal_focal_mm is inside the crystal. Historical unlabelled thermal f in legacy design records is internal; divide by the crystal index to convert to air-equivalent focal length.",
                      "Saved pump.points are a coarse trace; read trace.waists from analyze_saved_design for exact waist locations. Absence of a point in compacted output does not prove a displaced focus."]
-        result = {"content_id":item.id, "path":args.path, "content":value, "interpretation_notes":notes}
+        result = {"content_id":item.id, "content_type":item.content_type, "path":args.path,
+                  "complete_output": not args.path and args.offset is None, "content":value, "interpretation_notes":notes}
         if item.content_type == "scientific_study":
             definition = item.content.get("definition") or {}
             if not args.path or receipt_path or keys[:1] == ["definition"]:

@@ -4,6 +4,7 @@ import json
 from functools import wraps
 
 from .base import ModelTurnError
+from .task_budget import retry_guard
 from ..observability.usage import attach_usage_payload
 
 
@@ -22,6 +23,9 @@ def _bounded_turn(call):
         try:
             return await call(provider, instructions, messages, tools, **kwargs)
         except _Truncated:
+            reserve = retry_guard.get()
+            if reserve:
+                reserve()
             correction = "上次工具参数超过输出上限。减少采样或拆分调用，仅提交本步的完整参数。"
             return await call(provider, instructions + "\n" + correction, messages, tools, **kwargs)
     return invoke
@@ -36,9 +40,16 @@ def _summarize_output(message):
     except ValueError:
         data = {}
     result = data.get("result") if isinstance(data, dict) else {}
-    summary = {k: result[k] for k in ("id", "status", "revision_id", "summary", "message")
+    summary = {k: result[k] for k in ("id", "status", "revision_id", "chain_id", "summary", "message",
+                                     "verdict", "best_call_id", "baseline_call_id")
                if isinstance(result, dict) and k in result}
-    receipt = {"tool_call_id": data.get("tool_call_id") if isinstance(data, dict) else None,
+    if summary.get("chain_id") and isinstance(result.get("metrics"), dict):
+        summary["metrics"] = {k: v["value"] for k, v in result["metrics"].items()
+                              if isinstance(v, dict) and "value" in v}
+    call_id = data.get("tool_call_id") if isinstance(data, dict) else None
+    if call_id:
+        summary["read_full"] = {"tool_call_id": call_id}
+    receipt = {"tool_call_id": call_id,
                "result": summary, "archived_characters": len(content)}
     return {**message, "content": json.dumps(receipt, ensure_ascii=False)}
 
@@ -133,9 +144,25 @@ async def compatible_turn(provider, instructions, messages, tools):
             content = [{"type": "text", "text": message["content"]}]
             content.extend({"type": "image_url", "image_url": {"url": i["data_url"]}} for i in message.get("images", []))
             native.append({"role": "user", "content": content if message.get("images") else message["content"]})
-    response = await asyncio.to_thread(provider.client.chat.completions.create, model=provider.model,
-                                      messages=native, tools=[{"type": "function", "function": t} for t in tools],
-                                      tool_choice="required", max_tokens=7000, timeout=120)
+    request = dict(model=provider.model, messages=native,
+                   tools=[{"type": "function", "function": t} for t in tools],
+                   tool_choice="required", max_tokens=7000, timeout=120)
+    # A workbench step commits exactly one decision. Some compatible endpoints
+    # reject the optional protocol flag. Retry only an explicit parameter error.
+    if not getattr(provider, "_serial_flag_unsupported", False):
+        request["parallel_tool_calls"] = False
+    try:
+        response = await asyncio.to_thread(provider.client.chat.completions.create, **request)
+    except Exception as exc:
+        if ("parallel_tool_calls" not in request or getattr(exc, "status_code", None) not in (400, 422)
+                or "parallel_tool_calls" not in str(exc)):
+            raise
+        provider._serial_flag_unsupported = True
+        request.pop("parallel_tool_calls")
+        reserve = retry_guard.get()
+        if reserve:
+            reserve()
+        response = await asyncio.to_thread(provider.client.chat.completions.create, **request)
     choice = response.choices[0]
     if getattr(choice.message, "refusal", None) or choice.finish_reason == "content_filter":
         raise ModelTurnError("模型未获准为本轮请求生成答复。", refused=True)

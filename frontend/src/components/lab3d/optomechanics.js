@@ -8,7 +8,10 @@ import {
 // map with the solver. Mounts, sockets and glass are intentionally schematic.
 export const axisHeight = 38;
 const halfTurn = Math.PI / 2;
-export const boardSize={width:384,depth:240};
+// The 640 × 400 grid is procedural. Even at full extent the slab needs just
+// three meshes, with the same pitch and origin at every magnification.
+export const gridPitch=12;
+export const boardSize={width:gridPitch*640,depth:gridPitch*400};
 
 const vertexShader = `
   varying vec2 xy;
@@ -34,7 +37,7 @@ function worktop(light,{width,depth}) {
   // surface. Fade subpixel holes as the board rotates towards edge-on.
   const top = new Mesh(new PlaneGeometry(width,depth), new ShaderMaterial({
     vertexShader,
-    uniforms:{light:{value:light ? 1 : 0},grid:{value:new Vector2(width/12,depth/12)}},
+    uniforms:{light:{value:light ? 1 : 0},grid:{value:new Vector2(width/gridPitch,depth/gridPitch)}},
     fragmentShader:`
       uniform float light;
       uniform vec2 grid;
@@ -43,14 +46,23 @@ function worktop(light,{width,depth}) {
         vec2 t = xy * grid;
         vec2 cell = fract(t) - .5;
         float r = length(cell);
+        vec2 footprint = max(fwidth(t),vec2(.0001));
+        float pitch = max(footprint.x,footprint.y);
         float grain = fract(sin(dot(floor(t*vec2(6.,310.)),vec2(9.21,65.26))) * 732.5);
         vec3 base = mix(vec3(.088,.098,.112),vec3(.50,.489,.46),light);
-        base *= .93 + 0.52*xy.y - 0.25*xy.x + .09*grain;
+        vec2 local = t*vec2(.036,.06);
+        base *= .91 + .28*xy.y - .14*xy.x + .09/(1.+dot(local,local))
+          + .085*(grain-.5)*(1.-smoothstep(.08,.24,pitch));
         vec2 edge = grid*.5 - abs(t);
         float b = min(edge.x,edge.y);
         base *= 1. + .62*(1. - smoothstep(.02,.10,b));
         float aa = max(.008, fwidth(r)*.55);
-        float fade = 1. - smoothstep(.11, .57, max(fwidth(t).x, fwidth(t).y));
+        float fade = 1. - smoothstep(.11, .57, pitch);
+        // At overview distances, replace subpixel holes with a faint
+        // ten-pitch grid. Both layers remain anchored to the same origin.
+        vec2 major = abs(fract(t*.1+.5)-.5)*10./footprint;
+        float line = 1.-smoothstep(.0,1.,min(major.x,major.y));
+        base *= 1.-.13*line*(1.-fade)*(1.-smoothstep(2.,6.,pitch));
         float lip = 1. - smoothstep(.168-aa, .168+aa, r);
         float fill = 1. - smoothstep(.127-aa, .127+aa, r);
         float glint = clamp(.48 - cell.y*2.5 + cell.x,0.,1.);
@@ -173,7 +185,7 @@ export function buildHardware(items,light,board=boardSize) {
       continue;
     }
     if(item.kind==='source' || item.kind==='probe'){
-      const ink = light ? 0x2d685f : 0xa3d8d1;
+      const ink=item.terminal?(light?0x92530c:0xffc676):(light?0x2d685f:0xa3d8d1);
       add(plane,ink,0,h,0,27,27,1,0,0,halfTurn);
       for(const sign of [-1,1]){
         block(ink,0,h+13.5*sign,0,.26,.24,27.2);
@@ -269,7 +281,8 @@ export function buildHardware(items,light,board=boardSize) {
     if(board.width!==slab.width||board.depth!==slab.depth||locations.size!==next.length)return false;
     for(const item of next){
       const old=locations.get(item.key)?.item;
-      if(!old||old.kind!==item.kind||old.normal!==item.normal||old.stretch!==item.stretch||
+      if(!old||old.kind!==item.kind||old.terminal!==item.terminal||old.emitter!==item.emitter||
+         old.normal!==item.normal||old.stretch!==item.stretch||
          Math.abs(old.length-item.length)>1e-8)return false;
     }
     for(const item of next){

@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from app.providers.codex_exec import _failure
+from app.providers.tool_calling import _summarize_output
 from app.workbench.chain_builder import OSC, compile_laser_chain
-from app.workbench.continuation import bound_design_history, context_result
+from app.workbench.continuation import context_result
 from app.workbench.design_harness import CompareDesigns, DesignSession, ReviewDesign, _physical
 from app.workbench.service import validate_finish
 from app.workbench.tools import compact
@@ -126,14 +126,54 @@ def test_isolate_reviews_select_earlier_winner_and_fail_closed(broken, monkeypat
                                  {i: "completed" for i in [1, 2, 3, 4]}, reviewed_call_id=1,
                                  tools={1:"run_system_chain", 2:"run_system_chain", 3:"compare_designs", 4:"review_design"})
         assert result.status == "completed"
+    else:
+        provider.broken = False
+        retried = asyncio.run(session.execute("review_design", ReviewDesign(run_call_id=1), 5,
+                                              provider, usage, case_id=17))
+        assert retried["verdict"] == "accepted"
+        assert len(provider.prompts) == 3 and usage["input_tokens"] == 66
+        assert len(retried["reviews"]) == 2
+        session.steer("Adjust the scope of the review.")
+        assert not session.reviewed
 
 
-def test_retry_requires_uncompleted_transport_and_no_auth_or_quota_failure():
-    def retry(text, completed=False):
-        return _failure(text, 1, completed=completed, reported_error=True).retryable
-    assert retry("stream disconnected") and retry("unknown interruption")
-    assert not retry("stream disconnected", True)
-    assert not retry("quota exceeded") and not retry("unauthorized")
+@pytest.mark.parametrize(("status", "fail_on"), [(429, 1), (429, 2), (500, 1)])
+def test_review_stops_paid_roles_only_on_http_429(monkeypatch, status, fail_on):
+    session = DesignSession("整机独立复核")
+    record(session, 1, 40, .02)
+    monkeypatch.setattr(session, "_review_evidence", lambda key, *_: {"run": session.runs[key], "design_proofs": {}})
+    usage = {"input_tokens": 0, "output_tokens": 0}
+
+    class ScriptedReviewer:
+        attempts = 0
+
+        async def agent_turn(self, instructions, messages, tools):
+            self.attempts += 1
+            if self.attempts == fail_on:
+                error = RuntimeError()
+                error.status_code = status
+                raise error
+            report = {"verdict": "revise" if fail_on == 2 else "accepted", "issues": [], "summary": "Checked."}
+            return {"calls": [{"name": "submit_review", "arguments": json.dumps(report)}], "_usage": {"input_tokens": 33}}
+
+    provider = ScriptedReviewer()
+    args = ReviewDesign(run_call_id=1)
+    result = asyncio.run(session.execute("review_design", args, 2, provider, usage))
+    assert result["status"] == "partial" and session.outstanding([1, 2])
+    assert len(result["reviews"]) == 2
+    if status == 429:
+        assert provider.attempts == fail_on and usage["input_tokens"] == 33 * (fail_on - 1)
+        assert result["reviews"][fail_on - 1]["http_status"] == 429
+        if fail_on == 1:
+            assert result["reviews"][1]["skipped"] and result["verdict"] == "limited"
+        else:
+            assert result["reviews"][0]["verdict"] == result["verdict"] == "revise"
+        retry = asyncio.run(session.execute("review_design", args, 3, provider, usage))
+        assert provider.attempts == fail_on and retry["status"] == "partial"
+    else:
+        assert provider.attempts == 2 and result["reviews"][1]["verdict"] == "accepted"
+        retry = asyncio.run(session.execute("review_design", args, 3, provider, usage))
+        assert provider.attempts == 3 and retry["status"] == "completed"
 
 
 def test_standalone_source_does_not_create_a_laser_cavity():
@@ -146,14 +186,14 @@ def test_standalone_source_does_not_create_a_laser_cavity():
     assert graph["nodes"][1]["inputs"]["power_w"] == 3.2
 
 
-def test_large_history_keeps_original_ids_metrics_and_latest_result():
+def test_large_api_history_keeps_original_ids_and_metrics_without_modifying_receipts():
     records = [{"role":"tool", "call_id":f"call_{i}", "content":json.dumps({"tool_call_id":i,
         "result":{"chain_id":i, "status":"completed", "id":i+10, "details":"abc"*21000,
                   "metrics":{"energy":{"value":1e-5, "unit":"J"}}}})} for i in (1,2)]
-    latest = records[1].copy()
-    bound_design_history(records)
-    assert records[1] == latest and records[0]["call_id"] == "call_1"
-    previous = json.loads(records[0]["content"])["result"]
+    archived = _summarize_output(records[0])
+    assert archived["call_id"] == "call_1"
+    assert "details" in json.loads(records[0]["content"])["result"]
+    previous = json.loads(archived["content"])["result"]
     assert previous["read_full"] == {"tool_call_id":1} and previous["id"] == 11
     assert previous["metrics"]["energy"] == 1e-5 and "details" not in previous
 

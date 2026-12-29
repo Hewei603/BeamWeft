@@ -31,10 +31,6 @@ def isolated_provider_clients(monkeypatch):
 
     monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
     monkeypatch.setattr("app.providers.anthropic.Anthropic", lambda **kwargs: SimpleNamespace(kwargs=kwargs))
-    monkeypatch.setattr("app.providers.codex_exec.codex_status", lambda **kwargs: {
-        "available": True, "logged_in": True, "ready": True, "auth_method": "chatgpt",
-        "version": "test-cli", "executable": "codex", "message": "ready",
-    })
     for provider in PROVIDERS:
         monkeypatch.delenv(f"{provider.upper()}_API_KEY", raising=False)
     get_settings.cache_clear()
@@ -77,7 +73,7 @@ def test_settings_read_existing_env_without_revealing_key(client, monkeypatch):
     assert option["base_url"] == "https://custom.example/v1"
 
 
-@pytest.mark.parametrize("provider", [name for name in PROVIDERS if name not in {"mock", "codex_exec"}])
+@pytest.mark.parametrize("provider", [name for name in PROVIDERS if name != "mock"])
 def test_save_reaches_factory_and_survives_reload(client, provider):
     response = client.put(URL, json={"provider": provider, "model": "custom-model", "api_key": "secret-saved-value"})
     assert response.status_code == 200, response.text
@@ -130,7 +126,7 @@ def test_reasoning_settings_preserve_profiles_and_legacy_clients(client):
         return {p["id"]: p for p in data["providers"] if "reasoning_efforts" in p}
 
     initial = options(client.get(URL).json())
-    assert set(initial) == {"openai", "codex_exec"}
+    assert set(initial) == {"openai"}
     assert initial["openai"]["reasoning_effort"] == "auto"
     assert "none" in initial["openai"]["reasoning_efforts"] and "ultra" not in initial["openai"]["reasoning_efforts"]
     profile = {"provider": "openai", "model": "custom-deployment", "api_key": "test-key", "reasoning_effort": "high"}
@@ -260,7 +256,13 @@ def test_api_probe_auth_failure_is_sanitized_and_does_not_save(client,monkeypatc
     assert not Path(get_settings().agent_settings_file).exists()
 
 
-@pytest.mark.parametrize("calls",[[],[{"name":"connection_ok","arguments":'{"ok":false}'}],[{"name":"other","arguments":'{}'}],[{"name":"connection_ok","arguments":'invalid synthetic-secret'}]])
+@pytest.mark.parametrize("calls", [
+    [],
+    [{"name": "connection_ok", "arguments": '{"ok":false}'}],
+    [{"name": "other", "arguments": '{}'}],
+    [{"name": "connection_ok", "arguments": 'invalid synthetic-secret'}],
+    [{"name": "connection_ok", "arguments": '{"ok":true}'}] * 2,
+])
 def test_api_probe_rejects_wrong_tool_protocol(client,monkeypatch,calls):
     async def turn(*args):return {"calls":calls}
     monkeypatch.setattr("app.providers.openai.OpenAIProvider.agent_turn",turn)
@@ -276,3 +278,69 @@ def test_api_probe_requires_same_configuration_access(client,monkeypatch):
     payload={"provider":"openai","model":"m","api_key":"synthetic-secret"}
     assert client.post(URL+"/test",json=payload).status_code==401
     assert client.post(URL+"/test",json=payload,headers={"X-BeamWeft-API-Key":"app-key"}).status_code==403
+
+
+@pytest.mark.parametrize("source", ["saved", "environment", "inactive"])
+def test_retired_connection_requires_explicit_selection_and_keeps_api_profiles(client, monkeypatch, source):
+    from app.providers.base import ProviderNotConfigured
+
+    path = Path(get_settings().agent_settings_file)
+    legacy = {
+        "openai_model": "saved-model", "openai_base_url": "https://saved.example/v1",
+        "openai_api_key": "synthetic-openai", "openai_reasoning_effort": "high",
+        "qwen_model": "saved-qwen", "qwen_api_key": "synthetic-qwen",
+        "codex_exec_path": "private/old.exe", "codex_exec_model": "old-model",
+        "codex_exec_timeout_seconds": 300, "codex_exec_reasoning_effort": "ultra",
+    }
+    monkeypatch.setenv("AI_PROVIDER", "openai" if source == "saved" else "codex_exec")
+    if source != "environment":
+        legacy["ai_provider"] = "openai" if source == "inactive" else "codex_exec"
+    path.write_text(json.dumps(legacy), encoding="utf8")
+    get_settings.cache_clear()
+    response = client.get(URL)
+    assert response.status_code == 200
+    assert all(token not in response.text for token in ("private/", "synthetic-", "codex_exec", "old-model"))
+    data = response.json()
+    if source == "inactive":
+        assert data["provider"] == "openai" and get_ai_provider().model == "saved-model"
+    else:
+        assert not data["provider"] and data["status"]["effective_provider"] is None
+        assert "API" in data["status"]["error"] and data["status"]["is_mock"] is False
+        with pytest.raises(ProviderNotConfigured):
+            get_ai_provider()
+        case = client.post("/api/cases", json={"title": "Old configuration"}).json()
+        report = client.post(f"/api/cases/{case['id']}/generate-report", json={"use_rag": False})
+        assert report.status_code == 503 and "模型设置" in report.json()["detail"]
+    assert client.put(URL, json={"provider": "openai", "model": "restored"}).status_code == 200
+    assert "codex_exec" not in path.read_text(encoding="utf8")
+    get_settings.cache_clear()
+    api = get_ai_provider()
+    assert api.api_key == "synthetic-openai" and api.reasoning_effort == "high"
+    assert api.base_url == "https://saved.example/v1" and api.model == "restored"
+    assert get_settings().qwen_api_key == "synthetic-qwen" and get_settings().qwen_model == "saved-qwen"
+
+
+def test_retired_connection_cannot_be_selected_or_probed(client):
+    assert client.get(URL + "/codex/status").status_code == 404
+    assert client.post(URL + "/codex/test", json={}).status_code == 404
+    for params in ({"provider": "codex_exec"}, {"provider": "openai", "executable_path": "missing"},
+                   {"provider": "openai", "timeout_seconds": 300}):
+        assert client.put(URL, json=params).status_code == 422
+        assert client.post(URL + "/test", json=params).status_code == 422
+    assert not Path(get_settings().agent_settings_file).exists()
+
+
+def test_old_run_retains_its_original_model_through_api_switch(client, db):
+    from app.models import AgentTask, AgentToolCall
+
+    case_id = client.post("/api/cases", json={"title": "Archived task"}).json()["id"]
+    profile = {"provider": "codex_exec", "model": "old-deployment", "reasoning_effort": "ultra"}
+    task = AgentTask(case_id=case_id, mode="workbench", status="completed", goal="Original run")
+    task.tool_calls.append(AgentToolCall(tool_name="workbench_request", status="completed",
+                                        input_json={"agent_profile": profile}, output_json={}))
+    db.add(task)
+    db.commit()
+    path = f"/api/cases/{case_id}/workbench/runs/{task.id}"
+    assert client.get(path).json()["agent_profile"] == profile
+    client.put(URL, json={"provider": "openai", "model": "new-model", "api_key": "synthetic-key"}).raise_for_status()
+    assert client.get(path).json()["agent_profile"] == profile

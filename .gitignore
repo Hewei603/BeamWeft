@@ -74,6 +74,8 @@ rezonator2/
 /tmp/
 /output/
 /release/
+# A previously initialized submodule can remain on a developer's disk.
+/toolkit/
 *.beamlicense
 *-private.pem
 .agent-settings.json

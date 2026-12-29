@@ -159,32 +159,6 @@ def context_result(name, output, call_id, compact):
     return value
 
 
-def bound_design_history(messages):
-    """Keep the latest result intact. Retain tool pairing and re-read handles for old large results."""
-    remaining = 56000
-    for message in reversed(messages):
-        if message.get("role") != "tool":
-            continue
-        content = message.get("content", "")
-        size = len(content)
-        if size <= 3000 or remaining == 56000 or remaining >= size:
-            remaining -= size
-            continue
-        body = json.loads(content)
-        result = body.get("result")
-        if not isinstance(result, dict) or not body.get("tool_call_id"):
-            continue
-        summary = {k:result[k] for k in ("status", "id", "name", "chain_id", "parent_id", "source_tool_call_id",
-                     "summary", "message", "error", "verdict", "best_call_id", "baseline_call_id") if k in result}
-        if result.get("metrics") and result.get("chain_id"):
-            summary["metrics"] = {k:v["value"] for k,v in result["metrics"].items()
-                                  if isinstance(v,dict) and "value" in v}
-            summary["spatial"] = {k:result["spatial"][k] for k in ("status", "grid_passed", "issues")
-                                  if k in (result.get("spatial") or {})}
-        summary.update(archived=True, read_full={"tool_call_id":body["tool_call_id"]})
-        message["content"] = json.dumps({**body, "result":summary}, ensure_ascii=False)
-
-
 def compact_old_discovery(messages, keep=2):
     """Preserve native call pairing and durable IDs; shorten only older discovery replies."""
     entries = []

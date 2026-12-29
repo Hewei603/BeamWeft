@@ -10,16 +10,20 @@ from pathlib import PurePosixPath
 from pydantic import Field, PositiveInt, model_validator
 from sqlalchemy.orm import Session
 
-from ..attachment_files import read_file
+from ..attachment_files import file_reference, read_file, verified_original
 from ..auth.acl import assert_case_edit
 from ..models import AgentTask, AgentToolCall, Attachment, ExperimentCase
 from .optics import StrictInput
-from .research_workspace import sync_files, workspace_index, workspace_root, write_output
+from .research_workspace import sync_files, workspace_folder, workspace_index, workspace_root, write_output
 
 
 class WorkspaceRead(StrictInput):
-    path: str | None = Field(None, min_length=1, max_length=2048, description="Exact relative path. Omit to list.")
+    path: str | None = Field(None, min_length=1, max_length=2048,
+                             description="Relative file to read or folder to list recursively. Omit to list all.")
     query: str = Field("", max_length=255, description="Filter paths by words when listing.")
+    json_path: list[str | int] | None = Field(None, max_length=24, description=(
+        "For a large JSON file, select exact keys or zero-based array indices, e.g. ['data', 0]. "
+        "Use [] to inspect the root. Object values show scalar fields and sizes of nested containers."))
     offset: int = Field(0, ge=0, description="Directory item or text offset, starting at zero.")
     limit: int = Field(8000, ge=100, le=20000, description="File preview budget.")
 
@@ -27,6 +31,10 @@ class WorkspaceRead(StrictInput):
     def one_action(self):
         if self.path and self.query.strip():
             raise ValueError("检索时用 query，读取文件时只填 path。")
+        if self.json_path is not None and (not self.path or not self.path.lower().endswith(".json")
+                or any(not (type(k) is int and k >= 0 or isinstance(k, str) and len(k) <= 512)
+                       for k in self.json_path)):
+            raise ValueError("JSON 字段定位需要 .json 文件及字段名或非负下标。")
         return self
 
 
@@ -45,17 +53,19 @@ WORKSPACE_TOOLS = {
 
 
 def _read(db, case, args, capture):
-    if not args.path:
+    folder = workspace_folder(workspace_root(db, case), args.path)
+    if folder is not None:
         index = workspace_index(db, case)
         terms = args.query.casefold().split()
-        rows = [row for row in index["files"] if all(term in row["path"].casefold() for term in terms)]
+        rows = [row for row in index["files"] if row["path"].startswith(folder)
+                and all(term in row["path"].casefold() for term in terms)]
         end = args.offset + 24
         return {"status": "completed", "files": rows[args.offset:end], "truncated": index["truncated"],
                 "next_offset": end if end < len(rows) else None, "summary": f"工作区匹配 {len(rows)} 份文件"}
     if capture:
         receipt = sync_files(db, case, [args.path])
         if receipt["errors"]:
-            raise ValueError(receipt["errors"][0]["error"])
+            raise ValueError(receipt["errors"][0]["error"] + " 请用 read_workspace 列出上级目录，按清单中的准确相对路径读取。")
         row = receipt["files"][0]
     else:
         row = next((r for r in workspace_index(db, case)["files"] if r["path"] == args.path), None)
@@ -64,8 +74,52 @@ def _read(db, case, args, capture):
         if not row.get("attachment_id"):
             raise ValueError("本轮只读取已归档版本。请在工作区归档文件后再引用。")
     item = db.query(Attachment).filter_by(case_id=case.id, id=row["attachment_id"]).one()
-    result = read_file(item, args.offset, args.limit)
+    result = _json_read(item, args) if args.json_path is not None else read_file(item, args.offset, args.limit)
+    if (item.filename.lower().endswith(".json") and result.get("next_offset") is not None
+            and args.json_path is None):
+        result["hint"] = "Use json_path=[] to inspect root fields, then supply keys and indices instead of guessing text offsets."
     return {**result, "path": row["path"], "summary": f'{row["path"]} · 附件 #{item.id}'}
+
+
+def _json_read(item, args):
+    """Navigate only a verified attachment, without sending entire arrays to the model."""
+    def unique_object(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError("ambiguous JSON object")
+        return values
+
+    with verified_original(item) as (source, digest):
+        if source.stat().st_size > 8 * 1024**2:
+            raise ValueError("文件较大，请省略 json_path，使用文本分页。")
+        try:
+            value = json.loads(source.read_bytes(), object_pairs_hook=unique_object,
+                               parse_constant=_reject_constant, parse_float=_finite_float)
+        except (ValueError, RecursionError):
+            raise ValueError("无法解析 JSON，或含重复字段、非有限数值，请使用原文分页。") from None
+    for key in args.json_path:
+        if isinstance(value, dict) and isinstance(key, str) and key in value:
+            value = value[key]
+        elif isinstance(value, list) and type(key) is int and 0 <= key < len(value):
+            value = value[key]
+        else:
+            raise ValueError("该 JSON 路径不存在，请先读取上一级字段。")
+
+    def describe(child):
+        if isinstance(child, (dict, list)):
+            return {"type": "object" if isinstance(child, dict) else "array", "size": len(child)}
+        return child
+
+    if isinstance(value, dict):
+        value = {k: describe(v) for k, v in value.items()}
+    elif isinstance(value, list):
+        value = [describe(v) for v in value]
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    end = args.offset + args.limit
+    return {**file_reference(item), "attachment_id": item.id, "content_hash": digest,
+            "integrity": "verified" if item.content_hash else "computed", "status": "completed",
+            "json_path": args.json_path, "text": text[args.offset:end], "total_characters": len(text),
+            "next_offset": end if end < len(text) else None}
 
 
 def _reject_constant(_):

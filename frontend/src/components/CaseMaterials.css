@@ -1,0 +1,80 @@
+/* FileUpload and BeamStudy also appear in the chat and on the optical bench. */
+.case-materials {
+  font-size: var(--text-base);
+  line-height: 1.55;
+}
+.case-materials > .card,
+.case-materials > .beam-study,
+.case-materials .attachment-row {
+  padding: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-3);
+  border-radius: var(--radius-md);
+}
+.case-materials > .card,
+.case-materials .action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.case-materials > .card > :not(.card-title, .btn) {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.case-materials > .card > .card-title { margin: 0 auto 0 0; }
+.case-materials > .card > .card-title,
+.case-materials .research-workspace h2,
+:root[data-theme] .case-materials > .beam-study > summary {
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.case-materials :is(.btn, input[type="search"], .research-workspace button, .research-workspace select) {
+  min-height: 2rem;
+  padding: .3rem .7rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.case-materials .muted,
+.case-materials .archive-search,
+.case-materials .case-file-preview,
+.case-materials .case-file-upload > :is([role="status"], [role="alert"]) {
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.case-materials .muted,
+.case-materials .archive-list small { color: var(--ui-muted); }
+.case-materials .case-file-upload > :is([role="status"], [role="alert"]) { margin-top: var(--space-2); }
+
+.case-materials > .beam-study[open] > summary { margin-bottom: var(--space-3); }
+.case-materials .fit-prerequisites {padding-inline-start:1em;}
+.case-materials .fit-prerequisites p {
+  max-width: 66em;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--ui-muted);
+}
+.case-materials .beam-study :is(label, input, select) { font-size: var(--text-sm); }
+
+.case-materials .attachment-row { gap: var(--space-2) var(--space-4); }
+.case-materials .attachment-row > div:first-child { min-width: 0; }
+@media (min-width: 641px) {
+  .case-materials .attachment-row > div:first-child { flex: 1 1 15rem; }
+}
+.case-materials .attachment-row > div:first-child strong { font-weight: 600; }
+.case-materials .attachment-row > div:first-child .muted,
+.case-materials .archive-list small {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.case-materials .archive-search,
+.case-materials .archive-search label {
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+.case-materials .archive-search { margin: 0 0 var(--space-3); }
+.case-materials .case-file-preview > * + * { margin-top: var(--space-2); }
+.case-materials .case-file-preview .action-row:empty { display: none; }

@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from starlette.responses import PlainTextResponse
+from . import mcp_local
 
 
 def bind_shell(app, port, document=None):
@@ -15,6 +16,10 @@ def bind_shell(app, port, document=None):
 
     @app.middleware("http")
     async def shell_only(request, call_next):
+        if mcp_local.is_mcp(request.url.path) and getattr(app.state, "mcp_token", None):
+            # The MCP middleware verifies the independent token even when
+            # the caller holds this window's capability.
+            return await call_next(request)
         # The native document registry checks this one read-only identity endpoint.
         if request.url.path != "/.well-known/beamweft-case" and not hmac.compare_digest(
             request.headers.get("x-beamweft-window", ""), capability
@@ -23,7 +28,9 @@ def bind_shell(app, port, document=None):
         return await call_next(request)
 
     workspace = Path(session)
-    (workspace / f"closing-{port}").unlink(missing_ok=True)
+    for name in ("closing", "draining", "mcp-active"):
+        (workspace / f"{name}-{port}").unlink(missing_ok=True)
+    app.state.mcp_shell = workspace
     record = workspace / f"{port}.document"
     if document is not None:
         record.write_text(str(document), encoding="utf-8")

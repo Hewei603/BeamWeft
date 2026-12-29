@@ -3,10 +3,13 @@ import {useUiText} from '../../LanguageContext';
 import {useTheme} from '../../ThemeContext';
 import {createViewer} from './viewer';
 import {downloadBlob} from '../downloadFile';
+import {CanvasActivity} from '../CanvasActivity';
+import ProbeMeter from './ProbeMeter';
 import './LabTable.css';
 
 const icons = {
-  fit:'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5m4-3 5-3 5 3-5 3z',
+  fit:'M3 8V4h4m10 0h4v4m0 8v4h-4m-10 0H3v-4M5 12h14m-12-2v4m10-4v4',
+  board:'M2 11l10-6 10 6-10 6zM2 14.5l10 6 10-6M8 11h.1m3.9-2.3h.1m3.9 2.3h.1m-4.1 2.3h.1',
   top:'M3 5h18v14H3zM7 9h.1m4.9 0h.1m4.9 0h.1m-10 6h.1m4.9 0h.1m4.9 0h.1',
   side:'M3 18h18M8 18v-5m8 5v-5M6 5h4v8H6zm8 0h4v8h-4zM3 9h18',
   in:'M5 12h14M12 5v14',out:'M5 12h14',
@@ -19,12 +22,13 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
   const {theme}=useTheme();
   const host=useRef(null), tooltip=useRef(null), viewer=useRef(null), callbacks=useRef(null);
   const [hidden,setHidden]=useState(false);
+  const [view,setView]=useState('fit');
   const [failedExport,setFailedExport]=useState(false);
-  const description=ui('三维实验台。拖动空白处旋转，拖动可调器件沿光路移动，Shift 拖动平移，滚轮缩放。方向键、加减号和 Home 键控制视角。',
-    'Optical table. Drag empty space to orbit, adjustable optics to slide, Shift-drag to pan, scroll to zoom. Use arrows, plus, minus and Home for the camera.');
+  const description=ui('三维实验台。拖动空白处旋转，拖动可调器件沿光路移动，Shift 拖动平移，滚轮缩放。方向键旋转，加减号缩放，Home 查看整条光路，Shift + Home 查看整张台面。',
+    'Optical table. Drag empty space to orbit, adjustable optics to slide, Shift-drag to pan, scroll to zoom. Arrows orbit, plus and minus zoom. Home fits the optical path, Shift + Home fits the entire table.');
 
   useLayoutEffect(()=>{
-    callbacks.current={onSelect,beginSlide,onFailure,description,release:ui('Esc 取消','Esc to cancel'),
+    callbacks.current={onSelect,beginSlide,onFailure,onViewChange:setView,description,release:ui('Esc 取消','Esc to cancel'),
       readonly:ui('位置受约束，点选查看','Constrained position · Select for details'),
       locked:ui('折叠镜 · 在属性中调整','Fold mirror · Edit in properties'),
       edgeOn:ui('切换到俯视后拖动','Use top view to drag')};
@@ -43,7 +47,8 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
   },[scene,selectedKey,theme,description]);
 
   const controls=[
-    ['fit',ui('恢复斜视全景','Reset camera')],
+    ['fit',ui('查看完整光路 · Home','Fit optical path · Home'),ui('全光路','Fit path')],
+    ['board',ui('查看整个实验台 · Shift + Home','Fit entire table · Shift + Home'),ui('全台面','Fit table')],
     ['top',ui('俯视','Top view')],
     ['side',ui('侧视','Side view')],
     ['in',ui('放大','Zoom in')],
@@ -60,7 +65,7 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
       const note=[scene.folded?ui('平面折叠','Folded'):ui('展开','Unfolded'),
         hidden?ui('已隐藏光束','Beams hidden'):!scene.beams.length?ui('无光束数据','No beam data'):
           guide?ui('T 辅助包络','T guide')+' ×'+Number(scene.magnification.toPrecision(3)):ui('仅等比层','True scale'),
-        previewNote,ui('支架示意','Illustrative mounts')].filter(Boolean).join(' · ');
+        previewNote,scene.separated&&ui('分行间距仅供示意','Row spacing is illustrative'),ui('支架示意','Illustrative mounts')].filter(Boolean).join(' · ');
       ctx.fillStyle=theme==='light'?'#48463d':'#cbcbc9';
       ctx.font=Math.max(12,Math.round(12*image.width/host.current.clientWidth))+'px system-ui';
       ctx.fillText('BeamWeft    '+note,14,image.height-12,image.width-28);
@@ -77,16 +82,21 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
   }
   return <div className="bw-table" data-light={theme==='light'}>
     <div className="bw-table-canvas" ref={host}/>
+    <CanvasActivity viewer={viewer} view={theme}/>
+    {!hidden&&<ProbeMeter scene={scene} viewer={viewer} view={theme} selectedKey={selectedKey}/>}
     <div className="bw-table-label" hidden ref={tooltip} aria-hidden="true"><span/><b/></div>
     <div className="bw-table-camera" role="group" aria-label={ui('实验台视角','Table camera')}>
-      {controls.map(([name,title])=><button key={name} type="button" title={title} aria-label={title}
+      {controls.map(([name,title,label])=><button key={name} type="button" title={title} aria-label={title}
+        className={label?'bw-table-fit':undefined}
         disabled={name==='photo'&&scene.stale}
-        onClick={()=>run(name)} aria-pressed={name==='beams'?!hidden:undefined}>
+        onClick={()=>run(name)} aria-pressed={name==='beams'?!hidden:['fit','board','top','side'].includes(name)?view===name:undefined}
+        data-current-view={view===name||undefined}>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d={icons[name]}/>
           {name==='beams'&&hidden&&<path d="M3 3l18 18"/>}
         </svg>
+        {label&&<span>{label}</span>}
       </button>)}
     </div>
     {previewNote?<div className="bw-table-help" role="status">{previewNote}</div>:scene.stale?<div className="bw-table-help" role="status">

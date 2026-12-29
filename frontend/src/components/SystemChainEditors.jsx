@@ -2,6 +2,7 @@ import React,{useId,useState} from 'react';
 import {useUiText,useErrorText} from '../LanguageContext';
 import {localId} from '../api/localId';
 import OpticalElementFields from './OpticalElementFields';
+import {opticCaption, opticReadings} from './opticPrescription';
 import SystemBeamFields from './SystemBeamFields';
 import {changeMainBeam} from './sourcePlacement';
 import {BeamSourceFields} from './BeamSourceFields';
@@ -94,15 +95,7 @@ export function ChainPlacementEditor({node,selection,catalog,disabled,preset,onP
     />}
     {model && <>
       <strong>{model.name}</strong>
-      <p className="field-note">{[
-        model.kind === 'lens' && 'f = '+model.focal_mm+' mm',
-        model.kind === 'mirror' && (model.radius_mm == null ? ui('平面','Flat') : 'R = '+model.radius_mm+' mm'),
-        model.kind === 'thick_lens' && 'R₁ / R₂ = '+(model.front_radius_mm ?? '∞')+' / '+(model.back_radius_mm ?? '∞')+' mm',
-        model.length_mm > 0 && model.length_mm+' mm',
-        model.n > 1 && 'n = '+model.n,
-        model.aoi_deg > 0 && model.aoi_deg+'°',
-        model.clear_aperture && 'Ø '+model.clear_aperture.width_mm+' mm',
-      ].filter(Boolean).join(' · ')}</p>
+      <p className="field-note">{opticReadings(model,ui).join(' · ')}</p>
       <p className="field-note">{ui('点击画布高亮光路，或选择下方位置。','Click the highlighted path or use the position below.')}</p>
       <div className="action-row">
         <button type="button" className="btn btn-secondary btn-compact" onClick={()=>onPreset(null)}>{ui('重选器件','Choose again')}</button>
@@ -231,9 +224,9 @@ export function ChainLayoutEditor({node,selection,onSelect,catalog,disabled,onCh
     <label>{ui('选择光学对象','Select optical object')}<select value={selectionValue} onChange={event=>{
       const [kind,path,uid]=JSON.parse(event.target.value);onSelect({node:node.uid,kind,path,uid});
     }}><option value={JSON.stringify(['source','primary','primary'])}>{deferPrimary?ui('上游光场接口','Upstream field interface'):ui('主光源 / 腔模','Main source / cavity mode')}</option>
-      {targets.map(e=><option key={e.uid} value={JSON.stringify(['element','primary',e.uid])}>{e.name}</option>)}
+      {targets.map(e=><option key={e.uid} value={JSON.stringify(['element','primary',e.uid])}>{opticCaption(e,ui)}</option>)}
       {(project.incident_paths||[]).map(p=><optgroup key={p.uid} label={p.name}><option value={JSON.stringify(['source',p.uid,p.uid])}>{conditionalPaths?.has(p.uid)?ui('横向场接口','Transverse field interface'):ui('支路光源','Branch source')} · {p.name}</option>
-        {p.elements.map(e=><option key={e.uid} value={JSON.stringify(['element',p.uid,e.uid])}>{e.name}</option>)}</optgroup>)}
+        {p.elements.map(e=><option key={e.uid} value={JSON.stringify(['element',p.uid,e.uid])}>{opticCaption(e,ui)}</option>)}</optgroup>)}
       {(project.observation_planes||[]).map(p=><option key={p.uid} value={JSON.stringify(['plane','primary',p.uid])}>{ui('观察面','Observation plane')} · {p.name}</option>)}</select></label>
     {selection?.kind==='element'&&element&&position&&<ChainPositionField key={JSON.stringify([node.uid,pathUid,element.uid])}
       position={position} onMove={onMove} disabled={disabled||position.disabled}/>}

@@ -1,0 +1,54 @@
+.agent-mcp {
+  margin-top: 1.25rem;
+  padding-top: .95rem;
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text);
+}
+.agent-mcp summary {
+  cursor: pointer;
+  font-size: .95rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.agent-mcp summary::marker { color: var(--ui-accent); }
+.agent-mcp-body {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: .55rem;
+  margin-top: .95rem;
+  font-size: .84rem;
+  line-height: 1.55;
+  color: var(--ui-muted);
+}
+.agent-mcp-actions {
+  display: flex;
+  gap: .6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.agent-mcp-actions .form-select { flex: 1 1 13rem; min-width: 0; width: auto; }
+.agent-mcp-actions button { flex: 0 1 auto; }
+.agent-mcp-preview {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.8rem;
+  resize: vertical;
+  border: 1px solid var(--ui-border);
+  border-radius: .45rem;
+  padding: .6rem .75rem;
+  background: var(--ui-inset);
+  color: var(--ui-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: .8rem/1.55 Consolas, ui-monospace, monospace;
+}
+@supports (field-sizing: content) {
+  .agent-mcp-preview { field-sizing: content; max-height: 17rem; }
+}
+.agent-mcp :is(summary,textarea):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.agent-mcp-body p { margin: 0; overflow-wrap: anywhere; }
+.agent-mcp-body code { color: var(--ui-text); }
+.agent-mcp-feedback { color: var(--ui-accent); }

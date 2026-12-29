@@ -120,6 +120,7 @@ class RegisteredSnapshot:
         self.unit_power_sources = set()
         self.interfaces = []
         self.issues = []
+        self.sampling_diagnostics = {}
 
     def record_issue(self, uid, exc, fallback=""):
         issue = {"uid": uid, "message": str(exc) or fallback}
@@ -175,6 +176,7 @@ class RegisteredSnapshot:
             start_face=start.face or "entrance",
             end_plane_uid=end.plane_uid, end_element_uid=None if end.plane_uid else end.element_uid,
             end_face=end.face or "exit", samples_per_segment=4, require_resolved=True,
+            sampling_diagnostics=self.sampling_diagnostics,
         )
         self.segments.append({"node_uid": node.uid, "path_uid": start.path_uid, "channel_uid": channel_uid,
                               "wavelength_nm": light.wavelength_nm, "time_ns": time_ns, "samples": samples,
@@ -323,14 +325,14 @@ class RegisteredSnapshot:
         self.saved_fields[uid] = result.model_dump(mode="json")
 
 
-def _snapshot(graph, order, records, cells, spacing, running):
+def _snapshot(graph, order, records, cells, spacing, running, checkpoints=None):
     state = RegisteredSnapshot(graph, records, cells, spacing)
     legacy = any(getattr(node,"field_binding",None) or getattr(node,"method",None) in (CRYSTAL_METHOD,RAMAN_METHOD)
                  and not node.section for node in graph.nodes)
     if any(getattr(n,"stage_type",None) for n in graph.nodes) or not legacy and (
         graph.physical_links or any(getattr(n,"section",None) and supports_spatial_snapshot(n) for n in graph.nodes)):
         from .stage_spatial import stage_snapshot
-        return stage_snapshot(state,order,running)
+        return stage_snapshot(state,order,running,checkpoints)
     conversion_uids = {node.uid for node in graph.nodes if supports_spatial_snapshot(node)}
     for uid in order:
         method = getattr(state.nodes[uid], "method", None)
@@ -376,7 +378,20 @@ def _sampling_retry(state):
     return None
 
 
-def run_spatial_snapshot(graph, order, records, running=lambda: True):
+def _intermediate_window(state, attempts):
+    """Bracket a coverage failure and an undersampled quadratic phase, without increasing the grid cap."""
+    if (len(state.issues) != 1 or state.issues[0].get("code") != FieldSamplingInputError.WINDOW
+            or not state.sampling_diagnostics.get("phase_alias_fraction")):
+        return None
+    upper = attempts[-1]["window_mm"]
+    lower = max((a["window_mm"] for a in attempts if a["window_mm"] < upper and len(a["issues"]) == 1
+                 and a["issues"][0].get("code") == FieldSamplingInputError.WINDOW
+                 and not a.get("phase_alias_fraction")), default=None)
+    # At fixed cell count, the geometric mean balances the relative change in field of view and pitch.
+    return math.sqrt(lower * upper) if lower else None
+
+
+def run_spatial_snapshot(graph, order, records, running=lambda: True, *, checkpoints=None):
     """Return proof-bearing measurements, plus separate packed receiver grids."""
     if not graph.physical_links and not any(supports_spatial_snapshot(node) for node in graph.nodes):
         return None, {}
@@ -384,15 +399,22 @@ def run_spatial_snapshot(graph, order, records, running=lambda: True):
     window = 3.2
     staged = any(getattr(n,"stage_type",None) for n in graph.nodes)
     counts = (128, 192, 256, 384, 512) if staged else (192, 256, 384, 512)
+    budget = len(counts) + 2  # Original sweep plus at most two extra evaluations.
     attempts = []
+    balanced = False
 
     def evaluate(cells):
-        result = _snapshot(graph, order, records, cells, window / cells, running)
-        attempts.append({"cells": cells, "window_mm": window, "issues": list(result.issues)})
+        options = {"checkpoints": checkpoints} if checkpoints is not None else {}
+        result = _snapshot(graph, order, records, cells, window / cells, running, **options)
+        if balanced and not result.issues and result.sampling_diagnostics.get("phase_alias_fraction"):
+            result.record_issue("sampling", FieldSamplingInputError(
+                FieldSamplingInputError.PROPAGATION, "调整视场后仍有受照区域的二次相位超出网格采样范围。"))
+        attempts.append({"cells": cells, "window_mm": window, "issues": list(result.issues),
+                         **result.sampling_diagnostics})
         return result
 
     state = evaluate(counts[1])
-    # Two recovery passes maximum. A new window always needs its own grid pair.
+    # Two initial recovery passes maximum. A new window always needs its own grid pair.
     while state.issues and len(attempts) < 3 and running():
         retry = _sampling_retry(state)
         if retry is None or any((a["window_mm"], a["cells"]) == retry for a in attempts):
@@ -402,16 +424,65 @@ def run_spatial_snapshot(graph, order, records, running=lambda: True):
     convergence = None
     if state.receivers and not state.issues and running():
         index = counts.index(state.cells)
-        coarse = evaluate(counts[index-1])
-        convergence = _compare_grids(state, coarse)
+        # A coarser pitch at this window cannot resolve the already aliased
+        # phase. Spend that attempt on verifying a finer pair if needed.
+        skip_coarse = (index < len(counts) - 1 and state.sampling_diagnostics.get("phase_alias_fraction")
+                       and any(a["window_mm"] < window and any(issue.get("code") == FieldSamplingInputError.WINDOW
+                               for issue in a["issues"]) for a in attempts))
+        if not skip_coarse:
+            convergence = _compare_grids(state, evaluate(counts[index-1]))
         for count in counts[index+1:]:
-            if convergence["passed"] or state.issues or not running():
+            # Agreement of two phase-aliased grids is not evidence of a
+            # resolved solution. Use the remaining finer grid when available.
+            still_aliased = skip_coarse and state.sampling_diagnostics.get("phase_alias_fraction")
+            if (convergence and convergence["passed"] and not still_aliased) or len(attempts) >= budget or not running():
                 break
+            if state.issues:
+                # Do not compare across windows or skip an invalid grid in a convergence pair.
+                middle = _intermediate_window(state, attempts)
+                if middle is not None and len(attempts) + 2 <= budget:
+                    window = middle
+                    balanced = True
+                    state = evaluate(state.cells)
+                    if state.issues or not state.receivers or not running():
+                        convergence = None
+                        break
+                elif (len(state.issues) != 1 or state.issues[0].get("code") not in
+                      (FieldSamplingInputError.SOURCE, FieldSamplingInputError.PROPAGATION)
+                      or count == counts[-1] or len(attempts) + 2 > budget):
+                    break
             refined = evaluate(count)
             convergence = _compare_grids(refined,state)
             state = refined
-        if not convergence["passed"]:
-            state.issues.append({"uid": "sampling", "message": "横向网格复算未通过，暂不能发布接收面光斑。"})
+        if (not balanced and convergence and not convergence["passed"]
+                and convergence["max_relative_change"] is not None and state.cells == counts[-1]
+                and not state.issues and not state.sampling_diagnostics.get("phase_alias_fraction")
+                and attempts[-2].get("phase_alias_fraction") and len(attempts) + 2 <= budget and running()):
+            # Only the finer grid resolved the lens phase. Trim the field of
+            # view at its known clean pitch, then refine that same new window.
+            # This tests truncation separately from discretization. Both tests
+            # must pass, with a proportionally tighter limit for the smaller step.
+            anchor = state
+            balanced = True
+            mid = (convergence["coarse_cells"] + anchor.cells) // 2
+            window = anchor.spacing * mid
+            coarse = evaluate(mid)
+            coverage = _compare_grids(anchor, coarse)
+            if coverage["passed"] and running():
+                state = evaluate(anchor.cells)
+                limit = convergence["relative_tolerance"] * (anchor.cells-mid) / (anchor.cells-convergence["coarse_cells"])
+                convergence = _compare_grids(state, coarse, tolerance=limit)
+                convergence["window_check"] = {**coverage, "reference_window_mm": anchor.spacing * anchor.cells}
+            else:
+                state, convergence = coarse, None
+        if skip_coarse and state.sampling_diagnostics.get("phase_alias_fraction") and convergence:
+            convergence["passed"] = False
+        stopped = (balanced or skip_coarse) and not running()
+        if stopped:
+            convergence = None
+        if not convergence or not convergence["passed"]:
+            message = "任务已停止，接收面尚未完成双网格复核。" if stopped else "横向网格复算未通过，暂不能发布接收面光斑。"
+            state.issues.append({"uid": "sampling", "message": message})
             state.segments, state.conversions, state.receivers, state.saved_fields = [], [], [], {}
     if not convergence or not convergence["passed"]:
         if state.receivers and not state.issues:
@@ -457,7 +528,7 @@ def run_spatial_snapshot(graph, order, records, running=lambda: True):
             "grid_convergence": convergence, "assumptions": assumptions}, state.saved_fields
 
 
-def _compare_grids(fine, coarse):
+def _compare_grids(fine, coarse, *, tolerance=.02):
     def named_results(state):
         return {(row["uid"], row["wavelength_nm"]):row["field"] for row in (*state.conversions, *state.receivers)}
 
@@ -476,5 +547,5 @@ def _compare_grids(fine, coarse):
                     continue
                 deltas.append(abs(value - before) / max(abs(value), abs(before), 1e-12))
     worst = max(deltas, default=None)
-    return {"passed": complete and worst is not None and worst <= .02, "max_relative_change": worst,
-            "relative_tolerance": .02, "fine_cells": fine.cells, "coarse_cells": coarse.cells}
+    return {"passed": complete and worst is not None and worst <= tolerance, "max_relative_change": worst,
+            "relative_tolerance": tolerance, "fine_cells": fine.cells, "coarse_cells": coarse.cells}

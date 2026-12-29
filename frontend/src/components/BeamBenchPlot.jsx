@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adjustableGap, assemblyAt, elementMarkerZ, moveAlongAxis, moveObservationPlane, objectRange, positionControl } from './benchGeometry';
 import IncidentRails from './IncidentRails';
+import {CanvasActivity} from './CanvasActivity';
 import IncidentTrainOverlay from './IncidentTrainOverlay';
 import AssemblySpan from './AssemblySpan';
 import ThinLensSymbol from './ThinLensSymbol';
@@ -416,7 +417,17 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
     const frame=requestAnimationFrame(()=>changeCamera(next));
     return ()=>cancelAnimationFrame(frame);
   },[plotTarget]);
-  return <><PlotNavigation view={view} bounds={bounds} fullView={fullView} focusZ={pinned?cursorZ:focusZ} selectionZ={focusZ} selectionName={focusName} onChange={changeCamera}
+  function followOptic(target){
+    const route=routes.find(r=>r.path.uid===target.path);
+    const row=(route?.rows||positions).find(r=>r.element.uid===target.uid);
+    const z=target.kind==='plane'?project.observation_planes?.find(p=>p.uid===target.uid)?.z_mm:
+      (route?.sourceZ||0)+(row?elementMarkerZ(route?.arm||project,row):0);
+    if(!Number.isFinite(z)||gesture.active.current)return;
+    const span=Math.min(view.end-view.start,(bounds.end-bounds.start)*.6);
+    changeCamera(fitInterval(z-span/2,span,bounds));
+  }
+  return <><CanvasActivity view={view} focus={followOptic}/>
+  <PlotNavigation view={view} bounds={bounds} fullView={fullView} focusZ={pinned?cursorZ:focusZ} selectionZ={focusZ} selectionName={focusName} onChange={changeCamera}
     transverseScale={scale} onTransverseScale={setTransverseScale} cavity={cavity} cavityFramed={Boolean(cavity && scale==='mode' && view.start===cavity.start && view.end===cavity.end)}
     onFrameCavity={frameCavity} selectedSpan={selectedSpan} scaleNote={scaleNote}/>
   <svg ref={svg} tabIndex={-1} className={'bench-svg'+(routes.length?' multipath':'')}
@@ -534,6 +545,7 @@ export default function BeamBenchPlot({ project, positions, activeIndex, onSelec
       const title = [row.element.name+' · '+axialLabel(row,ui),
         hasPupil && projectedPupilTitle(row.element.clear_aperture,projection)].filter(Boolean).join(' · ');
       return <g key={row.element.uid || row.index} className={'bench-handle' + (selected ? ' selected' : '') + (movable ? ' movable' : '')}
+        data-element-uid={row.element.uid}
         {...svgButton(el=>{onSelect(row.index);onInspect(el);},true)}
         aria-label={ui('选择 ','Select ') + row.element.name + '（' + (row.index + 1) + '）'} aria-pressed={selected}
         onFocus={() => onSelect(row.index)}

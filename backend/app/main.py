@@ -16,7 +16,8 @@ from .version import APP_NAME, APP_VERSION
 from .api import research_workspace, workbench
 from .api import inventory_label
 from . import license_api
-from .api import desktop_documents
+from .api import desktop_documents, mcp_workbench
+from . import mcp_local
 from . import models  # noqa: F401 - register SQLAlchemy models
 from .attachment_evidence import OriginalRemoved
 
@@ -42,6 +43,7 @@ os.makedirs(settings.upload_dir, exist_ok=True)
 
 app = FastAPI(
     title=f"{APP_NAME} API",
+    lifespan=mcp_local.lifespan,
     description="Optical system modeling, laser simulations, laboratory measurements and project-based Agent tools.",
     version=APP_VERSION,
 )
@@ -74,6 +76,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.middleware("http")(mcp_local.guard)
 
 
 # NOTE: upload_dir is deliberately NOT mounted as a static route. Attachments
@@ -85,6 +88,7 @@ app.add_middleware(
 app.include_router(license_api.router, prefix="/api/license", tags=["license"])
 app.include_router(cases.router, prefix="/api/cases", tags=["cases"])
 app.include_router(desktop_documents.router, prefix="/api/desktop", tags=["desktop"])
+app.include_router(mcp_workbench.router, prefix="/api", include_in_schema=False)
 app.include_router(case_modules.router, prefix="/api/cases", tags=["case-modules"])
 app.include_router(attachments.router, prefix="/api", tags=["attachments"])
 app.include_router(generation.router, prefix="/api/cases", tags=["generation"])

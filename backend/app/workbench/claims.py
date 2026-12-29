@@ -14,6 +14,12 @@ _CHANNEL = re.compile(r"(?:\bchannel\b|通道)\s*#?\s*([\w-]+(?:\.[\w-]+)*)", re
 _LOCATION = re.compile(r"(?:\b(?:detector|sensor|receiver)\b|探测器|接收器)\s*#?\s*([\wΩ-]+)", re.ASCII | re.I)
 _AFTER = re.compile(r"\s*(?:at|on|from|through|to|在|来自|经|由)\s*", re.I)
 _WAIST = re.compile(r"\bwaist\b[^,，]{0,32}\bradius\b|束腰[^,，]{0,18}半径", re.I)
+_SPOT = re.compile(r"(?:光斑|D4σ|\bspot\b)\s*(?:半径|直径|radius|diameter)", re.I)
+# Consume only a complete trailing noun phrase. "1 mm, waist radius is 2 mm"
+# must still check the second value, even when the first one is supported.
+_TRAILING_WAIST = re.compile(
+    r"\s*(?:(?:入射|输入|出射|输出)?(?:高斯)?束腰半径|"
+    r"(?:(?:input|incident|output)\s+)?(?:Gaussian\s+)?waist\s+radius)(?=\s*(?:[,，、]|\.$|$))", re.I)
 _POWER = re.compile(r"\bpower\b|功率|\bP_out\b", re.I)
 _ENERGY = re.compile(r"\benergy\b|能量|光能", re.I)
 _PEAK = re.compile(r"\bpeak\b|峰值|峰功率", re.I)
@@ -71,7 +77,9 @@ def _reported_quantities(output, parent="", context=Context()):
         metrics = output["metrics"] if output.get("reused_from") else chain_metrics(output)
         for metric in metrics.values():
             path = metric["path"]
-            if metric["unit"] == "J":
+            if metric["unit"] == "mm" and metric["quantity"] == "optics.second-moment-radius":
+                kind = "spot_radius"
+            elif metric["unit"] == "J":
                 kind = "J"
             elif metric["unit"] == "W" and "snapshot" in metric["quantity"].lower():
                 kind = "snapshot"
@@ -153,6 +161,8 @@ def _supported(match, label, tail, values, wavelength, calculated):
             kinds = {"W", "peak", "average"}
     elif _WAIST.search(label):
         kinds = {"mm"}
+    elif _SPOT.search(label) and any(kind == "spot_radius" for kind, _, _ in values):
+        kinds = {"spot_radius"}
     else:
         return True
     after = _AFTER.match(tail)
@@ -173,6 +183,8 @@ def _supported(match, label, tail, values, wavelength, calculated):
         if wavelength and (ctx.channel or ctx.wavelength_nm is not None):
             if ctx.wavelength_nm is None or not _matches_quantity(*wavelength, ctx.wavelength_nm * 1e-6):
                 continue
+        if kind == "spot_radius" and re.search(r"直径|diameter", label, re.I):
+            value *= 2
         if _matches_quantity(text, unit, value):
             return True
     return False
@@ -198,10 +210,15 @@ def _unsupported_quantity(statement, values, *, calculated=False):
         wavelength = None
         for match in _QUANTITY.finditer(clause):
             label = clause[previous:match.start()]
-            if match[2] in {"nm", "µm", "μm", "um"} and not _WAIST.search(label):
+            suffix = None
+            if match[2] in {"mm", "nm", "µm", "μm", "um"}:
+                suffix = _TRAILING_WAIST.match(clause, match.end())
+                if suffix:
+                    label += suffix[0]
+            if match[2] in {"nm", "µm", "μm", "um"} and not (_WAIST.search(label) or _SPOT.search(label)):
                 wavelength = match.groups()
                 continue
-            if not _supported(match, label, clause[match.end():], values, wavelength, calculated):
+            previous = suffix.end() if suffix else match.end()
+            if not _supported(match, label, clause[previous:], values, wavelength, calculated):
                 return True
-            previous = match.end()
     return False

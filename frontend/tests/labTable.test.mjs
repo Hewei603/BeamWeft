@@ -167,9 +167,14 @@ test('extending the last arm or sliding beside a lens keeps the table origin and
   }
   assert.equal(close.items[3].x,first.items[3].x);
   assert.equal(long.items[3].x-first.items[3].x,27*first.scale);
-  assert.ok(long.board.width>first.board.width);
-  assert.equal((long.board.width-first.board.width)%24,0);
-  assert.ok(first.board.depth>=2*120);
+  assert.deepEqual(long.board,first.board);
+  const extended=spatialLayout(path(50+first.board.width/first.scale,51),long);
+  assert.equal(extended.frame,first.frame);
+  assert.deepEqual(extended.items[0].pose,first.items[0].pose);
+  assert.ok(extended.board.width>first.board.width);
+  assert.equal((extended.board.width-first.board.width)%24,0);
+  assert.ok(extended.board.width/2>extended.items[3].x);
+  assert.ok(first.board.depth>=20*240);
 });
 
 const foldedPath=[

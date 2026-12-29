@@ -1,9 +1,13 @@
 """Homepage model configuration; credentials are write-only through this API."""
+from importlib.util import find_spec
 import json
+import os
+from pathlib import Path
+import sys
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationInfo, field_validator
 
 from ..agent_settings import (
@@ -13,6 +17,8 @@ from ..agent_settings import (
 from ..auth.security import Principal, get_current_principal
 from ..config import get_settings
 from ..providers import provider_status
+from ..storage_paths import library_data_root
+from .desktop_documents import local_browser_origin
 
 router = APIRouter()
 
@@ -40,12 +46,10 @@ def _probe_api_provider(payload):
 class AgentSettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["mock", "codex_exec", "openai", "anthropic", "deepseek", "qwen", "zhipu", "moonshot"]
+    provider: Literal["mock", "openai", "anthropic", "deepseek", "qwen", "zhipu", "moonshot"]
     model: str = Field(default="", max_length=200)
     api_key: SecretStr | None = None  # omitted/blank means preserve the current key
     base_url: str | None = Field(default=None, max_length=2048)
-    executable_path: str | None = Field(default=None, max_length=2048)
-    timeout_seconds: int | None = Field(default=None, ge=30, le=1800, strict=True)
     reasoning_effort: str | None = None
 
     @field_validator("reasoning_effort")
@@ -54,13 +58,6 @@ class AgentSettingsUpdate(BaseModel):
         if value is not None and value not in REASONING_EFFORTS.get(info.data.get("provider"), ()):
             raise ValueError("所选接口不支持这个推理档位，请重新选择。")
         return value
-
-    @field_validator("executable_path")
-    @classmethod
-    def clean_executable_path(cls, value):
-        if value is not None and any(char in value for char in "\r\n\0"):
-            raise ValueError("Codex 路径不能包含换行或空字符")
-        return value.strip() if value is not None else None
 
     @field_validator("model")
     @classmethod
@@ -93,8 +90,6 @@ def _check_access(principal: Principal):
 
 
 def _snapshot():
-    from ..providers.codex_exec import codex_status
-
     settings = get_settings()
     providers = []
     for name, label in PROVIDERS.items():
@@ -112,10 +107,7 @@ def _snapshot():
                 "reasoning_effort": getattr(settings, f"{name}_reasoning_effort")}
                if name in REASONING_EFFORTS else {}),
         })
-    return {"provider": settings.ai_provider.lower(), "providers": providers, "status": provider_status(),
-            "codex_exec": {**codex_status(), "configured_path": settings.codex_exec_path,
-                           "timeout_seconds": settings.codex_exec_timeout_seconds,
-                           "reasoning_effort": settings.codex_exec_reasoning_effort}}
+    return {"provider": settings.ai_provider.lower(), "providers": providers, "status": provider_status()}
 
 
 @router.get("/agent")
@@ -124,23 +116,62 @@ def get_agent_settings(principal: Principal = Depends(get_current_principal)):
     return _snapshot()
 
 
+def _mcp_launcher(root):
+    """Return only non-secret stdio launch settings. Never start or register a host here."""
+    script = root / "backend/scripts/beamweft_mcp.py"
+    if not script.is_file() or find_spec("mcp") is None:
+        return {"enabled": False, "reason": "missing"}
+    installed = root.parent.name == "versions"
+    if installed:
+        home = root.parent.parent
+        command = home / "BeamWeft-MCP.exe"
+        try:
+            active = (home / "mcp-version.txt").read_text(encoding="utf-8-sig").strip()
+        except (OSError, UnicodeError):
+            active = None
+        if not command.is_file() or active != root.name or not (root / "runtime/python.exe").is_file():
+            return {"enabled": False, "reason": "missing"}
+        args = []
+    else:
+        # Keep the virtual environment's interpreter path, including symlinks.
+        command = Path(sys.executable)
+        if not command.is_file():
+            return {"enabled": False, "reason": "missing"}
+        args = [str(script)]
+    env = {}
+    data = library_data_root()
+    if installed:
+        default = Path(os.environ.get("LOCALAPPDATA", "")) / "BeamWeft/Library"
+        if data != default.resolve():
+            env["BEAMWEFT_DATA_DIR"] = str(data)
+    elif os.environ.get("BEAMWEFT_DATA_DIR") or os.environ.get("LASERCLAW_DATA_DIR"):
+        env["BEAMWEFT_DATA_DIR"] = str(data)
+    if custom := os.environ.get("BEAMWEFT_MCP_DIR"):
+        env["BEAMWEFT_MCP_DIR"] = str(Path(custom).resolve())
+    return {"enabled": True, "installed": installed, "windows": os.name == "nt",
+            "command": str(command), "args": args, "env": env}
+
+
+@router.get("/mcp", include_in_schema=False)
+def get_mcp_settings(request: Request, response: Response, principal: Principal = Depends(get_current_principal)):
+    response.headers["Cache-Control"] = "no-store"
+    state = request.app.state
+    if (not getattr(state, "mcp_token", None) or getattr(state, "mcp_server", None) is not None
+            or get_settings().require_auth or not request.client or request.client.host != "127.0.0.1"
+            or request.url.hostname not in {"127.0.0.1", "localhost"} or request.url.port != state.mcp_port
+            or "x-forwarded-for" in request.headers
+            or ("origin" in request.headers and not local_browser_origin(request))):
+        return {"enabled": False, "reason": "disabled"}
+    return _mcp_launcher(Path(__file__).resolve().parents[3])
+
+
 @router.put("/agent")
 def save_agent_settings(payload: AgentSettingsUpdate, principal: Principal = Depends(get_current_principal)):
     _check_access(principal)
     with SETTINGS_LOCK:
         settings = get_settings()
         overrides = read_overrides(settings)
-        if payload.provider == "codex_exec":
-            if not payload.model:
-                raise HTTPException(422, "请填写 Codex 模型 ID")
-            if payload.api_key and payload.api_key.get_secret_value().strip():
-                raise HTTPException(422, "Codex 订阅模式不接收 API Key，请使用 CLI 的 ChatGPT 登录。")
-            overrides["codex_exec_model"] = payload.model
-            if payload.executable_path is not None:
-                overrides["codex_exec_path"] = payload.executable_path
-            if payload.timeout_seconds is not None:
-                overrides["codex_exec_timeout_seconds"] = payload.timeout_seconds
-        elif payload.provider != "mock":
+        if payload.provider != "mock":
             if not payload.model:
                 raise HTTPException(422, "请填写模型 ID")
             key = payload.api_key.get_secret_value().strip() if payload.api_key else ""
@@ -164,40 +195,11 @@ def save_agent_settings(payload: AgentSettingsUpdate, principal: Principal = Dep
         return _snapshot()
 
 
-@router.get("/agent/codex/status")
-def get_codex_status(executable_path: str | None = None, principal: Principal = Depends(get_current_principal)):
-    _check_access(principal)
-    from ..providers.codex_exec import codex_status
-
-    return codex_status(refresh=True, path=executable_path)
-
-
-@router.post("/agent/codex/test")
-async def test_codex_connection(payload: AgentSettingsUpdate, principal: Principal = Depends(get_current_principal)):
-    _check_access(principal)
-    if payload.provider != "codex_exec":
-        raise HTTPException(422, "此测试仅用于 Codex exec。")
-    from ..providers.codex_exec import CodexExecProvider
-
-    try:
-        provider = CodexExecProvider(model=payload.model, path=payload.executable_path,
-                                     timeout=payload.timeout_seconds, reasoning_effort=payload.reasoning_effort)
-        result = await provider._request_json(
-            '连接测试。只返回 {"ok":true,"message":"Codex exec 连接成功"}，不使用工具。', {},
-        )
-        if result.get("ok") is not True:
-            raise RuntimeError("Codex 未返回预期测试结果。")
-    except (OSError, RuntimeError) as exc:
-        raise HTTPException(502, str(exc)) from None
-    return {"ok": True, "message": "Codex exec 连接成功，已完成真实模型调用。", "model": provider.model,
-            "auth_method": "chatgpt", "usage": result["_usage"]}
-
-
 @router.post("/agent/test")
 async def test_api_connection(payload: AgentSettingsUpdate, principal: Principal = Depends(get_current_principal)):
     _check_access(principal)
-    if payload.provider in {"mock", "codex_exec"}:
-        raise HTTPException(422, "请选择 API 服务商；Codex 使用其专用连接测试。")
+    if payload.provider == "mock":
+        raise HTTPException(422, "请选择 API 服务商再测试连接。")
     from ..workbench.handoff import exception_cause
     try:
         provider = _probe_api_provider(payload)
@@ -206,7 +208,8 @@ async def test_api_connection(payload: AgentSettingsUpdate, principal: Principal
             [{"name":"connection_ok", "description":"Confirm the test connection. No side effects.",
               "parameters":{"type":"object", "properties":{"ok":{"type":"boolean"}}, "required":["ok"], "additionalProperties":False}}])
         calls = result.get("calls") or []
-        if not any(c.get("name") == "connection_ok" and json.loads(c.get("arguments", "{}")) == {"ok":True} for c in calls):
+        if (len(calls) != 1 or calls[0].get("name") != "connection_ok"
+                or json.loads(calls[0].get("arguments", "{}")) != {"ok": True}):
             raise ValueError("tool protocol")
     except HTTPException:
         raise

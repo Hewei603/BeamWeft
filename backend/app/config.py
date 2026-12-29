@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings
 from pathlib import Path
 
 from pydantic import ConfigDict, Field, field_validator
-from .agent_settings import OpenAIReasoningEffort
+from .agent_settings import RETIRED_PROVIDER, OpenAIReasoningEffort
 from .storage_paths import database_path
 
 # Look for .env next to the repo root as well as the current working directory,
@@ -73,18 +73,13 @@ class Settings(BaseSettings):
     max_upload_size: int = 52428800  # 50MB
 
     # AI provider settings
-    ai_provider: str = "mock"  # mock, codex_exec, or an API provider
+    ai_provider: str = "mock"  # offline demo or an API provider
     # Defaults to the persistent upload volume; can be overridden for tests.
     agent_settings_file: Optional[str] = None
     openai_api_key: Optional[str] = None
     openai_model: str = "gpt-4o-mini"
     openai_base_url: Optional[str] = None
     openai_reasoning_effort: OpenAIReasoningEffort = "auto"
-    # Codex CLI owns ChatGPT sign-in; BeamWeft never reads its tokens.
-    codex_exec_model: str = "gpt-6.1-sol"
-    codex_exec_path: str = ""
-    codex_exec_timeout_seconds: int = 300
-    codex_exec_reasoning_effort: str = "medium"
     # Mainland-China OpenAI-compatible providers (reuse the OpenAI client with
     # each vendor's endpoint; set the matching *_API_KEY to enable).
     deepseek_api_key: Optional[str] = None
@@ -184,4 +179,9 @@ def get_settings() -> Settings:
     from .agent_settings import read_overrides
 
     settings = Settings()
-    return settings.model_copy(update=read_overrides(settings))
+    settings = settings.model_copy(update=read_overrides(settings))
+    if settings.ai_provider.lower() == RETIRED_PROVIDER:
+        # Apply only after resolving file/environment precedence. An empty
+        # selection blocks all requests until the user explicitly chooses an API.
+        settings.ai_provider = ""
+    return settings

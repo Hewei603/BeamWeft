@@ -3,7 +3,6 @@ from types import SimpleNamespace
 import pytest
 
 from app.providers.base import ModelTurnError
-from app.providers.codex_exec import _failure
 from app.workbench import service
 from app.workbench.handoff import CANCELLED, LIMIT, UNKNOWN_OWNER, exception_cause
 
@@ -88,10 +87,11 @@ def test_pending_without_saved_output_never_claims_completion(cause, state):
         assert [action["kind"] for action in result["failure_handoff"]["next_steps"]] == ["check_owner"]
 
 
-def test_cli_contradictory_events_are_evidence_not_a_diagnosis_of_local_network():
-    exc = _failure("stream disconnected / private fixture text",0,completed=True,reported_error=True)
-    cause = exception_cause(exc)
-    assert cause.category == "connection" and "退出码 0" in cause.basis
-    assert "错误和完成事件" in cause.basis and "不足以确定" in cause.basis
-    assert "private fixture" not in str(exc)
+def test_api_interruption_does_not_disclose_private_text_or_guess_the_network_cause():
+    class APIConnectionError(RuntimeError):
+        pass
+
+    cause = exception_cause(APIConnectionError("private fixture text"))
+    assert cause.category == "connection" and "无法定位" in cause.basis
+    assert "private fixture" not in str(cause)
     assert exception_cause(ModelTurnError("模型拒绝了本轮请求。",refused=True)).category == "model_refusal"

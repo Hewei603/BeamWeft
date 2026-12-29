@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, field_serializer
 
 
 class ExperimentCaseBase(BaseModel):
@@ -324,6 +324,13 @@ class AgentToolCallResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("input_json")
+    def public_input(self, value):
+        if self.tool_name in {"workbench_request", "design_request", "mcp_request"}:
+            return {key: item for key, item in value.items()
+                    if key not in {"execution_owner", "principal", "fingerprint", "request_id"}}
+        return value
 
 
 class AgentTaskResponse(BaseModel):

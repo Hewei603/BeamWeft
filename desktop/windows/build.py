@@ -103,11 +103,11 @@ def main():
         stage.mkdir()
         stage_runtime(stage/"runtime")
         for source in runtime_sources():
-            if source.suffix==".bat": continue
+            if source.suffix == ".bat":
+                continue
             target=stage/source.relative_to(REPO)
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(source,target)
-        shutil.copy2(REPO/"backend/scripts/native_library.py",stage/"backend/scripts")
         if args.public_key:
             subprocess.run([sys.executable,str(REPO/"backend/scripts/license_issuer.py"),"stage","--public-key",str(args.public_key.resolve()),
                             "--output",str(stage/"backend/app/license_edition.py")],check=True)
@@ -119,11 +119,14 @@ def main():
             build_interface(Path(ui),stage/"frontend/dist")
         shutil.copy2(HERE/"assets/splash.jpg",stage/"splash.jpg")
         icon=Path(tmp)/"beamweft.ico"
-        with Image.open(REPO/"frontend/public/beamweft.png") as image: image.convert("RGBA").save(icon,sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
+        with Image.open(REPO/"frontend/public/beamweft.png") as image:
+            image.convert("RGBA").save(icon,sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
         with ZipFile(args.webview_sdk) as package:
             members=["lib/net462/Microsoft.Web.WebView2.Core.dll","lib/net462/Microsoft.Web.WebView2.WinForms.dll","runtimes/win-x64/native/WebView2Loader.dll"]
             for item in members:
-                target=stage/(item if item.startswith("runtimes/") else Path(item).name);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(package.read(item))
+                target = stage / (item if item.startswith("runtimes/") else Path(item).name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(package.read(item))
             for member in package.namelist():
                 if Path(member).name.lower() in {"license.txt","license.md","license"}:
                     (stage/"WebView2-SDK-LICENSE.txt").write_bytes(package.read(member))
@@ -138,6 +141,11 @@ def main():
             if args.sign:
                 subprocess.run([str(args.sign),"sign","/a","/fd","SHA256","/tr","http://timestamp.digicert.com","/td","SHA256",str(file)],check=True)
         sign(exe)
+        mcp_launcher = stage / "BeamWeft-MCP.exe"
+        subprocess.run([str(csc), "/nologo", "/platform:x64", "/target:exe", "/optimize+", "/utf8output",
+                        "/codepage:65001", "/win32icon:" + str(icon), "/out:" + str(mcp_launcher),
+                        str(HERE / "BeamWeftMcp.cs")], check=True)
+        sign(mcp_launcher)
         files=sorted(f for f in stage.rglob("*") if f.is_file())
         content_hash = hashlib.sha256()
         for f in files:
@@ -153,4 +161,5 @@ def main():
         print(output,build,flush=True)
 
 
-if __name__=="__main__": main()
+if __name__ == "__main__":
+    main()

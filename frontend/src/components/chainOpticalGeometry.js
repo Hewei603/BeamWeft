@@ -3,6 +3,7 @@ import {profileSegments} from './opticalProfile.js';
 import {differentAtSameZ} from './plotViewport.js';
 import {chainOpticalInputRoles} from './chainOpticalInputs.js';
 import {conversionPorts} from './chainConversion.js';
+import {absolutePowerAvailable} from './beamProbe.js';
 
 // All longitudinal coordinates are unfolded millimetres. A lane is only a
 // drawing row: neither a transverse position nor a propagation distance.
@@ -119,7 +120,8 @@ function solvedTracesFor(spatial, sectionUid, offset) {
       return groups.length ? [{path_uid:segment.path_uid, name:segment.channel_uid, axis,
         wavelength_nm:segment.wavelength_nm, segments:groups, field_basis:'solved-field',
         solution_basis:segment.basis, width_basis:segment.basis==='hot-cavity-mode'?'gaussian':'second_moment',
-        time_ns:segment.time_ns}] : [];
+        time_ns:segment.time_ns,relativePower:!absolutePowerAvailable(spatial),
+        measurements:axis==='tangential'?samples:undefined}] : [];
     }));
 }
 
@@ -250,7 +252,11 @@ export function chainOpticalGeometry(graph, analysesByNode={}, spatial=null) {
     const cavityModes=preview.filter(trace=>trace.field_basis==='cavity-mode');
     const traces=[...preview.filter(trace=>!hasHotMode||trace.field_basis!=='cavity-mode'),...solved];
     const unsolved=deferredFields.filter(field=>!solved.some(trace=>trace.path_uid===field.pathUid));
-    const section={uid:node.uid,label:node.label,node,project,offset_mm:offset,component:component.uid,
+    const boundStations=new Set();
+    for(const edge of graph.edges||[])if(edge.from_node===node.uid&&edge.from_port?.startsWith('station-v3/')){
+      boundStations.add(edge.from_port.split('/')[1]);
+    }
+    const section={uid:node.uid,label:node.label,node,project,boundStations,offset_mm:offset,component:component.uid,
       registered:component.registered,placement_valid:component.consistent,
       coordinate_status:!component.consistent ? 'conflicting_registration' : component.registered ? 'registered' : 'local',
       positions,routes,planes,traces,cavityModes,deferredFields:unsolved,profiles:Object.fromEntries(axes.map(axis => [axis,traces.find(trace => trace.path_uid === 'primary' && trace.axis === axis)?.segments || []])),

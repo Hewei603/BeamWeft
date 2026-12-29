@@ -1,51 +1,82 @@
 import {chainOpticalDragControl,moveChainOptic} from './chainOpticalDrag.js';
+import {thermalDisplay} from './chainOpticalGeometry.js';
 
-// Use the same selection records as the optical inspector. A coordinate on
-// the table is local to this layout even when the 2D ruler is registered.
+// Use the same selection records as the optical inspector.
 export function labSection(scene,graph,selection) {
   const selected=graph.nodes.find(node=>node.uid===selection?.node);
   const uid=selected?.kind==='study'?selected.section:selected?.uid;
   return scene.sections.find(section=>section.uid===uid) || scene.sections[0];
 }
 
+// Only narrow the drawing. Keep the graph and registrations untouched so
+// dragging a focused element still respects its upstream reference plane.
+export function sectionView(scene,uid) {
+  if(!uid||scene.sections.length<2)return scene;
+  const section=scene.sections.find(item=>item.uid===uid);
+  if(!section)return scene;
+  return {...scene,sections:[section],focusUid:uid,
+    bounds:{...scene.bounds,x_min_mm:section.x0_mm,x_max_mm:section.x1_mm}};
+}
+
 export function labKey(uid,selection) {
   if(!selection||selection.node!==uid)return null;
   const path=selection.path||'primary';
   if(selection.kind==='plane')return 'probe:'+selection.uid;
+  if(selection.kind==='terminal')return 'tail:'+selection.uid;
   if(selection.kind==='source')return path==='primary'?'source':'arm:'+path+':source';
   if(selection.kind==='element')return (path==='primary'?'main:':'arm:'+path+':')+selection.uid;
   return null;
 }
 
+// Element and path IDs are only unique inside their own section.
+export const scopedKey=(uid,key)=>JSON.stringify(uid)+':'+key;
+
+export function systemLabKey(selection) {
+  const key=labKey(selection?.node,selection);
+  return key&&scopedKey(selection.node,key);
+}
+
+// With no section filter, use the same registered z as the full 2D view.
+// Single-section tables instead use the section's own origin.
 export function sectionTools(scene,section) {
   const targets=new Map(),controls=new Map();
-  function add(path,kind,uid) {
+  function add(node,path,kind,uid) {
     if(!uid)return;
-    const selection={node:section.uid,path,kind,uid};
-    const key=labKey(section.uid,selection);
+    const selection={node,path,kind,uid};
+    const key=section?labKey(node,selection):systemLabKey(selection);
     // Reject ambiguous IDs rather than routing an edit to another component.
     targets.set(key,targets.has(key)?null:selection);
   }
-  add('primary','source','primary');
-  for(const row of section.positions)add('primary','element',row.element.uid);
-  for(const plane of section.planes)add('primary','plane',plane.uid);
-  for(const route of section.routes) {
-    add(route.path.uid,'source',route.path.uid);
-    for(const row of route.rows)add(route.path.uid,'element',row.element.uid);
+  for(const {uid,positions,planes,routes} of section?[section]:scene.sections) {
+    add(uid,'primary','source','primary');
+    for(const row of positions)add(uid,'primary','element',row.element.uid);
+    add(uid,'primary','terminal',positions.at(-1)?.element.uid);
+    for(const plane of planes)add(uid,'primary','plane',plane.uid);
+    for(const route of routes) {
+      add(uid,route.path.uid,'source',route.path.uid);
+      for(const row of route.rows)add(uid,route.path.uid,'element',row.element.uid);
+    }
   }
   function control(key) {
     if(!controls.has(key))controls.set(key,chainOpticalDragControl(scene,targets.get(key)));
     return controls.get(key);
   }
   return {
-    target:key=>targets.get(key),
+    target(key){
+      const target=targets.get(key);
+      if(target?.kind!=='terminal')return target;
+      const grip=control(key);
+      return grip&&{...target,kind:grip.kind,uid:grip.uid};
+    },
     bounds(key) {
       const item=control(key);
-      return item?{min:item.min-item.offset,max:item.max-item.offset}:null;
+      if(!item)return null;
+      const offset=section?item.offset:0;
+      return {min:item.min-offset,max:item.max-offset};
     },
     move(graph,key,z,newGapUid) {
       const item=control(key);
-      return item&&Number.isFinite(z)?moveChainOptic(graph,item,z+item.offset,newGapUid):graph;
+      return item&&Number.isFinite(z)?moveChainOptic(graph,item,z+(section?item.offset:0),newGapUid):graph;
     },
   };
 }
@@ -54,6 +85,11 @@ function localAxes(traces,offset) {
   const axes={};
   for(const trace of traces) {
     const plane=axes[trace.axis]??={profile:[],profile_breaks:[],width_basis:trace.width_basis,solution_basis:trace.solution_basis};
+    if(trace.measurements?.length){
+      (plane.measurements??=[]).push(...trace.measurements);
+      plane.time_ns=trace.time_ns;
+      plane.relativePower=trace.relativePower;
+    }
     for(const segment of trace.segments) {
       if(plane.profile.length)plane.profile_breaks.push(plane.profile.length);
       for(const [z,r] of segment)plane.profile.push([z-offset,r]);
@@ -66,28 +102,52 @@ function localAxes(traces,offset) {
 // use a section's nominal Gaussian in place of its missing upstream samples.
 // Preserve each solved segment's boundaries and do not superpose distinct
 // channels or pulse times into a single solid envelope.
-export function sectionProfiles(section,analysis) {
-  const suppressSource=new Set(),omitted=new Set(),sampled=new Set();
+export function sectionProfiles(section,analysis,allWavelengths=false) {
+  const suppressSource=new Set(),omitted=new Set(),sampled=new Set(),additional=[];
   function profile(path,wavelength,local) {
     const upstream=section.deferredFields.some(field=>field.pathUid===path);
     const solved=section.traces.filter(trace=>trace.path_uid===path&&trace.field_basis==='solved-field');
     if(!upstream&&!solved.length)return local;
     suppressSource.add(path);
-    const matching=solved.filter(t=>Number.isFinite(wavelength)&&wavelength>0&&Number.isFinite(t.wavelength_nm)&&
-      Math.abs(t.wavelength_nm-wavelength)<=1e-8*wavelength);
-    const channels=new Set(matching.map(t=>JSON.stringify([t.name,t.time_ns,t.solution_basis])));
-    if(matching.length!==solved.length||channels.size>1)omitted.add(path);
-    if(channels.size!==1)return {};
-    sampled.add(path);
-    return localAxes(matching,section.offset_mm);
+    const groups=new Map();
+    for(const t of solved){
+      const nm=t.wavelength_nm;
+      if(!Number.isFinite(nm)||nm<=0){omitted.add(path);continue;}
+      const main=Number.isFinite(wavelength)&&wavelength>0&&Math.abs(nm-wavelength)<=1e-8*wavelength;
+      const key=main?wavelength:nm;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(t);
+    }
+    // The overview may draw distinct converted wavelengths independently
+    // at a common time. A cavity still displays only its own mode.
+    const multi=allWavelengths&&(path!=='primary'||section.project.system.mode==='single_pass')&&
+      new Set(solved.map(t=>t.time_ns)).size===1;
+    let axes={};
+    for(const [nm,traces] of groups){
+      const channels=new Set(traces.map(t=>JSON.stringify([t.name,t.time_ns,t.solution_basis])));
+      if(channels.size!==1||(!multi&&nm!==wavelength)){omitted.add(path);continue;}
+      sampled.add(path);
+      const fields=localAxes(traces,section.offset_mm);
+      if(nm===wavelength)axes=fields;
+      else additional.push({pathUid:path,wavelength:nm,axes:fields,label:traces[0].name});
+    }
+    return axes;
   }
   const planes=profile('primary',section.project.system.wavelength_nm,analysis?.planes);
   const paths=section.routes.map(({path})=>{
     const input=analysis?.sections?.paths?.find(item=>item.uid===path.uid);
     return {uid:path.uid,axes:profile(path.uid,path.wavelength_nm,input?.axes)};
   });
-  return {suppressSource,omitted,sampled,analysis:suppressSource.size?
+  return {suppressSource,omitted,sampled,additional,analysis:suppressSource.size?
     {...analysis,planes,sections:{...analysis?.sections,paths}}:analysis};
+}
+
+export function labProfiles(graph,section,analysis,run,updating,localReady,allWavelengths=false) {
+  const mode=thermalDisplay(graph,section,run,updating,localReady);
+  // Replacing a cavity mode must not change the field of its incoming pump.
+  const local=mode?{...section,traces:section.traces.filter(t=>t.path_uid!=='primary'||t.field_basis!=='solved-field')}:section;
+  const profiles=sectionProfiles(local,mode==='no-field'?{...analysis,planes:{}}:analysis,allWavelengths);
+  return {section,mode,...profiles};
 }
 
 // Only the frozen consumer receipt proves that a specific port was bound.

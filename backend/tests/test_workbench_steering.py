@@ -6,7 +6,6 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 from app.run_ownership import RunLease
-from app.providers.codex_exec import CodexExecProvider
 from app.providers.tool_calling import anthropic_turn, compatible_turn, openai_turn
 from app.workbench import run_progress, service
 from app.workbench.design_harness import DesignSession
@@ -188,16 +187,12 @@ def test_new_request_expires_prior_review_but_preserves_solver_evidence():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("transport", ["codex", "responses", "anthropic", "compatible"])
+@pytest.mark.parametrize("transport", ["responses", "anthropic", "compatible"])
 async def test_adapter_keeps_update_after_tool_result(transport):
     captured = []
     messages = [{"role": "user", "content": "original"}, {"role": "assistant", "items": []},
                 {"role": "tool", "call_id": "t", "content": "solver_receipt"},
                 {"role": "user", "content": json.dumps({"user_updates": ["changed_goal"]})}]
-
-    async def complete(prompt, **kwargs):
-        captured.append(prompt)
-        return {"calls": [{"name": "finish", "arguments": "{}"}], "_usage": {}}
 
     def create(**kwargs):
         captured.append(json.dumps(kwargs.get("input") or kwargs.get("messages")))
@@ -208,8 +203,8 @@ async def test_adapter_keeps_update_after_tool_result(transport):
 
     endpoint = SimpleNamespace(create=create)
     api = SimpleNamespace(responses=endpoint, messages=endpoint, chat=SimpleNamespace(completions=endpoint))
-    provider = SimpleNamespace(client=api, model="test", _complete=complete)
-    adapter = {"codex": CodexExecProvider.agent_turn, "responses": openai_turn,
+    provider = SimpleNamespace(client=api, model="test")
+    adapter = {"responses": openai_turn,
                "anthropic": anthropic_turn, "compatible": compatible_turn}[transport]
     await adapter(provider, "system", messages, [{"name": "finish", "description": "finish", "parameters": {}}])
     assert captured[0].index("solver_receipt") < captured[0].index("changed_goal")

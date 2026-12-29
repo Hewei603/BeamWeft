@@ -1,0 +1,51 @@
+name: Windows installation
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to verify
+        required: true
+        type: string
+      sha256:
+        description: Expected SHA-256 of the Windows installer
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  installed-mcp:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the test client
+        run: python -m pip install -r backend/requirements-desktop.txt pytest pytest-asyncio
+      - name: Download and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          if ($env:TAG -notmatch '^beamweft-v[0-9][0-9a-z.+-]*$') { throw 'Invalid release tag' }
+          gh release download $env:TAG -p BeamWeft-Setup-x64.exe
+          if ((Get-FileHash -LiteralPath BeamWeft-Setup-x64.exe).Hash -ne $env:EXPECTED) { throw 'Unexpected SHA-256' }
+      - name: Install and exercise both MCP workspaces
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'BeamWeft acceptance'
+          $setup = Start-Process -FilePath ./BeamWeft-Setup-x64.exe -ArgumentList "/S /ISOLATED /D=$dest" -WindowStyle Hidden -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$dest/.isolated")) { throw 'Isolated install failed' }
+          try {
+            $env:BEAMWEFT_TEST_INSTALL = $dest
+            & "$dest/BeamWeft-MCP.exe" --config
+            if ($LASTEXITCODE) { throw 'Host configuration failed' }
+            & "$dest/BeamWeft-MCP.exe" --offline example --output "$dest/test files"
+            if ($LASTEXITCODE) { throw 'Batch example failed' }
+            Set-Location backend
+            python -m pytest tests/test_mcp_stdio.py -q -rs
+            if ($LASTEXITCODE) { throw 'Installed MCP verification failed' }
+          } finally {
+            Start-Process -FilePath "$dest/Uninstall.exe" -ArgumentList /S -WindowStyle Hidden -Wait
+          }

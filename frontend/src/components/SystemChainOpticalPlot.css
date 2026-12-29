@@ -12,7 +12,7 @@
 .chain-optical-toolbar label select{padding:.1rem .3rem;min-width:58px;color:#d9eee7;background:#16282e;border:1px solid #ffffff22;border-radius:4px}
 .chain-optical-fullscreen{margin-inline-start:auto}
 .chain-optical-mode-toggle input{accent-color:#dce5ec}
-.chain-optical-plot svg{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y;user-select:none;cursor:grab}
+.chain-optical-frame>svg{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y;user-select:none;cursor:grab}
 .chain-optical-plot svg:active{cursor:grabbing}.chain-optical-plot svg text{fill:#d6e5e7;font:12px system-ui,sans-serif;pointer-events:none}
 .chain-optical-plot.refreshing svg .chain-optical-trace{opacity:.55;transition:opacity .2s}
 .chain-optical-plot svg [role=button]{cursor:pointer}.chain-optical-plot :focus-visible{outline:2px solid #9de1d2;outline-offset:3px}
@@ -48,3 +48,4 @@
 .chain-optical-legend .chain-optical-loading{margin-inline-start:auto}
 .chain-optical-plot svg .chain-optical-drop-zone,.chain-optical-drop-zone>rect{fill:#80d3c31c;stroke:#80d3c380;stroke-width:1;cursor:crosshair}
 .chain-optical-plot svg .chain-optical-drop-zone:hover,.chain-optical-drop-zone:hover>rect{fill:#80d3c344;stroke:#a5eadd}
+.chain-optical-plot .chain-optical-plane.movable{cursor:ew-resize;touch-action:none}.chain-optical-plot .chain-optical-plane.movable:hover>path{stroke-opacity:1;stroke-width:2}

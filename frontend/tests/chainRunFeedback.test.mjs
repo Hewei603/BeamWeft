@@ -1,8 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chainRunNotice,missingWaveform,runHighlights,spatialDiagnostic,spatialLimitation,waveformSamplingLimits} from '../src/components/chainRunSummary.js';
+import {chainRunNotice,executionView,missingWaveform,nodeExecution,runHighlights,sectionReuse,spatialDiagnostic,spatialLimitation,waveformSamplingLimits} from '../src/components/chainRunSummary.js';
 
 const graph={nodes:[{uid:'resonator',label:'振荡源'},{uid:'target',label:'接收面'}]};
+test('fresh execution counters cannot replace immutable optical values or another run',()=>{
+  const ui=zh=>zh;
+  const saved={id:3,chain_id:4,nodes:[{uid:'A',output:5,execution:'computed'}]};
+  const reply={...saved,solve_mode:'incremental',section_grids:{A:{reused:2,computed:0},B:{reused:1,computed:1}},
+    nodes:[{uid:'A',output:123,execution:'reused'}]};
+  const current=executionView(saved,reply);
+  assert.equal(current.nodes[0].output,5);
+  assert.equal(current.nodes[0].execution,'reused');
+  assert.equal(saved.nodes[0].execution,'computed');
+  assert.equal(executionView(saved,{...reply,id:12}),saved);
+  assert.equal(executionView(saved,{...reply,chain_id:5}),saved);
+  assert.equal(sectionReuse(saved,ui),'');
+  assert.equal(sectionReuse(current,ui),'光场复用 1/2 段');
+  assert.equal(sectionReuse({...current,solve_mode:'full'},ui),'全量复算');
+  assert.match(nodeExecution(current,current.nodes[0],ui),/复用记录.*计算 0 · 复用 2/);
+});
 test('a waveform sample limit is not a missing source and repeated counts are reported once',()=>{
   const text='List should have at most 4097 items after validation, not 7178';
   const message='waveform.time_ns · '+text+'\nwaveform.channels.0.power_w · '+text;

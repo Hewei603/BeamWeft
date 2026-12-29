@@ -46,6 +46,7 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
     from starlette.responses import JSONResponse, PlainTextResponse
 
     from app.main import app
+    from app import mcp_local
 
     dist = assets or REPO / "frontend" / "dist"
     legacy = "legacy" if marker["legacy"] else "current"
@@ -61,6 +62,9 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
         sock.bind(("127.0.0.1", port))
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
         route = document_route(origin, marker)
+        if mcp_local.enabled():
+            mcp_local.configure(app, sock.getsockname()[1], folder=folder, case_id=marker["case_id"],
+                                label=document.path.name if document else None)
 
         if document:
             from fastapi import HTTPException as ApiError
@@ -93,6 +97,9 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
             def save_document(request: Request, revision_id: int | None = None, selection: str | None = None,
                               chain_id: int | None = None, study_id: int | None = None):
                 local_write(request)
+                return write_document(revision_id, selection, chain_id, study_id)
+
+            def write_document(revision_id, selection, chain_id, study_id):
                 if all(selected is None for selected in (revision_id, chain_id, study_id)):
                     chain_id = app.state.opened_case.get("opening_chain_id")
                     study_id = app.state.opened_case.get("opening_study_id")
@@ -130,6 +137,11 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
                     return {**receipt, "open_error": f"工程已保存到 {target.path}，当前窗口仍在原文件。"
                             f"可从已保存的位置重新打开。{detail}"}
                 return {**receipt, "url": url}
+
+            def save_in_place(*, revision_id=None, chain_id=None, study_id=None):
+                return write_document(revision_id, None, chain_id, study_id)
+
+            app.state.mcp_save_document = save_in_place
 
         @app.middleware("http")
         async def local_workspace(request, call_next):

@@ -5,12 +5,26 @@
 
 ## 当前主工作流
 
+### 一个工程的三个入口
+
+手动画布、Weft Agent 和外部助手共享工作台的工程版本、求解器、元件、工作区与计算记录。手动操作独立运行。Weft Agent 通过[模型 API](MODEL_API.md)决定下一步操作。外部助手通过[本机 MCP](MCP.md)提交结构化命令，独立负责自己的模型和对话。
+
+| 环节 | 约束与实现 |
+|---|---|
+| 本机连接 | `app/mcp_local.py` 按资料库或打开文件发现正在运行的本机服务。桌面窗口与 stdio 入口使用各自的授权。无窗口时可以按需启动资料库 |
+| 目标和版本 | `app/api/mcp_workbench.py` 区分资料库与独立文档。`workbench/external.py` 将工作区、工程身份、已保存的光路和整机版本绑定。未提交的画布草稿留在前端 |
+| 能力和执行 | `workbench/tools.py` 注册工具并调用工程服务。外部接口只开放明确选出的操作及已注册的科学计算。试算允许计算和保存独立方案。正式写入另行校验基线、整机父版本及硬件锁 |
+| 结果和回放 | 写入前登记请求与执行进程。同一请求重试返回原有记录编号。工程文件包含已结束的操作记录，排除进程身份信息。独立文件通过原有文件锁和变更检查显式写回 |
+| 界面交接 | `ExternalActivity.jsx` 订阅工程级操作，断线重连时重读记录。用户正在编辑的草稿与历史版本优先保留。模型只能将实际求解的结果作为本轮计算证据 |
+
+### 工作台主要契约
+
 `ExperimentWorkbench` 是统一入口。目标、资料、当前光路、分析结果和执行记录围绕同一案例组织，元件编辑只是工程对象操作。主要契约如下：
 
 | 对象／职责 | 实现 |
 |---|---|
 | 用户选择的工程、元件、库存、附件与结果引用 | `workbench/context.py` 的 `ContextRefs`；提交时校验归属，历史引用不自动恢复当前硬件 |
-| 迭代 Agent、实际工具记录及结论 | `workbench/service.py`、`tools.py`、`contracts.py`；API/Codex exec 共用同一调度器 |
+| 迭代 Agent、实际工具记录及结论 | `workbench/service.py`、`tools.py`、`contracts.py`；各模型 API 共用同一调度器 |
 | 有身份和约束的通用工程对象、版本与保存复算 | `workbench/projects.py`；单程、驻波和共面环形模型共用 `workbench/optics.py` |
 | 库存新增／修订与不确定信息 | `inventory/service.py`；前端和 Agent 共用，库存修订不改写工程历史 |
 | 库存到计算模型的物理适配 | `inventory/crystals.py` 与 `projects.py`；参数来自记录而非案例常数，尚无适配器的对象明确要求完整模型 |
@@ -73,7 +87,7 @@ Agent 和手工界面使用同一份本地目录。每轮任务开始时加载�
 
 索引使用方法名称、标题、供应方、适用条件、输入字段、输出指标及声明的物理量。扩展作者可以在 `Study.keywords` 提供术语、别名及其他语言的对应说法。按词检索支持大小写及全角归一化、中文相邻字组合和精确标识优先。它能在离线环境工作。缺少词汇对应时，搜索可能漏掉适用方法，可以换词或分页浏览。搜索排名不能作为两个物理模型等价的依据。
 
-脚本可以向 `POST /api/cases/{id}/capabilities/search` 提交 `query`、`kind`、`limit` 和 `offset`。结果提供方法名、总数和下一页位置。`GET /api/cases/{id}/studies/catalog/{name}` 返回一个方法的完整定义，原全目录接口继续支持需要一次导出所有定义的客户端。Codex 文本传输还会将本轮工具中重复使用的参数定义列一次。原生工具接口接收所选工具各自完整的 JSON Schema。
+脚本可以向 `POST /api/cases/{id}/capabilities/search` 提交 `query`、`kind`、`limit` 和 `offset`。结果提供方法名、总数和下一页位置。`GET /api/cases/{id}/studies/catalog/{name}` 返回一个方法的完整定义，原全目录接口继续支持需要一次导出所有定义的客户端。模型 API 的原生工具接口接收本轮所选工具各自的 JSON Schema。
 
 ### 物理器件与光路元素
 

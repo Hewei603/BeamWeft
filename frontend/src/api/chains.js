@@ -7,7 +7,8 @@ export const chainsApi = {
   list: async (caseId,signal) => (await apiClient.get(`/api/cases/${caseId}/chains`,{signal})).data,
   read: async (caseId,id,signal) => (await apiClient.get(`/api/cases/${caseId}/chains/${id}`,{signal})).data,
   save: async (caseId,graph,parentId) => (await apiClient.post(`/api/cases/${caseId}/chains`,{graph,...(parentId && {parent_id:parentId})})).data,
-  run: async (caseId,id) => (await apiClient.post(`/api/cases/${caseId}/chains/${id}/run`,{})).data,
+  run: async (caseId,id,recompute=false) => (await apiClient.post(
+    `/api/cases/${caseId}/chains/${id}/run${recompute?'?recompute=true':''}`,{})).data,
   preview: async (caseId,baseId,graph,signal) => (await apiClient.post(
     `/api/cases/${caseId}/chains/preview`,{base_id:baseId,graph},{signal})).data,
   readRun: async (caseId,id,runId,signal) => (await apiClient.get(`/api/cases/${caseId}/chains/${id}/runs/${runId}`,{signal})).data,

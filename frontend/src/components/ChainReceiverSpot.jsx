@@ -1,9 +1,10 @@
-import React, {useEffect,useState} from 'react';
+import React, {useEffect,useMemo,useState} from 'react';
+import {peakGridDensity} from './beamProbe';
 import {chainsApi} from '../api/chains';
 import {useErrorText,useUiText} from '../LanguageContext';
 import ScientificPlot from './ScientificPlot';
 
-export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavelength,measurement}) {
+export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavelength,measurement,absolute}) {
   const ui=useUiText(), errorText=useErrorText();
   const [archive,setArchive]=useState(null);
   const result=measurement?{data:measurement}:archive;
@@ -19,7 +20,11 @@ export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavel
   },[caseId,chainId,runId,receiverId,measurement]);
 
   const image=result?.data?.intensity, radii=result?.data?.radii_mm, centers=result?.data?.centers_mm;
-  const label=ui('接收面实算光强','Computed receiver irradiance')+' · '+wavelength+' nm';
+  const peak=useMemo(()=>peakGridDensity(result?.data),[result?.data]);
+  const label=(absolute?ui('接收面实算光强','Computed receiver irradiance'):ui('接收面相对光强','Relative receiver intensity'))+' · '+wavelength+' nm';
+  const units=absolute?'W/cm²':'a.u.';
+  const intensity=useMemo(()=>image?.density_w_per_mm2.map(row=>
+    row.map(v=>absolute?v*100:v/(peak?.value||1))),[image,peak,absolute]);
   const coordinates=image?.edges_mm.slice(0,-1).map((edge,i)=>(edge+image.edges_mm[i+1])/2);
   const largestRadius=Math.max(radii?.tangential||0,radii?.sagittal||0);
   const canFit=largestRadius>0 && Number.isFinite(centers?.tangential) && Number.isFinite(centers?.sagittal);
@@ -33,15 +38,17 @@ export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavel
   return <div className="chain-receiver-chart">
     <div className="chain-receiver-chart-bar">
       <strong>{label}</strong>
+      {absolute&&peak&&<span>{peak.original?ui('网格最大值','Grid maximum'):ui('显示网格最大值','Display grid maximum')}
+        {' '+Number((peak.value*100).toPrecision(5))} W/cm²</span>}
       {image&&canFit&&<button type="button" aria-pressed={fullWindow}
         onClick={()=>setFullWindow(value=>!value)}>{fullWindow?ui('缩放到光斑','Fit spot'):ui('查看完整计算窗口','Show full calculation window')}</button>}
     </div>
     {!result&&<p role="status">{ui('读取此接收面的计算网格…','Loading the computed receiver grid…')}</p>}
     {result?.error&&<p role="alert">{errorText(result.error)}</p>}
     {image&&<ScientificPlot defer ariaLabel={label} data={[{
-      type:'heatmap', x:coordinates, y:coordinates, z:image.density_w_per_mm2, zmin:0, zsmooth:false,
-      colorscale:'Viridis', colorbar:{title:{text:'W/mm²'},thickness:12},
-      hovertemplate:'x = %{x:.4f} mm<br>y = %{y:.4f} mm<br>%{z:.4g} W/mm²<extra></extra>',
+      type:'heatmap', x:coordinates, y:coordinates, z:intensity, zmin:0, zsmooth:false,
+      colorscale:'Viridis', colorbar:{title:{text:units},thickness:12},
+      hovertemplate:'x = %{x:.4f} mm<br>y = %{y:.4f} mm<br>%{z:.4g} '+units+'<extra></extra>',
     }]} layout={{
       height:350, autosize:true, paper_bgcolor:'#111c28', plot_bgcolor:'#111c28',
       margin:{l:53,r:65,t:15,b:48}, font:{color:'#d6e2ef',size:12},

@@ -118,7 +118,7 @@ def field_measurement(values, spacing_mm):
     if not math.isfinite(total):
         raise ValueError("横向光场功率超出数值范围。")
     if total == 0:
-        return {"power_w": 0., "radii_mm": None, "centers_mm": None, "edge_fraction": 0.,
+        return {"power_w": 0., "grid_peak_w_per_mm2": 0., "radii_mm": None, "centers_mm": None, "edge_fraction": 0.,
                 "width_basis": "second_moment"}
     coords = _coordinates(values.shape[0], spacing_mm)
 
@@ -129,7 +129,9 @@ def field_measurement(values, spacing_mm):
 
     center_t, radius_t = measure(marginal_t)
     center_s, radius_s = measure(marginal_s)
-    return {"power_w": total * spacing_mm ** 2,
+    # Read the actual sample maximum before any downsampling for display.
+    # This is a grid value, not a Gaussian fit or a continuous peak estimate.
+    return {"power_w": total * spacing_mm ** 2, "grid_peak_w_per_mm2": float(intensity.max()),
             "radii_mm": {"tangential": radius_t, "sagittal": radius_s},
             "centers_mm": {"tangential": center_t, "sagittal": center_s},
             "edge_fraction": edge_fraction(intensity), "width_basis": "second_moment"}
@@ -352,6 +354,7 @@ def propagate_sampled_field(
     field, layout, *, layout_uid, path_uid="primary",
     start_element_uid=None, start_face="entrance", start_plane_uid=None,
     end_element_uid=None, end_face="exit", end_plane_uid=None, samples_per_segment=6, require_resolved=False,
+    sampling_diagnostics=None,
 ):
     """Continue one numerical field, retaining physical z and transverse samples."""
     if field.plane.layout_uid != layout_uid:
@@ -454,11 +457,17 @@ def propagate_sampled_field(
                 z += section.length_mm
                 used_medium = section.index
             elif isinstance(section, QuadraticSurface):
-                high_slope = np.maximum(np.abs(section.tangential * x), np.abs(section.sagittal * y)) >= min(
-                    wavelength_mm / (2 * dx), 0.15)
+                nyquist = wavelength_mm / (2 * dx)
+                high_slope = np.maximum(np.abs(section.tangential * x), np.abs(section.sagittal * y)) >= min(nyquist, 0.15)
                 density = np.abs(values) ** 2
-                if float(density[high_slope].sum()) > 1e-3 * float(density.sum()):
+                outside, total = float(density[high_slope].sum()), float(density.sum())
+                if outside > 1e-3 * total:
                     warnings.append("二次相位超出受照区域的近轴或网格相位范围。")
+                    # A later propagation may fail the edge test before warnings can be returned.
+                    # Only a grid-limited slope offers evidence for retrying with finer sampling.
+                    if sampling_diagnostics is not None and nyquist < 0.15:
+                        sampling_diagnostics["phase_alias_fraction"] = max(
+                            sampling_diagnostics.get("phase_alias_fraction", 0.), outside / total)
                 values *= np.exp(1j * math.pi / wavelength_mm * (section.tangential * x ** 2 + section.sagittal * y ** 2))
                 values = magnify_field(values,coords,section.tangential_magnification)
                 save(z, "after_surface")

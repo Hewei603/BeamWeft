@@ -16,6 +16,18 @@ def source():
                                 {"name":"exit arm","kind":"space","length_mm":8}]}}
 
 
+def test_agent_contract_distinguishes_derived_fields_from_free_thermal_inputs():
+    from app.workbench.chain_adapters import BoundRodConditions
+    from app.workbench.saved_thermal_cavity import RodLaserConditions
+    from app.workbench.thermo_laser_study import CoupledLaserScan
+
+    sources = compact_stage_contract()[OSC]["thermal_input_sources"]
+    assert set(sources["from_layout_never_put_in_inputs"]) == (
+        CoupledLaserScan.model_fields.keys() - RodLaserConditions.model_fields.keys())
+    assert set(sources["from_stage_pump_omit_when_bound"]) == (
+        RodLaserConditions.model_fields.keys() - BoundRodConditions.model_fields.keys())
+
+
 def test_bound_pump_readout_and_monitor(client):
     spec = {"stages":[source(), {"type":DETECT, "uid":"monitor", "monitor_only":True},
                       {"type":DETECT, "uid":"screen"}]}

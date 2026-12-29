@@ -28,7 +28,7 @@ from ..workbench.project_outputs import static_layout_outputs
 from ..workbench.studies import static_study_outputs
 from ..workbench.chain_agent import system_basis
 from ..workbench.study_inputs import WorkingDraft, SaveVariant, ChooseStudyInput, basis, capture_snapshot, adopt_snapshot, save_variant
-from ..workbench import service, run_progress
+from ..workbench import service, run_progress, external
 from ..workbench.task_scope import TaskAccess
 from ..workbench.context import ContextRefs, InputRefs, validate_context_refs, workspace_view
 from ..workbench.tools import DIRECTORY, STUDIES, STUDY_ISSUES, capability_title
@@ -176,10 +176,10 @@ def read_case_chain(case_id: int, chain_id: int, db: Session = Depends(get_db),
 
 @router.post("/{case_id}/chains/{chain_id}/run")
 def run_case_chain(case_id: int, chain_id: int, db: Session = Depends(get_db),
-                   principal: Principal = Depends(get_current_principal)):
+                   principal: Principal = Depends(get_current_principal), recompute: bool = False):
     assert_case_edit(db, get_case_or_404(case_id, db), principal)
     try:
-        return chain_graph.run_chain(db.get_bind(), case_id, chain_id, STUDIES)
+        return chain_graph.run_chain(db.get_bind(), case_id, chain_id, STUDIES, recompute=recompute)
     except chain_graph.ChainMissing as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
@@ -995,6 +995,7 @@ async def scan_project(case_id: int, revision_id: int, request: OpticalScan2D, d
 
 
 class RunRequest(BaseModel):
+    token_budget: int | None = Field(None, strict=True, ge=10000, le=1000000)
     message: str = Field(min_length=1, max_length=24000)
     tool_access: TaskAccess | Annotated[str, Field(max_length=64)] | None = None
     attachment_ids: list[int] = Field(default_factory=list, max_length=8)
@@ -1021,7 +1022,22 @@ def _steering_steps(db, case_id, task_ids):
     return {task_id: index for task_id, index in rows if index}
 
 
-def task_json(task, include_tools=True, receipt_basis=None, ownership=None, model_outputs=None,
+def _step_receipts(rows):
+    """A reasoning step can issue several reads. Keep each receipt after reconnect."""
+    grouped = {}
+    for step_id, call_id, status, name in rows:
+        grouped.setdefault(step_id, []).append((call_id, status, name))
+    result = {}
+    for step, calls in grouped.items():
+        calls.sort(key=lambda row: row[0])
+        result[step] = {"tool_call_id": calls[-1][0], "tool_status": calls[-1][1]}
+        if len(calls) > 1:
+            result[step]["batch"] = [{"tool_call_id": i, "tool_status": state, "title": name,
+                                      "label": capability_title(name)} for i, state, name in calls]
+    return result
+
+
+def task_json(task, include_tools=True, receipt_basis=None, ownership=None, model_outputs=None, token_budget=None,
               step_receipts=None, latest_steering_step=None):
     artifact = task.final_content
     if artifact is not None and artifact.case_id != task.case_id:
@@ -1043,6 +1059,7 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
     profile = payload.get("agent_profile")
     request_refs = payload.get("request_references")
     execution_receipt = payload.get("execution_receipt")
+    token_budget = payload.get("token_budget") or token_budget
     if include_tools:
         receipt = next((c for c in task.tool_calls if c.tool_name == "workbench_request"), None)
         request = (receipt.input_json or {}) if receipt else {}
@@ -1053,8 +1070,9 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
             if "tool_access" in request:
                 request_refs["tool_access"] = request["tool_access"]
             execution_receipt = execution_receipt or (receipt.output_json or {}).get("continuation")
-    by_step = {c.step_id: {"tool_call_id": c.id, "tool_status": c.status}
-               for c in task.tool_calls if getattr(c, "step_id", None)} if include_tools else (step_receipts or {})
+            token_budget = token_budget or (receipt.output_json or {}).get("token_budget")
+    by_step = _step_receipts((c.step_id, c.id, c.status, c.tool_name) for c in task.tool_calls
+                             if getattr(c, "step_id", None)) if include_tools else (step_receipts or {})
     indexes = {getattr(s, "id", None): getattr(s, "step_index", None) for s in task.steps} if include_tools else {}
     return {"id": task.id, "goal": task.goal, "status": task.status, "created_at": task.created_at.isoformat() if task.created_at else None,
             **({"latest_steering_step": latest_steering_step} if latest_steering_step else {}),
@@ -1063,6 +1081,7 @@ def task_json(task, include_tools=True, receipt_basis=None, ownership=None, mode
             **({"agent_profile": profile} if profile else {}),
             **({"request_references": request_refs} if request_refs is not None else {}),
             **({"execution_receipt":execution_receipt} if execution_receipt is not None else {}),
+            **({"token_budget":token_budget} if token_budget else {}),
             "final_content_id": artifact.id if artifact else None, "active": ownership == "live",
             "stop_pending": stop_pending,
             "progress": {"completed_steps":sum(s.status == "completed" for s in task.steps),
@@ -1128,13 +1147,15 @@ def get_workbench(case_id: int, request: Request, include_capabilities: bool = T
     tasks = (db.query(AgentTask).options(selectinload(AgentTask.steps), selectinload(AgentTask.final_content))
              .filter_by(case_id=case_id, mode="workbench").order_by(AgentTask.id.desc()).limit(25).all())
     steering_steps = _steering_steps(db, case_id, [task.id for task in tasks])
-    step_receipts = {step_id: {"tool_call_id": call_id, "tool_status": state}
-                     for step_id, call_id, state in db.query(AgentToolCall.step_id, AgentToolCall.id, AgentToolCall.status)
-                     .filter(AgentToolCall.task_id.in_([task.id for task in tasks]), AgentToolCall.step_id.isnot(None))}
+    step_receipts = _step_receipts(db.query(AgentToolCall.step_id, AgentToolCall.id, AgentToolCall.status, AgentToolCall.tool_name)
+                                   .filter(AgentToolCall.task_id.in_([task.id for task in tasks]), AgentToolCall.step_id.isnot(None)))
     latest_basis = None
+    latest_budget = None
     if not include_latest_tools and tasks and not tasks[0].final_content_id:
-        latest_basis = db.query(AgentToolCall.input_json["model_basis"]).filter_by(
-            task_id=tasks[0].id, tool_name="workbench_request").limit(1).scalar()
+        row = db.query(AgentToolCall.input_json["model_basis"], AgentToolCall.output_json["token_budget"]).filter_by(
+            task_id=tasks[0].id, tool_name="workbench_request").first()
+        if row:
+            latest_basis, latest_budget = row
     workspace = workspace_view(db, case, tasks[0] if tasks else None, include_attachments)
     outputs = editable_results(db, case_id, [task.id for task in tasks])
     no_main = workspace["project_revision_id"] is None
@@ -1142,10 +1163,13 @@ def get_workbench(case_id: int, request: Request, include_capabilities: bool = T
     # A long sequence of read-only studies can push the latest design off the task-history page.
     older_design = last_model_run(db, case_id, tasks[-1].id) if not no_main and not outputs and len(tasks) == 25 else None
     count, newest = db.query(func.count(Attachment.id),func.max(Attachment.id)).filter(Attachment.case_id==case_id).one()
+    shared = bool(getattr(request.app.state, "mcp_token", None))
     return scientific_json(request, {"draft_scope": draft_scope(case, principal), **conversation,
+            "external_operations": external.operations(db, case_id) if shared else None,
             **({"canvas_run": older_design} if older_design else {}),
             **({"canvas_models": choices} if no_main else {}),
             "runs": [task_json(task, include_tools=(index == 0 and include_latest_tools),receipt_basis=latest_basis if index==0 else None,
+                               token_budget=latest_budget if index==0 else None,
                                latest_steering_step=steering_steps.get(task.id),
                                ownership=owners.get(task.id), model_outputs=outputs.get(task.id), step_receipts=step_receipts)
                      for index, task in enumerate(tasks)],
@@ -1153,6 +1177,38 @@ def get_workbench(case_id: int, request: Request, include_capabilities: bool = T
             **({"capabilities": [{"name": name, "description": c["scope"], "title":c["title"]}
                                  for name,c in DIRECTORY.entries.items()]} if include_capabilities else {}),
             **({"attachments":workspace["attachments"]} if include_attachments else {})})
+
+
+@router.get("/{case_id}/workbench/external/stream")
+def external_stream(case_id: int, request: Request, db: Session = Depends(get_db),
+                    principal: Principal = Depends(get_current_principal)):
+    if not getattr(request.app.state, "mcp_token", None):
+        raise HTTPException(404, "MCP unavailable")
+    assert_case_view(db, get_case_or_404(case_id, db), principal)
+    bind = db.get_bind()
+    db.close()
+
+    def load():
+        # An idle canvas must not hold a database connection or a read transaction.
+        with Session(bind) as session:
+            return {"operations": external.operations(session, case_id), **external.heads(session, case_id)}
+
+    return StreamingResponse(external.changes(case_id, load), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@router.post("/{case_id}/workbench/external/{task_id}/stop")
+async def stop_external(case_id: int, task_id: int, db: Session = Depends(get_db),
+                        principal: Principal = Depends(get_current_principal)):
+    assert_case_edit(db, get_case_or_404(case_id, db), principal)
+    task = db.query(AgentTask).filter_by(case_id=case_id, mode="mcp", id=task_id).one_or_none()
+    if not task:
+        raise HTTPException(404, "找不到这项外部操作。")
+    if task.status == "running":
+        db.query(AgentTask).filter_by(id=task_id, status="running").update({"status": "cancelled"})
+        db.commit()
+        external.notify(case_id)
+    return {"operation_id": task.id, "status": task.status}
 
 
 @router.get("/{case_id}/workbench/runs/{task_id}")
@@ -1269,7 +1325,7 @@ def start_run(case_id: int, request: RunRequest, background_tasks: BackgroundTas
         lease = RunLease(db.get_bind())
         db.add(AgentToolCall(task_id=task.id, tool_name="workbench_request", input_json={"session_id": session.id, "model_basis":model_basis,
                             **({"workspace":True} if local_workspace_request(http_request) and workspace_enabled(case) else {}),
-                            **request.model_dump(include={"tool_access"}, exclude_none=True),
+                            **request.model_dump(include={"tool_access", "token_budget"}, exclude_none=True),
                             "execution_owner":lease.stamp, "context_chain_id":request.context_chain_id,
                             "attachment_ids": request.attachment_ids, "context_refs": refs,
                             "principal": {"actor": principal.actor, "role": principal.role, "user_id": principal.user_id}}, output_json={}))

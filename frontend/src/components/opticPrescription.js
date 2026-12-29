@@ -1,3 +1,24 @@
+// Names are authored text. Never infer a live setting from a label.
+export function opticReadings(model, ui) {
+  return [
+    Number.isFinite(model.focal_mm) && 'f = '+model.focal_mm+' mm',
+    Number.isFinite(model.focal_t_mm) && 'fₜ = '+model.focal_t_mm+' mm',
+    Number.isFinite(model.focal_s_mm) && 'fₛ = '+model.focal_s_mm+' mm',
+    model.kind === 'mirror' && (model.radius_mm == null ? ui('平面','Flat') : 'R = '+model.radius_mm+' mm'),
+    model.kind === 'thick_lens' && 'R₁ / R₂ = '+(model.front_radius_mm ?? '∞')+' / '+(model.back_radius_mm ?? '∞')+' mm',
+    model.length_mm > 0 && 'L = '+model.length_mm+' mm',
+    model.n > 1 && 'n = '+model.n,
+    model.aoi_deg > 0 && model.aoi_deg+'°',
+    model.clear_aperture?.width_mm != null && 'Ø '+model.clear_aperture.width_mm+' mm',
+  ].filter(Boolean);
+}
+
+export function opticCaption(model, ui) {
+  const current=opticReadings(model,ui)[0];
+  const name=model.name||model.uid||model.kind;
+  return current ? ui('当前 ','Current ')+current+' · '+name : name;
+}
+
 function isDielectricPlateOrMedium(element) {
   if (element?.kind !== 'space') return false;
   if (element.brewster || (Number.isFinite(element.aoi_deg) && element.aoi_deg > 0)) return true;

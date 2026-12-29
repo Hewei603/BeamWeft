@@ -45,14 +45,18 @@ def _channel(wave, uid):
     return next(c for c in wave["channels"] if c["uid"] == uid)
 
 
-def _source(state, layout, studies):
-    model = layout.project.system
+def _source_descriptor(state, layout, studies):
     descriptor = layout.stage_output
     if descriptor is None and studies:
         from .chain_builder import _editable_output
         offer = _editable_output(state.graph.model_dump(mode="json",by_alias=True),layout.model_dump(mode="json"))
         if offer:
             descriptor = SimpleNamespace(**offer)
+    return descriptor
+
+
+def _source(state, layout, studies, descriptor):
+    model = layout.project.system
     if descriptor:
         output = _wave(state.record(descriptor.node)["output"],descriptor.port)
         source = _channel(output,descriptor.channel_uid)
@@ -264,14 +268,15 @@ def _receiver(state,section,uid,fields,channel,time):
     state.saved_fields[uid] = result.model_dump(mode="json")
 
 
-def stage_snapshot(state,order,running):
+def stage_snapshot(state,order,running,checkpoints=None):
     from .chain_spatial import _station
     layouts = [node for node in state.graph.nodes if node.kind=="layout"]
     inputs,outputs = defaultdict(list),defaultdict(list)
     for link in state.links:
         inputs[link.to.node].append(link)
         outputs[link.from_.node].append(link)
-    saved = {}
+    saved = set()
+    parents = {}
     stations = {}
     pending = list(layouts)
     while pending:
@@ -284,7 +289,19 @@ def stage_snapshot(state,order,running):
             state.issues.append({"uid":section.uid,"message":"任务已停止。"})
             break
         studies = [state.nodes[uid] for uid in order if getattr(state.nodes[uid],"section",None)==section.uid]
+        # Keep diagnostics local so an independent branch cannot inherit a
+        # warning from another branch when reusing its complex field.
+        previous = state.sampling_diagnostics
+        state.sampling_diagnostics = {}
         try:
+            descriptor = None if inputs[section.uid] else _source_descriptor(state, section, studies)
+            if checkpoints:
+                fingerprint = checkpoints.key(state, section, studies, inputs[section.uid],
+                                              outputs[section.uid], descriptor, parents)
+                if checkpoints.restore(fingerprint, state, section.uid, stations):
+                    saved.add(section.uid)
+                    continue
+                start = checkpoints.start(state)
             if inputs[section.uid]:
                 fields = {}
                 for link in inputs[section.uid]:
@@ -298,7 +315,7 @@ def stage_snapshot(state,order,running):
                             "wavelength_nm":light.wavelength_nm,"incident_w":light.measurement()["power_w"],
                             "delivered_w":fields[name].measurement()["power_w"]})
             else:
-                fields,time = _source(state,section,studies)
+                fields,time = _source(state,section,studies,descriptor)
             receivers = []
             for study in studies:
                 method = study.method
@@ -343,11 +360,17 @@ def stage_snapshot(state,order,running):
                 stations[key] = _move(state,section,fields,station,time),time
             if not outputs[section.uid]:
                 fields = _move(state,section,fields,end,time)
-            saved[section.uid] = fields,time
+            saved.add(section.uid)
             if not receivers and not outputs[section.uid]:
                 for name in fields:
                     _receiver(state,section,section.uid+"-"+name,fields,name,time)
+            if checkpoints:
+                checkpoints.save(fingerprint, state, section.uid, stations, start)
         except (KeyError, IndexError, ValueError, MissingStudyInput, StopIteration) as exc:
             state.record_issue(section.uid, exc, "缺少上游光场或波形通道。")
             break
+        finally:
+            for name, value in state.sampling_diagnostics.items():
+                previous[name] = max(value, previous.get(name, 0.))
+            state.sampling_diagnostics = previous
     return state

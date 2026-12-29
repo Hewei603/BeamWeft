@@ -1,3 +1,5 @@
+import {canvasTag} from './canvasSignal.js';
+
 // The run stream replays the server's bounded history on reconnect. Sequence
 // numbers are scoped to one run. Keep a short view, never tool arguments.
 export function acceptActivity(previous, runId, packet, lastEventId) {
@@ -8,6 +10,7 @@ export function acceptActivity(previous, runId, packet, lastEventId) {
   let entries = state.entries;
   if ((type === 'tool_start' || type === 'tool_complete') && tool !== 'finish' && Number.isSafeInteger(call)) {
     const item = {kind: 'tool', call, tool, status: type === 'tool_start' ? 'running' : status};
+    if(packet.canvas)item.canvas=canvasTag(packet.canvas);
     entries = [...entries.filter(row => row.call !== call), item];
   } else if (type === 'revision' && (Number.isSafeInteger(revision) || Number.isSafeInteger(chain))) {
     entries = [...entries, Number.isSafeInteger(revision) ? {kind: 'revision', revision} : {kind: 'chain', chain}];
@@ -30,6 +33,26 @@ const milestones = ['design_plan', 'compare_designs', 'review_design'];
 const solves = ['run_system_chain', 'resume_design'];
 const mutations = ['save_system_chain', 'update_system_chain_layout', ...solves];
 const bareStatus = new Set(['completed', 'partial', 'failed', 'needs_input', 'running', 'cancelled']);
+
+// Compact task snapshots already carry the persisted step and call IDs.
+// Polling and stream reconnects can therefore refresh the list without
+// fetching every solver output or waiting for a final answer.
+export function lastChainChange(task) {
+  return task?.steps?.findLast(step=>mutations.includes(step.title) &&
+    Number.isSafeInteger(step.tool_call_id) &&
+    ['completed','partial','failed','needs_input'].includes(step.tool_status ?? step.status))?.tool_call_id;
+}
+
+export async function milestoneChainId(task,step,loadDetails) {
+  const callId=step?.tool_call_id;
+  if(!solves.includes(step?.title)||!Number.isSafeInteger(callId))return null;
+  const detail=task.tools?.some(call=>call.id===callId)?task:await loadDetails(task.id);
+  if(detail?.id!==task.id)return null;
+  const call=detail.tools?.find(item=>item.id===callId&&item.name===step.title);
+  // For a solve output.id identifies the run, not the system revision.
+  const chain=call?.output?.chain_view?.chain_id??call?.output?.chain_id;
+  return Number.isSafeInteger(chain)&&chain>0?chain:null;
+}
 
 // Older runs sometimes store only the machine status on the step. A matching
 // receipt can supply a useful summary, but a different run of this tool cannot.
@@ -61,7 +84,10 @@ export function lastMilestone(task) {
 // A finished model round can contain a failed tool. Prefer its actual receipt;
 // a name match alone cannot identify one of several runs of the same solver.
 export function executionTimeline(task, stream) {
-  const steps = (task.steps || []).filter(step => step.title !== 'finish' && Number.isSafeInteger(step.tool_call_id));
+  // The purpose and summary on a batched step belong only to its final call.
+  const steps = (task.steps || []).flatMap(step => step.batch?.length ? step.batch.map(call =>
+    ({...(step.tool_call_id===call.tool_call_id ? step : {step_index:step.step_index}), ...call})) : [step]
+  ).filter(step => step.title !== 'finish' && Number.isSafeInteger(step.tool_call_id));
   const tools = new Map((task.tools || []).map(call => [call.id,call]));
   const live = stream?.runId == null || stream.runId === task.id ? stream?.entries : [];
   const events = new Map((live || []).filter(row => row.kind === 'tool').map(row => [row.call,row]));

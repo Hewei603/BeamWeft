@@ -13,6 +13,7 @@ from .chain_graph import (LayoutNode, SystemChain, _execute_graph, _method,
                           read_chain, read_run)
 from .project_outputs import ProjectReference
 from .sampled_field import SampledField
+from .section_cache import SectionCheckpoints
 
 
 class ChainPreview(StrictInput):
@@ -131,7 +132,9 @@ def preview_chain(db, case_id, request, registry):
         bind = create_engine("sqlite://", poolclass=StaticPool)
         try:
             _seed(db, case_id, bind, graph, last, registry)
-            data, fields = _execute_graph(bind, case_id, graph, registry)
+            data, fields = _execute_graph(bind, case_id, graph, registry,
+                                          checkpoints=SectionCheckpoints.for_case(db, case_id),
+                                          verification=last.get("verification_id"))
             return _preview_response(request.base_id, data, fields)
         finally:
             bind.dispose()

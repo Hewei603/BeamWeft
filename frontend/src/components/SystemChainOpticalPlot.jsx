@@ -1,5 +1,6 @@
 import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useUiText} from '../LanguageContext';
+import {CanvasActivity} from './CanvasActivity';
 import ChainSpatialIssue from './ChainSpatialIssue';
 import ReceiverPowerComparison from './ReceiverPowerComparison';
 import {spatialDiagnostic} from './chainRunSummary';
@@ -11,7 +12,9 @@ import {MirrorGlyph,LensBody,ApertureGlyph} from './OpticGlyph';
 import ThinLensSymbol from './ThinLensSymbol';
 import MaterialGlyph from './MaterialGlyph';
 import BeamLight,{cavityModeColor,wavelengthColor} from './BeamLight';
+import {opticCaption} from './opticPrescription';
 import {opticalMedia} from './opticalMedia';
+import {absolutePowerAvailable,pumpInput} from './beamProbe';
 import {mirrorOrientation} from './opticSurface';
 import {chainAnchorPosition} from './chainOpticalGeometry';
 import {layoutCallouts,textWidth} from './calloutLayout';
@@ -49,8 +52,15 @@ function LaneLabels({trains,mid,x,onSelect,receivers=[]}){
   const ui=useUiText();
   const items=trains.flatMap(({section,route})=>{
     const project=route?route.arm:section.project,rows=route?route.rows:section.positions,media=opticalMedia(project?.system?.elements||[],project?.component_context,project?.parts);
-    return rows.filter((row,i)=>row.element&&finite(row.start)&&(row.element.kind!=='space'||media[row.index??i]?.region!=='air'||row.element.clear_aperture)).map(row=>({key:section.uid+'/'+(route?.path.uid||'primary')+'/'+row.element.uid,at:x((row.start+row.end)/2),label:opticName(row.element,ui),title:row.element.name+' · '+number(row.start)+'–'+number(row.end)+' mm',select:{node:section.uid,path:route?.path.uid||'primary',kind:'element',uid:row.element.uid}}));
-  }).concat(receivers).sort((a,b)=>a.at-b.at);
+    return rows.filter((row,i)=>row.element&&finite(row.start)&&(row.element.kind!=='space'||media[row.index??i]?.region!=='air'||row.element.clear_aperture)).map(row=>({key:section.uid+'/'+(route?.path.uid||'primary')+'/'+row.element.uid,at:x((row.start+row.end)/2),label:opticName(row.element,ui),title:opticCaption(row.element,ui)+' · '+number(row.start)+'–'+number(row.end)+' mm',select:{node:section.uid,path:route?.path.uid||'primary',kind:'element',uid:row.element.uid}}));
+  }).concat(trains.flatMap(({section,route})=>{
+    if(!route||!finite(route.sourceZ)||!pumpInput(section.project,route.path))return [];
+    const uid=route.path.uid;
+    return [{key:'source:'+section.uid+'/'+uid,at:x(route.sourceZ),
+      label:ui('泵浦','Pump')+' · '+waveText(route.path.wavelength_nm,ui),
+      title:(route.path.name||uid)+' · z '+number(route.sourceZ)+' mm',
+      select:{node:section.uid,path:uid,kind:'source',uid}}];
+  }),receivers).sort((a,b)=>a.at-b.at);
   const ends=[-Infinity,-Infinity,-Infinity];
   const labels=items.map(item=>{
     const width=Math.max(42,Math.min(130,textWidth(item.label,{wide:12,narrow:7,pad:12})));
@@ -121,6 +131,35 @@ const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid
   });
 });
 
+function SamplingMarks({section,center,x,selection,onSelect,dragControl,onDrag}) {
+  const ui=useUiText();
+  const base={node:section.uid,path:'primary'};
+  const tail=dragControl({...base,kind:'terminal',uid:section.positions.at(-1)?.element.uid});
+  const marks=(section.planes||[]).filter(plane=>finite(plane.z_mm));
+  if(tail&&tail.kind==='element')marks.push({uid:tail.uid,z_mm:tail.value,synthetic:true});
+  return marks.map(plane=>{
+    const target={...base,kind:plane.synthetic?'element':'plane',uid:plane.uid};
+    const terminal=tail?.uid===plane.uid&&tail.kind===target.kind;
+    const control=terminal?tail:dragControl(target);
+    const choose=()=>onSelect?.(target);
+    const selected=selection?.node===target.node&&selection?.uid===target.uid&&selection.kind===target.kind;
+    const label=terminal?ui('拖动传播终点，调整末段长度','Drag end to resize free space'):
+      control?ui('拖动观察面，不截断光束','Drag sampling plane without clipping the beam'):ui('查看观察面','Inspect observation plane');
+    const title=[plane.name,label,'z '+number(plane.z_mm)+' mm'].filter(Boolean).join(' · ');
+    return <g key={target.kind+':'+target.uid} className={'chain-optical-plane'+(selected?' selected':'')+(control?' movable':'')}
+      data-chain-node={section.uid} data-plane={target.uid}
+      {...svgButton(choose,Boolean(control))} aria-label={title}
+      onPointerDown={control?event=>onDrag(event,control,choose):undefined}>
+      <path pointerEvents="none" d={`M${x(plane.z_mm)} ${center-63}V${center+63}`}/>
+      <g transform={`translate(${x(plane.z_mm)} ${center+68})`}>
+        {terminal?<path d="M-6 -5L0 0L-6 5M1 -5L7 0L1 5" strokeWidth="2" fill="none"/>:<circle r="4"/>}
+        <rect x="-10" y="-10" width="20" height="22" fill="transparent" stroke="none"/>
+      </g>
+      <title>{title}</title>
+    </g>;
+  });
+}
+
 function OpticalTrain({section,route,planes,mid,x,selection,onSelect,radiusRange,projection,dragControl,onDrag,onPlace,registeredInput=false}) {
   const ui=useUiText(),branch=Boolean(route),path=branch?route.path.uid:'primary';
   const rows=branch?route.rows:section.positions;
@@ -149,6 +188,7 @@ function OpticalTrain({section,route,planes,mid,x,selection,onSelect,radiusRange
         (face.axis==='tangential'?'T ':'S ')+number(face.radius*1000)+' µm').join(' / ');
   return <>
     {finite(source)&&<g className={'chain-optical-source'+(referenceInput?' reference':'')+(active('source',path)?' selected':'')}
+      data-chain-node={section.uid} data-path-uid={path} data-source-uid={path}
       transform={`translate(${x(source)} ${referenceInput?mid-70:mid})`}
       {...svgButton(()=>choose('source',path))} aria-label={(deferredField?ui('查看空间场接口 ','Inspect field interface '):ui('查看光源与输入面 ','Inspect source and input plane '))+(branch?route.path.name:section.label)}>
       {referenceInput?<><circle r="3"/><rect x="-6" y="-6" width="12" height="12" fill="transparent" stroke="none"/></>
@@ -182,8 +222,8 @@ function OpticalTrain({section,route,planes,mid,x,selection,onSelect,radiusRange
         pointerEvents={!air&&hit.contact?'none':undefined}
         data-chain-node={section.uid} data-path-uid={path} data-element-uid={element.uid} data-start-mm={start} data-end-mm={end}
         {...svgButton(activate,Boolean(movable))} onPointerDown={movable?event=>onDrag(event,movable,activate):undefined}
-        aria-label={ui('编辑 ','Edit ')+section.label+' / '+element.name} aria-pressed={chosen}>
-        <title>{element.name} · {number(start)}–{number(end)} mm{movable?ui(' · 拖动调整位置',' · Drag to move'):radiusRange?ui(' · 器件外形为示意',' · Schematic outline'):''}</title>
+        aria-label={ui('编辑 ','Edit ')+section.label+' / '+opticCaption(element,ui)} aria-pressed={chosen}>
+        <title>{opticCaption(element,ui)} · {number(start)}–{number(end)} mm{movable?ui(' · 拖动调整位置',' · Drag to move'):radiusRange?ui(' · 器件外形为示意',' · Schematic outline'):''}</title>
         {air?<>
           {isDispersionAir && (b - a >= 18) && <g className="chain-optical-grating" pointerEvents="none">
             <rect x={a + 2} y={mid - 42} width={Math.max(14, b - a - 4)} height="84" rx="4" fill="rgba(216,185,138,0.06)" stroke="rgba(216,185,138,0.34)" strokeDasharray="3 3"/>
@@ -218,7 +258,7 @@ function OpticalTrain({section,route,planes,mid,x,selection,onSelect,radiusRange
 // Geometry and all beam samples arrive from exact-version calculated evidence. This
 // component performs presentation transforms only; it never solves a beam.
 export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,selection,onSelect,onDragSelect,graph,beginMove,editingDisabled,onPlace,onCancelPlacement,
-  busy=false,onShowReceivers,outputStates=[],showCavityModes,onShowCavityModes,nudgeable=false}) {
+  busy=false,onShowReceivers,onShowSystem,outputStates=[],showCavityModes,onShowCavityModes,nudgeable=false}) {
   const ui=useUiText(),svg=useRef(null),shell=useRef(null),clip=useId();
   const pointer=useAxialGesture(false,graph,beginMove);
   const [size,setSize]=useState({width:1000,height:570}),[cameraState,setCameraState]=useState(null),[projection,setProjection]=useState('both');
@@ -229,7 +269,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
   const zMin=dragFrame?.min??(finite(scene?.bounds?.x_min_mm)?scene.bounds.x_min_mm:0);
   const zMax=dragFrame?.max??(finite(scene?.bounds?.x_max_mm)?scene.bounds.x_max_mm:100);
   const xScale=900/Math.max(100,zMax-zMin),x=z=>(z-zMin)*xScale+90,mid=lane=>112+lane.index*laneHeight;
-  const frameKey=lanes.map(lane=>lane.key).join('|'),camera=cameraState?.key===frameKey?cameraState.camera:null;
+  const frameKey=(scene?.focusUid||'')+':'+lanes.map(lane=>lane.key).join('|'),camera=cameraState?.key===frameKey?cameraState.camera:null;
+  function fitSystem(){setCameraState(null);onShowSystem?.();}
   const setCamera=value=>setCameraState(previous=>({key:frameKey,camera:typeof value==='function'?value(previous?.key===frameKey?previous.camera:null):value}));
   // Extra space above and below the drawing keeps the floating toolbar and legend off the optics.
   const topInset=size.width>=900?66:90;
@@ -248,7 +289,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
     const lane=laneFor(at.nodeUid,shared?'primary':at.pathUid||'primary');
     return lane?{x:x(anchor.z_mm),y:mid(lane),z:anchor.z_mm}:null;
   };
-  const chosenSection=sections.find(section=>section.uid===selection?.node),chosenLane=laneFor(selection?.node,selection?.path||'primary');
+  const chosenSection=sections.find(section=>section.uid===selection?.node);
   const dragControl=target=>editingDisabled||onPlace?null:chainOpticalDragControl(scene,target);
   const dragOptic=(event,control,choose)=>{
     let moving=false;
@@ -258,18 +299,20 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
         if(moving)return;
         moving=true;
         setDragFrame({min:zMin,max:zMax});
-        onDragSelect?.({node:control.node,path:control.path,kind:'element',uid:control.uid});
+        onDragSelect?.({node:control.node,path:control.path,kind:control.kind||'element',uid:control.uid});
       },
       onEnd(){setDragFrame(null);},
     }))event.stopPropagation();
   };
-  const focus=()=>{
+  const focus=(target,following=false)=>{
+    const chosenSection=sections.find(section=>section.uid===target?.node);
+    const chosenLane=laneFor(target?.node,target?.path||'primary');
     if(!chosenSection||!chosenLane)return;
-    const rows=chosenLane.local?chosenLane.route.local_rows:rowsFor(chosenSection,chosenLane,selection?.path||'primary'),row=rows.find(item=>item.element.uid===selection?.uid);
-    const plane=chosenSection.planes?.find(item=>item.uid===selection?.uid);
+    const rows=chosenLane.local?chosenLane.route.local_rows:rowsFor(chosenSection,chosenLane,target?.path||'primary'),row=rows.find(item=>item.element.uid===target?.uid);
+    const plane=chosenSection.planes?.find(item=>item.uid===target?.uid);
     const first=row?.start??plane?.z_mm??chosenSection.x0_mm,last=row?.end??plane?.z_mm??chosenSection.x1_mm;
     const focusX=chosenLane.local?z=>90+z*900/Math.max(100,chosenLane.route.local_rows.at(-1)?.end||0):x;
-    const width=Math.max(200,focusX(last)-focusX(first)+120),height=laneHeight;
+    const width=Math.max(200,focusX(last)-focusX(first)+120),height=laneHeight+(following?62:0);
     setCamera({x:(focusX(first)+focusX(last))/2,y:mid(chosenLane),scale:Math.min(size.width/width,size.height/height,3)});
   };
   useLayoutEffect(()=>{
@@ -298,7 +341,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
     if(nudgeable&&(event.key==='ArrowLeft'||event.key==='ArrowRight'))return;
     const direction={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,-.2],ArrowDown:[0,.2]}[event.key];
     if(direction)setCamera({x:view.x+view.width*(.5+direction[0]),y:view.y+view.height*(.5+direction[1]),scale:view.scale});
-    else if(['+','='].includes(event.key))setCamera(zoomChainCamera(view,1.25));else if(event.key==='-')setCamera(zoomChainCamera(view,.8));else if(event.key==='Home')setCamera(null);else return;event.preventDefault();
+    else if(['+','='].includes(event.key))setCamera(zoomChainCamera(view,1.25));else if(event.key==='-')setCamera(zoomChainCamera(view,.8));else if(event.key==='Home')fitSystem();else return;event.preventDefault();
   };
   const tickStart=Math.max(zMin,(view.x-90)/xScale+zMin),tickEnd=Math.min(zMax,(view.x+view.width-90)/xScale+zMin);
   const ticks=tickEnd>=tickStart?axisTicks({start:tickStart,end:tickEnd},Math.max(3,Math.round(size.width/150))).ticks:[];
@@ -347,9 +390,10 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
     ui('拖元件移动 · Ctrl/⌘ + 滚轮缩放 · 拖空白平移 · ←/→ 微调所选元件','Drag optics · Ctrl/⌘ + wheel to zoom · drag background to pan · ←/→ nudge selection');
   return <section ref={shell} className={'chain-optical-plot'+(expanded?' expanded':'')+(busy?' refreshing':'')} aria-label={ui('整机光学剖面','Integrated optical profile')}>
     <div className="chain-optical-frame">
+    <CanvasActivity view={view} focus={target=>focus(target,true)}/>
     <div className="chain-optical-toolbar chain-optical-hud" role="group" aria-label={ui('整机光学视野','Integrated optical view controls')}>
-      <button type="button" title={ui('适配整机 (Home)','Fit whole system (Home)')} onClick={()=>setCamera(null)}><span aria-hidden="true">⤢</span> {ui('整机','Fit')}</button>
-      <button type="button" title={ui('定位所选光学对象','Focus selected optic')} disabled={!chosenSection} onClick={focus}><span aria-hidden="true">◎</span> {ui('定位','Focus')}</button>
+      <button type="button" title={ui('适配整机 (Home)','Fit whole system (Home)')} onClick={fitSystem}><span aria-hidden="true">⤢</span> {ui('整机','Fit')}</button>
+      <button type="button" title={ui('定位所选光学对象','Focus selected optic')} disabled={!chosenSection} onClick={()=>focus(selection)}><span aria-hidden="true">◎</span> {ui('定位','Focus')}</button>
       <span className="chain-optical-zoom">
         <button type="button" aria-label={ui('缩小光学剖面','Zoom out optical profile')} title={ui('缩小 (−)','Zoom out (−)')} onClick={()=>setCamera(zoomChainCamera(view,.8))}>−</button><output>{Math.round(view.scale*100)}%</output>
         <button type="button" aria-label={ui('放大光学剖面','Zoom in optical profile')} title={ui('放大 (+)','Zoom in (+)')} onClick={()=>setCamera(zoomChainCamera(view,1.25))}>+</button>
@@ -400,10 +444,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
             {traces.length>0&&<BeamEnvelopes traces={traces} xOrigin={zMin} xScale={xScale} mid={center} radiusRange={radiusRange} projection={projection}/>}
             <LaneLabels mid={center} x={laneX} onSelect={onSelect} trains={trains}
               receivers={(wavelengths?.markers||[]).filter(marker=>marker.role==='receiver'&&marker.at?.planeUid&&laneFor(marker.at.nodeUid,marker.at.pathUid||'primary')===lane).map(marker=>{const at=resolve(marker.at);return at&&{key:'receiver-'+marker.key,at:at.x,label:ui('接收面','Receiver'),title:marker.channelUid+' · '+marker.wavelengthNm+' nm',select:{node:marker.at.nodeUid,path:marker.at.pathUid||'primary',kind:'plane',uid:marker.at.planeUid}};}).filter(Boolean)}/>
-            {!lane.branch&&lane.sections.flatMap(section=>(section.planes||[]).map(plane=>finite(plane.z_mm)&&<g key={section.uid+'/'+plane.uid} className={'chain-optical-plane'+(selection?.node===section.uid&&selection?.uid===plane.uid?' selected':'')} {...svgButton(()=>onSelect?.({node:section.uid,path:'primary',kind:'plane',uid:plane.uid}))} aria-label={ui('查看观察面 ','Inspect observation plane ')+plane.name}>
-              <path pointerEvents="none" d={`M${x(plane.z_mm)} ${center-63}V${center+63}`}/><circle cx={x(plane.z_mm)} cy={center+68} r="4"/><rect x={x(plane.z_mm)-9} y={center+58} width="18" height="23" fill="transparent" stroke="none"/>
-              <title>{plane.name} · z {number(plane.z_mm)} mm</title>
-            </g>))}
+            {!lane.branch&&lane.sections.map(section=><SamplingMarks key={section.uid} section={section} center={center} x={x}
+              selection={selection} onSelect={onSelect} dragControl={dragControl} onDrag={dragOptic}/> )}
             {lane.branch&&finite(lane.route.entrance?.start)&&<path className="chain-optical-branch-join" d={`M${x(lane.route.entrance.start)} ${center}C${x(lane.route.entrance.start)+25} ${center-60},${x(lane.route.entrance.start)+25} ${mid(lanes.find(item=>item.key===lane.parent))+60},${x(lane.route.entrance.start)} ${mid(lanes.find(item=>item.key===lane.parent))}`}><title>{ui('接入共用元件；支路纵向分轨仅用于排版','Joins the shared optic; vertical branch separation is presentational')}</title></path>}
           </g>;
         })}
@@ -448,7 +490,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
         return <div key={row.uid} data-spatial-receiver={row.uid}>
           <p><strong>{plane?.name||section?.label||row.node_uid}</strong> · {number(row.wavelength_nm)} nm ·
             {' '}T {number(row.field?.radii_mm?.tangential)} / S {number(row.field?.radii_mm?.sagittal)} mm ·
-            {' '}{number(row.field?.power_w)} W · t = {number(row.time_ns)} ns</p>
+            {' '}{absolutePowerAvailable(spatial)?number(row.field?.power_w)+' W':ui('相对光强','Relative intensity')} · t = {number(row.time_ns)} ns
+            {absolutePowerAvailable(spatial)&&finite(row.field?.grid_peak_w_per_mm2)&&' · '+ui('网格峰值 ','Grid peak ')+number(row.field.grid_peak_w_per_mm2*100)+' W/cm²'}</p>
           <ReceiverPowerComparison row={row}/>
         </div>;
       })}

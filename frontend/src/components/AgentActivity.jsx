@@ -26,7 +26,7 @@ function ExecutionSteps({rows, onRecord}) {
   </ol>;
 }
 
-export default function AgentActivity({task, active, activity, stateText, onRecord, onResult}) {
+export default function AgentActivity({task, active, activity, stateText, onRecord, onResult, onMilestone}) {
   const ui = useUiText();
   const [expanded, setExpanded] = useState(false);
   const stream = active && activity?.runId === task.id ? activity : null;
@@ -52,6 +52,9 @@ export default function AgentActivity({task, active, activity, stateText, onReco
         <span className="agent-run-id">#{task.id}</span>
       </summary>
       {expanded && <>
+        {task.token_budget && <p>{task.token_budget.estimated_calls>0 && ui('含估算 · ','Est. · ')}
+          {ui('输入 ','Input ')}{task.token_budget.input.toLocaleString()} · {ui('输出 ','Output ')}{task.token_budget.output.toLocaleString()}
+          {task.token_budget.limit != null && ' / '+task.token_budget.limit.toLocaleString()} tokens</p>}
         {task.model_basis?.revision_id && <p>{ui('输入光路 #','Layout input #')}{task.model_basis.revision_id}</p>}
         {task.model_basis?.chain_id && <p>{ui('输入整机 #','System input #')}{task.model_basis.chain_id}</p>}
         <ExecutionSteps rows={rows} onRecord={onRecord}/>
@@ -65,7 +68,7 @@ export default function AgentActivity({task, active, activity, stateText, onReco
       </button>)}
     </div>}
     {!expanded && milestone && !highlights.length && <button type="button" className="agent-milestone"
-      onClick={()=>onRecord(milestone.tool_call_id ?? null)}>
+      onClick={()=>onMilestone ? onMilestone(task,milestone) : onRecord(milestone.tool_call_id ?? null)}>
       <strong>{stageLabel(milestone.title, ui)} ↗</strong><span>{milestone.summary}</span>
     </button>}
     {onResult && <button type="button" onClick={onResult}>{ui('查看与继续','Review & resume')} ↗</button>}

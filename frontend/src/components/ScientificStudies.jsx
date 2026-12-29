@@ -274,19 +274,36 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
     conditions.set(assessment.message,labels);
   }
   const centers=definition.view==='measurement.transverse-center-comparison.v1';
-  const metricList=!centers && metrics.length>0 && <dl>{metrics.map(([label,value,port,assessment],index)=><div key={index}><dt>{label}</dt><dd title={assessment.reason} className={'study-value-'+assessment.state}>{assessment.state==='available'?quantityText(value,port,ui):assessment.label}</dd>
-    {assessment.state!=='available' && (hasDistinctAssessmentReason(assessment) || value!=null) && <small>{hasDistinctAssessmentReason(assessment) ? assessment.reason : ''}{value!=null && (hasDistinctAssessmentReason(assessment)?ui(' · 原始试算值 ',' · Unverified trial value '):ui('原始试算值 ','Unverified trial value '))+display(value,ui)}</small>}</div>)}</dl>;
+  const metricList=!centers && metrics.length>0 && <dl className="study-metrics">{metrics.map(([label,value,port,assessment],index)=>{
+    const hasReason=hasDistinctAssessmentReason(assessment);
+    return <div key={index}>
+      <dt>{label}</dt>
+      <dd title={assessment.reason} className={'study-value-'+assessment.state}>
+        {assessment.state==='available'?quantityText(value,port,ui):assessment.label}
+        {assessment.state!=='available' && (hasReason || value!=null) && <small>
+          {hasReason && assessment.reason}
+          {value!=null && (hasReason?ui(' · 原始试算值 ',' · Unverified trial value '):ui('原始试算值 ','Unverified trial value '))+display(value,ui)}
+        </small>}
+      </dd>
+    </div>;
+  })}</dl>;
   const colorControl=definition.raster?.power_db && chart && <label>{ui('强度色标','Intensity scale')}<select aria-label={ui('强度色标','Intensity scale')} value={canUseDb?colorScale:'linear'} onChange={e=>setColorScale(e.target.value)}>
     <option value="linear">{ui('线性强度','Linear intensity')}</option><option value="dB" disabled={!canUseDb}>{detail?ui('相对原生整图峰值','Relative to native full-map peak'):ui('相对本图峰值','Relative to this map peak')} · {ui('0 至 −50 dB','0 to −50 dB')}</option></select>
     {!canUseDb && <small>{ui('图中没有可用于 dB 归一化的正强度。','No positive intensity is available for dB normalization.')}</small>}</label>;
   const plotFirst=Boolean(compact && definition.raster && chart);
   const maps=definition.view==='measurement.registered-map-comparison.v1' && output.grid;
   const foldAssumptions=compact || maps || Boolean(rows?.length);
+  const visibleNotes=[...new Set(foldAssumptions?prominent:notes)].filter(note=>!conditions.has(note));
+  const csvLabel=ui('导出 CSV（全部行，含有效性）','Export CSV (all rows, including validity)');
   return <section ref={host} className={'study-output'+(definition.raster?' has-raster':'')+(narrowRaster?' narrow-raster':'')} aria-label={ui('计算结果','Calculation results')}>
     {warningList.length>0 && <div className="study-warnings" role="alert" aria-label={ui('计算与物理参数警告','Calculation and physical parameter warnings')}>
-      {warningList.map((warning,i)=><p key={i} className="study-result-warning">{errorText(warning)}</p>)}
+      {warningList.map(warning=><p key={warning}>{errorText(warning)}</p>)}
     </div>}
-    {(foldAssumptions?prominent:notes).filter(note=>!conditions.has(note)).map((note,i)=><p key={i}>{note===output.summary?solverSummary(ui,errorText(note)):errorText(note)}</p>)}
+    {visibleNotes.length>0 && <div className="study-brief">
+      {visibleNotes.map(note=><p key={note} className={note===output.summary?'study-conclusion':undefined}>
+        {note===output.summary?solverSummary(ui,errorText(note)):errorText(note)}
+      </p>)}
+    </div>}
     {maps && <RegisteredMapView output={output}/>}
     {centers && <TransverseCenterResult output={output} showWarnings={false}/>}
     {sectionMode && <ModeOverlapResult result={output}/>}
@@ -327,24 +344,36 @@ export function ScientificStudyOutput({definition, output, inputs=noInputs, file
     {canSelect && (window ? <div className="action-row"><span>{ui(`左列 ${window[0]}，上行 ${window[1]} · ${window[2]} × ${window[3]} 像素`,`Left column ${window[0]}, top row ${window[1]} · ${window[2]} × ${window[3]} pixels`)}</span>
       <button type="button" disabled={pending} onClick={()=>onWindow(definition.raster.pixel_window_input,window)}>{ui('用图中选区重算','Recalculate the selected region')}</button></div>
       : <small>{ui('拖动框选图中区域，可以按像素中心取样并从原件重算。','Drag a box to recalculate pixel-center samples from the original file.')}</small>)}
-    {Array.isArray(rows) && rows.length>0 && <><div className="study-scroll"><table><thead><tr>
+    {Array.isArray(rows) && rows.length>0 && <section className="study-result-table">
+      <div className="study-result-heading">
+        <h5>{ui('结果明细','Result details')}</h5>
+        <button type="button" className="btn btn-secondary" title={csvLabel} aria-label={csvLabel}
+          onClick={()=>downloadBlob(plotName+'.csv',new Blob([studyTableCSV(rows,table[1],inputs,ui)],{type:'text/csv;charset=utf-8'}))}>
+          {ui('导出 CSV','Export CSV')}
+        </button>
+      </div>
+      <div className="study-scroll" role="region" tabIndex={0} aria-label={ui('结果明细','Result details')}><table><thead><tr>
       {Object.entries(table[1]).map(([field,label])=><th key={field} scope="col">{studySpecText(ui,label)}</th>)}
       {!!visible.sources.length && <th scope="col">{ui('原件行号','Original row')}</th>}</tr></thead><tbody>
       {visible.rows.map((row,i)=>{
         const fields=Object.keys(table[1]);
         const assessed=row.slice(0,visible.columnCount).map((cell,j)=>resultValueAssessment(cell,fields[j],visible.contexts[i],inputs,ui));
         const severity=resultRowSeverity(row,table[1]) || (assessed.some(cell=>['unconverged','unavailable'].includes(cell.state))?'warning':'');
-        return <tr key={i} className={'study-row-'+severity+(scan && i===point?' study-row-selected':'')}>{assessed.map((cell,j)=><td key={j} className={'study-value-'+cell.state+(typeof cell.original==='string'?' study-verbatim':'')}>
+        const rowClass=[severity && 'study-row-'+severity,scan && i===point && 'study-row-selected'].filter(Boolean).join(' ');
+        return <tr key={i} className={rowClass || undefined}>{assessed.map((cell,j)=><td key={j} className={'study-value-'+cell.state+(typeof cell.original==='string'?' study-verbatim':'')}>
           {scan && j===0 && <button type="button" className="study-point-link" aria-label={row[0]+' W · '+ui('查看工况','View point')} onClick={()=>selectPoint(i,true)}>{ui('查看','View')}</button>}
           {cell.state==='available'?display(/(^|\.)(status|state|operating_state)$/.test(fields[j])?studyStatus(ui,cell.value):cell.value,ui):<><strong title={cell.reason}>{cell.label}</strong>{hasDistinctAssessmentReason(cell) && <>{' '}<small>{cell.reason}</small></>}{cell.original!=null && <details><summary>{ui('原始试算值','Unverified trial value')}</summary>{display(cell.original,ui)}</details>}</>}</td>)}
         {!!visible.sources.length && <td>{visible.sources.map((source,j)=>
           <div key={j}>{sourceRowLabel(source,row[source.indexColumn],visible.qualifySources,ui)}</div>)}</td>}</tr>;})}
-      </tbody></table></div><div className="action-row">{visible.more && <button type="button" onClick={()=>setLimit(n=>n+25)}>{ui('继续查看数据行','Show more rows')}</button>}
-      <button type="button" className="btn btn-secondary" onClick={()=>downloadBlob(plotName+'.csv',new Blob([studyTableCSV(rows,table[1],inputs,ui)],{type:'text/csv;charset=utf-8'}))}>{ui('导出本表全部行 CSV（含有效性）','Export all rows of this table CSV (with validity)')}</button></div></>}
-    {foldAssumptions && assumptions.length>0 && <DeferredDetails className="study-model-assumptions" title={ui('模型假设与数值设置 · ','Assumptions and numerical settings · ')+assumptions.length}>
-      <ul>{assumptions.map((note,i)=><li key={i}>{note}</li>)}</ul></DeferredDetails>}
-    <FrozenInputParameters rows={inputSummary}/>
-    <JsonDetails title={ui('完整计算输出','Full calculation output')} value={output} defaultOpen={!metrics.length && !chart && !rows?.length && !notes.length}/>
+      </tbody></table></div>
+      {visible.more && <button type="button" className="btn btn-secondary" onClick={()=>setLimit(n=>n+25)}>{ui('继续查看数据行','Show more rows')}</button>}
+    </section>}
+    <div className="study-result-details">
+      {foldAssumptions && assumptions.length>0 && <DeferredDetails className="study-model-assumptions" title={ui('模型假设与数值设置 · ','Assumptions and numerical settings · ')+assumptions.length}>
+        <ul>{assumptions.map((note,i)=><li key={i}>{note}</li>)}</ul></DeferredDetails>}
+      <FrozenInputParameters rows={inputSummary}/>
+      <JsonDetails title={ui('完整计算输出 · JSON','Full calculation output · JSON')} value={output} defaultOpen={!metrics.length && !chart && !rows?.length && !notes.length}/>
+    </div>
   </section>;
 }
 
@@ -785,7 +814,7 @@ export default function ScientificStudies(props) {
   return <StudyWorkspace key={JSON.stringify([props.caseId,props.draftScope])} {...props}/>;
 }
 
-function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourceRequest,clearSource,onContinue,onSaved,onAsk,latestRun,latestStatus,latestStudy,tableSources=[],files=[],openFiles,runId,setRunId,openStudy,focusRequest,openStudyInput}) {
+function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourceRequest,clearSource,onContinue,onSaved,onAsk,latestRun,latestStatus,latestStudy,tableSources=[],files=[],openFiles,runId,setRunId,hasRunResults,openStudy,focusRequest,openStudyInput}) {
   const ui=useUiText();
   const errorText=useErrorText();
   const [storageWarning,setStorageWarning]=useState(false);
@@ -1015,6 +1044,9 @@ function StudyWorkspace({entryRef,caseId,draftScope,defaultRevision,canvas,sourc
       <option value="">{ui('选择已存结果','Select a saved result')}</option>{record && !history.items.some(s=>s.id===record.id) &&
         <option value={record.id}>{studySpecText(ui,record.definition.title)} · #{record.id} · v{record.definition.version}</option>}
       {history.items.map(s=><option key={s.id} value={s.id}>{studySpecText(ui,s.title)} · #{s.id} · v{s.version}</option>)}</select></label>}
+    {runId && hasRunResults && <button type="button" className="bench-text-btn" onClick={()=>{setRunId(null);setError('');}}>
+      {ui('返回本轮结果','Back to run results')}
+    </button>}
     {history?.next_before_id!=null && <button disabled={more} onClick={older}>{ui('读取更早的计算','Load older calculations')}</button>}
     {error && <p role="alert">{error.recordId ? <>{ui(`无法打开计算记录 #${error.recordId}。`,`Could not open calculation #${error.recordId}. `)}{errorText(error.cause)}{ui(' 请核对工程与记录编号，并确认当前账号具有该工程的访问权限。',' Check the project and calculation numbers and confirm that your account can access the project.')}</> : errorText(error)} <button onClick={()=>retry(n=>n+1)}>{ui('重新读取','Reload')}</button></p>}
     {record && <article><h4 ref={heading} tabIndex={-1}>{ui(record.definition.title,englishStudyTitle(record.definition.title))} · #{record.id}</h4>

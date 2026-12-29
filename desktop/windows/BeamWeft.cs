@@ -256,6 +256,20 @@ internal sealed class Workspace : Form {
         Uri uri;
         if(Uri.TryCreate(url,UriKind.Absolute,out uri) && uri.Scheme=="https") Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});
     }
+    protected override void OnFormClosing(FormClosingEventArgs e) {
+        base.OnFormClosing(e);
+        if(e.Cancel || Port == 0 || e.CloseReason != CloseReason.UserClosing) return;
+        // Block admission before checking the busy marker. The last window
+        // releases a Windows Job whose normal exit budget is only 3 seconds.
+        string draining = Path.Combine(Program.Session, "draining-" + Port);
+        File.WriteAllText(draining, "");
+        if(File.Exists(Path.Combine(Program.Session, "mcp-active-" + Port))) {
+            File.Delete(draining);
+            e.Cancel = true;
+            MessageBox.Show(this, "外部 Agent 正在计算或保存此工作区。请等本次操作完成后再关闭窗口。",
+                "BeamWeft", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
     protected override void OnFormClosed(FormClosedEventArgs e) {
         if(Port != 0) {
             File.WriteAllText(Path.Combine(Program.Session,"closing-"+Port),"");

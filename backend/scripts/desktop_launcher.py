@@ -77,6 +77,9 @@ def main():
     parser.add_argument("--ui-port", type=int, default=5173)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
+    # Both bundled and source desktop launchers publish the selected local library.
+    # A separately hosted web API never opts in through this code path.
+    os.environ.setdefault("BEAMWEFT_MCP_ENABLED", "1")
     if not (0 < args.api_port < 65536 and 0 < args.ui_port < 65536 and args.api_port != args.ui_port):
         parser.error("API 和界面各需要一个不同的 1–65535 端口。")
     root = library_data_root()

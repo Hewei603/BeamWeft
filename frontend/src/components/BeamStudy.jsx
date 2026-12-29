@@ -242,8 +242,8 @@ export default function BeamStudy({caseId,files=[],readings,revision,disabled=fa
   return <details className="beam-study" onToggle={event=>{if(event.target===event.currentTarget)setOpen(event.currentTarget.open);}}>
     <summary>{readings?q('比较多个观察面的测量','Compare measurements at observation planes'):q('用原件拟合光斑传播','Fit beam propagation from original data')}</summary>
     {open && <>
-    {!readings && !tables.length && <section aria-label={q('拟合前需要的数据','Data required before fitting')}><h3>{q('先归档光斑测量表','Archive a beam measurement table first')}</h3>
-      <p>{q('需要同一工况下的位置列与光斑宽度列，支持 CSV、TSV、TXT、XLSX/XLSM。请保留单位、半径或直径定义、测量方向与坐标零点。图片和 PDF 可先归档，再将可核对的读数整理成表格。','Provide position and beam-width columns from one operating condition in CSV, TSV, TXT or XLSX/XLSM. Keep units, radius/diameter definition, measured axis and coordinate origin. Images and PDFs can be archived first, then their verifiable readings transcribed into a table.')}</p>
+    {!readings && !tables.length && <section className="fit-prerequisites" aria-label={q('拟合前需要的数据','Data required before fitting')}>
+      <p>{q('请先归档同一工况下的位置和光斑宽度数据（CSV、TSV、TXT、XLSX 或 XLSM）。保留单位、半径或直径、测量方向和坐标零点。图片或 PDF 中的读数需先整理成表格。','Provide position and beam-width columns from one operating condition in CSV, TSV, TXT or XLSX/XLSM. Keep units, radius/diameter definition, measured axis and coordinate origin. Images and PDFs can be archived first, then their verifiable readings transcribed into a table.')}</p>
       {onAddFiles && <button type="button" className="btn btn-primary" onClick={onAddFiles}>{q('去归档测量文件','Archive measurement files')}</button>}</section>}
     {(readings || tables.length>0) && <form onSubmit={analyze}><fieldset disabled={busy || disabled}>
       {references.length>0 && <label>{q('计算依据','Calculation basis')}<select aria-label={q('计算依据','Calculation basis')} value={fitId}

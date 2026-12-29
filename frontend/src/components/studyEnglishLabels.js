@@ -61,6 +61,7 @@ const fields={
   tilt_mrad:'Mirror tilt angle / mrad',decenter_mm:'Element decenter / mm',
 };
 const zhFields = {
+  temperature_c:'温度 / °C',plane:'平面',
   mode:'传播 / 过程模式',wavelength_nm:'中心波长 λ₀ / nm',pulse_duration_fs:'输入脉宽 FWHM / fs',
   pulse_energy_j:'输入脉冲能量 / J',energy_j:'脉冲能量 / J',chirp_c:'初始啁啾参数 C',
   pulse_shape:'脉冲包络形状',shape:'脉冲包络形状',pulse_fwhm_fs:'输入脉宽 FWHM / fs',

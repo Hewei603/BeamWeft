@@ -1,17 +1,99 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getAgentSettings, saveAgentSettings, getCodexStatus, testCodexConnection, testApiConnection } from '../api/settings';
+import { getAgentSettings, saveAgentSettings, testApiConnection } from '../api/settings';
+import apiClient from '../api/client';
 import { useErrorText, useLanguage } from '../LanguageContext';
 import AgentAvatar from './AgentAvatar';
+import './AgentSettings.css';
 
-const legacyCodexEfforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+function mcpSnippet(info, method) {
+  const {command, args, env, windows} = info;
+  const variables = Object.entries(env);
+  if (method === 'json') {
+    const entry = {command, args, ...(variables.length ? {env} : {})};
+    return JSON.stringify({mcpServers: {'beamweft-workbench': entry}}, null, 2);
+  }
+  const quote = value => "'" + value.replaceAll("'", windows ? "''" : "'\\''") + "'";
+  const executable = (windows ? '& ' : '') + [command, ...args].map(quote).join(' ');
+  if (method === 'codex' || method === 'claude') return executable + ' --register ' + method;
+  if (!variables.length) return executable;
+  // Custom library paths apply to this launch only.
+  if (!windows) return variables.map(([key,value]) => key + '=' + quote(value)).join(' ') + ' ' + executable;
+  return "powershell.exe -NoProfile -Command " + quote(
+    [...variables.map(([key,value]) => '$env:' + key + '=' + quote(value)), executable].join('; ')
+  );
+}
+
+function McpConnection() {
+  const {t} = useLanguage();
+  const [info, setInfo] = useState(null);
+  const [method, setMethod] = useState('json');
+  const [feedback, setFeedback] = useState('');
+  const preview = useRef(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    apiClient.get('/api/settings/mcp', {signal:controller.signal}).then(({data}) => {
+      if (!controller.signal.aborted) setInfo(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setInfo({enabled:false, reason:'unavailable'});
+    });
+    return () => controller.abort();
+  }, []);
+  if (!info) return <p className="agent-settings-hint" role="status">{t('common.loading')}</p>;
+  if (!info.enabled) return <p className="agent-settings-hint" role="status">{
+    t(info.reason === 'disabled' ? 'mcpSettings.disabled' : 'mcpSettings.unavailable')
+  }</p>;
+  const custom = Object.keys(info.env).length > 0;
+  const canRegister = info.installed && !custom;
+  const text = mcpSnippet(info, method);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback('copied');
+    } catch {
+      preview.current?.focus();
+      preview.current?.select();
+      setFeedback('manual');
+    }
+  };
+  return <div className="agent-mcp-body">
+    <div className="agent-mcp-actions">
+      <select className="form-select" aria-label={t('mcpSettings.format')} value={method}
+        onChange={event => { setMethod(event.target.value); setFeedback(''); }}>
+        <option value="json">{t('mcpSettings.json')}</option>
+        <option value="launch">{t(info.windows ? 'mcpSettings.powershell' : 'mcpSettings.shell')}</option>
+        {canRegister && <option value="codex">{t('mcpSettings.codex')}</option>}
+        {canRegister && <option value="claude">{t('mcpSettings.claude')}</option>}
+      </select>
+      <button className="btn btn-secondary" type="button" onClick={copy}>
+        {t(method === 'json' ? 'mcpSettings.copyConfig' : 'mcpSettings.copyCommand')}
+      </button>
+    </div>
+    <textarea className="agent-mcp-preview" aria-label={t('mcpSettings.preview')} spellCheck={false}
+      readOnly ref={preview} rows={Math.min(10, Math.max(3, text.split('\n').length + 1))} value={text}/>
+    {feedback && <p className="agent-mcp-feedback" role="status">{t('mcpSettings.' + feedback)}</p>}
+    <p>{t(method === 'json' ? 'mcpSettings.merge' : method === 'launch' ? 'mcpSettings.launchHint' : 'mcpSettings.registerHint')}</p>
+    {custom && <p>{t('mcpSettings.custom')}</p>}
+    <p>{t('mcpSettings.verify')} <code>beamweft_workspaces</code> {t('mcpSettings.verifyEnd')}</p>
+  </div>;
+}
+
+function ExternalAgentSettings() {
+  const {t} = useLanguage();
+  const [open, setOpen] = useState(false);
+  return <details className="agent-mcp" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{t('mcpSettings.title')}</summary>
+    <p className="agent-settings-hint">{t('mcpSettings.intro')}</p>
+    {open && <McpConnection/>}
+  </details>;
+}
 
 export function AgentRunProfile({profile}) {
   const {t} = useLanguage();
   if (!profile.model) return null;
   const effort = profile.reasoning_effort === 'auto' ? t('agentSettings.autoEffort') : profile.reasoning_effort;
   return <p className="wb-agent-profile">{t('agentSettings.runModel')} {profile.provider} · {profile.model}
-    {effort && <> · {t('agentSettings.codexReasoning')} {effort}</>}</p>;
+    {effort && <> · {t('agentSettings.reasoning')} {effort}</>}</p>;
 }
 
 export function AgentSettingsLauncher({children, className, label}) {
@@ -29,8 +111,7 @@ export default function AgentSettings({onDismiss}) {
   const errorLabel=useErrorText();
   const { t } = useLanguage();
   const [config, setConfig] = useState(null);
-  const [provider, setProvider] = useState('mock');
-  const [apiProvider, setApiProvider] = useState('openai');
+  const [provider, setProvider] = useState('');
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -40,10 +121,7 @@ export default function AgentSettings({onDismiss}) {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
-  const [codexPath, setCodexPath] = useState('');
-  const [timeout, setTimeoutValue] = useState(300);
-  const [reasoning, setReasoning] = useState('medium');
-  const [checking, setChecking] = useState(false);
+  const [reasoning, setReasoning] = useState('auto');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState('');
   const dialog = useRef(null);
@@ -54,8 +132,7 @@ export default function AgentSettings({onDismiss}) {
 
   const selectProvider = (data, name) => {
     const option = data.providers.find((item) => item.id === name);
-    setProvider(option ? name : 'mock');
-    if (name !== 'codex_exec') setApiProvider(option ? name : 'openai');
+    setProvider(option && name !== 'mock' ? name : '');
     setModel(option?.model || '');
     setBaseUrl(option?.base_url || '');
     setApiKey('');
@@ -63,9 +140,7 @@ export default function AgentSettings({onDismiss}) {
     setSaved(false);
     setError('');
     setTestResult('');
-    setCodexPath(data.codex_exec?.configured_path || '');
-    setTimeoutValue(data.codex_exec?.timeout_seconds || 300);
-    setReasoning(option?.reasoning_effort || (name === 'codex_exec' ? data.codex_exec?.reasoning_effort || 'medium' : 'auto'));
+    setReasoning(option?.reasoning_effort || 'auto');
   };
 
   useEffect(() => {
@@ -85,11 +160,10 @@ export default function AgentSettings({onDismiss}) {
   const option = config?.providers.find((item) => item.id === provider);
   const current = config?.providers.find((item) => item.id === config.provider);
   const demo = config?.status.is_mock;
-  const codex = provider === 'codex_exec';
-  const efforts = option?.reasoning_efforts || (codex ? legacyCodexEfforts : []);
-  const currentEffort = current?.reasoning_effort || (current?.id === 'codex_exec' ? config?.codex_exec?.reasoning_effort : null);
+  const efforts = option?.reasoning_efforts || [];
+  const currentEffort = current?.reasoning_effort;
   const effortLabel = (value) => value === 'auto' ? t('agentSettings.autoEffort') : value;
-  const busy = saving || testing || checking;
+  const busy = saving || testing;
   const edit = (setter) => (event) => {
     setter(event.target.value);
     setSaved(false);
@@ -100,42 +174,23 @@ export default function AgentSettings({onDismiss}) {
   const payload = () => ({
     provider, model: model.trim(),
     ...(efforts.length ? { reasoning_effort: reasoning } : {}),
-    ...(codex ? {
-      executable_path: codexPath.trim(), timeout_seconds: Number(timeout),
-    } : {
-      ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
-      ...(option?.base_url !== null && baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
-    }),
+    ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
+    ...(option?.base_url !== null && baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
   });
 
-  const refreshCodex = async () => {
-    setChecking(true); setError(''); setTestResult('');
-    try {
-      const runtime = await getCodexStatus(codexPath.trim());
-      setConfig((previous) => ({
-        ...previous, codex_exec: { ...previous.codex_exec, ...runtime },
-        status: previous.provider === 'codex_exec' ? {
-          ...previous.status, effective_provider: runtime.ready ? 'codex_exec' : null,
-          error: runtime.ready ? undefined : runtime.message,
-        } : previous.status,
-      }));
-    } catch (err) { setError(err); }
-    finally { setChecking(false); }
-  };
-
-  const testCodex = async () => {
+  const testConnection = async () => {
     if (!model.trim()) { setError({key:'agentSettings.modelRequired'}); return; }
     setTesting(true); setError(''); setTestResult('');
     try {
-      const result = await (codex ? testCodexConnection : testApiConnection)(payload());
-      setTestResult(t('agentSettings.testSucceeded') + ' · ' + result.model + ' · 测试未保存配置');
+      const result = await testApiConnection(payload());
+      setTestResult(t('agentSettings.testSucceeded') + ' · ' + result.model);
     } catch (err) { setError(err); }
     finally { setTesting(false); }
   };
 
   const submit = async (event) => {
     event.preventDefault();
-    if (saving) return;
+    if (busy || !provider) return;
     setSaving(true);
     setSaved(false);
     setError('');
@@ -180,26 +235,19 @@ export default function AgentSettings({onDismiss}) {
       {config && (
         <form onSubmit={submit}>
           <fieldset className="agent-settings-fields" disabled={busy}>
-            <div className="agent-settings-grid">
-              <div>
-                <label className="form-label" htmlFor="agent-connection">{t('agentSettings.connection')}</label>
-                <select id="agent-connection" className="form-select" value={codex ? 'codex_exec' : 'api_key'}
-                  onChange={(event) => selectProvider(config, event.target.value === 'codex_exec' ? 'codex_exec' : apiProvider)}>
-                  <option value="api_key">API Key</option>
-                  <option value="codex_exec">{t('agentSettings.codexOption')}</option>
-                </select>
-              </div>
-              {!codex && <div>
-                <label className="form-label" htmlFor="agent-provider">{t('agentSettings.provider')}</label>
-                <select id="agent-provider" className="form-select" value={provider}
-                  onChange={(event) => selectProvider(config, event.target.value)}>
-                  {config.providers.filter((item) => item.id !== 'codex_exec').map((item) => (
-                    <option key={item.id} value={item.id}>{item.id === 'mock' ? t('agentSettings.mockOption') : item.label}</option>
-                  ))}
-                </select>
-              </div>}
+            {!config.provider && <p className="agent-settings-hint" role="status">{t('agentSettings.selectAfterUpgrade')}</p>}
+            <div>
+              <label className="form-label" htmlFor="agent-provider">{t('agentSettings.provider')}</label>
+              <select id="agent-provider" className="form-select" value={provider} required
+                onChange={(event) => selectProvider(config, event.target.value)}>
+                <option value="" disabled>{t('agentSettings.chooseProvider')}</option>
+                {config.providers.filter((item) => item.id !== 'mock').map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
             </div>
-            {provider !== 'mock' && <div className="agent-settings-grid">
+            {provider && <>
+              <div className="agent-settings-grid">
                 <div>
                   <label className="form-label" htmlFor="agent-model">{t('agentSettings.model')}</label>
                   <div className="agent-model-picker"><input id="agent-model" className="form-input" value={model}
@@ -211,99 +259,60 @@ export default function AgentSettings({onDismiss}) {
                     <option value="" disabled>{t('agentSettings.suggestedModels')}</option>
                     {option.models.map((name) => <option key={name} value={name}>{name}</option>)}
                   </select></span>}</div>
-                  <p className="agent-settings-hint" id="agent-model-hint">{t(codex ? 'agentSettings.codexModelHint' : 'agentSettings.modelHint')}</p>
+                  <p className="agent-settings-hint" id="agent-model-hint">{t('agentSettings.modelHint')}</p>
                 </div>
                 {efforts.length > 0 && <div>
-                  <label className="form-label" htmlFor="agent-reasoning">{t('agentSettings.codexReasoning')}</label>
+                  <label className="form-label" htmlFor="agent-reasoning">{t('agentSettings.reasoning')}</label>
                   <select id="agent-reasoning" className="form-select" value={reasoning} onChange={edit(setReasoning)}
                     aria-describedby="agent-reasoning-hint">
                     {efforts.map(value => <option key={value} value={value}>{effortLabel(value)}</option>)}
                   </select>
                   <p className="agent-settings-hint" id="agent-reasoning-hint">{t('agentSettings.effortHint')}</p>
                 </div>}
-            </div>}
-
-            {codex ? (
-              <div className="agent-settings-cli">
-                <p className="agent-settings-hint">{t('agentSettings.codexHint')}</p>
-                <p className="agent-settings-hint" role="status">
-                  {config.codex_exec?.ready ? t('agentSettings.codexReady') : t('agentSettings.codexNotReady')}
-                  {config.codex_exec?.version ? ' · ' + config.codex_exec.version : ''}
-                </p>
-                {!config.codex_exec?.ready && <p className="agent-settings-hint">{config.codex_exec?.message}</p>}
-                <p className="agent-settings-hint">{t('agentSettings.codexLogin')} <code>codex login</code></p>
-                <p className="agent-settings-hint">{t('agentSettings.codexQuota')}</p>
-                <details className="agent-settings-advanced">
-                  <summary>{t('agentSettings.codexAdvanced')}</summary>
-                  <label className="form-label" htmlFor="agent-codex-path">{t('agentSettings.codexPath')}</label>
-                  <input id="agent-codex-path" className="form-input" value={codexPath} onChange={edit(setCodexPath)}
-                    placeholder={t('agentSettings.codexPathHint')} maxLength={2048} autoComplete="off" />
-                  {config.codex_exec?.executable && <p className="agent-settings-hint">{config.codex_exec.executable}</p>}
-                  <div className="agent-settings-grid">
-                    <div>
-                      <label className="form-label" htmlFor="agent-codex-timeout">{t('agentSettings.codexTimeout')}</label>
-                      <input id="agent-codex-timeout" className="form-input" type="number" min={30} max={1800}
-                        step={1} required value={timeout} onChange={edit(setTimeoutValue)} />
-                    </div>
-                  </div>
-                </details>
-                <div className="agent-settings-actions">
-                  <button className="btn btn-secondary" type="button" onClick={refreshCodex}>
-                    {checking ? t('common.loading') : t('agentSettings.codexRefresh')}
-                  </button>
-                  <button className="btn btn-secondary" type="button" onClick={testCodex}>
-                    {testing ? t('agentSettings.testing') : t('agentSettings.testConnection')}
-                  </button>
-                </div>
-                {testResult && <p className="agent-settings-success" role="status">{testResult}</p>}
               </div>
-            ) : provider === 'mock' ? (
-              <p className="agent-settings-hint">{t('agentSettings.mockHint')}</p>
-            ) : (
-              <>
-                <div>
-                  <label className="form-label" htmlFor="agent-api-key">API Key</label>
-                  <div className="agent-settings-key">
-                    <input id="agent-api-key" className="form-input" type={showKey ? 'text' : 'password'}
-                      value={apiKey} onChange={edit(setApiKey)} autoComplete="new-password" spellCheck={false}
-                      maxLength={8192} required={!option?.api_key_configured}
-                      placeholder={t(option?.api_key_configured ? 'agentSettings.keySaved' : 'agentSettings.keyPlaceholder')}
-                      aria-describedby="agent-key-hint" />
-                    <button className="btn btn-secondary" type="button" aria-controls="agent-api-key"
-                      aria-pressed={showKey} onClick={() => setShowKey((visible) => !visible)}>
-                      {t(showKey ? 'agentSettings.hide' : 'agentSettings.show')}
-                    </button>
-                  </div>
-                  <p className="agent-settings-hint" id="agent-key-hint">{t('agentSettings.keyHint')}</p>
+              <div>
+                <label className="form-label" htmlFor="agent-api-key">API Key</label>
+                <div className="agent-settings-key">
+                  <input id="agent-api-key" className="form-input" type={showKey ? 'text' : 'password'}
+                    value={apiKey} onChange={edit(setApiKey)} autoComplete="new-password" spellCheck={false}
+                    maxLength={8192} required={!option?.api_key_configured}
+                    placeholder={t(option?.api_key_configured ? 'agentSettings.keySaved' : 'agentSettings.keyPlaceholder')}
+                    aria-describedby="agent-key-hint" />
+                  <button className="btn btn-secondary" type="button" aria-controls="agent-api-key"
+                    aria-pressed={showKey} onClick={() => setShowKey((visible) => !visible)}>
+                    {t(showKey ? 'agentSettings.hide' : 'agentSettings.show')}
+                  </button>
                 </div>
-                {option?.base_url !== null && (
-                  <details className="agent-settings-advanced">
-                    <summary>{t('agentSettings.advanced')}</summary>
-                    <label className="form-label" htmlFor="agent-base-url">Base URL</label>
-                    <input id="agent-base-url" className="form-input" type="url" value={baseUrl}
-                      onChange={edit(setBaseUrl)} placeholder="https://api.example.com/v1" maxLength={2048}
-                      aria-describedby="agent-base-hint" />
-                    <p className="agent-settings-hint" id="agent-base-hint">{t('agentSettings.baseHint')}</p>
-                  </details>
-                )}
-                <div className="agent-settings-actions"><button className="btn btn-secondary" type="button" onClick={testCodex}>
-                  {testing ? t('agentSettings.testing') : t('agentSettings.testConnection')}</button>
-                  <small>使用当前表单发起一次真实模型与工具协议测试，可能计入服务商用量；不会保存配置或提交工程资料。</small></div>
-                {testResult && <p className="agent-settings-success" role="status">{testResult}</p>}
-              </>
-            )}
+                <p className="agent-settings-hint" id="agent-key-hint">{t('agentSettings.keyHint')}</p>
+              </div>
+              {option?.base_url !== null && (
+                <details className="agent-settings-advanced">
+                  <summary>{t('agentSettings.advanced')}</summary>
+                  <label className="form-label" htmlFor="agent-base-url">Base URL</label>
+                  <input id="agent-base-url" className="form-input" type="url" value={baseUrl}
+                    onChange={edit(setBaseUrl)} placeholder="https://api.example.com/v1" maxLength={2048}
+                    aria-describedby="agent-base-hint" />
+                  <p className="agent-settings-hint" id="agent-base-hint">{t('agentSettings.baseHint')}</p>
+                </details>
+              )}
+              <div className="agent-settings-actions"><button className="btn btn-secondary" type="button" onClick={testConnection}>
+                {testing ? t('agentSettings.testing') : t('agentSettings.testConnection')}</button>
+                <small>{t('agentSettings.testHint')}</small></div>
+              {testResult && <p className="agent-settings-success" role="status">{testResult}</p>}
+            </>}
 
             <div className="agent-settings-actions">
-              <button className="btn btn-primary home-btn" type="submit" disabled={busy}>
+              <button className="btn btn-primary home-btn" type="submit" disabled={busy || !provider}>
                 {saving ? t('common.saving') : t('agentSettings.save')}
               </button>
-              <span className="agent-settings-hint">{t('agentSettings.current')} {[current?.label || config.provider, current?.model, currentEffort && effortLabel(currentEffort)].filter(Boolean).join(' · ')}</span>
+              <span className="agent-settings-hint">{t('agentSettings.current')} {[demo ? t('agentSettings.demo') : current?.label || t('agentSettings.unavailable'), current?.model, currentEffort && effortLabel(currentEffort)].filter(Boolean).join(' · ')}</span>
             </div>
           </fieldset>
-          {saved && <p className="agent-settings-success" role="status">{t(codex ? 'agentSettings.codexSaved' : 'agentSettings.saved')}</p>}
+          {saved && <p className="agent-settings-success" role="status">{t('agentSettings.saved')}</p>}
           <p className="agent-settings-footnote">{t('agentSettings.scope')}</p>
         </form>
       )}
+      <ExternalAgentSettings/>
     </section>
   );
   return onDismiss ? <dialog ref={dialog} className="agent-settings-dialog" aria-labelledby="agent-settings-title"

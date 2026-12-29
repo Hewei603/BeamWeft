@@ -22,6 +22,8 @@ def compact_stage_contract():
     from ..physics.gain_medium import available_medium_presets
     from ..physics.materials import load_materials
     from .chain_builder import OSC, AMP, CONVERT, COMPRESS, DETECT, StagePump
+    from .saved_thermal_cavity import GEOMETRY_FIELDS
+    from .chain_adapters import BOUND_PUMP_FIELDS
     return {
         "save_system_chain": "Supply graph={title,wavelength_nm (signal),stages:[...]}. Optional parent_id alongside graph. Re-submit all stages in a revision, retaining stage uids. The compiler creates editable layouts, solver ports, physical links, field bindings and entrance/exit planes. This is an alternative to explicit nodes/edges.",
         "stage": "Required type (keys below). Optional uid (short unique ASCII letter first), label, operation, inputs (solver options), elements (replace default train) or project (complete layout instead). Leave downstream wavelength_nm unset to inherit the actual incident channel.",
@@ -29,6 +31,11 @@ def compact_stage_contract():
         OSC: {
             "operation": "cw | active_q | passive_q | injected (inputs.power_w) | ultrafast (inputs.energy_j,fwhm_fs). Injected and unspecified ultrafast layouts default to single_pass. Cavities default to standing_wave, ring requires suitable elements. stage.channel_uid names the cw, injected or ultrafast output (default fundamental). Q-switched output is fixed to fundamental.",
             "thermal": "Default true for cavity. Default geometry includes gain. Optional gain_uid. inputs are thermal conditions directly, e.g. medium_preset, output_transmission, roundtrip_passive_loss, repetition_rate_hz, q_hold_open_ns, basis. Without pump use inputs.pump_powers_w (array), pump_nm, pump_radius_mm, absorption_fraction and stage.pump_row (zero based).",
+            "thermal_input_sources": {
+                "from_layout_never_put_in_inputs": sorted(GEOMETRY_FIELDS),
+                "from_stage_pump_omit_when_bound": sorted(BOUND_PUMP_FIELDS),
+                "comparison": "A radius propagated to the gain midpoint can differ from a fixed input or front-face radius. Compare reference planes and width definitions before comparing outputs.",
+            },
             "medium_preset": available_medium_presets(),
             "pump": {
                 "required": [k for k,v in StagePump.model_fields.items() if v.is_required()],
@@ -74,6 +81,7 @@ def spatial_chain_contract(studies):
 
 class RunSystemChain(StrictInput):
     chain_id: int = Field(gt=0,description="Saved system_chain record in this case. Run once, inspect every node, and save a revised graph before correcting a blocked execution.")
+    recompute: bool = Field(default=False, description="Bypass stage and field reuse for a full independent verification.")
 
 
 class ReadSystemChain(StrictInput):
@@ -151,7 +159,7 @@ def _plane_position(plane, bounds, end):
     return start + plane["depth_mm"] if 0 <= plane["depth_mm"] <= stop - start + 1e-9 else None
 
 
-def update_chain_layout(db, case_id, request, registry):
+def update_chain_layout(db, case_id, request, registry, *, require_current=False):
     source = read_chain(db, case_id, request.chain_id)
     graph = deepcopy(source["graph"])
     node = next((node for node in graph["nodes"] if node["uid"] == request.node_uid and node["kind"] == "layout"), None)
@@ -219,4 +227,5 @@ def update_chain_layout(db, case_id, request, registry):
                              "若位置固定，请补偿相邻间距并使用 keep_planes。")
     if graph == source["graph"]:
         raise ValueError("指定参数与现有整机完全一致。")
-    return save_chain(db,case_id,ChainSubmission(graph=graph,parent_id=request.chain_id),registry=registry)
+    return save_chain(db,case_id,ChainSubmission(graph=graph,parent_id=request.chain_id),registry=registry,
+                      require_current=require_current)

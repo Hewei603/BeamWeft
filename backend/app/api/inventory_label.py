@@ -59,7 +59,7 @@ async def recognize_label(file: UploadFile = File(...), principal: Principal = D
     except (RuntimeError, ImportError, ValueError) as exc:
         raise provider_failure(exc) from None
     if type(provider).__name__ == "MockProvider":
-        raise HTTPException(503, "当前是演示模式，不能识别真实标签。请在首页连接Codex或支持图片的API模型；也可以手动填写。")
+        raise HTTPException(503, "当前是演示模式，不能识别真实标签。请在模型设置中连接支持图片的 API 模型，也可以手动填写。")
     filename = Path(file.filename or "label-image").name
     try:
         response = await provider.agent_turn(INSTRUCTIONS, [{

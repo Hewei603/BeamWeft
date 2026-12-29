@@ -73,7 +73,7 @@ def test_case_create_and_details_patch_survive_indexing_failure_fast(client, mon
     assert patched.json()["title"] == "Renamed resilient case"
 
 
-# --- DQ-P0-2: launch_document skips redundant vite build & accepts chain/study URLs ---
+# --- DQ-P0-2: launch_document delegates asset caching and accepts chain/study URLs ---
 
 @pytest.mark.parametrize("route", [
     "http://127.0.0.1:45123/cases/7",
@@ -81,7 +81,7 @@ def test_case_create_and_details_patch_survive_indexing_failure_fast(client, mon
     "http://127.0.0.1:45123/cases/7?chain=9",
     "http://127.0.0.1:45123/cases/7?study=41",
 ])
-def test_launch_document_skips_build_when_dist_exists_and_matches_all_routes(monkeypatch, route):
+def test_launch_document_resolves_assets_even_with_stale_dist_and_matches_all_routes(monkeypatch, route):
     seen_args = []
 
     class FakeProc:
@@ -99,13 +99,13 @@ def test_launch_document_skips_build_when_dist_exists_and_matches_all_routes(mon
 
     url = desktop_documents.launch_document(path="demo.beamweft")
     assert url == route
-    assert "--build-frontend" not in seen_args
+    assert "--build-frontend" in seen_args
 
 
 # --- DQ-P0-3: POST /attachments/{id}/analyze returns HTTP 502 on AI provider failure ---
 
 @pytest.mark.parametrize("code,expected", [(401, "认证失败"), (429, "额度不足"), (None, "请核对模型"),
-                                           ("missing_cli", "可执行文件路径")])
+                                           (403, "拒绝访问")])
 def test_analyze_attachment_image_returns_502_on_provider_error(client, tmp_path, monkeypatch, caplog, code, expected):
     monkeypatch.setattr(attachments_api.settings, "upload_dir", str(tmp_path))
     cid = client.post("/api/cases", json={"title": "Analyze 502 test"}).json()["id"]
@@ -122,11 +122,7 @@ def test_analyze_attachment_image_returns_502_on_provider_error(client, tmp_path
             err.body = {"error":{"code":"insufficient_quota"}}
             raise err
 
-    if code == "missing_cli":
-        from app.providers.codex_exec import CodexExecProvider
-        monkeypatch.setattr(attachments_api, "get_ai_provider", lambda: CodexExecProvider(path=str(tmp_path / "missing.exe")))
-    else:
-        monkeypatch.setattr(attachments_api, "get_ai_provider", lambda: BrokenProvider())
+    monkeypatch.setattr(attachments_api, "get_ai_provider", lambda: BrokenProvider())
     res = client.post(f"/api/attachments/{aid}/analyze")
     assert res.status_code == 502
     assert "AI 分析" in res.json()["detail"]

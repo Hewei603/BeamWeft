@@ -691,6 +691,21 @@ function CaseDetail() {
 
   if (!caseData) return <ReadStatus record={caseRecord} label={q('案例','project')} />;
 
+  const {workbench_session_id: workbenchSession, design_session_id: designSession, ...parameters} = caseData.parameters || {};
+  const projectFacts = [
+    [t('caseDetail.overview.goal'), caseData.goal],
+    [t('caseDetail.overview.desc'), caseData.description],
+    [t('caseDetail.overview.cavity'), caseData.cavity_type && caseData.cavity_type !== 'custom' && t('cavityTypes.' + caseData.cavity_type)],
+    [t('caseDetail.overview.status'), t('caseStatus.' + caseData.status) !== 'caseStatus.' + caseData.status ? t('caseStatus.' + caseData.status) : caseData.status],
+    [t('caseDetail.overview.visibility'), te(caseData.visibility)],
+    [t('caseDetail.overview.projectId'), caseData.project_id],
+    [t('caseDetail.overview.tags'), caseData.tags?.join(', ')],
+    [t('caseDetail.overview.safetyNotes'), caseData.safety_notes],
+    [t('caseDetail.overview.conclusions'), caseData.conclusions],
+    [q('工作台会话', 'Workbench session'), workbenchSession != null && '#' + workbenchSession],
+    [q('设计会话', 'Design session'), designSession != null && '#' + designSession],
+  ].filter(([,value]) => value != null && value !== false && String(value).trim() !== '');
+
   const revision = documentState?.sourceId;
   const hasDraft = documentState?.wholeSystem ? documentState?.systemDirty : (documentState?.dirty || documentState?.positionPending || documentState?.rawPending);
   const modelTitle = documentState?.wholeSystem
@@ -789,7 +804,7 @@ function CaseDetail() {
       )}
 
       {activeTab === 'overview' && (
-        <div className="grid-2">
+        <div className="case-overview">
           {projectInfo?.project && <section className="card case-current-project">
             <div className="wb-row"><h2 className="card-title">{q("当前光学工程 · #", "Current optical model · #")}{projectInfo.revision_id}</h2><button className="btn btn-secondary" onClick={() => setActiveTab('plan')}>{q("前往实验工作台", "Open experiment workbench")}</button></div>
             <h3>{projectInfo.project.title}</h3>
@@ -799,39 +814,33 @@ function CaseDetail() {
               <td>{element.name}</td><td>{element.length_mm || 0}</td><td>{element.n ?? q("待补", "Input required")}</td><td>{element.kind === 'mirror' ? element.radius_mm == null ? q("平面", "Flat") : 'R=' + element.radius_mm : element.kind === 'lens' ? q("空气等效 f=", "Air-equivalent f =") + element.focal_mm : '—'}</td>
             </tr>)}</tbody></table></div>
           </section>}
-          <div className="card">
+          <section className="card">
             <h2 className="card-title">{t('caseDetail.overview.basicInfo')}</h2>
-            <p><strong>{t('caseDetail.overview.desc')}</strong>{caseData.description || t('caseDetail.overview.none')}</p>
-            {caseData.cavity_type && caseData.cavity_type !== 'custom' && <p><strong>{t('library.registered')} · {t('caseDetail.overview.cavity')}</strong>{t('cavityTypes.' + caseData.cavity_type)}</p>}
-            <p><strong>{t('caseDetail.overview.goal')}</strong>{caseData.goal}</p>
-            <p><strong>{t('caseDetail.overview.status')}</strong>{t(`caseStatus.${caseData.status}`) !== `caseStatus.${caseData.status}` ? t(`caseStatus.${caseData.status}`) : caseData.status}</p>
-            <p><strong>{t('caseDetail.overview.visibility')}</strong>{te(caseData.visibility)}</p>
-            <p><strong>{t('caseDetail.overview.projectId')}</strong>{caseData.project_id || '-'}</p>
-            <p><strong>{t('caseDetail.overview.tags')}</strong>{(caseData.tags || []).join(', ') || '-'}</p>
-            <p><strong>{t('caseDetail.overview.safetyNotes')}</strong>{caseData.safety_notes || '-'}</p>
-            <p><strong>{t('caseDetail.overview.conclusions')}</strong>{caseData.conclusions || '-'}</p>
-          </div>
-          <div className="card">
+            <dl className="case-facts">
+              {projectFacts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            </dl>
+          </section>
+          <section className="card">
             <h2 className="card-title">{t('caseDetail.overview.paramsSymptoms')}</h2>
-            <details open={!projectInfo?.project || undefined}><summary>{projectInfo?.project ? q("原始案例参数（保留记录）", "Original project parameters (recorded)") : t('caseDetail.overview.parameters')}</summary>
-            {Object.keys(caseData.parameters || {}).length === 0 ? <p className="muted">-</p> : (
-              <table className="mini-table">
-                <tbody>
-                  {Object.entries(caseData.parameters).map(([k, v]) => (
-                    <tr key={k}><td>{k}</td><td className="num">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            )}</details>
-            <h3>{t('caseDetail.overview.symptoms')}</h3>
-            <div className="stat-row">
-              {(caseData.symptoms || []).length === 0 ? <p className="muted">-</p>
-                : caseData.symptoms.map((sym) => <span key={sym} className="meta-pill">{sym}</span>)}
-            </div>
+            {Object.keys(parameters).length > 0 && <details open={!projectInfo?.project || undefined}>
+              <summary>{projectInfo?.project ? q("原始案例参数（保留记录）", "Original project parameters (recorded)") : t('caseDetail.overview.parameters')}</summary>
+              <dl className="case-facts">
+                {Object.entries(parameters).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd></div>)}
+              </dl>
+            </details>}
+            {!!caseData.symptoms?.length && <div>
+              <h3>{t('caseDetail.overview.symptoms')}</h3>
+              <div className="stat-row">
+                {caseData.symptoms.map((sym) => <span key={sym} className="meta-pill">{sym}</span>)}
+              </div>
+            </div>}
+            {!Object.keys(parameters).length && !caseData.symptoms?.length && <p className="muted">
+              {q('尚未记录实验参数或症状。','No experimental parameters or symptoms recorded.')}
+            </p>}
             {Object.keys(caseData.measurements || {}).length > 0 && (
               <details><summary className="muted">{t('caseDetail.overview.measurements')}</summary>{renderJson(caseData.measurements)}</details>
             )}
-          </div>
+          </section>
         </div>
       )}
 
@@ -945,12 +954,12 @@ function CaseDetail() {
         </div>
       )}
 
-      <div hidden={activeTab !== 'attachments'}>
+      <div className="case-materials" hidden={activeTab !== 'attachments'}>
           <div className="card" id="case-upload-files" tabIndex={-1}>
             <h2 className="card-title">{t('caseDetail.attachmentsTab.uploadTitle')}</h2>
+            <button type="button" className="btn btn-secondary" onClick={()=>setActiveTab('modules')}>{q('查看已归档文献与模块','View saved papers and modules')}</button>
             <FileUpload caseId={caseId} transfers={transfers} />
             <p className="muted">{t('caseDetail.attachmentsTab.formats')}</p>
-            <button type="button" className="btn btn-secondary" onClick={()=>setActiveTab('modules')}>{q('查看已归档文献与模块','View saved papers and modules')}</button>
             <ResearchWorkspace caseId={caseId} active={activeTab === 'attachments'} attachments={attachments} refreshFiles={filesRecord.refresh}
               onPreview={openFiles} onAsk={askWithFiles} onUpload={focusUpload} />
           </div>

@@ -1,5 +1,8 @@
-import {benchLayout, incidentControl, moveAlongAxis, moveIncidentElement, moveObservationPlane, observationControl, positionControl} from './benchGeometry.js';
+import {adjustableGap,benchLayout, incidentControl, moveAlongAxis, moveIncidentElement, moveObservationPlane, observationControl, positionControl} from './benchGeometry.js';
+import {terminalControl,moveTerminal} from './observationMotion.js';
+import {pumpInput} from './beamProbe.js';
 import {opticalMedia} from './opticalMedia.js';
+import {opticReadings} from './opticPrescription.js';
 import {displayProfile, profileInView} from './plotViewport.js';
 import {isSourceActive,sourceFromScalars} from './mainBeamSource.js';
 import {wavelengthColor} from './BeamLight.js';
@@ -34,7 +37,7 @@ export function launchAt(system) {
 function opticKind(element, medium) {
   if (element.kind !== 'space') return kinds[element.kind] || 'generic';
   if (medium.crystal || ['active','cap','absorber'].includes(medium.region) ||
-      element.medium_role?.startsWith('nonlinear_')) return 'crystal';
+      element.medium_role==='nonlinear' || element.medium_role?.startsWith('nonlinear_')) return 'crystal';
   if (medium.region !== 'air') return 'plate';
   return element.clear_aperture ? 'aperture' : null;
 }
@@ -86,15 +89,21 @@ export function pairedWidths(tParts,sParts) {
   return result;
 }
 
-export function benchScene(project, analysis, {pathUid, suppressSource=false, preferences, ui=zh=>zh}={}) {
+export function guideMagnification(beams,min,max,routes3d,items) {
+  let peak=0;
+  for(const beam of beams)for(const [,r] of beam.points)peak=Math.max(peak,r);
+  return peak>0?Math.max(1,6.6/(peak*frameScale(min,max,routes3d,items))):1;
+}
+
+export function benchScene(project, analysis, {pathUid, allPaths=false, additional=[], suppressSource=false, preferences, ui=zh=>zh}={}) {
   const {system}=project;
   const {positions,routes}=benchLayout(project);
-  const route=routes.find(r=>r.path.uid===pathUid) || routes.find(r=>r.entrance) || routes[0];
-  const pathGeometry=labPath(system.mode,positions,route,preferences,ui);
+  const active=allPaths?routes:[routes.find(r=>r.path.uid===pathUid) || routes.find(r=>r.entrance) || routes[0]].filter(Boolean);
+  const pathGeometry=labPath(system.mode,positions,active,preferences,ui);
   const locks=tableLocks(project,routes,pathGeometry.normals,ui);
   const items=[], gaps=[], beams=[], widths=[], channels=[];
   const max=positions.at(-1)?.end ?? 0;
-  const min=Math.min(0,route?.sourceZ ?? 0);
+  const min=Math.min(0,...active.map(r=>r.sourceZ??0));
   const cavity=system.mode!=='single_pass';
   function addTrain(rows,owner,offset,prefix,path) {
     const media=opticalMedia(owner.system.elements,owner.component_context,owner.parts);
@@ -102,11 +111,13 @@ export function benchScene(project, analysis, {pathUid, suppressSource=false, pr
       const kind=opticKind(element,media[index]);
       if(!kind){
         gaps.push({key:prefix+(element.uid??index),kind:'gap',label:element.name||ui('空气段','Air gap'),
-          z:start+offset,end:end+offset,index,pathUid:path});
+          z:start+offset,end:end+offset,index,pathUid:path,
+          terminalKey:path==='primary'&&system.mode==='single_pass'&&index===rows.length-1&&element.uid&&adjustableGap(project,index)?'tail:'+element.uid:null});
         continue;
       }
       const key=prefix+(element.uid??index);
       items.push({key,kind,label:element.name || element.uid || kind,z:start+offset,
+        readout:opticReadings(element,ui)[0],
         normalAngle:pathGeometry.normals.get(key),locked:locks.has(key),lockReason:locks.get(key),
         end:kind==='aperture'?start+offset:end+offset, index,pathUid:path});
     }
@@ -132,21 +143,33 @@ export function benchScene(project, analysis, {pathUid, suppressSource=false, pr
     }
     const status=parts.some(part=>part.length>1)?'profile':parts.length?'spot':'missing';
     const pairs=pairedWidths(parts,other);
-    channels.push({key,mode,label,wavelength,color,status,suppressed,paired:pairs.length>0});
+    const pump=mode==='incident'&&pumpInput(project,launch);
+    const first=items.find(item=>item.pathUid===uid&&item.kind!=='source'&&item.z>start);
+    channels.push({key,mode,label,wavelength,color,status,suppressed,paired:pairs.length>0,
+      axes,pathUid:uid,start,end,pump,launch:suppressed?null:launch,firstOptic:first?.z});
     pairs.forEach(points=>widths.push({color,points,pathUid:uid}));
     parts.forEach((points,i)=>beams.push({key:key+'/'+i,mode,color,points,pathUid:uid}));
   }
   const hot=analysis?.planes?.tangential?.solution_basis==='hot-cavity-mode';
   const cavityLabel=hot?ui('热腔采样','Hot cavity samples'):ui('冷腔模式','Cold cavity');
-  if(cavity || isSourceActive(system))addChannel('source',cavity?'cavity':'beam',cavity?cavityLabel:ui('输入面','Input plane'),
+  // A downstream section may have a solved field without a local source.
+  if(cavity || isSourceActive(system) || suppressSource?.has?.('primary'))addChannel('source',cavity?'cavity':'beam',cavity?cavityLabel:ui('输入面','Input plane'),
     system.wavelength_nm,0,max,analysis?.planes,launchAt(system),'primary');
   addTrain(positions,project,0,'main:','primary');
-  const arm=route?.path;
-  if(arm && finite(route.sourceZ)){
+  for(const route of active){
+    if(!finite(route.sourceZ))continue;
+    const arm=route.path;
     const trace=analysis?.sections?.paths?.find(p=>p.uid===arm.uid);
+    addTrain(route.rows,route.arm,route.sourceZ,'arm:'+arm.uid+':',arm.uid);
     addChannel('arm:'+arm.uid+':source','incident',arm.name||ui('支路输入','Incident input'),arm.wavelength_nm,
       route.sourceZ,route.broken?route.entrance.start:route.endZ,trace?.axes,arm,arm.uid);
-    addTrain(route.rows,route.arm,route.sourceZ,'arm:'+arm.uid+':',arm.uid);
+  }
+  for(const {pathUid:uid,wavelength,axes,label} of additional){
+    const primary=uid==='primary';
+    const route=primary?null:active.find(r=>r.path.uid===uid);
+    if(!primary&&!finite(route?.sourceZ))continue;
+    addChannel('field:'+uid+':'+wavelength,primary?'beam':'incident',label||ui('空间采样','Field samples'),wavelength,
+      primary?0:route.sourceZ,primary?max:route.broken?route.entrance.start:route.endZ,axes,null,uid);
   }
   for(const plane of project.observation_planes||[]){
     const control=observationControl(plane,positions);
@@ -154,10 +177,9 @@ export function benchScene(project, analysis, {pathUid, suppressSource=false, pr
       items.push({key:'probe:'+plane.uid,kind:'probe',label:plane.name||ui('观察面','Observation plane'),z:control.value,uid:plane.uid,pathUid:'primary'});
     }
   }
-  let peak=0;
-  for(const beam of beams)for(const [,r] of beam.points)peak=Math.max(peak,r);
-  const magnification=peak>0?Math.max(1,6.6/(peak*frameScale(min,max,pathGeometry.routes3d))):1;
-  return {...pathGeometry,min,max,items,gaps,beams,widths,magnification,channels,unplaced:!!route && !finite(route.sourceZ),armCount:routes.length};
+  const magnification=guideMagnification(beams,min,max,pathGeometry.routes3d,items);
+  return {...pathGeometry,min,max,items,gaps,beams,widths,magnification,channels,
+    unplaced:active.some(r=>!finite(r.sourceZ)),armCount:routes.length,allPaths};
 }
 
 export function labControls(project,geometry) {
@@ -179,6 +201,8 @@ export function labControls(project,geometry) {
   for(const plane of project.observation_planes||[]){
     add('probe:'+plane.uid,observationControl(plane,geometry.positions),moveObservationPlane);
   }
+  const tail=terminalControl(project,geometry.positions);
+  if(tail)add('tail:'+tail.gapUid,tail,moveTerminal);
   return controls;
 }
 
@@ -214,7 +238,7 @@ export function revisionOptics(before,after){
     const prior=previous.get(key);
     if(!prior)changes.push({item,type:'added'});
     else if(Math.abs(prior.z-item.z)>1e-9)changes.push({item,prior,type:'moved'});
-    else if(!equalValues(prior.element,item.element))changes.push({item,type:'changed'});
+    else if(!equalValues(prior.element,item.element))changes.push({item,prior,type:'changed'});
   }
   for(const [key,item] of previous)if(!current.has(key))changes.push({item,type:'removed'});
   return changes;

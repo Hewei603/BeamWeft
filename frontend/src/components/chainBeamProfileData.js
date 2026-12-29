@@ -10,7 +10,7 @@ export function beamProfileFrames(scene) {
   const frames = new Map();
   for (const section of scene?.sections || []) {
     const local = section.placement_valid === false;
-    const uid = local ? 'section:' + section.uid : section.component || section.uid;
+    const uid = scene.focusUid ? 'focus:' + section.uid : local ? 'section:' + section.uid : section.component || section.uid;
     const offset = local ? section.offset_mm : 0;
     let frame = frames.get(uid);
     if (!frame) {

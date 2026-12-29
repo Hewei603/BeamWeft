@@ -5,7 +5,14 @@ export function station(leg,z) {
   return {x:leg.x+d*Math.cos(leg.angle),y:leg.y+d*Math.sin(leg.angle)};
 }
 
-export function tableFrame(min,max,routes3d) {
+// A typical stand occupies 16 display units along the rail. Aim for 20 per
+// mount on a long train, leaving the usual 300-unit fit for shorter ones.
+export function mountSpacingFactor(items=[]) {
+  const count=items.filter(i=>i.kind!=='source'&&i.kind!=='probe').length;
+  return Math.max(1,20*count/300);
+}
+
+export function tableFrame(min,max,routes3d,items) {
   let left=Infinity,right=-Infinity,near=-Infinity,far=Infinity;
   for(const legs of Object.values(routes3d||{})){
     for(const leg of legs){
@@ -20,11 +27,12 @@ export function tableFrame(min,max,routes3d) {
     left=min;right=max;
     near=far=0;
   }
-  const scale=Math.min(300/(right-left),168/(near-far));
+  // A single uniform transform for every arm and both beam radii.
+  const scale=mountSpacingFactor(items)*Math.min(300/(right-left),168/(near-far));
   return {x:(left+right)/2,y:(near+far)/2,scale:Number.isFinite(scale)&&scale>0?scale:1};
 }
 
-export const frameScale=(min,max,routes3d)=>tableFrame(min,max,routes3d).scale;
+export const frameScale=(min,max,routes3d,items)=>tableFrame(min,max,routes3d,items).scale;
 
 // A branch is independent of the main train until its registered join.
 // Find the outgoing leg at a fold, and the last leg at the end mirror.

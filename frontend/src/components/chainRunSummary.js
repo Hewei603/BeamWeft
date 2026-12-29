@@ -9,6 +9,33 @@ const OPTICAL_POWER_ALT = 'optics.optical-power';
 const WIDTH = 'laser.pulse-duration';
 const WAVELENGTH_KEYS = ['optics.vacuum-wavelength.nm', 'optics.vacuum-wavelength'];
 
+// Repeated solves can resolve to the same immutable result. Keep its values
+// and links, but show how the *current invocation* obtained them.
+export function executionView(saved,reply){
+  if(!saved?.id||saved.id!==reply?.id||saved.chain_id!==reply.chain_id||!reply.solve_mode)return saved;
+  const methods=new Map(reply.nodes.map(row=>[row.uid,row.execution]));
+  return {...saved,solve_mode:reply.solve_mode,section_grids:reply.section_grids,
+    nodes:saved.nodes.map(row=>({...row,execution:methods.get(row.uid)}))};
+}
+
+export function sectionReuse(run,ui){
+  if(run?.solve_mode==='full')return ui('全量复算','Full solve');
+  const grids=Object.values(run?.section_grids||{});
+  if(!grids.length)return '';
+  const full=grids.filter(row=>row.reused>0&&!row.computed).length;
+  if(full)return ui(`光场复用 ${full}/${grids.length} 段`,`Fields reused · ${full}/${grids.length} sections`);
+  return grids.some(row=>row.reused)?ui('部分网格复用','Some grids reused'):'';
+}
+
+export function nodeExecution(run,step,ui){
+  const label=step.execution==='reused'?ui('复用记录','Reused record'):
+    step.execution==='computed'?ui('重新计算','Computed'):'';
+  const grids=run.section_grids?.[step.uid];
+  if(!grids)return label;
+  return [label,ui(`光场网格 · 计算 ${grids.computed} · 复用 ${grids.reused}`,
+    `Field grids · ${grids.computed} computed · ${grids.reused} reused`)].filter(Boolean).join('　');
+}
+
 // The time axis and every power channel can report the same validation
 // limit. Group identical counts, leaving the archived diagnostic intact.
 export function waveformSamplingLimits(message) {

@@ -192,7 +192,16 @@ def recheck_project(record):
     extra_inputs = {k: v for k, v in document.items() if k not in OpticalProject.model_fields}
     parsed = compare_values({**frozen_inputs, **extra_inputs}, layout.model_dump(mode="json"))
     current = calculate_project_outputs(layout, document)
+    # The comparison alone has no numerical evidence when nothing changed.
+    # Keep the recomputed beam data without duplicating sampled profiles.
+    axes = {axis: {k: v for k, v in plane.items() if k in {
+        "input", "output", "waists", "downstream_waist_in_air", "stable", "stability_parameter",
+        "effective_wavelength_nm", "beam_quality_m2", "width_basis", "collimated_focus_from_exit_mm"}}
+        for axis, plane in (current.get("planes") or {}).items() if isinstance(plane, dict)}
     return {"status": "completed", "revision_id": record["revision_id"],
+            "recomputed": {"wavelength_nm": current.get("wavelength_nm"), "planes": axes,
+                           "input_issues": current.get("input_issues", []),
+                           "scope_warnings": current.get("scope_warnings", [])},
             "saved_status": saved.get("status"), "recomputed_status": current.get("status"),
             "saved_solver_receipt": saved.get("solver_receipt"), "recomputed_solver_receipt": current.get("solver_receipt"),
             **({"input_interpretation": parsed} if parsed["total_differences"] else {}),

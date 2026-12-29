@@ -13,22 +13,19 @@ from typing import Literal, get_args
 # The UI also accepts an arbitrary model ID for compatible endpoints.
 PROVIDERS = {
     "mock": "Mock",
-    "codex_exec": "Codex exec · ChatGPT 订阅",
     "deepseek": "DeepSeek",
     "qwen": "Qwen · 通义千问",
     "zhipu": "GLM · 智谱",
     "moonshot": "Kimi · Moonshot",
-    "openai": "OpenAI / Compatible API",
+    "openai": "OpenAI / Responses API",
     "anthropic": "Anthropic · Claude",
 }
 COMPATIBLE_PROVIDERS = {"openai", "deepseek", "qwen", "zhipu", "moonshot"}
 OpenAIReasoningEffort = Literal["auto", "none", "minimal", "low", "medium", "high", "xhigh"]
 REASONING_EFFORTS = {
     "openai": get_args(OpenAIReasoningEffort),
-    "codex_exec": ("low", "medium", "high", "xhigh", "max", "ultra"),
 }
 MODEL_SUGGESTIONS = {
-    "codex_exec": ["gpt-6.1-sol"],
     "deepseek": ["deepseek-flash", "deepseek-v4-pro"],
     "qwen": ["qwen-plus", "qwen-turbo"],
     "zhipu": ["glm-5.3-flash"],
@@ -38,11 +35,14 @@ MODEL_SUGGESTIONS = {
 }
 ALLOWED_FIELDS = {"ai_provider"} | {
     f"{provider}_{field}"
-    for provider in PROVIDERS if provider not in {"mock", "codex_exec"}
+    for provider in PROVIDERS if provider != "mock"
     for field in ("api_key", "model")
-} | {f"{provider}_base_url" for provider in COMPATIBLE_PROVIDERS} | {
+} | {f"{provider}_base_url" for provider in COMPATIBLE_PROVIDERS} | {"openai_reasoning_effort"}
+# Read-only compatibility with old profiles. Never auto-select a stored paid
+# account when the previous connection is gone, even if .env names one.
+RETIRED_PROVIDER = "codex_exec"
+_RETIRED_FIELDS = {
     "codex_exec_model", "codex_exec_path", "codex_exec_timeout_seconds", "codex_exec_reasoning_effort",
-    "openai_reasoning_effort",
 }
 SETTINGS_LOCK = RLock()
 
@@ -66,15 +66,14 @@ def _read_overrides(settings) -> dict:
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or any(
-            key not in ALLOWED_FIELDS or (
-                not (type(value) is int and 30 <= value <= 1800)
-                if key == "codex_exec_timeout_seconds" else not isinstance(value, str)
-            )
-            for key, value in data.items()
-        ):
+        if not isinstance(data, dict):
             raise ValueError("Invalid settings document")
-        if data.get("ai_provider", "mock") not in PROVIDERS:
+        for field in _RETIRED_FIELDS:
+            data.pop(field, None)
+        if any(key not in ALLOWED_FIELDS or not isinstance(value, str) for key, value in data.items()):
+            raise ValueError("Invalid settings document")
+        provider = data.get("ai_provider", "mock")
+        if provider not in PROVIDERS and provider != RETIRED_PROVIDER:
             raise ValueError("Unknown provider")
         if "openai_reasoning_effort" in data and data["openai_reasoning_effort"] not in REASONING_EFFORTS["openai"]:
             raise ValueError("Invalid OpenAI reasoning effort")

@@ -1,4 +1,6 @@
 """Experiment case model."""
+from datetime import datetime, timezone
+
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -27,7 +29,9 @@ class ExperimentCase(Base):
     safety_notes = Column(Text)
     conclusions = Column(Text)
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # SQLite may reuse the final row ID after deletion. Its CURRENT_TIMESTAMP
+    # only has second precision, which would alias the old draft and version.
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     project = relationship("Project", back_populates="cases")

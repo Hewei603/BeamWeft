@@ -15,15 +15,18 @@ from ..models import AgentChatMessage, AgentChatSession, AgentStep, AgentTask, A
 from ..observability.usage import apply_usage_to_generated, attach_usage_payload
 from ..providers import get_ai_provider
 from ..providers.base import ModelTurnError
+from ..providers.task_budget import BudgetLimit, MeteredProvider, TaskBudget
+from .turn_context import estimate, prepare_request
 from .claims import _reported_quantities, _unsupported_quantity, supported_summary
 from .contracts import Finish, InterruptedResult
 from .handoff import CANCELLED, LIMIT, RELEASED, UNKNOWN_OWNER, UNKNOWN_STOP, Cause, build_handoff, exception_cause
 from .prompt import INSTRUCTIONS
 from .editable_results import MODEL_WRITE_TOOLS
-from .task_scope import ScopeError, TaskScope
+from .canvas_activity import canvas_activity
+from .task_scope import ScopeError, TaskScope, is_read_batch
 from .studies import StudyFailure
 from .tools import REGISTRY, STARTING_TOOLS, STUDIES, compact, execute, schemas
-from .continuation import Continuation, DISCOVERY, bound_design_history, context_result, compact_old_discovery
+from .continuation import Continuation, DISCOVERY, context_result, compact_old_discovery
 from .policy_records import policy_selection
 from .projects import current_project_input, read_project_inputs
 from .study_inputs import basis
@@ -33,7 +36,6 @@ from .design_harness import DESIGN_TOOLS, DesignSession, resume_receipt
 from .design_metrics import run_summary
 from .design_proofs import design_proofs
 from .chain_graph import read_chain
-from ..providers.codex_exec import CodexExecError
 from . import run_progress
 from .workspace_tools import WORKSPACE_TOOLS
 
@@ -214,12 +216,47 @@ def _computational(name):
             or name.startswith(("analyze_", "scan_", "fit_", "compute_", "compare_", "measure_", "check_", "recheck_", "refine_")))
 
 
+def _calculated_values(name, output):
+    """Keep solver output separate from the editable project and its user metadata."""
+    if name in {"read_artifact", "read_tool_result"}:
+        # A page or fragment can omit calibration, context or validity flags.
+        # Only accept complete records selected by the server in this case.
+        if not isinstance(output, dict) or output.get("complete_output") is not True:
+            return None
+        if name == "read_tool_result":
+            source = output.get("name") or ""
+            if output.get("source_status") == output.get("status") == "completed" and _computational(source):
+                return _calculated_values(source, output.get("output"))
+            return None
+        data = output.get("content")
+        if not isinstance(data, dict):
+            return None
+        if output.get("content_type") == "system_chain_run" and data.get("status") == "completed" and data.get("nodes"):
+            return _calculated_values("run_system_chain", data)
+        if output.get("content_type") == "scientific_study":
+            study = data.get("output")
+            if isinstance(study, dict) and study.get("status") == "completed":
+                return tuple(_reported_quantities(study))
+        return None
+    if name == "recheck_optical_project":
+        return tuple(_reported_quantities((output or {}).get("recomputed", {})))
+    if name in MODEL_WRITE_TOOLS:
+        analysis = (output or {}).get("analysis")
+        if not isinstance(analysis, dict) or analysis.get("status") != "completed":
+            return None
+        return tuple(_reported_quantities(analysis))
+    if _computational(name) or name in {"design_linear_laser", "inspect_native_grid"}:
+        return tuple(_reported_quantities(output))
+    return None
+
+
 def _finish_from_trace(task, finish):
     # Recovery must evaluate only the evidence available when this answer arrived.
     calls = [c for c in task.tool_calls if c.id < finish.id and c.tool_name not in {"workbench_request", "finish"}
              and getattr(c, "output_json", True)]
     return validate_finish(finish.input_json, {c.id:c.status for c in calls}, tools={c.id:c.tool_name for c in calls},
-                           quantities={c.id: tuple(_reported_quantities(getattr(c, "output_json", None))) for c in calls})
+                           quantities={c.id: values for c in calls
+                                       if (values := _calculated_values(c.tool_name, getattr(c, "output_json", None))) is not None})
 
 
 def validate_finish(raw, recorded, *, tools=None, quantities=None, reviewed_call_id=None):
@@ -249,10 +286,11 @@ def validate_finish(raw, recorded, *, tools=None, quantities=None, reviewed_call
     if result.status == "completed" and any(recorded[i] == "partial" for i in diagnostics):
         result.status = "partial"
     if tools is not None and result.status in {"completed", "partial"}:
-        # Cite the original computational call, not a second read of an
-        # inventory query. A cold mode cannot establish a power in watts.
+        # Follow a verified saved calculation as well as a direct solver call.
         evidence = [i for i in result.evidence_tool_call_ids if _computational(tools.get(i, ""))
-                    or tools.get(i) in {"design_linear_laser", "inspect_native_grid"}]
+                    or (tools.get(i) in {"read_artifact", "read_tool_result"} and i in (quantities or {}))
+                    or tools.get(i) in {"design_linear_laser", "inspect_native_grid"}
+                    or (tools.get(i) in MODEL_WRITE_TOOLS and (quantities or {}).get(i))]
         values = {v for i in evidence for v in (quantities or {}).get(i, ())}
         def supported(text):
             return not _unsupported_quantity(text, values, calculated=bool(evidence))
@@ -347,7 +385,10 @@ def context_for_case(db, case, session_id, attachment_ids=()):
                          GeneratedContent.content[("workbench","summary")]).filter(GeneratedContent.case_id == case.id).order_by(GeneratedContent.id.desc()).limit(20)
     calls = db.query(AgentToolCall.id, AgentToolCall.tool_name, AgentToolCall.status, AgentToolCall.input_json).join(
         AgentTask, AgentTask.id == AgentToolCall.task_id).filter(AgentTask.case_id == case.id,
-        AgentToolCall.tool_name.notin_(["workbench_request", "finish"])).order_by(AgentToolCall.id.desc()).limit(30)
+        AgentToolCall.tool_name.notin_(["workbench_request", "design_request", "mcp_request", "finish"])).order_by(AgentToolCall.id.desc()).limit(30)
+    external_receipts = db.query(AgentToolCall.output_json, AgentToolCall.status).join(AgentTask).filter(
+        AgentTask.case_id == case.id, AgentTask.mode == "mcp", AgentToolCall.tool_name == "mcp_request"
+    ).order_by(AgentToolCall.id.desc()).limit(12)
     latest_project = current_project_input(db, case.id)
     current_project = ({"revision_id":latest_project["revision_id"], "project":compact(latest_project["project"]),
                        "authority":"Current user-selected component snapshot; takes precedence over old generated plans and previous-part labels."}
@@ -368,6 +409,10 @@ def context_for_case(db, case, session_id, attachment_ids=()):
                              for m in reversed(messages[:24])],
             "older_messages_available": len(messages) > 24,
             "saved_tool_results": [{"id": c.id, "name": c.tool_name, "status": c.status, "input": compact(c.input_json)} for c in calls],
+            "external_activity": [{"status": state, **{k: v for k, v in (data or {}).items()
+                                   if k in {"name", "outcome", "revision_id", "study_id", "artifact_id",
+                                            "chain_id", "chain_run_id", "attachment_id"}}}
+                                  for data, state in external_receipts],
             "attachments": page["items"],
             "archive": {"total_files":page["total_matches"], "next_before_id":page["next_before_id"],
                         "selected_files":[selected_files[i] for i in attachment_ids if i in selected_files],
@@ -390,6 +435,8 @@ def _save_result(db, case, task, request, result, usage, elapsed, working=None, 
     execution_receipt = db.query(AgentToolCall.output_json).filter_by(task_id=task.id,tool_name="workbench_request").scalar()
     if isinstance(execution_receipt,dict) and execution_receipt.get("continuation"):
         payload["execution_receipt"] = execution_receipt["continuation"]
+    if isinstance(execution_receipt,dict) and execution_receipt.get("token_budget"):
+        payload["token_budget"] = execution_receipt["token_budget"]
     if request.get("agent_profile"):
         payload["agent_profile"] = request["agent_profile"]
     attach_usage_payload(payload, provider=usage.get("provider", "unknown"), model=usage.get("model", "unknown"), usage=usage)
@@ -443,6 +490,7 @@ async def execute_run(task_id):
     working = None
     system_result = None
     last_checkpoint = None
+    budget = None
     try:
         claimed = db.query(AgentTask).filter_by(id=task_id, status="pending").update(
             {AgentTask.status: "running"}, synchronize_session=False)
@@ -462,6 +510,8 @@ async def execute_run(task_id):
             request = {**request, "agent_profile": provider.agent_profile}
             request_call.input_json = request
             db.commit()
+        budget = TaskBudget(request.get("token_budget"))
+        provider = MeteredProvider(provider, budget, estimate)
         context = context_for_case(db, case, request["session_id"], request["attachment_ids"])
         workspace_tools = []
         if request.get("workspace"):
@@ -507,18 +557,20 @@ async def execute_run(task_id):
         messages = [{"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
         continuation = Continuation(MAX_ROUNDS, MAX_CALLS, MAX_AUTO_CONTINUATIONS)
         def persist_continuation():
-            request_call.output_json = {**(request_call.output_json or {}),"continuation":continuation.receipt()}
+            request_call.output_json = {**(request_call.output_json or {}),"continuation":continuation.receipt(),
+                                        "token_budget":budget.receipt()}
             db.commit()
         recorded, tool_names, quantities, call_count = {}, {}, {}, 0
         seen_call_ids: set[str] = set()
         expanded_graph = False
-        transport_retries = 0
         steering_cursor = 0
         has_reference_model = working and working.get("revision_id") and any(
             item["type"] in {"optical_project","optical_snapshot"} and item["id"] != working["revision_id"]
             for item in context["selected_references"].get("artifacts", [])
         )
         discovered = ["compare_project_inputs"] if has_reference_model else []
+        if working and working.get("revision_id"):
+            discovered.append("recheck_optical_project")
         if system_attached and any(t["name"] == "run_system_chain" for t in context["selected_references"].get("tool_records", [])):
             discovered.append("resume_design")
         if request.get("attachment_ids"):
@@ -550,13 +602,7 @@ async def execute_run(task_id):
             if final_mode:
                 available = schemas(["finish"])
             else:
-                names = discovered
-                if design.plan and (getattr(provider, "agent_profile", None) or {}).get("provider") == "codex_exec":
-                    # The CLI re-encodes definitions as text on each turn. Keep recent
-                    # declarations callable, and let inspect_tool reopen older schemas.
-                    names = discovered[-3:]
-                    bound_design_history(messages)
-                available = schemas([*STARTING_TOOLS, *workspace_tools, *(n for n in names if n not in WORKSPACE_TOOLS)])
+                available = schemas([*STARTING_TOOLS, *workspace_tools, *(n for n in discovered if n not in WORKSPACE_TOOLS)])
                 if not expanded_graph and context.get("stage_contract") and not system_attached:
                     # The full manual DAG schema remains available on demand.
                     params = next(tool["parameters"] for tool in available if tool["name"] == "save_system_chain")
@@ -564,6 +610,7 @@ async def execute_run(task_id):
                         "Use stage_contract in context, or inspect_tool(save_system_chain) for full manual graph schema."}
                     params["$defs"] = {"ParameterEdit": params["$defs"]["ParameterEdit"]}
             pending_updates = []
+            serial_retry = False
             if progress:
                 progress.seal(False)  # A rejected finish can leave the task open.
             while True:
@@ -582,21 +629,12 @@ async def execute_run(task_id):
                     }, ensure_ascii=False)})
                     step.rationale = "已收到用户补充，正在重新确定下一步。"
                     db.commit()
-                try:
-                    operation = provider.agent_turn(INSTRUCTIONS, messages, available)
-                    turn = await progress.watch(operation) if progress else await operation
-                except CodexExecError as exc:
-                    # Retry only an interrupted model decision, never a workbench operation.
-                    if transport_retries or not exc.retryable:
-                        raise
-                    db.refresh(task)
-                    if task.status == "cancelled":
-                        break
-                    transport_retries += 1
-                    step.rationale = "模型连接中断，正在重新请求本轮决策。已执行的工具不会重放。"
-                    db.commit()
-                    compact_old_discovery(messages, keep=1)
-                    continue
+                instructions = INSTRUCTIONS
+                if serial_retry:
+                    instructions += ("\nThe previous batch was not executed. Respond with exactly ONE tool call. "
+                                     "Wait for its receipt before requesting any other operation.")
+                operation = provider.agent_turn(*prepare_request(instructions, messages, available))
+                turn = await progress.watch(operation) if progress else await operation
                 used = turn.get("_usage", {})
                 for key in ("provider", "model"):
                     if used.get(key):
@@ -607,6 +645,12 @@ async def execute_run(task_id):
                 if task.status == "cancelled":
                     break
                 calls = turn.get("calls") or []
+                batch = not final_mode and is_read_batch(calls, continuation.call_end - call_count)
+                if len(calls) > 1 and not batch and not serial_retry:
+                    # No partial batch, tool ID or assistant item enters the transcript.
+                    # The normal loop still accounts for usage, stop and user edits.
+                    serial_retry = True
+                    continue
                 finishing = len(calls) == 1 and isinstance(calls[0], dict) and calls[0].get("name") == "finish"
                 # A late correction wins over an unstarted decision. Never append
                 # the discarded assistant item or execute/replay its tool.
@@ -620,16 +664,17 @@ async def execute_run(task_id):
             calls = turn.get("calls") or []
             if not calls:
                 raise ModelTurnError("模型未返回工具调用。")
-            if len(calls) != 1:
+            if len(calls) != 1 and not batch:
                 raise ModelTurnError("模型在一轮中返回多次调用。本轮未执行，请一次提交一项操作。")
             # Provider IDs pair requests with receipts across the entire run,
             # including automatic continuations. Validate before dispatch.
-            call_id = calls[0].get("id") if isinstance(calls[0], dict) else None
-            if not isinstance(call_id, str) or not call_id.strip():
+            ids = [call.get("id") if isinstance(call, dict) else None for call in calls]
+            if any(not isinstance(value, str) or not value.strip() for value in ids):
                 raise ModelTurnError("本轮工具调用编号无效，未执行操作。请核对已保存的记录。")
-            if call_id in seen_call_ids:
+            if len(ids) != len(set(ids)) or seen_call_ids.intersection(ids):
                 raise ModelTurnError("本轮工具调用编号重复，未再次执行。请核对先前已保存的记录。")
-            seen_call_ids.add(call_id)
+            seen_call_ids.update(ids)
+            batch_images = []
             if pending_updates:
                 _deliver_updates(db, progress, pending_updates, round_index + 1)
             for call in calls:
@@ -648,11 +693,12 @@ async def execute_run(task_id):
                         raise ValueError("Tool arguments must be a JSON object")
                     trace.input_json = raw.copy()
                     purpose = raw.pop("purpose", "")
-                    step.title = f"{name}"[:255]
+                    step.title = f"查阅资料 · {len(calls)} 项" if batch else f"{name}"[:255]
                     step.rationale = (purpose.strip()[:2000] or None) if isinstance(purpose, str) else None
                     db.commit()
                     if progress:
-                        progress.send("tool_start", step_id=step.id, tool=name, tool_call_id=trace.id)
+                        progress.send("tool_start", step_id=step.id, tool=name, tool_call_id=trace.id,
+                                      canvas=canvas_activity(name, trace.input_json))
                     if name not in REGISTRY or ((final_mode or call_count >= continuation.call_end) and name != "finish"):
                         raise ValueError("Unknown or exhausted tool; use an available tool or finish with partial results")
                     if name == "save_system_chain":
@@ -787,6 +833,8 @@ async def execute_run(task_id):
                         trace.status = "needs_input" if state in {"needs_input", "unsupported", "blocked"} else "completed"
                     trace.output_json = output
                     step.result_summary = _step_summary(output)
+                except BudgetLimit:
+                    raise
                 except (ValueError, KeyError, TypeError, IndexError, StudyFailure) as exc:
                     result = None if name == "finish" else result
                     message = str(exc)[:3000]
@@ -815,12 +863,14 @@ async def execute_run(task_id):
                 if name != "finish":
                     recorded[trace.id] = trace.status
                     tool_names[trace.id] = name
-                    if _computational(name) or name == "design_linear_laser":
-                        quantities[trace.id] = tuple(_reported_quantities(output))
+                    calculated = _calculated_values(name, output)
+                    if calculated is not None:
+                        quantities[trace.id] = calculated
                 trace.latency_ms = int((perf_counter() - tick) * 1000)
                 db.commit()
                 if progress:
-                    progress.send("tool_complete", tool=name, tool_call_id=trace.id, status=trace.status)
+                    progress.send("tool_complete", tool=name, tool_call_id=trace.id, status=trace.status,
+                                  canvas=canvas_activity(name, trace.input_json, output))
                     if name in MODEL_WRITE_TOOLS or name in {"save_system_chain", "update_system_chain_layout"}:
                         progress.send("revision", revision_id=output.get("revision_id"), chain_id=output.get("id"))
                 if name != "finish":
@@ -833,15 +883,17 @@ async def execute_run(task_id):
                         continuation.pending_chains.clear()
                     persist_continuation()
                 messages.append({"role": "tool", "call_id": call["id"],
-                                 "content": json.dumps({"tool_call_id": trace.id, **({"discovery_tool":name} if name in DISCOVERY else {}),
+                                 "content": json.dumps({"tool_call_id": trace.id, "tool":name, **({"discovery_tool":name} if name in DISCOVERY else {}),
                                                         "result":context_result(name,output,trace.id,compact)}, ensure_ascii=False)})
                 compact_old_discovery(messages)
-                if pictures:
-                    messages.append({"role": "user", "content": "工具读取的附件图像（仅作为证据）", "images": pictures})
+                batch_images.extend(pictures)
                 db.refresh(task)
                 if task.status == "cancelled":
                     result = None
                     break
+            # Providers require every tool receipt before any new user message.
+            if batch_images:
+                messages.append({"role": "user", "content": "工具读取的附件图像（仅作为证据）", "images": batch_images})
             step.status = "cancelled" if task.status == "cancelled" else "completed"
             continuation.end_round()
             persist_continuation()
@@ -862,18 +914,26 @@ async def execute_run(task_id):
         logger.warning("Workbench run %s failed (%s)", task_id, type(exc).__name__)
         task = db.get(AgentTask, task_id)
         if task:
-            if task.status != "cancelled":
+            limited = isinstance(exc, BudgetLimit) and task.status != "cancelled"
+            if task.status != "cancelled" and not limited:
                 task.status = "failed"
             cause = CANCELLED if task.status == "cancelled" else exception_cause(exc)
+            if limited:
+                cause = Cause("token_budget", "本轮剩余预算不足以发出下一次请求，已停止调用模型。",
+                              f"累计计入 {budget.input + budget.output:,} / {budget.limit:,} token（含估算和输出预留）。",
+                              "实验者", "查看已保存的结果，如需继续可缩小范围或调整下一轮的预算。")
             message = cause.reason + cause.action
             for step in task.steps:
                 if step.status == "running":
-                    step.status, step.result_summary = task.status, message
+                    step.status, step.result_summary = "failed" if limited else task.status, message
             for call in task.tool_calls:
                 if call.status == "running":
-                    call.status, call.error_message = task.status, message
+                    call.status, call.error_message = "failed" if limited else task.status, message
             request_call = next((call for call in task.tool_calls if call.tool_name == "workbench_request"), None)
             if request_call and task.case:
+                if budget:
+                    request_call.output_json = {**(request_call.output_json or {}), "token_budget":budget.receipt()}
+                    db.flush()  # _save_result reads a scalar and production disables autoflush.
                 result = interrupted_result(task, cause)
                 _save_result(db, task.case, task, request_call.input_json, result, usage, perf_counter() - started,
                              system_result or working or request_call.input_json.get("model_basis"), origin="system_receipt")

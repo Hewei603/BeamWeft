@@ -55,12 +55,11 @@ def open_document(request: Request):
 
 def launch_document(path=None, root=None):
     script = Path(__file__).resolve().parents[2] / "scripts" / "open_case_bundle.py"
-    frontend_dist = Path(__file__).resolve().parents[3] / "frontend" / "dist" / "index.html"
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     runtime_options = ["-I", "-X", "utf8"] if env.get("BEAMWEFT_SHELL_DIRECTORY") else []
-    args = [sys.executable, *runtime_options, str(script), "--no-browser"]
-    if not frontend_dist.is_file():
-        args.append("--build-frontend")
+    # Resolve the same assets as the main launcher. The resolver reuses the
+    # source cache or verifies the distribution manifest before serving it.
+    args = [sys.executable, *runtime_options, str(script), "--no-browser", "--build-frontend"]
     if path is not None:
         args.append(str(path))
     if root is not None:

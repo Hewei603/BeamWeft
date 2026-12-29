@@ -76,18 +76,23 @@ function incidentLegs(primary,route,arm,normals) {
 }
 
 export function labPath(mode,positions,route,preferences={},ui=zh=>zh) {
-  const armPlaced=Number.isFinite(route?.sourceZ);
+  const routes=Array.isArray(route)?route:[route];
   const main=bends(positions,0,'main:',preferences);
-  const arm=armPlaced?bends(route.rows,route.sourceZ,'arm:'+route.path.uid+':',preferences):[];
-  const turns=[...main,...arm];
+  const arms=routes.filter(r=>Number.isFinite(r?.sourceZ)).map(r=>({
+    route:r,turns:bends(r.rows,r.sourceZ,'arm:'+r.path.uid+':',preferences),
+  }));
+  const turns=[...main,...arms.flatMap(arm=>arm.turns)];
   const invalid=mode==='ring'?null:turns.find(t=>!Number.isFinite(t.aoi)||t.aoi<=0||t.aoi>=90);
-  const foldIssue=needsUnfolding(mode,main,arm,route,invalid,ui);
+  // All incident paths must agree on one physical placement of the shared optics.
+  let foldIssue=needsUnfolding(mode,main,[],null,invalid,ui);
+  for(const arm of arms)foldIssue ||= needsUnfolding(mode,main,arm.turns,arm.route,invalid,ui);
   const folded=!!(turns.length&&!foldIssue&&!preferences.unfolded);
   const normals=new Map();
   const primary=legs(0,positions.at(-1)?.end??0,folded?main:[],0,normals);
-  const routes3d={primary};
-  const paths=armPlaced?{...routes3d,[route.path.uid]:incidentLegs(primary,route,folded?arm:[],normals)}:routes3d;
-  return {routes3d:paths,turns,normals,folded,foldIssue,invalidFold:invalid?.key};
+  const routes3d={primary,...Object.fromEntries(arms.map(arm=>[
+    arm.route.path.uid,incidentLegs(primary,arm.route,folded?arm.turns:[],normals),
+  ]))};
+  return {routes3d,turns,normals,folded,foldIssue,invalidFold:invalid?.key};
 }
 
 // Direct dragging is for isolated motion. More complex changes remain
@@ -119,16 +124,16 @@ export function tableLocks(project,routes,normals,ui=zh=>zh) {
 export function withTableBounds(item,bounds,scene) {
   if(item.locked||!Number.isFinite(bounds?.min)||!Number.isFinite(bounds.max))return item;
   let {min,max}=bounds;
-  if(scene.folded && item.kind==='probe'){
-    const path=scene.routes3d.primary;
-    const leg=routeLeg(path,item.z);
+  const primary=item.primaryPath??'primary';
+  const legs=scene.folded&&scene.routes3d[primary];
+  if(legs && item.kind==='probe'&&!item.terminal){
+    const leg=routeLeg(legs,item.z);
     min=Math.max(min,leg.start);
     max=Math.min(max,leg.end);
   }
-  if(scene.folded && item.pathUid==='primary' && item.z===scene.max){
+  if(legs && item.pathUid===primary && item.z===legs.at(-1).end){
     // A zero-length last leg would silently turn the preceding fold into
     // an end mirror. Keep the vertex distinct to floating-point precision.
-    const legs=scene.routes3d.primary;
     const vertex=legs.at(-1).start;
     if(legs.length>1)min=Math.max(min,vertex+Number.EPSILON*Math.max(1,Math.abs(vertex)));
   }

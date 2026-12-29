@@ -218,45 +218,12 @@
   color: var(--ui-text);
 }
 :root[data-theme="light"] .case-manage-menu,
-:root[data-theme="light"] .case-document-context .project-file-location > div,
-:root[data-theme="light"] .wb-workbench-menu-panel {
+:root[data-theme="light"] .case-document-context .project-file-location > div {
   background: #fcfaf5;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
   box-shadow: 0 12px 30px rgba(55, 46, 34, 0.14);
 }
-:root[data-theme="light"] .wb-workbench-menu-panel :is(button, summary) {
-  color: var(--ui-text);
-  box-shadow: none;
-}
-:root[data-theme="light"] .wb-workbench-menu-panel :is(button, summary):hover {
-  background: rgba(13, 116, 107, 0.1);
-}
-:root[data-theme="light"] .wb-primary-actions {
-  background: #e9eff4;
-  border-color: var(--ui-border);
-}
-:root[data-theme="light"] .wb-seg {
-  color: #655f56;
-  box-shadow: none;
-}
-:root[data-theme="light"] .wb-seg:hover {
-  color: #0f1c28;
-  background: rgba(252, 250, 245, 0.72);
-}
-:root[data-theme="light"] .wb-primary-actions .wb-seg.active,
-:root[data-theme="light"] .wb-primary-actions .wb-seg[aria-pressed="true"] {
-  background: linear-gradient(180deg, #0f8277 0%, #0b6b62 100%) !important;
-  border-color: #095b53 !important;
-  color: #fcfaf5 !important;
-}
-:root[data-theme="light"] .wb-seg-agent span {
-  color: #9a6829;
-}
-:root[data-theme="light"] .wb-seg-agent[aria-pressed="true"] span {
-  color: #fde68a;
-}
-
 /* Agent Conversation Drawer & Results Surface */
 :root[data-theme="light"] .wb-conversation {
   background: #fcfaf5;
@@ -295,19 +262,6 @@
   background: #fcfaf5;
   border-color: var(--ui-border);
   color: var(--ui-text);
-}
-:root[data-theme="light"] .wb-workspace-context {
-  background: #eef5f4;
-  border-color: rgba(11, 111, 102, 0.28);
-  color: #1f3645;
-}
-:root[data-theme="light"] .wb-workspace-context button {
-  color: #095c54;
-  box-shadow: none;
-}
-:root[data-theme="light"] .wb-workspace-context button:hover:not(:disabled) {
-  color: #053d38;
-  text-decoration: underline;
 }
 :root[data-theme="light"] .wb-answer,
 :root[data-theme="light"] .wb-pending,
@@ -560,16 +514,6 @@
   background: #fcfaf5;
   border-color: var(--ui-border);
   box-shadow: 0 6px 24px rgba(55, 46, 34, 0.06);
-}
-:root[data-theme="light"] .chain-stage-select {
-  background: rgba(154, 104, 41, 0.08) !important;
-  border-color: rgba(154, 104, 41, 0.36) !important;
-  color: #7d4e14 !important;
-}
-:root[data-theme="light"] .chain-document-bar .chain-place {
-  border-color: rgba(13, 116, 107, 0.42);
-  color: #0b635b;
-  background: rgba(13, 116, 107, 0.06);
 }
 :root[data-theme="light"] .chain-agent-toggle.active {
   background: #dff3ef;
@@ -842,47 +786,7 @@
   color: #084f49;
 }
 
-/* Scientific Studies & 64-Method Instrument Catalog */
-:root[data-theme="light"] .scientific-studies {
-  background: #fcfaf5;
-  border-color: var(--ui-border);
-}
-:root[data-theme="light"] .scientific-studies label {
-  color: #2f4354;
-}
-:root[data-theme="light"] .capability-topics button {
-  background: #f2f6fa;
-  border-color: var(--ui-border);
-  color: #425667;
-  box-shadow: none;
-}
-:root[data-theme="light"] .capability-topics button[aria-pressed="true"] {
-  background: #0d746b;
-  border-color: #0b6058;
-  color: #fcfaf5;
-}
-:root[data-theme="light"] .capability-card {
-  background: #f9f6ee !important;
-  border-color: var(--ui-border) !important;
-  color: var(--ui-text) !important;
-}
-:root[data-theme="light"] .capability-card:hover:not(:disabled) {
-  background: #fcfaf5 !important;
-  border-color: rgba(13, 116, 107, 0.45) !important;
-  box-shadow: 0 3px 10px rgba(55, 46, 34, 0.06);
-}
-:root[data-theme="light"] .capability-card.selected {
-  background: #e8f7f4 !important;
-  border-color: #0d746b !important;
-}
-:root[data-theme="light"] .capability-card-head strong {
-  color: #0f1c28;
-}
-:root[data-theme="light"] .capability-card-cat {
-  background: rgba(154, 104, 41, 0.1);
-  border-color: rgba(154, 104, 41, 0.26);
-  color: #85551a;
-}
+/* Scientific studies */
 :root[data-theme="light"] .study-origins,
 :root[data-theme="light"] .study-scan-point,
 :root[data-theme="light"] .wb-engineering-parameters,
@@ -933,11 +837,6 @@
 :root[data-theme="light"] .study-conditions h5 {
   color: #8a5614;
 }
-:root[data-theme="light"] .study-output .study-scroll th,
-:root[data-theme="light"] .study-output .study-scroll :is(th, td):first-child {
-  background: #f1ede4;
-  color: #162430;
-}
 :root[data-theme="light"] .study-output button[aria-pressed="true"] {
   background: #0d746b;
   border-color: #0b6058;
@@ -979,23 +878,6 @@
 :root[data-theme="light"] .bench-inspector label,
 :root[data-theme="light"] .bench-source {
   color: var(--ui-muted);
-}
-:root[data-theme="light"] .wb-tabs {
-  border-bottom-color: var(--ui-border);
-}
-:root[data-theme="light"] .wb-tabs button {
-  color: var(--ui-muted);
-  box-shadow: none;
-}
-:root[data-theme="light"] .wb-tabs button:hover {
-  color: var(--ui-text);
-  background: rgba(55, 46, 34, 0.05);
-}
-:root[data-theme="light"] .wb-tabs button.active {
-  color: #084f49;
-  background: rgba(13, 116, 107, 0.14);
-  border: 1px solid rgba(13, 116, 107, 0.35);
-  font-weight: 600;
 }
 
 /* Light-mode Optical Bench Axial Cursor Panel */
@@ -1527,18 +1409,6 @@
 :root[data-theme="light"] .mini-table .row-review td {
   background: #fff9e6;
 }
-:root[data-theme="light"] .case-current-project {
-  background: #f4f8fa;
-  border-color: #d9d2c5;
-  color: #322f28;
-}
-:root[data-theme="light"] .case-current-project h3 {
-  color: #322f28;
-}
-:root[data-theme="light"] .case-current-project p {
-  color: #524f48;
-}
-
 /* (2) /inventory status banner, pills, stat-chips, return dialog */
 :root[data-theme="light"] .component-success {
   background: #e7f6ef;
@@ -1819,12 +1689,6 @@
 }
 :root[data-theme="light"] .agent-settings-success {
   color: #0c5132;
-}
-:root[data-theme="light"] .agent-settings-cli code {
-  color: #094f49;
-  background: #eaf2f6;
-  padding: .08rem .32rem;
-  border-radius: 4px;
 }
 :root[data-theme="light"] .agent-model-options {
   border-left-color: #c5d4de;

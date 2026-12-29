@@ -2,7 +2,9 @@
 
 from collections import defaultdict
 import math
+from threading import Lock
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from pydantic import Field, FiniteFloat, ValidationError, model_validator
 from sqlalchemy.exc import IntegrityError
@@ -12,11 +14,12 @@ from ..models import AgentTask, GeneratedContent
 from ..study_api import StrictInput
 from ..version import provider_display_name
 from .project_outputs import published_project_outputs
-from .projects import OpticalProject, evaluate_project
+from .projects import OpticalProject, ProjectRevisionConflict, evaluate_project
 from .studies import InputSource, StudyFailure, _output_value, run_study
-from .study_inputs import SaveVariant, save_variant, snapshot_request_key
+from .study_inputs import SaveVariant, save_variant, snapshot_operation_key, snapshot_request_key
 from .chain_spatial import run_spatial_snapshot, supports_spatial_snapshot
 from .sampled_field import SampledField
+from .section_cache import SectionCheckpoints
 from .chain_channels import generated_at
 
 
@@ -303,12 +306,25 @@ def _save_record(db, case_id, kind, key, content):
     return row
 
 
-def save_chain(db, case_id, request, registry=None):
+_append_lock = Lock()
+
+
+def save_chain(db, case_id, request, registry=None, *, require_current=False):
     if request.parent_id is not None:
         _get(db, case_id, request.parent_id, CHAIN)
     graph = _freeze_methods(request.graph, registry) if registry is not None else request.graph
     data = {"graph": graph.model_dump(mode="json", by_alias=True), "parent_id": request.parent_id}
-    row = _save_record(db, case_id, CHAIN, snapshot_request_key("chain:", data), data)
+    key = snapshot_request_key("chain:", data)
+    # The local workspace owns one writer process. Manual branches stay valid.
+    # A guarded edit must check its parent at commit, after compilation and any
+    # user activity since the command was admitted.
+    with _append_lock:
+        if require_current:
+            latest = db.query(GeneratedContent.id).filter_by(case_id=case_id, content_type=CHAIN).order_by(
+                GeneratedContent.id.desc()).limit(1).scalar()
+            if request.parent_id != latest:
+                raise ProjectRevisionConflict("整机已更新。请先核对新的整机版本。")
+        row = _save_record(db, case_id, CHAIN, key, data)
     return {"id": row.id, **row.content, "last_run": _last_run(db, case_id, row.id)}
 
 
@@ -320,14 +336,19 @@ def preview_layout_ports(db, project):
             "input_issues": preview["analysis"].get("input_issues", [])}
 
 
-def _save_layout(bind, case_id, node):
+def _save_layout(bind, case_id, node, verification=None):
+    request = SaveVariant(project=node.project, variant_name=node.label)
     with Session(bind) as db:
-        saved = save_variant(db, case_id, SaveVariant(project=node.project, variant_name=node.label),
-                             note="全链路光路区段")
+        independent = None
+        if verification:
+            independent = snapshot_operation_key(db, case_id, request, "check:", [
+                verification, node.uid, request.model_dump(mode="json", exclude_unset=True)])
+        saved = save_variant(db, case_id, request,
+                             note="全链路光路区段", operation_key=independent, report_execution=True)
         outputs = published_project_outputs(saved, compact=True)["outputs"]
     analysis = saved["analysis"]
     return {"revision_id": saved["revision_id"], "outputs": outputs, "model_status": analysis["status"],
-            "warnings": list(analysis.get("scope_warnings", []))}
+            "execution": saved["execution"], "warnings": list(analysis.get("scope_warnings", []))}
 
 
 def _stage_outputs(result):
@@ -352,10 +373,19 @@ def _task_running(bind, case_id, task_id):
         return db.query(AgentTask.status).filter_by(case_id=case_id, id=task_id).scalar() == "running"
 
 
-def run_chain(bind, case_id, chain_id, registry, task_id=None):
+def run_chain(bind, case_id, chain_id, registry, task_id=None, *, recompute=False):
     with Session(bind) as db:
-        graph = SystemChain.model_validate(read_chain(db, case_id, chain_id)["graph"])
-    data, fields = _execute_graph(bind, case_id, graph, registry, task_id)
+        saved = read_chain(db, case_id, chain_id)
+        graph = SystemChain.model_validate(saved["graph"])
+        # After a full verification the checked inputs become the new baseline
+        # for this revision. Never silently reopen an older matching run ID.
+        verification = None
+        if not recompute and saved["last_run"]:
+            verification = db.query(GeneratedContent.content["verification_id"].as_string()).filter_by(
+                id=saved["last_run"]["id"], case_id=case_id, content_type=RUN).scalar()
+        checkpoints = SectionCheckpoints.for_case(db, case_id, fresh=recompute)
+    data, fields = _execute_graph(bind, case_id, graph, registry, task_id,
+                                  checkpoints=checkpoints, verification=verification)
     data = {"chain_id": chain_id, **data}
     if fields and _task_running(bind, case_id, task_id):
         spatial = data["spatial"]
@@ -366,6 +396,8 @@ def run_chain(bind, case_id, chain_id, registry, task_id=None):
             spatial["field_record_id"] = field_record.id
     # Deduplicate concurrent executions only if their frozen records and outcomes agree.
     identity = [chain_id, [{k: v for k, v in step.items() if k != "execution"} for step in data["nodes"]]]
+    if data.get("verification_id"):
+        identity.append([data["solve_mode"], data["verification_id"]])
     if "spatial" in data:
         identity.append(data["spatial"])
     with Session(bind) as db:
@@ -373,12 +405,17 @@ def run_chain(bind, case_id, chain_id, registry, task_id=None):
         return {"id": row.id, **data}
 
 
-def _execute_graph(bind, case_id, graph, registry, task_id=None):
+def _execute_graph(bind, case_id, graph, registry, task_id=None, *, checkpoints, verification=None):
     """Execute the same registered stages and spatial checks in either store.
 
     Each stage commits its inputs and outputs on bind to resolve downstream
     references. Live previews therefore supply an isolated in-memory bind.
     """
+    # A private namespace forces every solver through its normal validation
+    # and calculation path. A later live preview can reuse its unedited nodes.
+    recompute = checkpoints.fresh
+    if recompute:
+        verification = uuid4().hex
     nodes = {node.uid: node for node in graph.nodes}
     dependencies = defaultdict(list)
     for edge in graph.edges:
@@ -393,7 +430,7 @@ def _execute_graph(bind, case_id, graph, registry, task_id=None):
             continue
         try:
             if isinstance(node, LayoutNode):
-                step.update(_save_layout(bind, case_id, node))
+                step.update(_save_layout(bind, case_id, node, verification))
                 step["status"] = step["model_status"] if step["model_status"] in {"needs_input", "partial"} else "completed"
                 continue
             study, provider = _method(node, registry)
@@ -410,7 +447,8 @@ def _execute_graph(bind, case_id, graph, registry, task_id=None):
             if missing:
                 step.update(blocked_by=missing, message="一个或多个上游阶段未发布所需输出。")
                 continue
-            result = run_study(bind, case_id, study, provider, node.inputs, task_id, connections=sources)
+            result = run_study(bind, case_id, study, provider, node.inputs, task_id, connections=sources,
+                               verification=(verification, uid) if verification else None)
             archived = result["study_record"]
             status = result.get("status", "completed")
             step.update(status=status, study_run_id=archived["id"], outputs=_stage_outputs(result),
@@ -436,7 +474,10 @@ def _execute_graph(bind, case_id, graph, registry, task_id=None):
     if failed and not any(step.get("study_run_id") or step.get("revision_id") for step in steps):
         status = "blocked"
     data = {"status": status, "nodes": steps, "incomplete_endpoints": incomplete,
+            "solve_mode": "full" if recompute else "incremental",
             "warnings": [step["uid"] for step in steps if step["status"] == "partial" or step.get("model_status") == "partial"]}
+    if verification:
+        data["verification_id"] = verification
     fields = {}
     if graph.physical_links or any(supports_spatial_snapshot(node) for node in graph.nodes):
         ids = {step["uid"]: step["study_run_id"] for step in steps if step.get("study_run_id")}
@@ -444,7 +485,10 @@ def _execute_graph(bind, case_id, graph, registry, task_id=None):
             saved = {row.id: row.content for row in db.query(GeneratedContent)
                      .filter(GeneratedContent.case_id == case_id, GeneratedContent.id.in_(ids.values()))}
         records = {uid: saved[rid] for uid, rid in ids.items() if rid in saved}
-        spatial, fields = run_spatial_snapshot(graph, order, records, lambda: _task_running(bind, case_id, task_id))
+        spatial, fields = run_spatial_snapshot(graph, order, records, lambda: _task_running(bind, case_id, task_id),
+                                               checkpoints=checkpoints)
+        if report := checkpoints.report():
+            data["section_grids"] = report
         if spatial is not None:
             data["spatial"] = spatial
             if spatial["status"] != "completed" and status == "completed":

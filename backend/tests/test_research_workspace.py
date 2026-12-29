@@ -40,6 +40,64 @@ def activate(desk):
     return Path(client.get(url).json()["root"])
 
 
+def test_only_native_selection_can_link_existing_folder_and_detach(desk, db, tmp_path, monkeypatch):
+    client, url, case = desk
+    source = tmp_path / "本机项目"
+    source.mkdir()
+    original = source / "旧记录.md"
+    original.write_bytes(b"source data")
+    monkeypatch.setattr(api, "_pick_folder", lambda: "")
+    assert client.post(url + "/choose", json={"path": str(source)}).status_code == 422
+    assert client.post(url + "/choose", json={}).json() == {"selected": False}
+    monkeypatch.setattr(api, "_pick_folder", lambda: str(source))
+    assert client.post(url + "/choose", json={}, headers={"Origin": "null"}).status_code == 403
+    assert client.post(url + "/choose", json={}).json() == {"selected": True, "root": str(source)}
+    assert client.post(url + "/choose", json={}).status_code == 409
+    assert client.get(url).json()["linked"]
+    assert str(source) not in str(ws.workspace_index(db, case))
+    assert str(source) not in json.dumps(record(case), default=str, ensure_ascii=False)
+    receipt = client.post(url + "/sync", json={"paths": [original.name]}).json()
+    attachment = receipt["files"][0]["attachment_id"]
+    assert client.post(url + "/disconnect", json={}, headers={"Origin": "null"}).status_code == 403
+    assert client.post(url + "/disconnect", json={}).json() == {"disconnected": True}
+    db.expire_all()
+    assert not ws.workspace_enabled(case)
+    assert db.get(Attachment, attachment).content_hash == hashlib.sha256(original.read_bytes()).hexdigest()
+    assert original.read_bytes() == b"source data"
+    assert client.post(url + "/disconnect", json={}).status_code == 409
+
+
+def test_replaced_folder_stops_access_until_relinked(desk, db, tmp_path):
+    client, url, case = desk
+    source = tmp_path / "data"
+    source.mkdir()
+    ws.link_workspace(db, case, source)
+    db.commit()
+    source.rename(tmp_path / "old")
+    source.mkdir()
+    (source / "note.txt").write_bytes(b"new")
+    assert client.get(url).json()["unavailable"]
+    assert not ws.workspace_enabled(case)
+    assert client.post(url + "/sync", json={"paths": ["note.txt"]}).status_code == 409
+    assert client.post(url + "/disconnect", json={}).status_code == 200
+    assert not client.get(url).json()["enabled"]
+
+
+def test_larger_folder_can_be_searched_beyond_batch_boundary(desk, db, tmp_path):
+    client, url, case = desk
+    source = tmp_path / "lab"
+    source.mkdir()
+    for n in range(300):
+        (source / f"{n:03d}.csv").write_bytes(b"x,y")
+    ws.link_workspace(db, case, source)
+    db.commit()
+    data = client.get(url).json()
+    assert not data["truncated"] and len(data["files"]) == 300
+    assert client.post(url + "/sync", json={"paths": [r["path"] for r in data["files"]]}).status_code == 422
+    assert client.post(url + "/sync", json={"paths": ["299.csv"]}).json()["files"][0]["created"]
+    assert db.query(Attachment).filter_by(case_id=case.id).count() == 1
+
+
 def test_opt_in_capability_and_no_export_or_id_reuse(desk, db, tmp_path, monkeypatch):
     client, url, case = desk
     fresh = client.get(url).json()

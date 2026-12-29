@@ -14,8 +14,7 @@
 .chain-document-bar.secondary>label{flex:1 1 16rem;margin:0}
 .chain-toolbar-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.32rem;min-width:0}
 .chain-toolbar-end{margin-inline-start:auto}
-.chain-stage-select{width:auto!important;max-width:9.5rem!important;min-height:30px;padding:.24rem .5rem!important;font-size:var(--text-sm);background:var(--ui-control)!important;border-color:rgba(216,185,138,0.32)!important;color:#f0dfc2!important;cursor:pointer}
-.chain-stage-select:hover:not(:disabled){border-color:var(--ui-champagne)!important;background:var(--ui-control-hover)!important}
+.chain-toolbar-group select.chain-stage-select{width:auto;max-width:min(100%,9.2em);min-height:30px;padding:.26rem .42rem;cursor:pointer}
 .chain-document-bar button,.chain-return,.chain-side-panel header button{padding:.26rem .56rem;border:1px solid var(--ui-border);border-radius:var(--radius-sm);color:inherit;background:var(--ui-control);font-size:var(--text-sm);white-space:nowrap}
 .chain-document-bar button:is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled),.chain-return:hover,.chain-side-panel header button:hover{background:var(--ui-control-hover);border-color:rgba(94,234,212,0.48)}
 .chain-document-bar .chain-place{font-weight:580;border-color:rgba(94,234,212,0.34);color:#d7fff8}
@@ -102,6 +101,10 @@
 
 /* Results summary cards & port reading table */
 .chain-execution-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem .8rem;margin-bottom:.6rem;font-size:var(--text-sm,.8125rem)}
+.chain-solve-controls,.chain-solve-record{color:var(--ui-muted);font-size:var(--text-xs,.75rem);font-variant-numeric:tabular-nums}
+.chain-solve-controls{display:flex;flex-wrap:wrap;gap:.25rem .7rem;align-items:center;margin:0 0 .5rem}
+.chain-solve-controls .chain-link-button{font-size:inherit}
+.chain-solve-record{margin-inline-end:auto}
 .chain-kpi-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.55rem;margin-bottom:.75rem}
 .chain-kpi-card{padding:.6rem .75rem;border:1px solid var(--ui-border,#364c57);border-top:2px solid var(--kpi-wave,#7ad9cc);border-radius:var(--radius-md,8px);background:var(--ui-panel,#172630)}
 .chain-kpi-card.warn{border-top-color:var(--ui-warning,#f5cb8c)}

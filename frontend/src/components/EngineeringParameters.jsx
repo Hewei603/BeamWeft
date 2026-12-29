@@ -1,6 +1,6 @@
 import React from 'react';
 import {useUiText} from '../LanguageContext';
-import {englishInputTitle} from './studyEnglishLabels';
+import {chineseInputTitle,englishInputTitle} from './studyEnglishLabels';
 import {studySpecText} from './studyTerms';
 import {opticalParameterTables} from './studyPresentation';
 
@@ -10,20 +10,21 @@ const display = (value,ui) => value == null ? '—' : typeof value==='boolean' ?
 function parameterLabel(row,ui) {
   const fields=row.field.split('.').filter(part=>!/^\d+$/u.test(part));
   const captions=row.label.split(' · ');
-  const en=captions.map((label,i)=>{
+  return captions.map((label,i)=>{
     const suffix=/( \[\d+\])$/u.exec(label);
     const caption=suffix ? label.slice(0,-suffix[0].length) : label;
-    return englishInputTitle(fields[i],caption)+(suffix?.[0] || '');
+    // Localize generated field names without replacing explicit labels in the saved schema.
+    const generated=caption.toLowerCase().replaceAll(' ','_')===fields[i]?.toLowerCase();
+    return ui(generated?chineseInputTitle(fields[i],caption):caption,englishInputTitle(fields[i],caption))+(suffix?.[0] || '');
   }).join(' · ');
-  return ui(row.label,en);
 }
 
 export function FrozenInputParameters({rows}) {
   const ui=useUiText();
   if (!rows?.length) return null;
   return <details className="study-frozen-parameters"><summary>{ui(`计算所用参数 · ${rows.length} 项`,`Parameters used · ${rows.length} entries`)}</summary>
-    <p className="field-note">{ui('数值取自本条计算的冻结输入；输入方式不代表实测来源，物理假设见计算说明。','Values come from this calculation’s frozen input. See the calculation notes for physical assumptions.')}</p>
-    <div className="study-scroll"><table><thead><tr><th scope="col">{ui('参数 / 单位','Parameter / unit')}</th><th scope="col">{ui('采用值','Value used')}</th><th scope="col">{ui('输入方式','Input origin')}</th></tr></thead>
+    <p>{ui('数值取自本条计算的冻结输入。输入方式不代表实测来源，物理假设见计算说明。','Values come from this calculation’s frozen input. Input origin does not establish measurement provenance. See the calculation notes for physical assumptions.')}</p>
+    <div className="study-scroll" role="region" tabIndex={0} aria-label={ui('计算所用参数','Parameters used')}><table><thead><tr><th scope="col">{ui('参数 / 单位','Parameter / unit')}</th><th scope="col">{ui('采用值','Value used')}</th><th scope="col">{ui('输入方式','Input origin')}</th></tr></thead>
       <tbody>{rows.map(row=><tr key={row.field}><th scope="row">{parameterLabel(row,ui)}</th><td>{display(row.value,ui)}</td><td>{studySpecText(ui,row.origin)}</td></tr>)}</tbody>
     </table></div>
   </details>;

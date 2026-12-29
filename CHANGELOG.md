@@ -1,6 +1,13 @@
 # Changelog
 
-## 2.0.0
+## 2.0.0 · Build 2
+
+- One Windows installer includes the desktop, the local workbench service, shared MCP access and a file-only batch interface. No separate Python environment is needed.
+- Open the same saved project manually, with Weft Agent using a model API, or through your external MCP host. Watch operations on the canvas, inspect versions and keep unsaved edits.
+- Focus on individual sections in 2D and 3D, move the observation probe independently, and reuse unaffected sections when recalculating. A full recalculation is available for comparison.
+- Read workspace files on demand, expand the original tool records and set an optional per-turn input budget.
+
+## 2.0.0 · Initial build
 
 - Start with an empty bench, an independent pump or a custom source. Set the optics and their parameters individually. Inspect the layout in 3D and read beam sizes in 2D.
 - Edit a local model or trace a system through multiple stages. Check the channels feeding each conversion, the receiver plane and the calculation status before comparing outputs.

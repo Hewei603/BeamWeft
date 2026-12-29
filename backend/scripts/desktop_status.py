@@ -84,6 +84,8 @@ def launch_library(identity, api_port, ui_port, data_root, *, creationflags=None
            "BEAMWEFT_DATA_DIR": str(data_root), "DATABASE_URL": "sqlite:///" + database_path(data_root).as_posix(),
            "UPLOAD_DIR": str(data_root / "uploads"), "VECTOR_STORE_DIR": str(data_root / "vector_store"),
            "AUTO_CREATE_TABLES": "true", "BEAMWEFT_API_ORIGIN": api_origin, "VITE_API_URL": api_origin}
+    if env.get("BEAMWEFT_MCP_ENABLED") == "1":
+        env["BEAMWEFT_MCP_PORT"] = str(api_port)
     if ui_port != 5173:
         env["CORS_ORIGINS"] = json.dumps([f"http://127.0.0.1:{ui_port}", f"http://localhost:{ui_port}"])
     if data_root != default_library_root():
@@ -99,7 +101,7 @@ def launch_library(identity, api_port, ui_port, data_root, *, creationflags=None
         backend = REPO / "backend"
         if not mask & 1:
             processes.append(subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app",
-                "--host", "127.0.0.1", "--port", str(api_port)], cwd=backend, env=env, creationflags=flags))
+                "--host", "127.0.0.1", "--no-proxy-headers", "--port", str(api_port)], cwd=backend, env=env, creationflags=flags))
         if not mask & 2:
             processes.append(subprocess.Popen([sys.executable, str(backend / "scripts/serve_desktop_ui.py"),
                 "--port", str(ui_port)], cwd=backend, env=env, creationflags=flags))

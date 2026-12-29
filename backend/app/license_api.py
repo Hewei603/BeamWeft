@@ -37,7 +37,7 @@ def activate(payload: Activation):
 # endpoints operate on existing snapshots. Running a study, model or Agent requires a license.
 READ_ONLY_POSTS = {"/api/desktop/document-picker", "/api/document/save-location", "/api/document/save",
                    "/api/cases/import-project-file", "/api/license/install"}
-STOP = re.compile(r"/api/(?:agent/tasks/\d+/cancel|cases/\d+/workbench/runs/\d+/stop)")
+STOP = re.compile(r"/api/(?:agent/tasks/\d+/cancel|cases/\d+/workbench/(?:runs|external)/\d+/stop)")
 
 
 async def license_middleware(request, call_next):

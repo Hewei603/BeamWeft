@@ -2,7 +2,7 @@ import React from 'react';
 import {useErrorText,useUiText} from '../LanguageContext';
 import {wavelengthColor} from './BeamLight.js';
 import {formatQuantity,significant} from './formatQuantity';
-import {runHighlights,scalarPorts,spatialLimitation,waveformSamplingLimits} from './chainRunSummary.js';
+import {runHighlights,scalarPorts,sectionReuse,spatialLimitation,waveformSamplingLimits} from './chainRunSummary.js';
 import ChainSpatialIssue from './ChainSpatialIssue';
 
 const stateWord=(state,ui)=>ui(({completed:'已完成',partial:'部分完成',failed:'失败',blocked:'受阻',needs_input:'需补参数',converged:'已收敛',running:'计算中'})[state]||state||'—',
@@ -28,12 +28,15 @@ export function ChainRunStrip({run,graph,outputStates=[],stale=false,running=fal
   if(!run)return <div className="chain-kpi-strip empty"><span className="chain-kpi-muted">{ui('尚未执行。点击「保存并执行全链路」获得出耦、接收面能量与光斑。','Not executed yet. Use “Save and execute system” to obtain output coupling, receiver energy and spots.')}</span></div>;
   const {receivers,issues}=runHighlights(run,graph,ui);
   const field=spatialLimitation(run,graph);
+  const reuse=!stale&&sectionReuse(run,ui);
   const outputs=outputStates.filter(output=>['emitting','dark'].includes(output.state)&&Number.isFinite(output.averagePowerW));
   return <div className={'chain-kpi-strip'+(stale?' stale':'')} role="group" aria-label={ui('关键结果','Key results')}>
     <button type="button" className={'chain-kpi-state '+(run.status||'')} onClick={()=>onOpen?.('results')}
       title={ui('打开仿真结果','Open simulation results')}>
       {run.preview?ui('实时预演 · 结果未归档','Live preview · Not archived'):
         (stale?ui('上次结果','Previous result'):ui('结果','Result'))+' · #'+run.id} · {stateWord(run.status,ui)}</button>
+    {reuse&&<button type="button" className="chain-kpi" onClick={()=>onOpen?.('results')}
+      title={ui('按依赖复算，查看各段计算记录','Dependency-aware solve · View section receipts')}>{reuse}</button>}
     {outputs.map(output=><button type="button" key={'out-'+output.key} className="chain-kpi" onClick={()=>onOpen?.('profile')}>
       <Wave nm={output.wavelength_nm}/> {ui('出耦','Output')} <strong>{formatQuantity(output.averagePowerW,'W')}</strong> <small>{ui('平均','avg')}</small></button>)}
     {receivers.map(item=><button type="button" key={item.key} className="chain-kpi" onClick={()=>onOpen?.(item.warnings.length?'results':'receivers')}
