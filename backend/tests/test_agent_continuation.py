@@ -195,6 +195,24 @@ def test_repeated_identical_requests_do_not_earn_progress_or_another_window(runn
     assert provider.turns[-1]["tools"]==["finish"]
 
 
+def test_comparison_repeats_only_for_the_same_eligible_designs():
+    state = Continuation(24, 48)
+
+    def compare(call, ids):
+        rows = [{"chain_id": i, "eligible": True} for i in ids]
+        rows.append({"chain_id": 100 + call, "eligible": False})
+        state.observe("compare_designs", {"metric": "radius", "purpose": str(call)},
+                      {"rows": rows, "call_id": call}, "completed", call, computational=True)
+        state.end_round()
+        return state.checkpoint(call, call)
+
+    for call in range(1, 5):
+        assert compare(call, range(1, call + 2)) is None
+    assert compare(5, [5, 4, 3, 2, 1]) is None
+    assert compare(6, [1, 2, 3, 4, 5])["reason"] == "repeated_request"
+    assert len(state.productive) == 4
+
+
 def test_discovery_never_earns_extension_and_retains_original_schema(runner,monkeypatch):
     monkeypatch.setattr(service,"MAX_ROUNDS",3)
     run,receipt,provider=runner([('inspect_tool',{'name':'analyze_optical_system'}),('inspect_tool',{'name':'scan_optical_system'}),lambda m:finish(m,"partial")])

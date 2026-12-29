@@ -41,8 +41,14 @@ class Continuation:
 
     def observe(self, name, arguments, output, status, call_id, *, record_ids=(), computational=False):
         key = request_key(name, arguments)
-        self.repetitions[key] += 1
         successful = status in {"completed", "partial"}
+        # A comparison implicitly reads the current candidate set. Count only
+        # eligible, distinct revisions, never the ID of the comparison itself.
+        if name == "compare_designs" and successful:
+            candidates = {row["chain_id"] for row in output.get("rows", ())
+                          if row.get("eligible") and type(row.get("chain_id")) is int}
+            key = _digest([key, sorted(candidates)])
+        self.repetitions[key] += 1
         # A request signature counts once. Adding a new purpose or receiving a new
         # record ID from the same immutable request cannot mint continuation credit.
         non_progress = name in NON_PROGRESS or name.startswith(("read_", "list_", "inspect_"))
