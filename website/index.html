@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./lase-intro.css">
+  <script>(function(){try{var d=document.documentElement,q=location.search,force=/[?&]intro=1(?:&|$)/.test(q);if(/[?&]nointro(?:=|&|$)/.test(q)||matchMedia('(prefers-reduced-motion: reduce)').matches||localStorage.getItem('beamweft-motion')==='off')return;if(!force&&(sessionStorage.getItem('bw-intro')||location.hash))return;d.setAttribute('data-intro','pending');}catch(e){}})();</script>
+  <script type="module" src="./lase-intro.js"></script>
   <meta name="theme-color" content="#050807">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BeamWeft">
@@ -129,6 +132,7 @@
   <link rel="preload" href="./assets/barlowcondensed-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/ibmplexmono-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/icon-192.png" as="image" type="image/png">
+  <link rel="preload" href="./assets/brand-logo-crystal.webp" as="image" type="image/webp">
   <link rel="stylesheet" href="./one-beam.css">
   <link rel="stylesheet" href="./instrument.css">
   <link rel="stylesheet" href="./home-mongolian.css">
@@ -176,7 +180,7 @@
           <button type="button" data-choice="mn-Mong"><span lang="mn-Mong">ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ</span></button>
         </div>
       </details>
-      <button class="audio-control" type="button" data-audio hidden aria-pressed="false" title="开启或关闭光学合成声景（默认关闭）"><svg class="icon" aria-hidden="true"><use href="#sound-off-icon"/></svg><span>声景</span></button>
+      <button class="audio-control" type="button" data-audio hidden aria-pressed="false" title="开启或关闭光学声景（默认开启）"><svg class="icon" aria-hidden="true"><use href="#sound-off-icon"/></svg><span>声景</span></button>
       <button class="motion-control" type="button" data-motion hidden aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pause-icon"/></svg><span>暂停动效</span></button>
       <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav" aria-label="展开导航菜单"><svg class="icon" aria-hidden="true"><use href="#menu-icon"/></svg><span data-i18n="nav.menu">菜单</span></button>
     </div>
@@ -214,10 +218,10 @@
       <section class="beam-hero" data-beam-chapter="0" aria-labelledby="hero-title">
         <div class="container">
           <div class="beam-hero-copy">
-            <p class="eyebrow" data-i18n-html="home.eyebrow"><span class="pulse-mark" aria-hidden="true"></span>BeamWeft 2.0.0 · Apache-2.0 开源 · 65 项物理研究</p>
+            <p class="eyebrow" data-i18n-html="home.eyebrow"><span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.0 · APACHE-2.0 · 65 项确定性物理研究</p>
             <h1 id="hero-title" aria-label="BeamWeft — Open-Source Deterministic Laser &amp; Optical Simulation Workbench"><span aria-hidden="true">BEAM</span><i aria-hidden="true">WEFT</i></h1>
-            <p class="hero-lede" data-i18n="home.lede">从一束光，到一套光学系统。</p>
-            <p class="hero-desc" data-i18n="home.desc">在 3D 实验台搭光路，切到 2D 量光斑。自己动手，或请 Weft Agent 和外部助手一起调试。</p>
+            <p class="hero-lede" data-i18n="home.lede">为激光而建的光学实验台。</p>
+            <p class="hero-desc" data-i18n="home.desc">光，按物理运行。在 3D 实验台放置器件，在 2D 截面读数；自己动手，或交由 Weft Agent 与本机 MCP 助手在同一份工程上协作。</p>
             <div class="hero-actions">
               <a class="btn primary" data-download="desktop" data-i18n-html="home.ctaDesktop" href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe"><svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>免费下载 Windows 版</a>
               <a class="btn secondary" data-i18n-html="home.ctaMCP" href="./docs/agent-toolkit/"><svg class="icon" aria-hidden="true"><use href="#code-icon"/></svg>接入外部 Agent</a>
@@ -294,24 +298,27 @@
 
   <section class="bench section" id="workbench" aria-labelledby="bench-title">
     <div class="container">
-      <div class="section-top"><p class="section-label" lang="en">OPTICAL WORKBENCH</p><span class="section-rule"></span></div>
+      <div class="section-top"><p class="section-label" lang="en">OPTICAL WORKBENCH · LIVE RECORDING</p><span class="section-rule"></span></div>
       <div class="bench-grid">
         <div class="bench-copy">
           <h2 id="bench-title" data-i18n-html="bench.title">从独立谐振腔<br><span>到多级整机</span></h2>
-          <p class="body-intro" data-i18n="bench.desc">在同一份工程里切换 3D 布局和 2D 读数。单独选中一段，也能保留上下游的光路连接。</p>
+          <p class="body-intro" data-i18n="bench.desc">在同一份工程里无缝切换 3D 实验台、2D 包络读数与接收面光斑；所有演示画面均录自 BeamWeft 2.0.0 真实仿真工作区。</p>
           <div class="views" role="group" aria-label="Workbench" hidden>
-            <button type="button" data-view="system-3d" aria-pressed="true" data-i18n-html="bench.view3D">3D 实验台<span lang="en">01 / LAYOUT</span></button>
-            <button type="button" data-view="system-2d" aria-pressed="false" data-i18n-html="bench.view2D">2D 光路<span lang="en">02 / BEAM</span></button>
-            <button type="button" data-view="cavity" aria-pressed="false" data-i18n-html="bench.viewCavity">独立谐振腔<span lang="en">03 / MODE</span></button>
+            <button type="button" data-view="bench-loop" aria-pressed="true" data-i18n-html="bench.viewReel">实机工作流<span lang="en">01 / LIVE REEL</span></button>
+            <button type="button" data-view="system-3d" aria-pressed="false" data-i18n-html="bench.view3D">3D 实验台<span lang="en">02 / 3D TABLE</span></button>
+            <button type="button" data-view="system-2d" aria-pressed="false" data-i18n-html="bench.view2D">2D 光路<span lang="en">03 / 2D BEAM</span></button>
+            <button type="button" data-view="cavity" aria-pressed="false" data-i18n-html="bench.viewCavity">独立谐振腔<span lang="en">04 / CAVITY</span></button>
           </div>
           <a class="text-link bench-guide" href="./docs/quickstart/" data-i18n="bench.guide">搭建第一个工程 ↗</a>
         </div>
         <figure class="bench-figure">
-          <a class="screen-link" href="./assets/workbench-2/system-3d.png" data-enlarge>
-            <img data-work-image src="./assets/workbench-2/system-3d.png" width="1585" height="951" loading="lazy" decoding="async" alt="BeamWeft 2.0 的 3D 实验台与 Yb:YAG 激光系统">
+          <a class="screen-link" href="./assets/workbench-2/bench-loop.mp4" data-enlarge>
+            <video data-work-video src="./assets/workbench-2/bench-loop.mp4" poster="./assets/workbench-2/bench-loop.webp" autoplay muted loop playsinline preload="auto" disablepictureinpicture aria-label="BeamWeft 2.0.0 仿真工作区实机录屏：3D 光学实验台、2D 光路包络与接收面光斑"></video>
+            <img data-work-image src="./assets/workbench-2/system-3d.png" width="1585" height="951" loading="lazy" decoding="async" hidden alt="BeamWeft 2.0 的 3D 实验台与 Yb:YAG 激光系统">
+            <span class="media-badge" data-work-badge aria-hidden="true"><i></i>REAL WORKSPACE · 3D / 2D</span>
             <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
           </a>
-          <figcaption data-caption aria-live="polite" aria-atomic="true">查看 940 nm 泵浦与 Yb:YAG 折叠腔。1030 nm 连续输出，顶部能量对应 1 ns 时间窗。</figcaption>
+          <figcaption data-caption aria-live="polite" aria-atomic="true">BeamWeft 2.0.0 仿真工作区实录：在 3D 光学面包板上旋转检视 940 nm 泵浦与 Yb:YAG 折叠腔，切入 2D 光路与接收面光斑。</figcaption>
         </figure>
       </div>
       <div class="samples">
@@ -329,28 +336,30 @@
 
   <section class="agents section" id="agents" aria-labelledby="agent-title">
     <div class="container">
-      <div class="section-top"><p class="section-label" lang="en">WEFT AGENT &amp; MCP</p><span class="section-rule"></span></div>
+      <div class="section-top"><p class="section-label" lang="en">WEFT AGENT &amp; LOCAL MCP</p><span class="section-rule"></span></div>
       <div class="section-intro">
-        <h2 id="agent-title" data-i18n-html="agent.title">和 AI 在<span>同一张实验台</span>上工作</h2>
-        <p data-i18n="agent.desc">手动编辑、内置 Agent 和外部助手共享已保存的工程和计算记录。你随时可以接手，尚未保存的草稿由你决定如何处理。</p>
+        <h2 id="agent-title" data-i18n-html="agent.title">Agent 只提方案，<span>物理来裁决。</span></h2>
+        <p data-i18n="agent.desc">每个结论都绑定真实计算记录与输入收据。核对不上的数值会被显式标记，绝不会被说成已完成；内置 Weft Agent 与外部 MCP 助手共享同一张实验台。</p>
       </div>
       <div class="agents-grid">
         <article>
-          <a class="screen-link" href="./assets/workbench-2/weft-agent.png" data-zoom-view="weft-agent">
-            <img src="./assets/workbench-2/weft-agent.png" width="2544" height="1431" loading="lazy" decoding="async" alt="Weft Agent">
+          <a class="screen-link" href="./assets/workbench-2/weft-agent-demo.mp4" data-zoom-view="weft-agent-demo">
+            <video src="./assets/workbench-2/weft-agent-demo.mp4" poster="./assets/workbench-2/weft-agent-demo.webp" autoplay muted loop playsinline preload="auto" disablepictureinpicture aria-label="Weft Agent 自主优化 4f 中继并完成独立物理与需求双审的实机工作区录屏"></video>
+            <span class="media-badge" aria-hidden="true"><i></i>WEFT AGENT · AUTONOMOUS RUN</span>
             <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
           </a>
-          <h3 data-i18n="agent.weft">内置 Weft Agent</h3>
-          <p data-i18n="agent.weftDesc">配置模型 API，在右侧对话里引用测量表或元件资料。让 Weft Agent 比较方案，再展开计算记录，核对每次采用的参数和结果。</p>
-          <a class="text-link" href="./docs/agent-toolkit/#desktop-agent" data-i18n="agent.weftLink">设置模型与工作区 ↗</a>
+          <h3 data-i18n="agent.weft">Weft Agent 自主设计、对比与双审</h3>
+          <p data-i18n="agent.weftDesc">实录裁剪自真实仿真工作区：Weft Agent 自主规划目标、跑通基线、修改 4f 中继透镜焦距并实时联动左侧 3D/2D 光路，最后经由确定性指标排名与独立物理/需求双审交付带收据的对比表。</p>
+          <a class="text-link" href="./docs/agent-toolkit/#desktop-agent" data-i18n="agent.weftLink">查看 Weft Agent 权限与工作区 ↗</a>
         </article>
         <article>
           <a class="screen-link" href="./assets/workbench-2/shared-mcp.png" data-zoom-view="shared-mcp">
             <img src="./assets/workbench-2/shared-mcp.png" width="1440" height="920" loading="lazy" decoding="async" alt="BeamWeft MCP">
+            <span class="media-badge" aria-hidden="true"><i></i>LOCAL MCP · LIVE FOLLOW</span>
             <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
           </a>
-          <h3 data-i18n="agent.mcp">通过 MCP 接入自己的助手</h3>
-          <p data-i18n-html="agent.mcpDesc">在 Codex 或 Claude Code 中注册随桌面版安装的 <code>BeamWeft-MCP.exe</code>，使用宿主模型。图中助手把第二片透镜的焦距从 102 mm 改到 100 mm，画布上能看到改动位置。</p>
+          <h3 data-i18n="agent.mcp">外部助手直连本机 BeamWeft MCP</h3>
+          <p data-i18n-html="agent.mcpDesc">无需额外安装独立工具包——在 Codex、Claude Code 或 Antigravity 中直接注册随桌面版附带的 <code>BeamWeft-MCP.exe</code>。图中外部助手将透镜焦距从 102 mm 改至 100 mm，3D 实验台实时跟拍高亮改动位置。</p>
           <a class="text-link" href="./docs/agent-toolkit/" data-i18n="agent.mcpLink">接入外部助手 ↗</a>
         </article>
       </div>
@@ -359,22 +368,40 @@
 
   <section class="physics section" id="physics" aria-labelledby="physics-title">
     <div class="container">
-      <div class="section-top"><p class="section-label" lang="en">PHYSICS &amp; VALIDATION</p><span class="section-rule"></span></div>
+      <div class="section-top"><p class="section-label" lang="en">PHYSICS &amp; EVIDENCE</p><span class="section-rule"></span></div>
       <div class="section-intro">
-        <h2 id="physics-title" data-i18n-html="physics.title">核对模型，<span>复现实验</span></h2>
-        <p data-i18n="physics.desc">从近轴传播、热透镜到非线性转换，查看每种模型的输入和适用条件。用公开的测试脚本和测量数据核验数值结果。</p>
+        <h2 id="physics-title" data-i18n-html="physics.title">每一个数字，<span>都有出处。</span></h2>
+        <p data-i18n="physics.desc">从近轴传播、热透镜到非线性级联，公开每种模型的输入约定、适用边界与独立测试脚本。</p>
+      </div>
+      <div class="pillars" aria-label="Core Workflow">
+        <div class="pillar">
+          <p class="pillar-code" lang="en">01 / BUILD</p>
+          <h3 data-i18n="pillar.buildTitle">搭</h3>
+          <p data-i18n="pillar.buildDesc">从空白实验台开始，像在真实光学平台上一样放置光源、晶体与腔镜。</p>
+        </div>
+        <div class="pillar">
+          <p class="pillar-code" lang="en">02 / SOLVE</p>
+          <h3 data-i18n="pillar.solveTitle">算</h3>
+          <p data-i18n="pillar.solveDesc">谐振腔、热透镜、调 Q、非线性转换与多级整机，在同一个工程里求解。</p>
+        </div>
+        <div class="pillar">
+          <p class="pillar-code" lang="en">03 / VERIFY</p>
+          <h3 data-i18n="pillar.verifyTitle">验</h3>
+          <p data-i18n="pillar.verifyDesc">用实测数据核对模型；每次计算都留有可复现的收据与适用边界声明。</p>
+        </div>
       </div>
       <div class="metrics">
-        <a href="./docs/solvers/"><strong>65</strong><span data-i18n="physics.solvers">激光与光学研究方法 ↗</span></a>
         <a href="./benchmarks/"><strong>≤ 8×10⁻¹⁶</strong><span data-i18n="physics.cavity">冷腔 ABCD 与 reZonator 2 的基准偏差 ↗</span></a>
+        <a href="./docs/solvers/"><strong>65</strong><span data-i18n="physics.solvers">确定性激光与光学研究方法 ↗</span></a>
+        <a href="./benchmarks/"><strong>1,694</strong><span data-i18n="physics.matrix">科学软件 22 类交叉验证矩阵格 ↗</span></a>
         <a href="https://github.com/Tundracally/beamweft-benchmarks"><strong>7.12 µm</strong><span data-i18n="physics.hene">HeNe 留出站位的切向半径均方根误差 ↗</span></a>
       </div>
       <div class="bench-studies">
-        <span data-i18n="bench.videos">计算演示</span>
-        <a href="./assets/demo-thermal.mp4" data-i18n="bench.thermal">热透镜与稳区</a>
-        <a href="./assets/demo-fresnel.mp4" data-i18n="bench.fresnel">菲涅耳衍射</a>
-        <a href="./assets/demo-pulse-tmm.mp4" data-i18n="bench.pulse">调 Q 放大与镀膜</a>
-        <a href="./assets/demo-raman.mp4" data-i18n="bench.raman">拉曼级联</a>
+        <span data-i18n="bench.videos">求解器动态演示</span>
+        <a href="./assets/demo-thermal.mp4" data-zoom-view="demo-thermal" data-i18n="bench.thermal">热透镜与稳区</a>
+        <a href="./assets/demo-fresnel.mp4" data-zoom-view="demo-fresnel" data-i18n="bench.fresnel">菲涅耳衍射</a>
+        <a href="./assets/demo-pulse-tmm.mp4" data-zoom-view="demo-pulse-tmm" data-i18n="bench.pulse">调 Q 放大与镀膜</a>
+        <a href="./assets/demo-raman.mp4" data-zoom-view="demo-raman" data-i18n="bench.raman">拉曼级联</a>
       </div>
     </div>
   </section>
@@ -464,15 +491,19 @@
 <dialog class="lightbox" aria-labelledby="view-caption">
   <div class="lightbox-bar">
     <div class="lightbox-views" role="group" aria-label="BeamWeft">
+      <button type="button" data-light-view="bench-loop" data-i18n="dialog.reel">工作流录屏</button>
+      <button type="button" data-light-view="weft-agent-demo">Weft Agent</button>
       <button type="button" data-light-view="system-3d">3D</button>
       <button type="button" data-light-view="system-2d">2D</button>
       <button type="button" data-light-view="cavity" data-i18n="dialog.cavity">谐振腔</button>
-      <button type="button" data-light-view="weft-agent">Weft Agent</button>
       <button type="button" data-light-view="shared-mcp">MCP</button>
     </div>
     <button type="button" class="dialog-close" autofocus data-i18n-html="dialog.close"><svg class="icon" aria-hidden="true"><use href="#close-icon"/></svg>关闭</button>
   </div>
-  <a data-original target="_blank" rel="noopener"><img data-light-image alt=""></a>
+  <div class="lightbox-stage">
+    <video data-light-video autoplay muted loop playsinline controls hidden></video>
+    <a data-original target="_blank" rel="noopener"><img data-light-image alt=""></a>
+  </div>
   <p id="view-caption" data-light-caption aria-live="polite"></p>
 </dialog>
 <dialog class="qr-dialog" aria-label="BeamWeft Community QR"><button type="button" class="dialog-close" data-i18n-html="dialog.close"><svg class="icon" aria-hidden="true"><use href="#close-icon"/></svg>关闭</button><div class="qr-dialog-body"><img src="./assets/wecom-qr.png" alt="BeamWeft Community QR" width="280" height="280"><strong data-i18n="dialog.qrTitle">BeamWeft 开源技术交流</strong><p data-i18n-html="dialog.qrDesc">微信 / 企业微信扫一扫，欢迎交流激光光路建模、反馈 Bug 或探讨科研合作；也可在 <a href="https://github.com/Tundracally/BeamWeft/issues" target="_blank" rel="noreferrer">GitHub Issues</a> 留言或发邮件至 <a href="mailto:contact@beamweft.com">contact@beamweft.com</a>。</p></div></dialog>

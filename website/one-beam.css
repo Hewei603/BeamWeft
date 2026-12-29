@@ -35,7 +35,22 @@
     linear-gradient(180deg, #040706 0%, #050807 60%, #060a08 100%);
 }
 
+/* Optional darkroom backdrop video slot (dormant unless a <video class="beam-backdrop-video"> is added) */
+.beam-stage video.beam-backdrop-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.28;
+  filter: saturate(0.75) contrast(1.08);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .beam-stage canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -55,12 +70,13 @@
     linear-gradient(90deg, #050807 0%, #07110d 55%, #050807 100%);
 }
 
-/* Sculpted editorial veil protecting left-column typography without hiding the right 62% beam stage */
+/* Sculpted editorial veil + subtle darkroom vignette protecting left-column copy without dimming the right beam stage */
 .beam-veil {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
+    radial-gradient(ellipse 84% 78% at 58% 48%, transparent 56%, rgba(2, 4, 5, 0.52) 100%),
     linear-gradient(90deg,
       rgba(5, 8, 7, 0.88) 0%,
       rgba(5, 8, 7, 0.72) 26%,
@@ -72,6 +88,18 @@
       transparent 16%,
       transparent 78%,
       rgba(5, 8, 7, 0.82) 100%);
+}
+
+/* Ultra-fine static optical-darkroom film grain to prevent 8-bit obsidian banding */
+.beam-veil::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.026;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+  mix-blend-mode: overlay;
 }
 
 /* ==========================================================================
@@ -383,10 +411,32 @@
   align-items: center;
   gap: 8px;
   font: 500 11px/1.2 var(--mono);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   color: var(--acid);
   margin-bottom: 14px;
   white-space: nowrap;
+  opacity: 0.7;
+  transform: translateX(-6px);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chapter-index::before {
+  content: '';
+  width: 14px;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0.35);
+  transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.beam-chapter.is-active .chapter-index {
+  opacity: 1;
+  transform: none;
+}
+
+.beam-chapter.is-active .chapter-index::before {
+  transform: scaleX(1);
 }
 
 .chapter-index span {
@@ -400,13 +450,33 @@
   letter-spacing: -0.04em;
   color: #f2f7ef;
   margin-bottom: 12px;
+  opacity: 0.78;
+  transform: translateY(8px);
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s,
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s;
 }
 
-.chapter-card p {
+.beam-chapter.is-active .chapter-card h2 {
+  opacity: 1;
+  transform: none;
+}
+
+.chapter-card p:not(.chapter-index) {
   font-size: 14.5px;
   line-height: 1.78;
   color: #b4c1b4;
   text-wrap: pretty;
+  opacity: 0.72;
+  transform: translateY(6px);
+  transition:
+    opacity 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.12s,
+    transform 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
+}
+
+.beam-chapter.is-active .chapter-card p:not(.chapter-index) {
+  opacity: 1;
+  transform: none;
 }
 
 .chapter-tags {
@@ -414,6 +484,16 @@
   flex-wrap: wrap;
   gap: 7px;
   margin-top: 18px;
+  opacity: 0.68;
+  transform: translateY(5px);
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.18s,
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
+}
+
+.beam-chapter.is-active .chapter-tags {
+  opacity: 1;
+  transform: none;
 }
 
 .chapter-tags span {
@@ -514,6 +594,10 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
+  }
+
+  .beam-veil::after {
+    display: none;
   }
 
   .beam-veil {
@@ -623,13 +707,33 @@
 
 /* Reduced motion & paused state: reveal all chapters crisply */
 @media (prefers-reduced-motion: reduce) {
-  .chapter-card {
+  .beam-veil::after {
+    display: none;
+  }
+
+  .chapter-card,
+  .chapter-index,
+  .chapter-index::before,
+  .chapter-card h2,
+  .chapter-card p:not(.chapter-index),
+  .chapter-tags {
     opacity: 1;
     transform: none;
+    transition: none;
   }
 }
 
-html[data-motion='off'] .chapter-card {
+html[data-motion='off'] .beam-veil::after {
+  display: none;
+}
+
+html[data-motion='off'] .chapter-card,
+html[data-motion='off'] .chapter-index,
+html[data-motion='off'] .chapter-index::before,
+html[data-motion='off'] .chapter-card h2,
+html[data-motion='off'] .chapter-card p:not(.chapter-index),
+html[data-motion='off'] .chapter-tags {
   opacity: 1;
   transform: none;
+  transition: none;
 }

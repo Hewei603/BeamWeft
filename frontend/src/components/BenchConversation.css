@@ -24,10 +24,10 @@
 .wb-workspace .agent-dock.wb-conversation {
   /* Updating message history must never anchor the whole page to the dock. */
   overflow-anchor:none;
-  --chat-surface:#1c1c1c; --chat-raise:#292929; --chat-line:#3b3b3b; --chat-text:#e8e8e8;
-  --chat-note:#aaa; --chat-link:#92d8c6; --chat-attention:#efbf86; --chat-action:#e5e5e5; --chat-on-action:#202020;
+  --chat-surface:#090d0f; --chat-raise:#11171a; --chat-line:rgba(220,238,234,0.095); --chat-text:#e6ecea;
+  --chat-note:#7e8f8a; --chat-link:#9ff5e1; --chat-attention:#e5be82; --chat-action:#e6ecea; --chat-on-action:#07090b;
   color:var(--chat-text); background:var(--chat-surface); box-shadow:none; backdrop-filter:none;
-  border:1px solid var(--chat-line); border-radius:12px; min-height:0;
+  border:1px solid var(--chat-line); border-radius:10px; min-height:0;
   height:clamp(min(24rem,90dvh),calc(100dvh - var(--bench-chat-top,10rem) - .75rem),58rem);
   max-height:calc(100dvh - 1rem); overflow:auto; overscroll-behavior:contain;
   scrollbar-width:thin; scrollbar-color:var(--chat-line) transparent;
@@ -130,11 +130,11 @@
 .agent-milestone strong { flex:none; font-weight:500; }
 .agent-milestone > span { min-width:0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; text-align:start; }
 .agent-dock .wb-composer {
-  --rim: 115 178 247;
+  --rim: 159 245 225;
   position:relative; min-width:0; margin:.4rem .75rem .75rem; padding:.55rem .67rem .52rem;
   background:linear-gradient(135deg,rgb(var(--rim)/.035),transparent 53%),var(--chat-raise);
-  border:1px solid rgb(var(--rim)/.26); border-radius:17px;
-  box-shadow:inset 0 1px 0 #ffffff05, 0 0 12px rgb(var(--rim)/.045);
+  border:1px solid rgb(var(--rim)/.22); border-radius:14px;
+  box-shadow:inset 0 1px 0 #ffffff06, 0 0 16px rgb(var(--rim)/.04);
   transition:border-color .18s, box-shadow .18s;
 }
 :root[data-theme="light"] .agent-dock .wb-composer { --rim:55 119 178; }

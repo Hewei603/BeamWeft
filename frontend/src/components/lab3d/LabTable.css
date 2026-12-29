@@ -5,12 +5,12 @@
   overflow:hidden;
   isolation:isolate;
   container-type:inline-size;
-  background:radial-gradient(ellipse at 48% 54%,#373839 0%,#242526 50%,#1c1c1c 94%);
-  --lab-tools:#212122e8;
-  --lab-ink:#e1e3e3;
-  --lab-sel:#94ebd7;
-  --lab-line:#ffffff1c;
-  --lab-copy:#adafaf;
+  background:radial-gradient(ellipse 68% 58% at 50% 52%,#11191d 0%,#080c0e 56%,#040607 100%);
+  --lab-tools:#0b1012d9;
+  --lab-ink:#dce6e3;
+  --lab-sel:#9ff5e1;
+  --lab-line:rgba(218,238,233,0.12);
+  --lab-copy:#7c8f8a;
 }
 .bw-table[data-light=true] {
   background:radial-gradient(ellipse at 50% 60%,#e0dcd5 0%,#f5f2eb 76%);
@@ -38,9 +38,11 @@
   top:12px;
   right:12px;
   background:var(--lab-tools);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
   border:1px solid var(--lab-line);
-  border-radius:10px;
-  box-shadow:0 2px 6px #0000000a;
+  border-radius:8px;
+  box-shadow:0 4px 18px rgba(0,0,0,.28);
 }
 .bw-table .bw-table-camera button {
   display:grid;
@@ -96,11 +98,14 @@
   text-overflow:ellipsis;
   white-space:nowrap;
   padding:5px 9px;
-  font-size:12px;
+  font-family:'IBM Plex Mono',Consolas,monospace;
+  font-size:11.5px;
+  letter-spacing:.02em;
   font-variant-numeric:tabular-nums;
-  border-radius:7px;
+  border-radius:6px;
   border:1px solid var(--lab-line);
   background:var(--lab-tools);
+  backdrop-filter:blur(10px);
   color:var(--lab-sel);
 }
 .bw-table-help {

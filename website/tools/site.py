@@ -19,7 +19,7 @@ RELEASES = "https://github.com/Tundracally/BeamWeft/releases"
 DESKTOP_NAME = "BeamWeft-Setup-x64.exe"
 MCP_REDIRECT = "skills/beamweft-agent-toolkit/index.html"
 WEB_FILES = {".html", ".js", ".mjs", ".css", ".json", ".ico",
-             ".svg", ".webp", ".png", ".avif", ".jpg", ".jpeg", ".woff", ".woff2", ".mp4", ".webm"}
+             ".svg", ".webp", ".png", ".avif", ".jpg", ".jpeg", ".woff", ".woff2", ".mp4", ".webm", ".mp3"}
 ROOT_FILES = {"robots.txt", "sitemap.xml", "llms.txt", "llms-full.txt", "favicon.ico", "manifest.webmanifest", "BingSiteAuth.xml"}
 ANCHOR = re.compile(r"<a\b[^>]*>", re.IGNORECASE)
 DOWNLOAD = re.compile(r"""\sdata-download\s*=\s*(['"])desktop\1""", re.IGNORECASE)

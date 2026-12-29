@@ -49,26 +49,27 @@ function worktop(light,{width,depth}) {
         vec2 footprint = max(fwidth(t),vec2(.0001));
         float pitch = max(footprint.x,footprint.y);
         float grain = fract(sin(dot(floor(t*vec2(6.,310.)),vec2(9.21,65.26))) * 732.5);
-        vec3 base = mix(vec3(.088,.098,.112),vec3(.50,.489,.46),light);
+        vec3 base = mix(vec3(.048,.058,.066),vec3(.50,.489,.46),light);
         vec2 local = t*vec2(.036,.06);
-        base *= .91 + .28*xy.y - .14*xy.x + .09/(1.+dot(local,local))
-          + .085*(grain-.5)*(1.-smoothstep(.08,.24,pitch));
+        float radialFade = mix(.82 + .24/(1.+dot(xy*2.4,xy*2.4)), 1., light);
+        base *= radialFade * (.91 + .26*xy.y - .12*xy.x + .09/(1.+dot(local,local))
+          + .075*(grain-.5)*(1.-smoothstep(.08,.24,pitch)));
         vec2 edge = grid*.5 - abs(t);
         float b = min(edge.x,edge.y);
-        base *= 1. + .62*(1. - smoothstep(.02,.10,b));
+        base *= 1. + mix(.42,.62,light)*(1. - smoothstep(.02,.10,b));
         float aa = max(.008, fwidth(r)*.55);
         float fade = 1. - smoothstep(.11, .57, pitch);
         // At overview distances, replace subpixel holes with a faint
         // ten-pitch grid. Both layers remain anchored to the same origin.
         vec2 major = abs(fract(t*.1+.5)-.5)*10./footprint;
         float line = 1.-smoothstep(.0,1.,min(major.x,major.y));
-        base *= 1.-.13*line*(1.-fade)*(1.-smoothstep(2.,6.,pitch));
+        base = mix(base, base + mix(vec3(.032,.062,.058), vec3(-.06), light), .42*line*(1.-fade)*(1.-smoothstep(2.,6.,pitch)));
         float lip = 1. - smoothstep(.168-aa, .168+aa, r);
         float fill = 1. - smoothstep(.127-aa, .127+aa, r);
         float glint = clamp(.48 - cell.y*2.5 + cell.x,0.,1.);
-        vec3 bevel = mix(.1 * base, 2.65 * base, glint);
+        vec3 bevel = mix(.12 * base, mix(2.15,2.65,light) * base, glint);
         vec3 result = mix(base, bevel, lip*fade);
-        result = mix(result, vec3(.009,.012,.013)+.046*light, fill*fade);
+        result = mix(result, vec3(.006,.009,.011)+.046*light, fill*fade);
         gl_FragColor = vec4(result,1.);
         #include <colorspace_fragment>
       }
@@ -379,10 +380,10 @@ export function buildBeams(beams,axis,light,scale=1,guide=false,mapTrace) {
       uniform float visibility;
       void main(){
         float k = dot(offset,offset);
-        float fringe = smoothstep(.74,.98,k);
-        float alpha = guide ? .12 + .34*exp(-k*3.6) + .20*fringe : .89;
-        float highlight = guide ? 0. : (.48-.44*light)*exp(-k*2.);
-        gl_FragColor = vec4(mix(colour,vec3(1.),highlight),alpha*visibility);
+        float fringe = smoothstep(.72,.98,k);
+        float alpha = guide ? .10 + .36*exp(-k*3.8) + .22*fringe : .91;
+        float highlight = guide ? (.18-.16*light)*exp(-k*6.) : (.56-.50*light)*exp(-k*2.1);
+        gl_FragColor = vec4(mix(colour,vec3(.96,1.,.99),highlight),alpha*visibility);
         #include <colorspace_fragment>
       }
     `,

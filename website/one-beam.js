@@ -6,7 +6,8 @@
  *   2. Continuous scroll scrubbing across Chapters 0..5 (Hero -> 2D Airy Diffraction)
  *   3. Pointer = Lens interaction + Click = Q-switched optical pulse
  *   4. Truthful real-time Engineering HUD with formula hover tooltips
- *   5. Optional Web Audio optical harmonic synth (default OFF)
+ *   5. Default-on ambient optical soundscape + interactive Web Audio harmonic synth
+ *      (attempts immediate autoplay; cleanly unlocks on first gesture if browser suspends)
  *   6. Respects prefers-reduced-motion, header pause toggle, and off-screen GPU sleep
  */
 
@@ -34,8 +35,23 @@ const CHAPTER_LABELS = [
   { code: '05', zh: 'WAVE DIFFRACTION · 二维艾里衍射', en: 'WAVE DIFFRACTION · 2D AIRY DISK' },
 ];
 
-/** Pure Web Audio API restrained optical synth (default OFF; zero external audio assets). */
-function createOpticalAudio() {
+/**
+ * Restrained optical soundscape (default ON unless muted in localStorage):
+ *   - Background score: a 48-bar, 106 BPM loop played gapless through Web Audio.
+ *     The file carries 1 s of wrapped audio on each side, so MP3 decoder priming
+ *     never falls inside the loop region.
+ *   - Original interactive Web Audio resonance and pulse pings are kept as-is.
+ *   - Attempts immediate autoplay on load; if the browser's autoplay policy
+ *     suspends the AudioContext, the buffer stays pre-decoded and fades in
+ *     instantaneously on the first user gesture.
+ */
+const BGM_URL = './assets/bgm-ambient.mp3';
+const BGM_PAD_S = 1.0;
+const BGM_LOOP_S = 108.67925;
+const BGM_GAIN = 0.6;
+const AUDIO_PREF_KEY = 'beamweft-audio';
+
+function createOpticalAudio(onStateChange) {
   let ctx = null;
   let master = null;
   let oscA = null;
@@ -43,11 +59,145 @@ function createOpticalAudio() {
   let filter = null;
   let enabled = false;
 
+  // Background score state
+  let bgmGain = null;
+  let bgmSource = null;
+  let bgmBuffer = null;
+  let bgmLoading = null;
+  let bgmFallback = null;
+  let fallbackPlaying = false;
+  let fallbackFade = 0;
+  let suspendTimer = 0;
+
+  const notify = () => {
+    if (onStateChange) onStateChange();
+  };
+
+  function decode(data) {
+    return new Promise((resolve, reject) => {
+      const p = ctx.decodeAudioData(data, resolve, reject);
+      if (p && typeof p.then === 'function') p.then(resolve, reject);
+    });
+  }
+
+  function loadBgm() {
+    if (bgmLoading) return bgmLoading;
+    bgmLoading = fetch(BGM_URL)
+      .then((r) => {
+        if (!r.ok) throw new Error('bgm ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then(decode)
+      .then((buf) => {
+        bgmBuffer = buf;
+        return buf;
+      });
+    return bgmLoading;
+  }
+
+  function startBgmSource() {
+    if (bgmSource || !bgmBuffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = bgmBuffer;
+    src.loop = true;
+    src.loopStart = BGM_PAD_S;
+    src.loopEnd = Math.min(bgmBuffer.duration, BGM_PAD_S + BGM_LOOP_S);
+    src.connect(bgmGain);
+    src.start(0, BGM_PAD_S);
+    bgmSource = src;
+  }
+
+  // HTMLAudio fallback (only if Web Audio is unavailable or decoding fails)
+  function fadeFallback(target, ms, pauseAfter) {
+    if (!bgmFallback) return;
+    cancelAnimationFrame(fallbackFade);
+    const from = bgmFallback.volume;
+    const t0 = performance.now();
+    const step = (now) => {
+      const u = Math.min(1, (now - t0) / Math.max(1, ms));
+      bgmFallback.volume = Math.max(0, Math.min(1, from + (target - from) * u * (2 - u)));
+      if (u < 1) fallbackFade = requestAnimationFrame(step);
+      else if (pauseAfter && target <= 0.001) {
+        bgmFallback.pause();
+        fallbackPlaying = false;
+        notify();
+      }
+    };
+    fallbackFade = requestAnimationFrame(step);
+  }
+
+  function useFallback(on) {
+    if (!bgmFallback) {
+      bgmFallback = new Audio(BGM_URL);
+      bgmFallback.loop = true;
+      bgmFallback.volume = 0;
+    }
+    if (on) {
+      bgmFallback.play()
+        .then(() => {
+          fallbackPlaying = true;
+          fadeFallback(BGM_GAIN, 1200, false);
+          notify();
+        })
+        .catch(() => {
+          fallbackPlaying = false;
+          notify();
+        });
+    } else {
+      fadeFallback(0, 320, true);
+    }
+  }
+
+  function rampBgmIn() {
+    if (!ctx || !bgmGain || !bgmBuffer || !enabled || document.hidden) return;
+    startBgmSource();
+    const t = ctx.currentTime;
+    bgmGain.gain.cancelScheduledValues(t);
+    bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), t);
+    bgmGain.gain.setTargetAtTime(BGM_GAIN, t, 0.55);
+  }
+
+  function applyBgm(on) {
+    if (!ctx || !bgmGain) {
+      useFallback(on);
+      return;
+    }
+    const now = ctx.currentTime;
+    clearTimeout(suspendTimer);
+    if (on) {
+      ctx.resume().then(() => {
+        if (enabled && !document.hidden && bgmBuffer) rampBgmIn();
+        notify();
+      }).catch(() => {});
+      loadBgm()
+        .then(() => {
+          if (!enabled || document.hidden) return;
+          rampBgmIn();
+          notify();
+        })
+        .catch(() => useFallback(enabled && !document.hidden));
+    } else {
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setTargetAtTime(0, now, 0.12);
+      // Once both layers are silent, suspend the context to stop CPU work.
+      suspendTimer = setTimeout(() => {
+        if ((!enabled || document.hidden) && ctx.state === 'running') ctx.suspend().catch(() => {});
+      }, 700);
+      if (bgmFallback) useFallback(false);
+    }
+  }
+
   function ensureContext() {
     if (ctx) return true;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return false;
     ctx = new AudioCtx();
+    ctx.addEventListener('statechange', () => {
+      if (ctx.state === 'running' && enabled && !document.hidden && bgmBuffer) {
+        rampBgmIn();
+      }
+      notify();
+    });
     master = ctx.createGain();
     master.gain.value = 0.0001;
     master.connect(ctx.destination);
@@ -74,23 +224,56 @@ function createOpticalAudio() {
 
     oscA.start();
     oscB.start();
+
+    bgmGain = ctx.createGain();
+    bgmGain.gain.value = 0;
+    bgmGain.connect(ctx.destination);
     return true;
   }
 
-  function setEnabled(next) {
-    if (next && !ensureContext()) return false;
-    enabled = Boolean(next);
-    if (!ctx) return enabled;
+  function syncResonance() {
+    if (!ctx) return;
     const now = ctx.currentTime;
     if (enabled && shouldRun() && !document.hidden) {
-      ctx.resume().catch(() => {});
       master.gain.cancelScheduledValues(now);
-      master.gain.setTargetAtTime(0.024, now, 0.25);
+      master.gain.setTargetAtTime(0.014, now, 0.25);
     } else {
       master.gain.cancelScheduledValues(now);
       master.gain.setTargetAtTime(0.0001, now, 0.14);
     }
+  }
+
+  function setEnabled(next) {
+    if (next) ensureContext();
+    enabled = Boolean(next);
+
+    // 1. Background score: plays across the whole page while the tab is visible
+    applyBgm(enabled && !document.hidden);
+
+    // 2. Original interactive optical resonance (hero chapters, motion-aware)
+    if (ctx && enabled && shouldRun() && !document.hidden) {
+      ctx.resume().catch(() => {});
+    }
+    syncResonance();
+    notify();
     return enabled;
+  }
+
+  function unlock() {
+    if (!enabled || document.hidden) return;
+    ensureContext();
+    if (ctx) {
+      ctx.resume().then(() => {
+        if (enabled && !document.hidden) {
+          syncResonance();
+          if (bgmBuffer) rampBgmIn();
+          else loadBgm().then(() => { if (enabled && !document.hidden) rampBgmIn(); }).catch(() => {});
+        }
+        notify();
+      }).catch(() => {});
+    } else {
+      useFallback(true);
+    }
   }
 
   function ping(freq = 660, duration = 0.24) {
@@ -122,32 +305,84 @@ function createOpticalAudio() {
     get enabled() {
       return enabled;
     },
+    get isAudible() {
+      if (!enabled) return false;
+      if (ctx) return ctx.state === 'running';
+      return fallbackPlaying;
+    },
     setEnabled,
+    unlock,
     ping,
     tune,
   };
 }
 
-const audio = createOpticalAudio();
-
 let syncAudioBtn = null;
+const audio = createOpticalAudio(() => syncAudioBtn?.());
+
+const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart'];
+let unlockArmed = false;
+
+function disarmAutoplayUnlock() {
+  if (!unlockArmed) return;
+  unlockArmed = false;
+  for (const ev of UNLOCK_EVENTS) window.removeEventListener(ev, onFirstGesture, true);
+}
+
+function onFirstGesture(event) {
+  if (audioBtn && event.target instanceof Element && audioBtn.contains(event.target)) return;
+  if (!audio.enabled) {
+    disarmAutoplayUnlock();
+    return;
+  }
+  audio.unlock();
+  if (audio.isAudible) disarmAutoplayUnlock();
+}
+
+function armAutoplayUnlock() {
+  if (unlockArmed) return;
+  unlockArmed = true;
+  for (const ev of UNLOCK_EVENTS) window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
+}
+
 if (audioBtn) {
   audioBtn.hidden = false;
   syncAudioBtn = () => {
-    const on = audio.enabled;
-    audioBtn.setAttribute('aria-pressed', String(on));
+    const active = audio.isAudible;
+    if (active) disarmAutoplayUnlock();
+    audioBtn.setAttribute('aria-pressed', String(active));
     const label = audioBtn.querySelector('span');
-    if (label) label.textContent = on ? t('声景开', 'Sound On') : t('声景', 'Sound');
-    audioBtn.title = t('开启或关闭光学合成声景（默认关闭）', 'Toggle ambient optical audio synth (off by default)');
+    if (label) label.textContent = active ? t('声景开', 'Sound On') : t('声景', 'Sound');
+    audioBtn.title = t('开启或关闭光学声景（默认开启）', 'Toggle optical soundscape (on by default)');
     const useEl = audioBtn.querySelector('use');
-    if (useEl) useEl.setAttribute('href', on ? '#sound-on-icon' : '#sound-off-icon');
+    if (useEl) useEl.setAttribute('href', active ? '#sound-on-icon' : '#sound-off-icon');
   };
   audioBtn.addEventListener('click', () => {
-    const on = audio.setEnabled(!audio.enabled);
+    if (audio.enabled && !audio.isAudible) {
+      // Autoplay was armed but suspended by browser policy: single click unlocks immediately
+      try { localStorage.setItem(AUDIO_PREF_KEY, 'on'); } catch {}
+      audio.unlock();
+      syncAudioBtn();
+      audio.ping(528, 0.28);
+      return;
+    }
+    const next = !audio.enabled;
+    try { localStorage.setItem(AUDIO_PREF_KEY, next ? 'on' : 'off'); } catch {}
+    if (!next) disarmAutoplayUnlock();
+    const on = audio.setEnabled(next);
     syncAudioBtn();
     if (on) audio.ping(528, 0.28);
   });
   syncAudioBtn();
+}
+
+// Default ON unless the visitor explicitly muted previously
+let savedAudioPref = null;
+try { savedAudioPref = localStorage.getItem(AUDIO_PREF_KEY); } catch {}
+if (savedAudioPref !== 'off') {
+  audio.setEnabled(true);
+  if (!audio.isAudible) armAutoplayUnlock();
+  syncAudioBtn?.();
 }
 
 /** Build the 4 truthful HUD readouts for the active optical domain. */
@@ -380,7 +615,7 @@ if (root && stageHost) {
     entries => {
       inView = entries.some(e => e.isIntersecting);
       stage?.setVisible(inView);
-      if (!inView && audio.enabled) audio.setEnabled(audio.enabled);
+      if (audio.enabled) audio.setEnabled(audio.enabled);
     },
     { rootMargin: '120px 0px 120px 0px', threshold: 0.01 }
   );
