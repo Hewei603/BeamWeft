@@ -29,6 +29,7 @@ from .tools import REGISTRY, STARTING_TOOLS, STUDIES, compact, execute, schemas
 from .continuation import Continuation, DISCOVERY, context_result, compact_old_discovery
 from .policy_records import policy_selection
 from .projects import current_project_input, read_project_inputs
+from .model_comparison import recheck_project
 from .study_inputs import basis
 from .context import attachment_page, selected_context
 from .chain_agent import compact_stage_contract, inspect_chain, system_basis
@@ -218,6 +219,29 @@ def _computational(name):
 
 def _calculated_values(name, output):
     """Keep solver output separate from the editable project and its user metadata."""
+    if name == "read_optical_project":
+        # read_project has already checked case ownership and the saved record type.
+        # A version list, a system graph and a draft carry no optical evidence.
+        record = output.get("project_revision") if isinstance(output, dict) else None
+        if not isinstance(record, dict) or output.get("status") != "completed":
+            return None
+        revision, analysis = record.get("revision_id"), record.get("analysis")
+        if type(revision) is not int or revision <= 0 or not isinstance(analysis, dict):
+            return None
+        receipt = analysis.get("solver_receipt")
+        if (analysis.get("status") != "completed" or not isinstance(receipt, dict)
+                or receipt.get("method") != "evaluate_optical_layout" or receipt.get("provider") != "BeamWeft"
+                or receipt.get("complete") is not True or not isinstance(record.get("project"), dict)):
+            return None
+        # The receipt identifies the solver, not the result. A portable project may
+        # have been edited elsewhere. Replay its frozen optics without any writes.
+        try:
+            checked = recheck_project(record)
+        except (ValueError, TypeError, KeyError, ArithmeticError, AttributeError, IndexError):
+            return None
+        if checked["recomputed_status"] != "completed" or checked["total_differences"] or checked.get("input_interpretation"):
+            return None
+        return tuple(_reported_quantities(checked["recomputed"])) or None
     if name in {"read_artifact", "read_tool_result"}:
         # A page or fragment can omit calibration, context or validity flags.
         # Only accept complete records selected by the server in this case.
@@ -289,6 +313,7 @@ def validate_finish(raw, recorded, *, tools=None, quantities=None, reviewed_call
         # Follow a verified saved calculation as well as a direct solver call.
         evidence = [i for i in result.evidence_tool_call_ids if _computational(tools.get(i, ""))
                     or (tools.get(i) in {"read_artifact", "read_tool_result"} and i in (quantities or {}))
+                    or (tools.get(i) == "read_optical_project" and (quantities or {}).get(i))
                     or tools.get(i) in {"design_linear_laser", "inspect_native_grid"}
                     or (tools.get(i) in MODEL_WRITE_TOOLS and (quantities or {}).get(i))]
         values = {v for i in evidence for v in (quantities or {}).get(i, ())}

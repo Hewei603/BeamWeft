@@ -13,8 +13,10 @@ _PORT = re.compile(r"(?:\bport\b|端口)\s*#?\s*([\w-]+(?:\.[\w-]+)*)", re.ASCII
 _CHANNEL = re.compile(r"(?:\bchannel\b|通道)\s*#?\s*([\w-]+(?:\.[\w-]+)*)", re.ASCII | re.I)
 _LOCATION = re.compile(r"(?:\b(?:detector|sensor|receiver)\b|探测器|接收器)\s*#?\s*([\wΩ-]+)", re.ASCII | re.I)
 _AFTER = re.compile(r"\s*(?:at|on|from|through|to|在|来自|经|由)\s*", re.I)
-_WAIST = re.compile(r"\bwaist\b[^,，]{0,32}\bradius\b|束腰[^,，]{0,18}半径", re.I)
-_SPOT = re.compile(r"(?:光斑|D4σ|\bspot\b)\s*(?:半径|直径|radius|diameter)", re.I)
+_WAIST = re.compile(r"\bwaist\b[^,，]{0,32}\b(?:radius|diameter)\b|束腰[^,，]{0,18}(?:半径|直径)", re.I)
+_SPOT = re.compile(r"(?:光斑|光束|D4σ|\b(?:spot|beam)\b)\s*(?:半径|直径|radius|diameter)", re.I)
+_DIAMETER = re.compile(r"直径|diameter", re.I)
+_SIZE = re.compile(r"半径|直径|\b(?:radius|diameter)\b", re.I)
 # Consume only a complete trailing noun phrase. "1 mm, waist radius is 2 mm"
 # must still check the second value, even when the first one is supported.
 _TRAILING_WAIST = re.compile(
@@ -103,7 +105,9 @@ def _reported_quantities(output, parent="", context=Context()):
         if type(value) in (int, float):
             if key in _FIELDS:
                 yield _FIELDS[key], context if any(context[1:]) else context.port, value
-            elif key == "waist_radius_mm" or (key == "radius_mm" and (
+            if key == "radius_mm" and parent == "output" and type(output.get("q_imag_mm")) in (int, float) and output["q_imag_mm"] > 0:
+                yield "spot_radius", context, value
+            if key == "waist_radius_mm" or (key == "radius_mm" and (
                     parent in {"waists", "downstream_waist_in_air"} or output.get("q_real_mm") == 0)):
                 yield "mm", context, value
         elif isinstance(value, (dict, list)):
@@ -161,7 +165,7 @@ def _supported(match, label, tail, values, wavelength, calculated):
             kinds = {"W", "peak", "average"}
     elif _WAIST.search(label):
         kinds = {"mm"}
-    elif _SPOT.search(label) and any(kind == "spot_radius" for kind, _, _ in values):
+    elif _SPOT.search(label) and (calculated or any(kind == "spot_radius" for kind, _, _ in values)):
         kinds = {"spot_radius"}
     else:
         return True
@@ -183,7 +187,7 @@ def _supported(match, label, tail, values, wavelength, calculated):
         if wavelength and (ctx.channel or ctx.wavelength_nm is not None):
             if ctx.wavelength_nm is None or not _matches_quantity(*wavelength, ctx.wavelength_nm * 1e-6):
                 continue
-        if kind == "spot_radius" and re.search(r"直径|diameter", label, re.I):
+        if kind in {"spot_radius", "mm"} and _DIAMETER.search(label):
             value *= 2
         if _matches_quantity(text, unit, value):
             return True
@@ -208,6 +212,7 @@ def _unsupported_quantity(statement, values, *, calculated=False):
     for clause in re.split(r"[\n。；;]|(?<=\.)\s+", statement.replace("−", "-")):
         previous = 0
         wavelength = None
+        size = None
         for match in _QUANTITY.finditer(clause):
             label = clause[previous:match.start()]
             suffix = None
@@ -215,6 +220,15 @@ def _unsupported_quantity(statement, values, *, calculated=False):
                 suffix = _TRAILING_WAIST.match(clause, match.end())
                 if suffix:
                     label += suffix[0]
+                # Keep related radius, diameter and explicit unit conversions
+                # attached to the same observation within one sentence.
+                if size and not (_WAIST.search(label) or _SPOT.search(label)):
+                    if re.fullmatch(r"[\s*~=≈()（）]+", label) and re.search("[=≈]", label):
+                        label = size
+                    elif (measures := _SIZE.findall(label)) and not _INPUT.search(label):
+                        prefix = "waist " if _WAIST.search(size) else "spot "
+                        label = prefix + ("diameter" if _DIAMETER.search(measures[-1]) else "radius")
+                size = label if _WAIST.search(label) or _SPOT.search(label) else None
             if match[2] in {"nm", "µm", "μm", "um"} and not (_WAIST.search(label) or _SPOT.search(label)):
                 wavelength = match.groups()
                 continue
