@@ -56,7 +56,14 @@ def opening_view(archive, records):
     try:
         member = archive.getinfo(VIEW)
     except KeyError:
-        if any(row["content_type"] in {"optical_project", "optical_snapshot"} for row in records):
+        # A chain run also writes section snapshots and studies. Neither is
+        # a standalone editable project or a request to open the last section.
+        kinds = {row["content_type"] for row in records}
+        if "optical_project" in kinds:
+            return {}
+        if "optical_snapshot" in kinds:
+            if "system_chain" in kinds:
+                return {"chain_id": max(row["id"] for row in records if row["content_type"] == "system_chain")}
             return {}
         return {field: max(ids) for field, kind in (("chain_id", "system_chain"), ("study_id", "scientific_study"))
                 if (ids := [row["id"] for row in records if row["content_type"] == kind])}

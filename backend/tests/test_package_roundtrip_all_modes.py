@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -13,8 +14,27 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.main import app
-from app.open_case import open_stream
+from app.open_case import VIEW, open_stream, opening_view
 from app.storage_paths import database_path
+
+
+def test_snapshot_only_sections_never_replace_a_chain_or_an_explicit_choice(tmp_path):
+    records = [{"id": i, "content_type": name} for i, name in enumerate(
+        ["system_chain", "system_chain", "optical_snapshot", "scientific_study"], start=1)]
+    with zipfile.ZipFile(tmp_path / "sections.beamweft", "w") as archive:
+        assert opening_view(archive, records) == {"chain_id": 2}
+        assert opening_view(archive, records[2:]) == {}
+        assert opening_view(archive, records + [{"id": 5, "content_type": "optical_project"}]) == {}
+        archive.writestr(VIEW, json.dumps({"revision_id": 3}))
+        assert opening_view(archive, records) == {"revision_id": 3}
+
+
+def test_public_example_opens_on_the_system_in_desktop_and_batch():
+    from scripts.open_case_bundle import saved_opening_marker
+    sample = Path(__file__).resolve().parents[2] / "examples/v2/Yb-YAG-1030.beamweft"
+    with sample.open("rb") as handle:
+        view = saved_opening_marker(handle)
+    assert view["opening_chain_id"] is not None and view["opening_revision_id"] is None
 
 
 @pytest.fixture
