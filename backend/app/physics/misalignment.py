@@ -25,8 +25,9 @@ def _through_aperture(ap,center,width):
     return quad(integrand,low,high,epsabs=1e-13,epsrel=1e-10)[0] if low<high else 0.
 
 
-def _build_hot_cavity_from_scan(scan_cfg, thermal_focal_mm):
-    from ..workbench.alignment_study import Cavity
+def _build_hot_cavity_from_scan(scan_cfg, thermal_focal_mm, *, cavity_cls=None):
+    from .paraxial_elements import ParaxialCavity
+    cavity_model = cavity_cls or ParaxialCavity
 
     L = float(scan_cfg.cavity_length_mm)
     z_c = float(scan_cfg.crystal_start_mm)
@@ -93,11 +94,12 @@ def _build_hot_cavity_from_scan(scan_cfg, thermal_focal_mm):
     if oc_ap is not None:
         oc_el["clear_aperture"] = {"shape": "ellipse", "width_mm": oc_ap}
     elems.append(oc_el)
-    return Cavity.model_validate({"mode": "standing_wave", "wavelength_nm": scan_cfg.signal_nm, "elements": elems})
+    return cavity_model.model_validate({"mode": "standing_wave", "wavelength_nm": scan_cfg.signal_nm, "elements": elems})
 
 
-def _inject_thermal_lens(system, focal_mm, gain_uid=None):
-    from ..workbench.alignment_study import Cavity
+def _inject_thermal_lens(system, focal_mm, gain_uid=None, *, cavity_cls=None):
+    from .paraxial_elements import ParaxialCavity
+    cavity_model = cavity_cls or (type(system) if hasattr(system, "model_validate") else ParaxialCavity)
 
     if focal_mm is None or not math.isfinite(focal_mm) or focal_mm == 0:
         return system
@@ -120,7 +122,7 @@ def _inject_thermal_lens(system, focal_mm, gain_uid=None):
     new_elems = [*elems[:idx], first_half, lens, second_half, *elems[idx + 1:]]
     data = system.model_dump(mode="json")
     data["elements"] = new_elems
-    return Cavity.model_validate(data)
+    return cavity_model.model_validate(data)
 
 
 def _axis_errors(elements, errors, output_uid):
@@ -160,7 +162,7 @@ def _shift_response(matrix):
 
 def _probe_ray(system, trajectory, path, errors, plane, z):
     """At a shared z use the first solved exit face, before subsequent thin optics."""
-    from ..workbench.optics import _matrix, paraxial_sections
+    from .paraxial_elements import _matrix, paraxial_sections
 
     elements = system.elements
     z0 = 0.0
@@ -190,13 +192,15 @@ def _probe_ray(system, trajectory, path, errors, plane, z):
     return path[len(elements) - 1]
 
 
-def cavity_misalignment(p):
-    from ..workbench.optics import _matrix, analyze_system
+def cavity_misalignment(p, *, coupled_scan_fn=None, cavity_cls=None):
+    from .paraxial_elements import _matrix, analyze_paraxial_system
 
     thermal_state = None
     if p.thermal_cavity is not None:
-        from ..workbench.thermo_laser_study import run_coupled_scan
-        scan_res = run_coupled_scan(p.thermal_cavity)
+        scan_fn = coupled_scan_fn or getattr(p.thermal_cavity, "_run_coupled_scan", None)
+        if scan_fn is None:
+            raise ValueError("热腔失调分析需要提供 coupled_scan_fn 或绑定热腔扫描执行器。")
+        scan_res = scan_fn(p.thermal_cavity)
         rows = scan_res.get("rows") or []
         if p.thermal_pump_index >= len(rows):
             raise ValueError(f"thermal_pump_index={p.thermal_pump_index} 超出热腔工况数量 ({len(rows)})。")
@@ -204,7 +208,7 @@ def cavity_misalignment(p):
         if row.get("status") != "ok":
             return {"status": "unstable", "trajectory": [], "sensitivity": [], "thermal_state": row}
         f_th = row.get("thermal_focal_mm")
-        system = _build_hot_cavity_from_scan(p.thermal_cavity, f_th)
+        system = _build_hot_cavity_from_scan(p.thermal_cavity, f_th, cavity_cls=cavity_cls)
         thermal_state = {
             "pump_w": row.get("pump_w"),
             "output_w": row.get("output_w"),
@@ -215,11 +219,11 @@ def cavity_misalignment(p):
     else:
         system = p.system
         if p.thermal_focal_mm is not None:
-            system = _inject_thermal_lens(system, p.thermal_focal_mm, p.gain_uid)
+            system = _inject_thermal_lens(system, p.thermal_focal_mm, p.gain_uid, cavity_cls=cavity_cls)
             thermal_state = {"thermal_focal_mm": float(p.thermal_focal_mm), "source": "explicit_thermal_focal_mm"}
 
     adjusted = _axis_errors(system.elements, p.errors, p.output_uid)
-    geometry=analyze_system(system,profile=False,stamp=False)
+    geometry = analyze_paraxial_system(system)
     if not geometry["stable_both_planes"]:
         return {"status":"unstable","trajectory":[],"sensitivity":[], **({"thermal_state": thermal_state} if thermal_state else {})}
     elems=system.elements

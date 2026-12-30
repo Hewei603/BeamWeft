@@ -168,7 +168,7 @@ def _trace_aperture_roundtrip(p, dioptres: float) -> tuple[list[tuple[str, float
         keys_right = [k for k in keys_mid if k >= z_m]
         keys_left = [k for k in keys_mid if k < z_m]
         if use_layout:
-            from ..workbench.optics import _matrix
+            from .paraxial_elements import _matrix
             elems = p._layout_elements[0]
             m_hr = {pl: _matrix(elems[0], pl, p.signal_nm) for pl in ("tangential", "sagittal")}
             m_oc = {pl: _matrix(elems[-1], pl, p.signal_nm) for pl in ("tangential", "sagittal")}

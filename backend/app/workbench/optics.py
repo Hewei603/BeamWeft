@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from fractions import Fraction
 import math
-from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal
@@ -27,6 +26,7 @@ from .profile_sampling import grin_depths, uniform_depths
 
 from ..physics.materials import MaterialError, index_info, load_materials
 from ..physics import beam as B
+from ..physics.paraxial_elements import QuadraticSurface as QuadraticSurface, UniformSection, element_matrix as _matrix, paraxial_sections
 
 ELEMENT_CATALOG = json.loads(Path(__file__).with_name("element_catalog.json").read_text(encoding="utf-8"))
 SCAN_PARAMETERS = {kind: model["parameters"] for kind, model in ELEMENT_CATALOG["models"].items()}
@@ -514,90 +514,6 @@ APERTURE_REFERENCE = (
     "需要单程截光分布时，相干入射场可用「相干光场传播」，已知位置和方向的非相干光线可用「加权光线传播」。"
     "有限孔径腔的自洽模式还需要包含孔径损耗与衍射的往返模型。"
 )
-
-
-@dataclass(frozen=True)
-class UniformSection:
-    length_mm: float
-    index: float
-    tangential_scale: float = 1.
-
-    def matrix(self, plane):
-        return B.free_space(self.length_mm / self.index * (self.tangential_scale if plane == "tangential" else 1.))
-
-
-@dataclass(frozen=True)
-class QuadraticSurface:
-    """Signed C coefficients in reduced ray coordinates, in reciprocal millimetres."""
-    tangential: float
-    sagittal: float
-    tangential_magnification: float = 1.
-
-    def matrix(self, plane):
-        m = self.tangential_magnification if plane == "tangential" else 1.
-        c = self.sagittal if plane == "sagittal" else self.tangential
-        return np.array([[m, 0.], [c/m, 1/m]])
-
-
-def paraxial_sections(element, wavelength_nm=None, *, length=None, index=None):
-    """Physical sections shared by the ray and scalar field solvers, in propagation order."""
-    n = element.n if index is None else index
-    distance = element.length_mm if length is None else length
-    if element.kind == "space" or (element.kind == "grin" and not element.gradient_per_mm):
-        angle = math.atan(n) if element.brewster and not element.aoi_deg else math.radians(element.aoi_deg)
-        return (UniformSection(distance, n, math.cos(angle)**2 / (1 - (math.sin(angle)/n)**2)),)
-    if element.kind == "thick_lens":
-        incident, outgoing = element._previous_index, element._next_index
-        angle = math.radians(element.aoi_deg)
-        invariant = incident * math.sin(angle)
-        ci = math.cos(angle)
-        if abs(invariant) >= n:
-            raise ValueError(
-                f"「{element.name}」前表面在入射角 {element.aoi_deg:g}° 下发生全反射或掠射"
-                f"（n_in sin θ = {abs(invariant):.4g} ≥ n = {n:g}）。"
-            )
-        if abs(invariant) >= outgoing:
-            raise ValueError(
-                f"「{element.name}」后表面在入射角 {element.aoi_deg:g}° 下发生全反射或掠射"
-                f"（n_in sin θ = {abs(invariant):.4g} ≥ n_out = {outgoing:g}）。"
-            )
-        ct = math.sqrt(1 - (invariant/n)**2)
-        co = math.sqrt(1 - (invariant/outgoing)**2)
-        front = (incident*ci - n*ct) / element.front_radius_mm if element.front_radius_mm else 0.
-        back = (n*ct - outgoing*co) / element.back_radius_mm if element.back_radius_mm else 0.
-        return (QuadraticSurface(front/(ci*ci), front), UniformSection(distance, n, (ci/ct)**2),
-                QuadraticSurface(back/(ci*ci), back, co/ci))
-    if element.kind == "lens":
-        return (QuadraticSurface(*(B.thin_lens(element.focal_mm, element.aoi_deg, axis)[1, 0]
-                                   for axis in ("tangential", "sagittal"))),)
-    if element.kind == "mirror":
-        if element.radius_mm is None:
-            return (QuadraticSurface(0., 0.),)
-        return (QuadraticSurface(*(B.mirror_curved(element.radius_mm, element.aoi_deg, axis)[1, 0]
-                                   for axis in ("tangential", "sagittal"))),)
-    if element.kind == "registered" and element.prescription.definition("ray_matrix").element_law.scalar_transfer == "quadratic_phase":
-        transfer = element.prescription.evaluate("ray_matrix", wavelength_nm, distance)
-        return (QuadraticSurface(transfer["matrix_t"][2], transfer["matrix_s"][2]),)
-    return None
-
-
-def _matrix(element, plane, wavelength_nm=None):
-    if element.kind == "registered":
-        values = element.prescription.evaluate("ray_matrix", wavelength_nm, element.length_mm)
-        return np.asarray(values["matrix_s" if plane == "sagittal" else "matrix_t"]).reshape(2, 2)
-    if element.kind == "matrix":
-        return np.array(element.matrix_s if plane == "sagittal" and element.matrix_s is not None else element.matrix_t).reshape(2, 2)
-    if element.kind == "grin":
-        g, n, length = element.gradient_per_mm, element.n, element.length_mm
-        if g:
-            c, s = math.cos(g * length), math.sin(g * length)
-            return np.array([[c, s / (n*g)], [-n*g*s, c]])
-    sections = paraxial_sections(element, wavelength_nm)
-    if sections:
-        if len(sections) == 1:
-            return sections[0].matrix(plane)
-        return B.system_matrix(section.matrix(plane) for section in sections)
-    raise ValueError(f"未注册元件模型 {element.kind} 的近轴传播矩阵。")
 
 
 def center_profile(elements, source, plane, wavelength_nm, samples_per_segment, *, start=0., confined=True,

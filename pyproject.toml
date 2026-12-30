@@ -1,3 +1,49 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beamweft"
+version = "2.1.0"
+description = "Deterministic laser & optical resonator physics core, headless MCP workbench, and live 3D/2D optical bench."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+desktop = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "pillow>=10.0",
+    "pypdf>=4.0",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+beamweft = "beamweft.cli:main"
+beamweft-mcp = "beamweft.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+include = ["beamweft*", "app*"]
+exclude = ["tests*", "batch*"]
+
+[tool.setuptools.package-data]
+"app.physics" = ["*.json"]
+"app.workbench" = ["*.json"]
+"beamweft" = ["viewer_assets/*"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"

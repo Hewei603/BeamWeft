@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AliasChoices, Field, model_validator
 from ..physics.crystal_orientation import crystal_temperature_evidence
 from ..physics.gain_medium import resolve_medium_preset
-from ..physics.materials import n_real
+from ..physics.materials import MaterialError, index_info, n_real
 from ..study_api import StrictInput
 from .chain_graph import SystemChain
 from .nonlinear_power import CascadeStage
@@ -17,13 +17,69 @@ CONVERT = "frequency_conversion_stage"
 COMPRESS = "ultrafast_dispersion_stage"
 DETECT = "delivery_and_receiver_stage"
 LABELS = {OSC:"振荡源", AMP:"功率放大", CONVERT:"频率转换", COMPRESS:"色散压缩", DETECT:"准直探测"}
+_CRYSTAL_LABELS = {
+    "ktp": "KTP",
+    "lbo": "LBO",
+    "bbo": "BBO",
+    "bibo": "BiBO",
+    "kdp": "KDP",
+    "dkdp": "DKDP",
+    "kgw": "KGW",
+    "mgo_ln": "MgO:PPLN",
+    "ppln": "MgO:PPLN",
+    "ln": "LiNbO3",
+    "clbo": "CLBO",
+}
+_ENDCAP_ROLES = frozenset({"undoped_endcap", "endcap", "bonded_endcap"})
+
+
+def _format_crystal_name(material: str | None, length_mm: float) -> str:
+    raw = (material or "bbo").strip()
+    label = _CRYSTAL_LABELS.get(raw.lower(), raw.upper() if len(raw) <= 6 else raw)
+    return f"{label} ({length_mm:g} mm)"
+
+
+def _locate_nonlinear_crystal(elements: list[dict], *, stage_uid: str) -> dict:
+    """Locate the nonlinear crystal element safely, raising ValueError (HTTP 422) instead of StopIteration."""
+    explicit = [
+        el for el in elements
+        if (el.get("medium_role") or "").lower().startswith("nonlinear") or el.get("uid") == "crystal"
+    ]
+    if len(explicit) == 1:
+        crystal = explicit[0]
+    elif len(explicit) > 1:
+        raise ValueError(
+            f"频率转换级「{stage_uid}」包含多个 nonlinear/crystal 元件，请仅保留一个并标记 medium_role='nonlinear'。"
+        )
+    else:
+        dielectrics = [
+            el for el in elements
+            if el.get("kind") == "space" and float(el.get("length_mm") or 0.0) > 0.0 and float(el.get("n") or 1.0) > 1.01
+        ]
+        if len(dielectrics) == 1:
+            crystal = dielectrics[0]
+        elif not dielectrics:
+            raise ValueError(
+                f"频率转换级「{stage_uid}」的自定义 elements 中未找到非线性晶体元件；"
+                "请包含一个 length_mm > 0、n > 1 的 space 介质段并设置 medium_role='nonlinear'（或省略 elements 自动生成）。"
+            )
+        else:
+            raise ValueError(
+                f"频率转换级「{stage_uid}」的自定义 elements 中存在多个介质段，无法唯一确定非线性晶体；"
+                "请为目标非线性晶体显式设置 medium_role='nonlinear'。"
+            )
+    if crystal.get("kind") != "space" or float(crystal.get("length_mm") or 0.0) <= 0.0:
+        raise ValueError(
+            f"频率转换级「{stage_uid}」的非线性晶体「{crystal.get('uid') or crystal.get('name')}」须为 length_mm > 0 的 space 介质段。"
+        )
+    return crystal
 
 
 class StagePump(StrictInput):
     """An incident waist in air. Keep the power budget and the radius on the same editable branch."""
     wavelength_nm: float = Field(gt=0)
     power_w: float = Field(ge=0, le=1e5, description="At the source, before train losses.")
-    radius_mm: float = Field(gt=0, description="Circular 1/e² waist radius at source.")
+    radius_mm: float = Field(gt=0, description="Circular 1/e² waist radius at source (or auto-computed from core_diameter_um).")
     target_n: float = Field(ge=1, le=5, description="Gain index at pump wavelength.")
     alpha_per_mm: float = Field(ge=0, description="Bulk intensity absorption coefficient.")
     elements: list[dict] = Field(default_factory=list, max_length=80)
@@ -32,8 +88,42 @@ class StagePump(StrictInput):
     entry: float = Field(default=1, ge=0, le=1)
     exit: float = Field(default=1, ge=0, le=1)
     m2: float = Field(default=1, ge=1, le=10000)
+    core_diameter_um: float | None = Field(default=None, gt=0,
+        description="Optional fiber core diameter (µm). With fiber_na, deterministically computes source radius_mm and equivalent M².")
+    fiber_na: float | None = Field(default=None, gt=0, lt=1,
+        description="Optional fiber numerical aperture NA. With core_diameter_um, computes equivalent M² = pi * w0 * NA / lambda.")
+    entry_uid: str | None = Field(default=None, min_length=1, max_length=100,
+        description="Host element UID where the pump enters the cavity. Defaults to coaxial end-pumping from the cavity front mirror (transmitting through front air and undoped endcaps into gain_uid).")
+    shared_interactions: dict[str, Literal["reflect", "transmit_thin"]] | None = Field(default=None,
+        description="Optional per-mirror interaction override along the shared host route before gain_uid (defaults to transmit_thin).")
+    shared_indices: dict[str, float] | None = Field(default=None,
+        description="Optional refractive index overrides at pump wavelength for host segments between entry_uid and gain_uid (undoped endcaps default to target_n, air defaults to 1.0).")
+    shared_retained: dict[str, Annotated[float, Field(ge=0, le=1)]] | None = Field(default=None,
+        description="Optional power transmission per shared host element before gain_uid (defaults to 1.0).")
     equivalent_radius_basis: str = Field(default="", max_length=1000)
     basis: str = Field(default="", max_length=1500)
+
+    @model_validator(mode="before")
+    @classmethod
+    def resolve_fiber_source(cls, data):
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        core_um = data.get("core_diameter_um")
+        na = data.get("fiber_na")
+        wl = data.get("wavelength_nm")
+        if core_um is not None:
+            r_mm = float(core_um) / 2000.0
+            data.setdefault("radius_mm", r_mm)
+            if na is not None and wl is not None and float(wl) > 0:
+                m2_val = max(1.0, math.pi * r_mm * float(na) / (float(wl) * 1e-6))
+                data.setdefault("m2", m2_val)
+                if m2_val > 1.0 and not str(data.get("equivalent_radius_basis") or "").strip():
+                    data["equivalent_radius_basis"] = (
+                        f"光纤端面等效高斯热源：纤芯直径 {float(core_um):g} µm、NA {float(na):g}，"
+                        f"按 M² = π·w0·NA/λ = {m2_val:.2f} 传播。"
+                    )
+        return data
 
 
 class StageSpec(StrictInput):
@@ -42,16 +132,20 @@ class StageSpec(StrictInput):
     uid: str | None = None
     label: str | None = None
     project: dict | None = None
-    wavelength_nm: float | None = Field(default=None, gt=0)
-    operation: str | None = None
+    wavelength_nm: float | None = Field(default=None, gt=0,
+        description="本级入射波长 / nm（对频率转换级为输入基频/首光波长，如 KTP 倍频填 1064 而非 532）。留空时自动继承上一级输出波长。")
+    operation: str | None = Field(default=None,
+        description="振荡级: cw|active_q|passive_q|injected|ultrafast；放大级: cw|pulsed；频率转换级: shg|sfg|thg|4hg|dfg|opa|opo|raman。")
     inputs: dict = Field(default_factory=dict)
     elements: list[dict] | None = None
     mode: Literal["standing_wave","ring","single_pass"] = Field(default="standing_wave",
         description="默认驻波腔。外部注入源和未指定光路的 ultrafast 脉冲源使用单程传播。")
     thermal: bool = True
     passes: int = Field(default=1, ge=1, le=12)
-    relay_focal_mm: float = Field(default=40,gt=0)
-    crystal: dict = Field(default_factory=dict)
+    relay_focal_mm: float = Field(default=40, gt=0,
+        description="放大级 4f 中继透镜焦距 / mm；在频率转换级显式提供且省略 elements 时自动生成前置聚焦透镜与聚焦间距。")
+    crystal: dict = Field(default_factory=dict,
+        description="频率转换级晶体配置，支持字段: material (bbo|lbo|ktp|bibo|kdp|dkdp|mgo_ln|kgw), length_mm, pm_type ('I'|'II'), plane ('xy'|'yz'|'xz'|'qpm'), temperature_c, angle_deg, phi_deg, effective_area_mm2, poling_period_um, spectator_index_model。")
     seeds: list[dict] = Field(default_factory=list)
     projection: dict | None = None
     drive_basis: str = ""
@@ -248,8 +342,17 @@ def _upstream_shg_fundamental(graph, upstream):
         return None
     model = stages[-1].get("model") or {}
     ports = stages[-1].get("ports") or []
-    if (model.get("process") or "").lower() == "shg" and len(ports) >= 2 and model.get("fundamental_nm"):
+    proc = (model.get("process") or "").lower()
+    if proc == "shg" and len(ports) >= 2 and model.get("fundamental_nm"):
         return ports[0], float(model["fundamental_nm"])
+    if (
+        proc == "sfg"
+        and len(ports) >= 3
+        and model.get("first_nm")
+        and model.get("second_nm")
+        and math.isclose(float(model["first_nm"]), float(model["second_nm"]), rel_tol=1e-6)
+    ):
+        return ports[0], float(model["first_nm"])
     return None
 
 
@@ -310,6 +413,28 @@ def _mixing_inputs(graph, stage, upstream):
     return stage.model_copy(update=update) if update else stage
 
 
+def _pump_segment_index(el: dict, gain: dict, pump: StagePump) -> float:
+    uid = el.get("uid")
+    if pump.shared_indices and uid in pump.shared_indices:
+        return float(pump.shared_indices[uid])
+    host_n = float(el.get("n") or 1.0)
+    if host_n <= 1.001:
+        return 1.0
+    role = (el.get("medium_role") or "").strip().lower()
+    gain_n = float(gain.get("n") or 1.0)
+    if role in _ENDCAP_ROLES or abs(host_n - gain_n) <= 0.08:
+        return float(pump.target_n)
+    ref = el.get("index_reference")
+    if isinstance(ref, dict) and ref.get("model"):
+        try:
+            info = index_info(ref["model"], float(pump.wavelength_nm))
+            if math.isfinite(info.n) and info.n >= 1.0:
+                return float(info.n)
+        except (MaterialError, TypeError, ValueError):
+            pass
+    return host_n
+
+
 def _register_pump(project, gain, pump):
     path_uid, plane_uid = "pump", "pump-sample"
     if any(path["uid"] == path_uid for path in project.get("incident_paths", [])) or any(
@@ -320,6 +445,31 @@ def _register_pump(project, gain, pump):
         raise ValueError("pump.retained 须按泵浦光路顺序为每个元件提供一个功率保留率。")
     if pump.m2 != 1 and not pump.equivalent_radius_basis.strip():
         raise ValueError("非理想光束须在 pump.equivalent_radius_basis 中说明圆对称高斯等效热源的依据。")
+
+    host_elements = project["system"]["elements"]
+    gain_idx = next((i for i, el in enumerate(host_elements) if el["uid"] == gain["uid"]), None)
+    if gain_idx is None:
+        raise ValueError(f"主腔中找不到增益晶体元件 {gain['uid']!r}。")
+
+    if pump.entry_uid is not None:
+        entry_idx = next((i for i, el in enumerate(host_elements) if el["uid"] == pump.entry_uid), None)
+        if entry_idx is None:
+            raise ValueError(f"pump.entry_uid={pump.entry_uid!r} 不存在于主腔元件中。")
+        if entry_idx > gain_idx:
+            raise ValueError(f"pump.entry_uid={pump.entry_uid!r} 位于增益晶体 {gain['uid']!r} 之后，无法沿正向传播到达增益段。")
+    else:
+        # Coaxial end-pumping enters at the cavity front face (e.g., M1 -> front air -> undoped endcap -> gain)
+        # instead of teleporting straight to gain_uid and silently skipping front optics / endcap optical path.
+        can_enter_front = (
+            gain_idx > 0
+            and project["system"].get("mode") != "ring"
+            and all(
+                not (el.get("kind") == "mirror" and abs(float(el.get("aoi_deg") or 0.0)) > 15.0)
+                for el in host_elements[:gain_idx]
+            )
+        )
+        entry_idx = 0 if can_enter_front else gain_idx
+
     stages = []
     for i, element in enumerate(train):
         if not element.get("uid"):
@@ -327,15 +477,54 @@ def _register_pump(project, gain, pump):
         retained = pump.retained[i] if pump.retained is not None else 1.
         stages.append({"scope":"arm", "element_uid":element["uid"],
                        "law":{"mode":"net", "retained":{"low":retained}}})
+
+    entry_el = host_elements[entry_idx]
+    shared_interactions: dict[str, str] = {}
+    downstream: list[dict] = []
+    target_n: float | None = pump.target_n if entry_idx == gain_idx else None
+
+    if entry_idx < gain_idx:
+        for idx in range(entry_idx, gain_idx):
+            el = host_elements[idx]
+            uid = el["uid"]
+            ret = float((pump.shared_retained or {}).get(uid, 1.0))
+            if el.get("kind") == "mirror":
+                action = (pump.shared_interactions or {}).get(uid, "transmit_thin")
+                shared_interactions[uid] = action
+                stages.append({
+                    "scope": "host", "element_uid": uid, "interaction": action,
+                    "law": {"mode": "net", "retained": {"low": ret}},
+                })
+            else:
+                seg_n = _pump_segment_index(el, gain, pump) if el.get("kind") in ("space", "thick_lens", "grin") else None
+                if idx == entry_idx:
+                    target_n = seg_n
+                elif seg_n is not None:
+                    downstream.append({"target_uid": uid, "n": seg_n})
+                stages.append({
+                    "scope": "host", "element_uid": uid,
+                    "law": {"mode": "net", "retained": {"low": ret}},
+                })
+        downstream.append({"target_uid": gain["uid"], "n": pump.target_n})
+
     stages.append({"scope":"host", "element_uid":gain["uid"],
                    "law":{"mode":"bulk", "entry":{"low":pump.entry}, "exit":{"low":pump.exit},
                           "alpha_per_mm":{"low":pump.alpha_per_mm}}})
-    project.setdefault("incident_paths", []).append({
-        "uid":path_uid, "name":"泵浦光路", "target_uid":gain["uid"], "target_n":pump.target_n,
-        "wavelength_nm":pump.wavelength_nm, "elements":train,
-        "source_note":pump.basis + ("；未指定泵浦光路保留率，按无损传输。" if pump.retained is None and train else ""),
-        "tangential":{"radius_mm":pump.radius_mm, "wavefront":"waist", "m2":pump.m2},
-        "power_budget":{"wavelength_nm":pump.wavelength_nm, "input_w":{"low":pump.power_w}, "stages":stages}})
+
+    incident_doc = {
+        "uid": path_uid, "name": "泵浦光路", "target_uid": entry_el["uid"],
+        "wavelength_nm": pump.wavelength_nm, "elements": train,
+        "source_note": pump.basis + ("；未指定泵浦光路保留率，按无损传输。" if pump.retained is None and train else ""),
+        "tangential": {"radius_mm": pump.radius_mm, "wavefront": "waist", "m2": pump.m2},
+        "power_budget": {"wavelength_nm": pump.wavelength_nm, "input_w": {"low": pump.power_w}, "stages": stages},
+    }
+    if target_n is not None:
+        incident_doc["target_n"] = target_n
+    if entry_idx < gain_idx:
+        incident_doc["through_uid"] = gain["uid"]
+        incident_doc["shared_interactions"] = shared_interactions
+        incident_doc["downstream"] = downstream
+    project.setdefault("incident_paths", []).append(incident_doc)
     project.setdefault("observation_planes", []).append({
         "uid":plane_uid, "name":"泵浦热源取样面", "target_uid":gain["uid"], "depth_mm":gain["length_mm"]/2})
     params = {"beam_registration":"增益段中心截面泵浦半径近似纵向均匀热源半径。"}
@@ -414,13 +603,36 @@ def _append(graph, s, default_wavelength):
             projection = s.projection or {"source":source,"angle_deg":45,"x_channel":uid+"-x","y_channel":uid+"-y"}
             s = s.model_copy(update={"operation":"sfg","projection":projection,
                                       "second_channel":projection.get("y_channel","y"),"second_nm":wavelength})
-        length = s.crystal.get("length_mm",2.)
+        custom_crystal = None
+        if elements is not None:
+            custom_crystal = _locate_nonlinear_crystal(elements, stage_uid=uid)
+        elif s.project is not None:
+            custom_crystal = _locate_nonlinear_crystal(s.project.get("system", {}).get("elements", []), stage_uid=uid)
+        length = s.crystal.get("length_mm", float(custom_crystal["length_mm"]) if custom_crystal is not None else 2.)
         area = s.crystal.get("effective_area_mm2",math.pi*s.input_radius_mm**2)
         incident = s.first_channel or (upstream or {}).get("channel_uid","fundamental")
         if s.projection:
             incident = s.projection.get("x_channel","x")
         conversion,out_nm,indices,walkoff,orientation = _crystal_parameters(s,incident,wavelength,length,area)
-        elements = elements or [_space("crystal","非线性晶体",length,n=indices[0],medium_role="nonlinear")]
+        if elements is None:
+            crystal_name = _format_crystal_name(s.crystal.get("material"), length)
+            crystal_el = _space("crystal", crystal_name, length, n=indices[0], medium_role="nonlinear")
+            if "relay_focal_mm" in s.model_fields_set:
+                f = float(s.relay_focal_mm)
+                focus_gap = max(12.0, round(f - length / (2.0 * max(float(indices[0]), 1.0)), 4))
+                elements = [
+                    _space("front_gap", "入射空气", 20.0),
+                    {"uid": "relay_lens", "kind": "lens", "name": f"聚焦镜 (f={f:g} mm)", "focal_mm": f},
+                    _space("focus_gap", "聚焦间距", focus_gap),
+                    crystal_el,
+                    _space("exit_gap", "出射空气", 25.0),
+                ]
+            else:
+                elements = [
+                    _space("front_gap", "前空气", 15.0),
+                    crystal_el,
+                    _space("exit_gap", "后空气", 20.0),
+                ]
     if elements is None:
         if free_source:
             elements = [_space("free", "自由传播", 10)]
@@ -597,7 +809,7 @@ def _append(graph, s, default_wavelength):
                     raise ValueError("inputs.stages 不能覆盖 channel_uid 和本级实际转换端口。")
             target = study("crystal","nonlinear_waveform_cascade",{"stages":[conversion],"quasi_cw_basis":"准连续包络",**args})
         feed(target)
-        crystal = next(el for el in project["system"]["elements"] if el.get("medium_role")=="nonlinear" or el["uid"]=="crystal")
+        crystal = _locate_nonlinear_crystal(project["system"]["elements"], stage_uid=uid)
         wire(uid,f"v1/primary/element/{crystal['uid']}/length",target,"length_mm")
         graph["nodes"][-1]["crystal_field"] = {"element_uid":crystal["uid"],"refractive_indices":indices,
             "walkoff_xy_mrad":walkoff,"seed_radius_mm":s.input_radius_mm,"spectator_index_model":s.crystal.get("spectator_index_model"),

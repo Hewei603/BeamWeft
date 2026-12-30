@@ -169,8 +169,8 @@ def compute_case_physics(
     # or fall back to an all-air search if that project is invalid.
     has_current_project = "current_optical_system" in params
     if has_current_project:
-        from ..workbench.optics import analyze_system
-        current = _safe("current_optical_project", analyze_system, params.get("current_optical_system"))
+        from .paraxial_elements import analyze_paraxial_system
+        current = _safe("current_optical_project", analyze_paraxial_system, params.get("current_optical_system"))
         if current.get("status") == "completed":
             current["project_revision_id"] = params.get("current_optical_project_revision_id")
             current["scope"] += list(params.get("current_optical_scope_warnings") or [])

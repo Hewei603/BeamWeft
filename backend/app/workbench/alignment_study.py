@@ -4,7 +4,10 @@ from ..physics.misalignment import cavity_misalignment
 from ..physics.laser_metrics import findlay_clay,caird
 from ..study_api import StrictInput,Study
 from .optics import OpticalSystem
-from .thermo_laser_study import CoupledLaserScan
+from .thermo_laser_study import CoupledLaserScan, run_coupled_scan
+
+# Bind coupled-scan runner on CoupledLaserScan so app.physics.misalignment stays zero-workbench-dependency.
+CoupledLaserScan._run_coupled_scan = staticmethod(run_coupled_scan)
 
 
 class Cavity(OpticalSystem):
@@ -74,9 +77,13 @@ def findlay(p):return _metrics(p,findlay_clay)
 def caird_loss(p):return _metrics(p,caird)
 
 
+def _run_misalignment(p):
+    return cavity_misalignment(p, coupled_scan_fn=run_coupled_scan, cavity_cls=Cavity)
+
+
 ALIGNMENT_STUDIES=(
     Study("analyze_cavity_misalignment","腔轴失调灵敏度","1","增广射线矩阵计算闭轨光轴、指向灵敏度和高斯截光。",
-          Alignment,cavity_misalignment,
+          Alignment,_run_misalignment,
           chart=("腔镜与轴","输出偏移灵敏度 / (mm/µrad)",[("灵敏度","sensitivity_plot.labels","sensitivity_plot.value","bar")]),
           plots={"透镜偏心":("透镜与轴","输出偏移灵敏度 / (mm/µm)",[("灵敏度","decenter_plot.labels","decenter_plot.value","bar")]),
                  "闭轨光轴":("位置 / mm","光轴偏移 / mm",[(s,"trajectory.*.z_mm",f"trajectory.*.offset_{s}_mm","lines") for s in ("t","s")])},

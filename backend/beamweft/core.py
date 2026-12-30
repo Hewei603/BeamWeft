@@ -1,0 +1,75 @@
+"""Zero-dependency pure physics core facade (``beamweft.core``).
+
+Depends ONLY on Python stdlib, ``numpy``, ``scipy``, and ``pydantic``.
+Guaranteed zero imports of FastAPI, SQLAlchemy, ``app.workbench``, ``app.design``,
+or any license/web middleware.
+"""
+from app.physics import (
+    beam,
+    crystal_orientation,
+    design,
+    gain_medium,
+    laser_dynamics,
+    materials,
+    misalignment,
+    nonlinear,
+    nonlinear_field,
+    paraxial_elements,
+    passive_q,
+    thermo_resonator,
+    thermal_transverse_mode,
+    tmm,
+    toolkit,
+    ultrafast,
+)
+from app.physics.paraxial_elements import (
+    ParaxialCavity,
+    ParaxialElement,
+    ParaxialSystem,
+    QuadraticSurface,
+    UniformSection,
+    analyze_paraxial_system,
+    element_matrix,
+    paraxial_sections,
+)
+from app.physics.thermo_resonator import (
+    effective_thermo_optic,
+    intracavity_probes,
+    resolve_thermal_boundary,
+    solve_operating_point,
+    thermal_power,
+    thermal_profile,
+)
+
+__all__ = [
+    "beam",
+    "crystal_orientation",
+    "design",
+    "gain_medium",
+    "laser_dynamics",
+    "materials",
+    "misalignment",
+    "nonlinear",
+    "nonlinear_field",
+    "paraxial_elements",
+    "passive_q",
+    "thermo_resonator",
+    "thermal_transverse_mode",
+    "tmm",
+    "toolkit",
+    "ultrafast",
+    "ParaxialCavity",
+    "ParaxialElement",
+    "ParaxialSystem",
+    "QuadraticSurface",
+    "UniformSection",
+    "analyze_paraxial_system",
+    "element_matrix",
+    "paraxial_sections",
+    "effective_thermo_optic",
+    "intracavity_probes",
+    "resolve_thermal_boundary",
+    "solve_operating_point",
+    "thermal_power",
+    "thermal_profile",
+]

@@ -4,7 +4,6 @@ import warnings
 
 import numpy as np
 from numpy.lib import format as npy
-from PIL import Image, UnidentifiedImageError
 
 from .numeric_grid import MAX_FRAME_PIXELS, read_npy_plane
 
@@ -94,6 +93,10 @@ def read_pixels(original, frame, window, *, dtype=None, max_cells=MAX_FRAME_PIXE
             raise ValueError("选区含非有限像素。请核对原件或调整选区。")
         return pixels, {"format":"NPY","mode":values.dtype.name, "sample_type":values.dtype.str[1:],
                         "size":size,"frame":1,"window":[left,top,width,height]}
+    try:
+        from PIL import Image, UnidentifiedImageError
+    except ImportError as exc:
+        raise ValueError("读取 TIFF/PNG 等栅格图像需要安装可选依赖 Pillow；PGM 和 NPY 原件可直接读取。") from exc
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

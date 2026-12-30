@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from pydantic import Field, PrivateAttr, model_validator
 
 from ..physics.gain_medium import build_resolved_material
-from ..physics.thermo_resonator import solve_operating_point, thermal_power, thermal_profile
+from ..physics.thermo_resonator import resolve_thermal_boundary, solve_operating_point, thermal_power, thermal_profile
 from ..physics.thermal_transverse_mode import resonant_m2
 from ..study_api import Port, RasterView, RowOutputs, StrictInput, Study
 from .project_outputs import OUTGOING_POWER, at_wavelength
@@ -30,6 +30,14 @@ class SideCooledRod(StrictInput):
     dn_dt_per_k: float = Field(default=7.3e-6, title="热光系数 dn/dT / K⁻¹")
     expansion_per_k: float = Field(default=7.8e-6, title="自由轴向线膨胀系数 / K⁻¹")
     stress_optic_per_k: float = Field(default=0., title="经标定的等效应力光学系数 / K⁻¹")
+    front_endcap_mm: float = Field(default=0., ge=0, title="前端键合无掺杂端帽长度 / mm",
+                                   description="端面键合无掺杂端帽（如 5 mm YAG）用于机械约束端面热鼓包并促进轴向散热；留 0 且挂接已存光路时将自动识别相邻端帽。")
+    rear_endcap_mm: float = Field(default=0., ge=0, title="后端键合无掺杂端帽长度 / mm")
+    end_face_constraint: Literal["auto", "free", "bonded_endcap"] = Field(
+        default="auto",
+        title="端面热机械边界",
+        description="auto：存在显式或光路相邻端帽时自动启用键合端帽边界；free：强制自由端面全鼓包；bonded_endcap：强制端帽约束边界。",
+    )
 
     @model_validator(mode="after")
     def check_edge_width(self):
@@ -77,8 +85,10 @@ def heat_response(p):
     warnings = _physical_dimension_warnings(p, probe_radius_mm=p.probe_radius_mm)
     return {"status":"completed","profile":profile,"axis_k":profile["axis_k"],"surface_k":profile["surface_k"],
             "power_dioptres":lens,"focal_air_mm":1000/lens if lens else None,
+            "thermal_boundary_model":profile["thermal_boundary_model"],
             **({"warnings": warnings} if warnings else {}),
-            "assumptions":[p.basis,"轴对称高斯发热、轴向平均、常热导率及侧壁冷却；探测束加权拟合波前斜率。"]}
+            "assumptions":[p.basis,"轴对称高斯发热、轴向平均、常热导率及侧壁冷却；探测束加权拟合波前斜率。",
+                           profile["thermal_boundary_model"]["note"]]}
 
 
 CRYSTAL_HEATING = Study("side_cooled_crystal_response","晶体沉积热与热透镜","1",
@@ -266,18 +276,20 @@ def run_coupled_scan(p):
     canonical_preset, resolved_material, preset_applied = build_resolved_material(p, p._preset_meta)
     if resolved_material.get("signal_warning"):
         warnings.append(resolved_material["signal_warning"])
+    boundary_model = resolve_thermal_boundary(p)
     result = {"status": "completed" if len(ok) == len(rows) and all(r["publishable"] for r in ok) and not modal_missing and not loss_missing else "partial",
               "rows": rows, "basis": p.basis, "wavelength_nm": p.signal_nm,
               "medium_preset": canonical_preset,
               "resolved_material": resolved_material,
+              "thermal_boundary_model": boundary_model,
               "defaults_used": defaults_used,
               **({"medium_preset_applied": preset_applied} if preset_applied else {}),
               "warnings": warnings,
               "attempted": len(rows), "converged_points": len(ok), "assumptions": [
         "调Q热根的中间迭代采用瞬时脉冲周期反转映射作预测，并在日志标注；最终重新积分有限开关完整周期、减半步长，再以真实受激提取量复核热平衡，预测波形不发布。",
         "右镜曲率朝腔内凹取正；稳定量为往返 ABCD 半迹，严格稳定区为 (-1,1)。",
-        "稳态径向导热，沿长度平均，高斯泵浦，端面绝热、侧壁对流；各点单独从冷腔跟踪。",
-        "自由端面局部轴向伸长，OPD 包含折射率、端面和输入的等效应力项。应力张量与约束安装须另行求解。",
+        "稳态径向导热，高斯泵浦，侧壁对流；各点单独从冷腔跟踪。",
+        boundary_model["note"],
         "均匀有效模体积，按受激发射和基态重吸收截面计算净增益；模内激发、受激提取和荧光逸出反馈到热源。默认材料及安装参数须按实物校准。",
         "每行 crystal_energy_balance 对整根增益棒的吸收泵浦、受激辐射、逸出荧光和沉积热结算。energy_balance 仅描述参与激射的有效模体积；其中的模外吸收已纳入整棒账本。腔内其他器件吸收的热量须分别计入。",
         "切向与弧矢 ABCD 分别求解；径向 LG 本征场采用两轴等效束宽和 Gouy 相位，有限孔径按内接圆近似。输出 M² 取该圆对称往返衍射算子的主本征场，在输出镜处计算二阶矩并增加径向基函数数目复核。假设横向增益呈高斯分布；调 Q 在脉冲峰值冻结增益，不含时间相关的多横模竞争。",

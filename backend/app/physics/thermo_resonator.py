@@ -7,11 +7,16 @@ import math
 
 import numpy as np
 from scipy.integrate import quad
-from scipy.special import exp1
+from scipy.optimize import brentq
+from scipy.special import exp1, j0, j1
 
 from . import beam
 from .design import thermal_lens_margin
+from .paraxial_elements import _matrix, paraxial_sections
 from .toolkit import _FLAT_ROC_MM, _cavity_mirror
+
+_ENDCAP_ROLES = frozenset({"undoped_endcap", "endcap", "bonded_endcap"})
+_J0_FIRST_ZERO = 2.404825557695773
 
 
 def cavity_arms(p, plane):
@@ -46,7 +51,6 @@ def cavity_transfer(p, plane, start, end):
         inside = max(0., min(end, rod + p.gain_length_mm) - max(start, rod))
         return beam.free_space(end - start - inside + inside / p.crystal_index)
 
-    from ..workbench.optics import _matrix, paraxial_sections
     elements, _ = p._layout_elements
     # The standing-wave end mirrors are reflections, not part of the path between them.
     path = elements if p._cavity_passes == 1 else elements[1:-1]
@@ -115,7 +119,7 @@ def intracavity_probes(p, dioptres: float, output_w: float | None) -> list[dict]
     d_fwhm_factor = math.sqrt(2.0 * math.log(2.0))
     diameter_note = (
         "d90_encircled = d90 = sqrt(2*ln(10))*w ≈ 2.146*w (90% encircled energy diameter); "
-        "d_90pct_peak = sqrt(-2*ln(0.90))*w ≈ 0.459*w (full width at 90% peak irradiance, I(r)=0.90*I0, SP2 convention); "
+        "d_90pct_peak = sqrt(-2*ln(0.90))*w ≈ 0.459*w (full width at 90% peak irradiance, I(r)=0.90*I0); "
         "d_fwhm = sqrt(2*ln(2))*w ≈ 1.177*w; d_1e2 = 2*w."
     )
     convention = (
@@ -178,8 +182,165 @@ def rod_mode(p, dioptres):
     return (math.sqrt(math.prod(radii)) if None not in radii else None), limiting_trace
 
 
+def _is_bonded_endcap(element, gain_index_n: float) -> bool:
+    if getattr(element, "kind", None) != "space":
+        return False
+    length = float(getattr(element, "length_mm", 0.0) or 0.0)
+    n = getattr(element, "n", None)
+    if length <= 0.0 or n is None or float(n) <= 1.1:
+        return False
+    role = (getattr(element, "medium_role", None) or "").strip().lower()
+    if role in _ENDCAP_ROLES:
+        return True
+    if role == "gain":
+        return False
+    # Contiguous zero-gap solid dielectric matching the host crystal refractive index
+    # (e.g. diffusion-bonded undoped YAG cap adjacent to Nd:YAG gain segment).
+    return abs(float(n) - float(gain_index_n)) <= 0.08
+
+
+def _detect_layout_endcaps(p) -> tuple[float, float, str]:
+    """Detect contiguous bonded undoped endcaps flanking the gain segment in a saved layout."""
+    layout = getattr(p, "_layout_elements", None)
+    if not layout:
+        return 0.0, 0.0, "none"
+    elements, gain_index = layout
+    if not (0 <= gain_index < len(elements)):
+        return 0.0, 0.0, "none"
+    gain_n = float(getattr(p, "crystal_index", None) or getattr(elements[gain_index], "n", 1.82) or 1.82)
+    front_mm = 0.0
+    i = gain_index - 1
+    while i >= 0 and _is_bonded_endcap(elements[i], gain_n):
+        front_mm += float(elements[i].length_mm)
+        i -= 1
+    rear_mm = 0.0
+    j = gain_index + 1
+    while j < len(elements) and _is_bonded_endcap(elements[j], gain_n):
+        rear_mm += float(elements[j].length_mm)
+        j += 1
+    source = "layout_detected" if (front_mm > 0.0 or rear_mm > 0.0) else "none"
+    return front_mm, rear_mm, source
+
+
+def _radial_biot_eigenvalue(biot: float) -> float:
+    """First positive root lambda_1 of lambda * J1(lambda) = Bi * J0(lambda) in (0, j_{0,1})."""
+    if biot <= 0.0:
+        return 0.0
+    if biot < 1e-4:
+        return math.sqrt(2.0 * biot)
+    if biot > 1e5:
+        return _J0_FIRST_ZERO
+    return float(brentq(lambda x: x * j1(x) - biot * j0(x), 1e-9, _J0_FIRST_ZERO - 1e-9, xtol=1e-12))
+
+
+def resolve_thermal_boundary(p) -> dict:
+    """Resolve composite-crystal end-face mechanical constraint and axial fin conduction.
+
+    First-principles axisymmetric rod model:
+    - Free-end faces expand axially into air, contributing (n - 1) * alpha_T to OPD/dT.
+    - Diffusion-bonded undoped endcaps of thickness L_cap mechanically constrain the
+      localized end-face thermal bulge with Saint-Venant exponential decay exp(-L_cap / R_rod)
+      and weight front/rear faces by Beer-Lambert single-end absorption (front: 1/(2-A),
+      rear: (1-A)/(2-A)).
+    - Axial heat conduction into side-cooled undoped endcaps spreads peak/wall heat load
+      over effective cooling length L_eff = L_gain + L_th * tanh(L_front/L_th)
+      + L_th * tanh(L_rear/L_th), where L_th = R_rod / lambda_1(Bi) is the fundamental
+      radial Bessel-mode axial decay length, while conserving the axially integrated
+      dn/dT optical path integral int dT dz for uniform-k host material.
+    """
+    constraint = getattr(p, "end_face_constraint", "auto") or "auto"
+    explicit_front = float(getattr(p, "front_endcap_mm", 0.0) or 0.0)
+    explicit_rear = float(getattr(p, "rear_endcap_mm", 0.0) or 0.0)
+
+    if constraint == "free":
+        front_mm, rear_mm, source = 0.0, 0.0, "explicit_free"
+    elif explicit_front > 0.0 or explicit_rear > 0.0:
+        front_mm, rear_mm, source = explicit_front, explicit_rear, "explicit_endcap"
+    else:
+        front_mm, rear_mm, source = _detect_layout_endcaps(p)
+
+    has_endcap = (front_mm > 0.0 or rear_mm > 0.0) or constraint == "bonded_endcap"
+    rod_r_mm = float(p.rod_radius_mm)
+    gain_mm = float(p.gain_length_mm)
+
+    if not has_endcap:
+        end_bulge_factor = 1.0
+        front_bulge = 1.0
+        rear_bulge = 1.0
+        axial_decay_mm = None
+        front_eff_mm = 0.0
+        rear_eff_mm = 0.0
+        eff_length_mm = gain_mm
+        mode_name = "free_end"
+    else:
+        if front_mm == 0.0 and rear_mm == 0.0 and constraint == "bonded_endcap":
+            # User asserted bonded endcap boundary without explicit thickness: thick-cap clamp limit.
+            front_bulge = 0.0
+            rear_bulge = 0.0
+        else:
+            front_bulge = math.exp(-front_mm / rod_r_mm) if front_mm > 0.0 else 1.0
+            rear_bulge = math.exp(-rear_mm / rod_r_mm) if rear_mm > 0.0 else 1.0
+        absorption = getattr(p, "absorption_fraction", None)
+        if absorption is not None and 0.0 <= float(absorption) < 1.0:
+            a = float(absorption)
+            w_front = 1.0 / (2.0 - a)
+            w_rear = (1.0 - a) / (2.0 - a)
+        elif absorption is not None and float(absorption) >= 1.0:
+            w_front, w_rear = 1.0, 0.0
+        else:
+            w_front, w_rear = 0.5, 0.5
+        end_bulge_factor = w_front * front_bulge + w_rear * rear_bulge
+
+        biot = float(p.cooling_w_m2k) * (rod_r_mm * 1e-3) / float(p.conductivity_w_mk)
+        lam1 = _radial_biot_eigenvalue(biot)
+        axial_decay_mm = (rod_r_mm / lam1) if lam1 > 0.0 else math.inf
+        if math.isfinite(axial_decay_mm) and axial_decay_mm > 0.0:
+            front_eff_mm = axial_decay_mm * math.tanh(front_mm / axial_decay_mm) if front_mm > 0.0 else 0.0
+            rear_eff_mm = axial_decay_mm * math.tanh(rear_mm / axial_decay_mm) if rear_mm > 0.0 else 0.0
+        else:
+            front_eff_mm, rear_eff_mm = front_mm, rear_mm
+        eff_length_mm = gain_mm + front_eff_mm + rear_eff_mm
+        mode_name = "bonded_endcap"
+
+    dn_dt = float(p.dn_dt_per_k)
+    bulge_free = (float(p.crystal_index) - 1.0) * float(p.expansion_per_k)
+    stress = float(p.stress_optic_per_k)
+    chi_free = dn_dt + bulge_free + stress
+    chi_eff = dn_dt + end_bulge_factor * bulge_free + stress
+    suppression_pct = (1.0 - end_bulge_factor) * 100.0
+    if mode_name == "bonded_endcap":
+        note = (
+            f"键合复合晶体端帽热机械边界（前端帽 {front_mm:g} mm，后端帽 {rear_mm:g} mm，来源 {source}）："
+            f"无掺杂端帽抑制自由端面热鼓包 (n-1)α_T 约 {suppression_pct:.1f}%（剩余系数 {end_bulge_factor:.3f}），"
+            f"等效热光系数由自由端面 {chi_free*1e6:.2f}×10⁻⁶ K⁻¹ 降至 {chi_eff*1e6:.2f}×10⁻⁶ K⁻¹；"
+            f"轴向导热将有效散热长度由 {gain_mm:g} mm 扩展至 {eff_length_mm:.2f} mm（降低轴心峰温，并守恒轴向积分 dn/dT 光程）。"
+        )
+    else:
+        note = (
+            f"自由端面热机械边界（无键合端帽）：计入完整端面鼓包项 (n-1)α_T = {bulge_free*1e6:.2f}×10⁻⁶ K⁻¹，"
+            f"等效热光系数 {chi_eff*1e6:.2f}×10⁻⁶ K⁻¹。"
+        )
+    return {
+        "end_face_boundary": mode_name,
+        "endcap_source": source,
+        "front_endcap_mm": front_mm,
+        "rear_endcap_mm": rear_mm,
+        "end_bulge_factor": end_bulge_factor,
+        "front_bulge_factor": front_bulge,
+        "rear_bulge_factor": rear_bulge,
+        "bulge_suppression_pct": suppression_pct,
+        "axial_decay_length_mm": axial_decay_mm,
+        "axial_cooling_length_mm": eff_length_mm,
+        "dn_dt_per_k": dn_dt,
+        "free_end_bulge_per_k": bulge_free,
+        "effective_thermo_optic_per_k": chi_eff,
+        "free_end_thermo_optic_per_k": chi_free,
+        "note": note,
+    }
+
+
 def effective_thermo_optic(p):
-    return p.dn_dt_per_k + (p.crystal_index - 1) * p.expansion_per_k + p.stress_optic_per_k
+    return resolve_thermal_boundary(p)["effective_thermo_optic_per_k"]
 
 
 def thermal_power(p, heat_w, mode_mm):
@@ -214,24 +375,30 @@ def screen_m2(p, heat_w, mode_mm):
 
 
 def thermal_profile(p, heat_w):
+    boundary = resolve_thermal_boundary(p)
     radius = p.rod_radius_mm * 1e-3
-    length = p.gain_length_mm * 1e-3
+    eff_length = boundary["axial_cooling_length_mm"] * 1e-3
     r = np.linspace(0, radius, 101)
     a = 2 / (p.pump_radius_mm * 1e-3)**2
     outer = a * radius**2
     norm = -math.expm1(-outer)
-    wall_k = p.coolant_k + heat_w / (math.tau * radius * length * p.cooling_w_m2k)
+    wall_k = p.coolant_k + heat_w / (math.tau * radius * eff_length * p.cooling_w_m2k)
     # Integral from r to R of (1-exp(-a*s²))/s, including the regular axis limit.
     z = a * r[1:]**2
     integral = np.r_[0.5*(np.euler_gamma + math.log(outer) + exp1(outer)),
                      0.5*(np.log(outer/z) + exp1(outer) - exp1(z))]
-    delta = integral * heat_w / (math.tau * length * p.conductivity_w_mk * norm)
+    # Axial heat conduction into bonded undoped endcaps lowers local peak delta-T by gain_length/eff_length
+    # while conserving the axially integrated thermal path (eff_length * delta == gain_length * delta_bare).
+    delta = integral * heat_w / (math.tau * eff_length * p.conductivity_w_mk * norm)
     # Integrating r*log(R/r) analytically gives the area mean without a radial-grid error.
-    mean_k = wall_k + heat_w/(2*math.tau*length*p.conductivity_w_mk*norm)*(1-norm/outer)
+    mean_k = wall_k + heat_w/(2*math.tau*eff_length*p.conductivity_w_mk*norm)*(1-norm/outer)
+    bulge_factor = boundary["end_bulge_factor"]
+    chi_eff = boundary["effective_thermo_optic_per_k"]
     return {"radius_mm": (r*1000).tolist(), "temperature_k": (wall_k+delta).tolist(), "mean_k":mean_k,
-            "elongation_relative_to_rim_um": (length*p.expansion_per_k*delta*1e6).tolist(),
-            "opd_relative_to_rim_um": (length*effective_thermo_optic(p)*delta*1e6).tolist(),
-            "surface_k": wall_k, "axis_k": wall_k + float(delta[0])}
+            "elongation_relative_to_rim_um": (eff_length*bulge_factor*p.expansion_per_k*delta*1e6).tolist(),
+            "opd_relative_to_rim_um": (eff_length*chi_eff*delta*1e6).tolist(),
+            "surface_k": wall_k, "axis_k": wall_k + float(delta[0]),
+            "thermal_boundary_model": boundary}
 
 
 def solve_operating_point(p, pump, dynamics):
@@ -331,9 +498,11 @@ def solve_operating_point(p, pump, dynamics):
                 previous = None
                 continue
             axes = rod_axes(p, dioptres)
+            profile = thermal_profile(p, heat)
             row.update(mode_radii_mm={k: v[0] for k,v in axes.items()},
                        half_trace_by_axis={k: v[1] for k,v in axes.items()},
-                       status="ok", converged=True, profile=thermal_profile(p, heat),
+                       status="ok", converged=True, profile=profile,
+                       thermal_boundary_model=profile["thermal_boundary_model"],
                        m2_phase_screen=screen_m2(p, heat, radius) if rates["output_w"] > 0 else None,
                        energy_balance=rates.get("energy_balance"), waveform=rates.get("waveform"),
                        power_waveform=rates.get("power_waveform"), rate_warnings=rates.get("warnings", []),
