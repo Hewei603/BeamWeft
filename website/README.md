@@ -34,7 +34,7 @@ node --test $tests
 
 ```powershell
 $setup = '..\release\native\BeamWeft-Setup-x64.exe'
-$tag = 'beamweft-v2.0.0-build.2'
+$tag = 'beamweft-v2.0.0-build.3'
 $commit = git rev-parse "$tag^{commit}"
 if ($LASTEXITCODE -ne 0) { throw '请先核对安装包对应的本地发行标签' }
 python -X utf8 tools/site.py manifest --installer $setup --version 2.0.0 --tag $tag --commit $commit

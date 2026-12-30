@@ -1,9 +1,9 @@
 {
   "version": "2.0.0",
-  "build_id": "6c0f638b4570257d",
-  "tag": "beamweft-v2.0.0-build.2",
-  "commit": "ef2f95919961783fa814bfa59d86b510f0741214",
+  "build_id": "55eeb49f04c73949",
+  "tag": "beamweft-v2.0.0-build.3",
+  "commit": "c93179faa5ec342dbb324a619a40517d3cc1ce42",
   "filename": "BeamWeft-Setup-x64.exe",
-  "url": "https://github.com/Tundracally/BeamWeft/releases/download/beamweft-v2.0.0-build.2/BeamWeft-Setup-x64.exe",
-  "sha256": "24d092cd38dfcc22d2ffc680e1011e59dd651d76a3cb3fa863702a7f3d68ce26"
+  "url": "https://github.com/Tundracally/BeamWeft/releases/download/beamweft-v2.0.0-build.3/BeamWeft-Setup-x64.exe",
+  "sha256": "9bada63097a737c195181b5c238a49a003f82ac277a9a4a05a230b5562b2a748"
 }

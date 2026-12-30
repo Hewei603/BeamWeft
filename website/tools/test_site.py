@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location("beamweft_website", Path(__file__)
 website = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(website)
 
-TAG = "beamweft-v2.0.0-build.2"
+TAG = "beamweft-v2.0.0-build.3"
 PAGE = f"{website.RELEASES}/tag/{TAG}"
 URL = f"{website.RELEASES}/download/{TAG}/{website.DESKTOP_NAME}"
 LATEST = f"{website.RELEASES}/latest"
