@@ -118,13 +118,16 @@ function traceList(lane) {
 
 const visibleTraces=section=>(section.traces||[]).filter(trace=>trace.field_basis!=='conditional-input');
 
-const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid,radiusRange,projection}) {
+const BeamEnvelopes=React.memo(function BeamEnvelopes({traces,xOrigin,xScale,mid,radiusRange,incidentRadiusRange,projection}) {
   const ui=useUiText();
-  const x=z=>(z-xOrigin)*xScale+X_OFFSET,y=r=>mid-r/radiusRange*beamHeight;
+  const x=z=>(z-xOrigin)*xScale+X_OFFSET;
   return traces.filter(trace=>projection==='both'||trace.axis===projection).map((trace,index)=>{
+    const isIncident=Boolean(trace.path_uid&&trace.path_uid!=='primary');
+    const activeRange=(isIncident&&incidentRadiusRange)?incidentRadiusRange:radiusRange;
+    const y=r=>mid-r/activeRange*beamHeight;
     const segments=(trace.segments||[]).filter(part=>part.length);
-    const palette=trace.path_uid&&trace.path_uid!=='primary'?'incident':trace.axis==='sagittal'?'sagittal':'primary';
-    const tolerance=radiusRange/1500;
+    const palette=isIncident?'incident':trace.axis==='sagittal'?'sagittal':'primary';
+    const tolerance=activeRange/1500;
     const line=segments.filter(part=>part.length>1).map(part=>displayProfile(part,tolerance));
     const boundary=sign=>line.map(part=>'M'+part.map(([z,r])=>x(z)+','+y(sign*r)).join('L')).join('');
     const preview=trace.field_basis==='cavity-mode';
@@ -301,6 +304,17 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
     return widest>0?widest*1.2:1;
   };
   const globalRadiusRange=rangeForTraces(sections.flatMap(section=>visibleTraces(section)));
+  const laneScaleFor=traces=>{
+    const primaryTraces=traces.filter(t=>!t.path_uid||t.path_uid==='primary');
+    const incidentTraces=traces.filter(t=>t.path_uid&&t.path_uid!=='primary');
+    if(!sharedScale&&primaryTraces.length&&incidentTraces.length){
+      const pRange=rangeForTraces(primaryTraces),iRange=rangeForTraces(incidentTraces);
+      if(iRange>pRange*2.2)return {primary:pRange,incident:iRange,dual:true};
+    }
+    const r=sharedScale?globalRadiusRange:rangeForTraces(traces);
+    return {primary:r,incident:r,dual:false};
+  };
+  const anyDualScale=lanes.some(lane=>laneScaleFor(traceList(lane)).dual);
   const laneFor=(node,path='primary')=>lanes.find(lane=>lane.branch?lane.section.uid===node&&lane.route.path.uid===path:
     path==='primary'&&lane.sections.some(section=>section.uid===node)||lane.inline.some(item=>item.section.uid===node&&item.route.path.uid===path));
   const rowsFor=(section,lane,path='primary')=>lane.branch?lane.route.rows:path==='primary'?section.positions:section.routes.find(route=>route.path.uid===path)?.rows||[];
@@ -426,7 +440,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
         <input type="checkbox" checked={showCavityModes} onChange={event=>onShowCavityModes(event.target.checked)}/>
         {ui('腔模预览','Cavity mode preview')}
       </label>}
-      {lanes.length>1&&<label className="chain-optical-mode-toggle" title={ui('默认各轨独立纵轴缩放，避免宽泵浦光束压扁细主光束','Default scales each lane independently so wide pump beams do not flatten narrow laser beams')}>
+      {(lanes.length>1||anyDualScale)&&<label className="chain-optical-mode-toggle" title={ui('默认主光束与宽泵浦独立纵轴缩放，避免泵浦锥压扁主激光包络','Default scales narrow main beams independently from wide pump cones')}>
         <input type="checkbox" checked={sharedScale} onChange={event=>setSharedScale(event.target.checked)}/>
         {ui('同比例纵轴','Shared Y scale')}
       </label>}
@@ -440,7 +454,9 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
         {lanes.map(lane=>{
           const center=mid(lane),traces=traceList(lane),first=lane.branch?lane.route.sourceZ:Math.min(...lane.sections.map(section=>section.x0_mm));
           const last=lane.branch?lane.route.endZ:Math.max(...lane.sections.map(section=>section.x1_mm));
-          const laneRadiusRange=sharedScale?globalRadiusRange:rangeForTraces(traces);
+          const scaleInfo=laneScaleFor(traces);
+          const laneRadiusRange=scaleInfo.primary;
+          const incidentRadiusRange=scaleInfo.incident;
           const localLength=lane.local?lane.route.local_rows.at(-1)?.end||0:0;
           const independentLane = !lane.branch && (scene?.components?.length || 0) > 1;
           const laneZMin = lane.local ? 0 : independentLane && finite(first) ? first : zMin;
@@ -458,7 +474,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
           const wholePath=!lane.branch&&lane.sections.length>1&&lane.sections.every(section=>section.registered);
           return <g key={lane.key} data-optical-lane={lane.key} className={lane.branch?'chain-optical-lane branch':'chain-optical-lane'}>
             <text className="chain-optical-lane-title" x="18" y={center-106}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{independentLane?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
-            <text className="chain-optical-scale-label" x="18" y={center-84}>{traces.length?ui('光束半径 / μm','Beam radius / μm')+(lanes.length>1&&!sharedScale?ui(' · 独立纵轴',' · independent Y'):''):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
+            <text className="chain-optical-scale-label" x="18" y={center-84}>{traces.length?ui('主光半径 / μm','Main radius / μm')+(scaleInfo.dual?ui(`（泵浦 ±${number(incidentRadiusRange*1000)} μm）`,` (pump ±${number(incidentRadiusRange*1000)} μm)`):lanes.length>1&&!sharedScale?ui(' · 独立纵轴',' · independent Y'):''):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
             {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-62}V${center+56}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+94} textAnchor="middle">{tick.label}</text></g>)}
             {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${laneX(laneZMin)} ${center-sign*beamHeight}H${laneX(laneZMax)}`}/>
               <text className="chain-optical-tick" x="92" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*laneRadiusRange*1000):sign?'—':'0'}</text></g>)}
@@ -467,8 +483,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
             {lane.sections.map(section=><OpticalTrain planes={planes} key={section.uid} section={section} route={lane.branch?localRoute:null} mid={center} x={laneX} selection={selection} onSelect={onSelect}
               projection={projection} radiusRange={traces.length?laneRadiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+(localRoute?.path.uid||'primary'))}/>)}
             {!lane.branch&&lane.inline.map(({section,route})=><OpticalTrain planes={planes} key={section.uid+'/'+route.path.uid} section={section} route={route} mid={center} x={x} selection={selection} onSelect={onSelect}
-              projection={projection} radiusRange={traces.length?laneRadiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+route.path.uid)}/>)}
-            {traces.length>0&&<BeamEnvelopes traces={traces} xOrigin={zMin} xScale={xScale} mid={center} radiusRange={laneRadiusRange} projection={projection}/>}
+              projection={projection} radiusRange={traces.length?incidentRadiusRange:null} dragControl={dragControl} onDrag={dragOptic} onPlace={onPlace} registeredInput={linkedInputs.has(section.uid+'/'+route.path.uid)}/>)}
+            {traces.length>0&&<BeamEnvelopes traces={traces} xOrigin={zMin} xScale={xScale} mid={center} radiusRange={laneRadiusRange} incidentRadiusRange={incidentRadiusRange} projection={projection}/>}
             <LaneLabels mid={center} x={laneX} onSelect={onSelect} trains={trains}
               receivers={(wavelengths?.markers||[]).filter(marker=>marker.role==='receiver'&&marker.at?.planeUid&&laneFor(marker.at.nodeUid,marker.at.pathUid||'primary')===lane).map(marker=>{const at=resolve(marker.at);return at&&{key:'receiver-'+marker.key,at:at.x,label:ui('接收面','Receiver'),title:marker.channelUid+' · '+marker.wavelengthNm+' nm',select:{node:marker.at.nodeUid,path:marker.at.pathUid||'primary',kind:'plane',uid:marker.at.planeUid}};}).filter(Boolean)}/>
             {!lane.branch&&lane.sections.map(section=><SamplingMarks key={section.uid} section={section} center={center} x={x}

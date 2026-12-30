@@ -69,27 +69,10 @@ function McpConnection() {
       setClientBusy('');
     }
   };
-  if (!info) return <p className="agent-settings-hint" role="status">{t('common.loading')}</p>;
-  if (!info.enabled) return <p className="agent-settings-hint" role="status">{
-    t(info.reason === 'disabled' ? 'mcpSettings.disabled' : 'mcpSettings.unavailable')
-  }</p>;
-  const custom = Object.keys(info.env).length > 0;
-  const canRegister = info.installed && !custom;
-  const text = mcpSnippet(info, method);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setFeedback('copied');
-    } catch {
-      preview.current?.focus();
-      preview.current?.select();
-      setFeedback('manual');
-    }
-  };
-  return <div className="agent-mcp-body">
-    {clients.length > 0 && <div className="agent-mcp-clients" style={{marginBottom:'0.85rem',padding:'0.65rem 0.75rem',border:'1px solid var(--ui-border)',borderRadius:'8px',background:'var(--ui-inset)'}}>
+  const oneClickClientsBlock = clients.length > 0 && (
+    <div className="agent-mcp-clients" style={{marginBottom:'0.85rem',padding:'0.65rem 0.75rem',border:'1px solid var(--ui-border)',borderRadius:'8px',background:'var(--ui-inset)'}}>
       <strong style={{display:'block',marginBottom:'0.45rem',fontSize:'0.82rem'}}>
-        {lang === 'zh' ? '一键自动接入本地 AI 客户端（安全备份原配置，防手改 JSON 报错）' : 'One-Click Local AI Client Setup (safe backup, zero JSON typos)'}
+        {lang === 'zh' ? '一键自动接入本地 AI 客户端（BeamWeft 2.1 Headless MCP · 自动备份原配置）' : 'One-Click Local AI Client Setup (BeamWeft 2.1 Headless MCP · auto-backup)'}
       </strong>
       <div style={{display:'grid',gap:'0.38rem'}}>
         {clients.map(c => (
@@ -117,7 +100,27 @@ function McpConnection() {
         ))}
       </div>
       {clientMsg && <p className="agent-mcp-feedback" role="status" style={{marginTop:'0.5rem'}}>{clientMsg}</p>}
-    </div>}
+    </div>
+  );
+  if (!info) return <div className="agent-mcp-body">{oneClickClientsBlock}<p className="agent-settings-hint" role="status">{t('common.loading')}</p></div>;
+  if (!info.enabled) return <div className="agent-mcp-body">{oneClickClientsBlock}<p className="agent-settings-hint" role="status">{
+    t(info.reason === 'disabled' ? 'mcpSettings.disabled' : 'mcpSettings.unavailable')
+  }</p></div>;
+  const custom = Object.keys(info.env).length > 0;
+  const canRegister = info.installed && !custom;
+  const text = mcpSnippet(info, method);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback('copied');
+    } catch {
+      preview.current?.focus();
+      preview.current?.select();
+      setFeedback('manual');
+    }
+  };
+  return <div className="agent-mcp-body">
+    {oneClickClientsBlock}
     <div className="agent-mcp-actions">
       <select className="form-select" aria-label={t('mcpSettings.format')} value={method}
         onChange={event => { setMethod(event.target.value); setFeedback(''); }}>

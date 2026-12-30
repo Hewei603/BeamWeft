@@ -36,8 +36,10 @@ export function launchAt(system) {
 
 function opticKind(element, medium) {
   if (element.kind !== 'space') return kinds[element.kind] || 'generic';
+  const role = String(element.medium_role || '').toLowerCase();
   if (medium.crystal || ['active','cap','absorber'].includes(medium.region) ||
-      element.medium_role==='nonlinear' || element.medium_role?.startsWith('nonlinear_')) return 'crystal';
+      ['gain','undoped_endcap','endcap','saturable_absorber','absorber','nonlinear'].includes(role) ||
+      role.startsWith('nonlinear_')) return 'crystal';
   if (medium.region !== 'air') return 'plate';
   return element.clear_aperture ? 'aperture' : null;
 }

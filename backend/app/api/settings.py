@@ -237,7 +237,8 @@ async def list_mcp_clients(principal: Principal = Depends(get_current_principal)
     _check_access(principal)
     from beamweft.mcp_install import detect_clients
 
-    return {"clients": detect_clients()}
+    rows = [{**row, "id": row["client"]} for row in detect_clients()]
+    return {"clients": rows}
 
 
 @router.post("/mcp-clients/install")
@@ -245,7 +246,9 @@ async def install_mcp_client(payload: McpClientAction, principal: Principal = De
     _check_access(principal)
     from beamweft.mcp_install import install_mcp
 
-    return install_mcp(clients=[payload.client], server_name=payload.server_name, with_viewer=payload.with_viewer)
+    res = install_mcp(clients=[payload.client], server_name=payload.server_name, with_viewer=payload.with_viewer)
+    first = (res.get("results") or [{}])[0]
+    return {**res, "backup": first.get("backup")}
 
 
 @router.post("/mcp-clients/uninstall")
