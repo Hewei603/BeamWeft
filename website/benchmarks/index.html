@@ -8,6 +8,8 @@
   <link rel="canonical" href="https://beamweft.com/benchmarks/">
   <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/benchmarks/">
   <link rel="alternate" hreflang="en" href="https://beamweft.com/benchmarks/?lang=en">
+  <link rel="alternate" hreflang="ja" href="https://beamweft.com/benchmarks/?lang=ja">
+  <link rel="alternate" hreflang="de" href="https://beamweft.com/benchmarks/?lang=de">
   <link rel="alternate" hreflang="x-default" href="https://beamweft.com/benchmarks/">
   <meta property="og:type" content="article">
   <meta property="og:title" content="BeamWeft Independent Physics Verification &amp; Accuracy Benchmarks">
@@ -16,6 +18,7 @@
   <meta property="og:image" content="https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="stylesheet" href="/kb/kb.css">
+  <link rel="stylesheet" href="/language.css">
   <script type="module" src="/i18n.js"></script>
   <script type="application/ld+json">
   {
@@ -64,7 +67,10 @@
       <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
       <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub 源码</a>
       <a href="/#community" data-i18n="nav.community">开源与交流</a>
-      <button type="button" class="kb-lang-btn" data-lang-toggle aria-label="Switch to English" lang="en">EN</button>
+      <details data-language-picker hidden>
+        <summary class="kb-lang-btn"></summary>
+        <div class="lang-options"></div>
+      </details>
       <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
     </nav>
   </div>
@@ -76,13 +82,13 @@
   <section class="kb-hero">
     <p class="kb-eyebrow">INDEPENDENT NUMERICAL &amp; EXPERIMENTAL VERIFICATION</p>
     <h1 data-i18n-html="bench.h1">独立物理验证与精度基准白皮书</h1>
-    <p class="kb-subtitle" data-i18n="bench.sub">商业光学软件的公信力来自可复现的数学守恒律、第三方独立参考实现交叉对拍与真实实验室数据留出检验，而非黑盒宣传。本文公开 BeamWeft 2.0.0（65 项双精度求解器 · 42 个原生编译模块 · 2,010+ 后端与 457 前端自动化测试）的核心验收数值与软件边界对比。</p>
+    <p class="kb-subtitle" data-i18n="bench.sub">本页列出 BeamWeft 2.0.0 的数值验证方法和适用边界，涵盖守恒律、独立实现对照及实测数据留出检验。工作台提供 65 项双精度求解器和 42 个原生编译模块。</p>
     <div class="kpi-row">
       <div class="kpi-box"><strong>≤ 8×10⁻¹⁶</strong><span data-i18n="bench.k1">reZonator2 近轴腔对拍偏差</span></div>
       <div class="kpi-box"><strong>5.06×10⁻¹⁶</strong><span data-i18n="bench.k2">DFG/OPA Manley–Rowe 残差</span></div>
       <div class="kpi-box"><strong>1.44×10⁻⁹</strong><span data-i18n="bench.k3">被动调 Q 单周期能量残差</span></div>
       <div class="kpi-box"><strong>7.27×10⁻⁷</strong><span data-i18n="bench.k4">一阶孤子 1 L_D 脉形误差</span></div>
-      <div class="kpi-box"><strong data-i18n="bench.k5val">2,043 项</strong><span data-i18n="bench.k5">全栈物理/打包/UI 回归全绿</span></div>
+      <div class="kpi-box"><strong data-i18n="bench.k5val">41 项</strong><span data-i18n="bench.k5">跨 Python 版本复算的物理标量</span></div>
     </div>
   </section>
 

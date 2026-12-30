@@ -1,4 +1,4 @@
-# BeamWeft 2.0
+# BeamWeft 2.0.0
 
 **English** · [简体中文](READMEcn.md)
 

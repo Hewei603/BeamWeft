@@ -8,6 +8,8 @@
   <link rel="canonical" href="https://beamweft.com/kb/">
   <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/kb/">
   <link rel="alternate" hreflang="en" href="https://beamweft.com/kb/?lang=en">
+  <link rel="alternate" hreflang="ja" href="https://beamweft.com/kb/?lang=ja">
+  <link rel="alternate" hreflang="de" href="https://beamweft.com/kb/?lang=de">
   <link rel="alternate" hreflang="x-default" href="https://beamweft.com/kb/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="BeamWeft Laser Physics &amp; Optical Simulation Knowledge Base">
@@ -16,6 +18,7 @@
   <meta property="og:image" content="https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="stylesheet" href="/kb/kb.css">
+  <link rel="stylesheet" href="/language.css">
   <script type="module" src="/i18n.js"></script>
   <script type="application/ld+json">
   {
@@ -25,7 +28,7 @@
     "alternateName": "BeamWeft Photonics & Laser Simulation Knowledge Base",
     "url": "https://beamweft.com/kb/",
     "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
-    "inLanguage": ["zh-CN", "en"],
+    "inLanguage": ["zh-CN", "en", "ja", "de"],
     "description": "通用确定性激光与光学系统仿真知识库：覆盖谐振腔与热光效应、高斯光束、超快色散、非线性转换、薄膜镀膜与衍射的实算工程算例。"
   }
   </script>
@@ -43,7 +46,10 @@
       <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
       <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub 源码</a>
       <a href="/#community" data-i18n="nav.community">开源与交流</a>
-      <button type="button" class="kb-lang-btn" data-lang-toggle aria-label="Switch to English" lang="en">EN</button>
+      <details data-language-picker hidden>
+        <summary class="kb-lang-btn"></summary>
+        <div class="lang-options"></div>
+      </details>
       <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
     </nav>
   </div>

@@ -1,4 +1,4 @@
-# BeamWeft 2.0
+# BeamWeft 2.0.0
 
 [English](README.md) · **简体中文**
 

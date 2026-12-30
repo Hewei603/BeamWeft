@@ -53,6 +53,7 @@
     try {
       const saved = localStorage.getItem(LANG_KEY);
       if (saved === 'en' || saved === 'zh') return saved;
+      if (saved === 'ja' || saved === 'de') return 'en';
     } catch {}
     const nav = ((navigator && (navigator.language || (navigator.languages && navigator.languages[0]))) || 'zh-CN').toLowerCase();
     return nav.startsWith('zh') ? 'zh' : 'en';

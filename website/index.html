@@ -12,19 +12,21 @@
   <meta property="og:site_name" content="BeamWeft">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:locale:alternate" content="en_US">
-  <meta property="og:title" content="BeamWeft 2.0 · Open-source laser and optical simulation">
+  <meta property="og:title" content="BeamWeft 2.0.0 · Open-source laser and optical simulation">
   <meta property="og:description" content="Design a laser on a 3D optical table, inspect 2D beam profiles, or study a resonator in isolation. Use Weft Agent or connect an external assistant via the included MCP bridge to work on the same saved project.">
-  <meta name="description" content="BeamWeft 2.0 是开源激光与光学仿真工作台。在 3D 实验台搭建光路，在 2D 视图检查光束，独立研究谐振腔或运行多级整机。Weft Agent 与通过 MCP 接入的外部助手均可操作同一份已保存工程。">
+  <meta name="description" content="BeamWeft 2.0.0 是开源激光与光学仿真工作台。在 3D 实验台搭建光路，在 2D 视图检查光束，独立研究谐振腔或运行多级整机。Weft Agent 与通过 MCP 接入的外部助手均可操作同一份已保存工程。">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="BeamWeft 2.0 · Open-source laser and optical simulation">
+  <meta name="twitter:title" content="BeamWeft 2.0.0 · Open-source laser and optical simulation">
   <meta name="twitter:description" content="Design a laser on a 3D optical table, inspect 2D beam profiles, or study a resonator in isolation. Use Weft Agent or connect an external assistant via the included MCP bridge to work on the same saved project.">
-  <title>BeamWeft 2.0 · 开源激光与光学仿真工作台</title>
+  <title>BeamWeft 2.0.0 · 开源激光与光学仿真工作台</title>
   <link rel="icon" href="./favicon.ico" sizes="any">
   <link rel="icon" href="./assets/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/">
   <link rel="alternate" hreflang="en" href="https://beamweft.com/?lang=en">
+  <link rel="alternate" hreflang="ja" href="https://beamweft.com/?lang=ja">
+  <link rel="alternate" hreflang="de" href="https://beamweft.com/?lang=de">
   <link rel="alternate" hreflang="x-default" href="https://beamweft.com/">
   <script type="application/ld+json">
 {
@@ -135,13 +137,12 @@
   <link rel="preload" href="./assets/brand-logo-crystal.webp" as="image" type="image/webp">
   <link rel="stylesheet" href="./one-beam.css">
   <link rel="stylesheet" href="./instrument.css">
-  <link rel="stylesheet" href="./home-mongolian.css">
+  <link rel="stylesheet" href="./language.css">
   <noscript><style>#laboratory { display: none }</style></noscript>
   <script type="module" src="./i18n.js"></script>
   <script type="module" src="./one-beam.js"></script>
   <script type="module" src="./instrument.js"></script>
   <script type="module" src="./site.js"></script>
-  <script type="module" src="./home-language.js"></script>
 </head>
 <body data-page="home">
 <a class="skip" href="#main" data-i18n="nav.skip">跳到主要内容</a>
@@ -172,13 +173,9 @@
       <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub</a>
     </nav>
     <div class="nav-actions">
-      <details data-home-language hidden>
-        <summary class="lang-control" aria-label="首页语言 / Homepage language"><span lang="zh-CN">中文</span></summary>
-        <div class="lang-options">
-          <button type="button" data-choice="zh"><span lang="zh-CN">中文</span></button>
-          <button type="button" data-choice="en"><span lang="en">English</span></button>
-          <button type="button" data-choice="mn-Mong"><span lang="mn-Mong">ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ</span></button>
-        </div>
+      <details data-language-picker hidden>
+        <summary class="lang-control"></summary>
+        <div class="lang-options"></div>
       </details>
       <button class="audio-control" type="button" data-audio hidden aria-pressed="false" title="开启或关闭光学声景（默认开启）"><svg class="icon" aria-hidden="true"><use href="#sound-off-icon"/></svg><span>声景</span></button>
       <button class="motion-control" type="button" data-motion hidden aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pause-icon"/></svg><span>暂停动效</span></button>
@@ -203,7 +200,7 @@
 
       <div class="beam-hud" data-beam-hud role="region" aria-label="Live Optical Physics Telemetry">
         <div class="hud-formula" data-hud-formula role="tooltip" aria-live="polite"></div>
-        <div class="hud-chapter"><i class="hud-dot" aria-hidden="true"></i><span data-hud-chapter lang="en">00 · COHERENT IGNITION</span></div>
+        <div class="hud-chapter"><i class="hud-dot" aria-hidden="true"></i><span data-hud-chapter>00 · COHERENT IGNITION</span></div>
         <div class="hud-metrics">
           <button type="button" class="hud-metric" data-hud-metric data-formula="TEM₀₀ 基模相干光波长"><span class="hud-k" lang="en">λ</span><span class="hud-v" lang="en">532.0 nm</span></button>
           <button type="button" class="hud-metric" data-hud-metric data-formula="薄透镜轴向坐标（焦距 f = 108 mm）"><span class="hud-k" lang="en">z_lens</span><span class="hud-v" lang="en">510 mm</span></button>
@@ -313,8 +310,8 @@
         </div>
         <figure class="bench-figure">
           <a class="screen-link" href="./assets/workbench-2/bench-loop.mp4" data-enlarge>
-            <video data-work-video src="./assets/workbench-2/bench-loop.mp4" poster="./assets/workbench-2/bench-loop.webp" autoplay muted loop playsinline preload="auto" disablepictureinpicture aria-label="BeamWeft 2.0.0 仿真工作区实机录屏：3D 光学实验台、2D 光路包络与接收面光斑"></video>
-            <img data-work-image src="./assets/workbench-2/system-3d.png" width="1585" height="951" loading="lazy" decoding="async" hidden alt="BeamWeft 2.0 的 3D 实验台与 Yb:YAG 激光系统">
+            <video data-work-video poster="./assets/workbench-2/bench-loop.webp" muted loop playsinline preload="none" disablepictureinpicture aria-label="BeamWeft 2.0.0 仿真工作区实机录屏：3D 光学实验台、2D 光路包络与接收面光斑"></video>
+            <img data-work-image src="./assets/workbench-2/system-3d.png" width="1585" height="951" loading="lazy" decoding="async" hidden alt="BeamWeft 2.0.0 的 3D 实验台与 Yb:YAG 激光系统">
             <span class="media-badge" data-work-badge aria-hidden="true"><i></i>REAL WORKSPACE · 3D / 2D</span>
             <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
           </a>
@@ -344,7 +341,7 @@
       <div class="agents-grid">
         <article>
           <a class="screen-link" href="./assets/workbench-2/weft-agent-demo.mp4" data-zoom-view="weft-agent-demo">
-            <video src="./assets/workbench-2/weft-agent-demo.mp4" poster="./assets/workbench-2/weft-agent-demo.webp" autoplay muted loop playsinline preload="auto" disablepictureinpicture aria-label="Weft Agent 自主优化 4f 中继并完成独立物理与需求双审的实机工作区录屏"></video>
+            <video poster="./assets/workbench-2/weft-agent-demo.webp" muted loop playsinline preload="none" disablepictureinpicture aria-label="Weft Agent 自主优化 4f 中继并完成独立物理与需求双审的实机工作区录屏"></video>
             <span class="media-badge" aria-hidden="true"><i></i>WEFT AGENT · AUTONOMOUS RUN</span>
             <span class="zoom-label" data-i18n-html="bench.zoom"><svg class="icon" aria-hidden="true"><use href="#expand-icon"/></svg>放大</span>
           </a>
@@ -501,7 +498,7 @@
     <button type="button" class="dialog-close" autofocus data-i18n-html="dialog.close"><svg class="icon" aria-hidden="true"><use href="#close-icon"/></svg>关闭</button>
   </div>
   <div class="lightbox-stage">
-    <video data-light-video autoplay muted loop playsinline controls hidden></video>
+    <video data-light-video muted loop playsinline controls preload="none" hidden></video>
     <a data-original target="_blank" rel="noopener"><img data-light-image alt=""></a>
   </div>
   <p id="view-caption" data-light-caption aria-live="polite"></p>

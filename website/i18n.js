@@ -1,33 +1,31 @@
-/**
- * BeamWeft — Unified Bilingual Engine (zh-CN / en)
- *
- * Shared across /, /tools/, /benchmarks/, /kb/, and synchronized with
- * the manual via localStorage ("beamweft-lang") & ?lang=.
- *
- * Design principles:
- *   - Zero external dependencies, zero FOUC for default zh-CN visitors.
- *   - Explicit ?lang=en / ?lang=zh wins; else saved localStorage preference;
- *     else first-visit browser locale (non-zh defaults to English for international users).
- *   - Dispatches `beamweft:lang` event so interactive canvases/HUD/calculators re-render live.
- */
-
+/** Shared locale selection for the homepage, tools, benchmarks and knowledge base. */
 const STORAGE_KEY = 'beamweft-lang';
+const languages = {
+  zh: { tag: 'zh-CN', label: '中文', short: '中文', menu: '选择语言' },
+  en: { tag: 'en', label: 'English', short: 'EN', menu: 'Select language' },
+  ja: { tag: 'ja', label: '日本語', short: '日本語', menu: '言語を選択', load: () => import('./i18n-ja.js') },
+  de: { tag: 'de', label: 'Deutsch', short: 'DE', menu: 'Sprache wählen', load: () => import('./i18n-de.js') },
+};
+
+function normalize(value) {
+  const code = value?.toLowerCase().split(/[-_]/)[0];
+  return Object.hasOwn(languages, code) ? code : null;
+}
 
 function detectInitialLang() {
   if (typeof window === 'undefined') return 'zh';
+  const requested = normalize(new URLSearchParams(location.search).get('lang'));
+  let saved;
   try {
-    const q = new URLSearchParams(window.location.search).get('lang');
-    if (q === 'en' || q === 'zh') return q;
+    localStorage.removeItem('beamweft-home-copy');
+    saved = normalize(localStorage.getItem(STORAGE_KEY));
   } catch {}
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'zh') return saved;
-  } catch {}
-  const navLang = (typeof navigator !== 'undefined' && (navigator.language || navigator.languages?.[0]) || 'zh-CN').toLowerCase();
-  return navLang.startsWith('zh') ? 'zh' : 'en';
+  const preferred = navigator.languages?.length ? navigator.languages : [navigator.language];
+  return requested ?? saved ?? preferred.map(normalize).find(Boolean) ?? 'en';
 }
 
 let currentLang = detectInitialLang();
+let revision = 0;
 const originals = new WeakMap();
 
 export function getLang() {
@@ -38,12 +36,15 @@ export function isEn() {
   return currentLang === 'en';
 }
 
-export function t(zh, en) {
-  return currentLang === 'en' ? en : zh;
+export function t(zh, en, ja, de) {
+  if (currentLang === 'zh') return zh;
+  if (currentLang === 'ja') return ja ?? en;
+  if (currentLang === 'de') return de ?? en;
+  return en;
 }
 
 /** Dictionaries keyed by data-i18n / data-i18n-html attribute values (English strings). */
-const DICT = {
+export const DICT = {
   // ── Shared Navigation & Footer ──────────────────────────────────────────────
   'nav.home': 'Home',
   'nav.workbench': 'Workbench',
@@ -70,6 +71,7 @@ const DICT = {
   'home.ctaDocs': '<svg class="icon" aria-hidden="true"><use href="#book-icon"/></svg>Documentation',
   'home.ctaSource': 'GitHub Source ↗',
   'home.hint': '<i></i>Move cursor to slide lens · Click to fire optical pulse · Scroll through 5 physics domains',
+  'home.hintV3': '<i></i>Move cursor to tune pump power · Click to fire a Q-switched pulse · Scroll through 5 physics domains',
 
   'ch1.title': "Paraxial propagation",
   'ch1.desc': "Lenses, interfaces and free space change the complex <code>q</code> parameter. ABCD matrices give the <code>1/e²</code> waist radius, Rayleigh range and beam envelope.",
@@ -244,13 +246,13 @@ const DICT = {
   // ── Verification Benchmarks (/benchmarks/) ──────────────────────────────────
   'bench.crumb': 'Verification Benchmarks',
   'bench.h1': 'Independent Physics Verification &amp; Accuracy Benchmarks',
-  'bench.sub': 'Trust in optical simulation software comes from reproducible conservation laws, independent third-party cross-checks, and experimental holdout tests—not black-box marketing. Below are the verified numbers for BeamWeft 2.0.0 (65 double-precision solvers · 42 native compiled modules · 2,010+ backend & 457 frontend automated tests).',
+  'bench.sub': 'BeamWeft 2.0.0 includes 65 double-precision solvers and 42 native modules. These benchmarks compare conservation laws, independent implementations and held-out measurements, with limits stated for each method.',
   'bench.k1': 'reZonator2 paraxial cavity agreement',
   'bench.k2': 'DFG/OPA Manley–Rowe residual',
   'bench.k3': 'Passive Q-switch cycle energy residual',
   'bench.k4': '1st-order soliton 1 L_D shape error',
-  'bench.k5val': '2,043 tests',
-  'bench.k5': 'Full-stack physics, build & UI green',
+  'bench.k5val': '41 values',
+  'bench.k5': 'Physical scalars checked across Python versions',
   'bench.s1': '1. Core Physics Conservation &amp; Independent Cross-Check Summary',
   'bench.s1p': 'All residuals below were measured on BeamWeft 2.0.0 across CPython 3.11–3.14 (Windows x64 native <code>.pyd</code> vs pure source), with zero wavelength- or crystal-specific curve fitting:',
   'bench.th1': 'Physics Domain / Benchmark',
@@ -392,100 +394,184 @@ const DICT = {
 
 const PAGE_TITLES = {
   home: {
-    zh: 'BeamWeft 2.0 · 开源激光与光学仿真工作台',
-    en: 'BeamWeft 2.0 · Open-source laser and optical simulation',
+    zh: 'BeamWeft 2.0.0 · 开源激光与光学仿真工作台',
+    en: 'BeamWeft 2.0.0 · Open-source laser and optical simulation',
+    ja: 'BeamWeft 2.0.0 · オープンソースのレーザー・光学シミュレーション',
+    de: 'BeamWeft 2.0.0 · Open-Source-Simulation für Laser und Optik',
   },
   tools: {
     zh: '免费在线光学与激光计算器（高斯光束 / 谐振腔稳区 / 光栅色散 / 非线性波长）· BeamWeft Tools',
     en: 'Free Online Laser & Optical Calculators (Gaussian / Cavity g₁g₂ / Grating GDD / Nonlinear) · BeamWeft',
+    ja: '無料オンライン光学計算ツール · BeamWeft',
+    de: 'Kostenlose Online-Rechner für Laser und Optik · BeamWeft',
   },
   benchmarks: {
     zh: '独立物理验证与精度基准白皮书 · BeamWeft Verification Benchmarks',
     en: 'Independent Physics Verification & Accuracy Benchmarks · BeamWeft',
+    ja: '独立検証と数値精度のベンチマーク · BeamWeft',
+    de: 'Unabhängige Prüfung und Genauigkeitsvergleiche · BeamWeft',
   },
   kb: {
     zh: '激光物理与光学仿真知识库 · BeamWeft Photonics Knowledge Base',
     en: 'Laser Physics & Optical Simulation Knowledge Base · BeamWeft',
+    ja: 'レーザー物理・光学シミュレーションの技術解説 · BeamWeft',
+    de: 'Wissensdatenbank für Laserphysik und optische Simulation · BeamWeft',
   },
 };
 
-function remember(el) {
-  if (originals.has(el)) return originals.get(el);
-  const snap = {
-    html: el.innerHTML,
-    text: el.textContent,
-    aria: el.getAttribute('aria-label'),
-    title: el.getAttribute('title'),
-  };
-  originals.set(el, snap);
-  return snap;
+// The Chinese source lives in each page. Only load a second dictionary on demand.
+let dictionary = DICT;
+
+async function loadDictionary(lang) {
+  const loader = languages[lang].load;
+  return loader ? (await loader()).default : DICT;
+}
+
+function syncSelector(picker) {
+  const summary = picker.querySelector('summary');
+  const locale = languages[currentLang];
+  summary.lang = locale.tag;
+  summary.textContent = locale.short;
+  summary.setAttribute('aria-label', locale.menu + ' · ' + locale.label);
+  for (const option of picker.querySelectorAll('[data-choice]')) {
+    option.setAttribute('aria-pressed', String(option.dataset.choice === currentLang));
+  }
+}
+
+function bindSelector(picker) {
+  if (picker.dataset.bound) return;
+  picker.dataset.bound = 'true';
+  const summary = picker.querySelector('summary');
+  const options = picker.querySelector('.lang-options');
+  for (const [code, locale] of Object.entries(languages)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.choice = code;
+    button.lang = locale.tag;
+    button.textContent = locale.label;
+    button.addEventListener('click', () => {
+      picker.open = false;
+      summary.focus();
+      setLang(code);
+    });
+    options.append(button);
+  }
+  summary.addEventListener('click', () => document.querySelector('[data-menu-toggle][aria-expanded="true"]')?.click());
+  document.addEventListener('click', event => {
+    if (!picker.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && picker.open) {
+      picker.open = false;
+      summary.focus();
+    }
+  });
+  picker.addEventListener('focusout', event => {
+    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+  });
+  picker.hidden = false;
+}
+
+// Carry the language in ordinary links, including when browser storage is disabled.
+// The documentation has separate English and Chinese editions.
+function syncLinks() {
+  for (const a of document.querySelectorAll('a[href]')) {
+    const href = a.getAttribute('href');
+    if (!href || href.startsWith('#') || a.hasAttribute('download')) continue;
+    const url = new URL(href, document.baseURI);
+    if (url.origin !== location.origin) continue;
+    const docs = url.pathname.startsWith('/docs/');
+    if (!docs && !['/', '/kb/', '/benchmarks/', '/tools/'].includes(url.pathname)) continue;
+    if (currentLang === 'zh' && !url.searchParams.has('lang')) continue;
+    url.searchParams.set('lang', docs && currentLang !== 'zh' ? 'en' : currentLang);
+    a.href = url.href;
+  }
 }
 
 export function applyTranslations() {
-  const en = currentLang === 'en';
-  document.documentElement.lang = en ? 'en' : 'zh-CN';
+  document.documentElement.lang = languages[currentLang].tag;
   document.documentElement.dataset.lang = currentLang;
-
-  const pageId = document.body?.dataset.page;
-  if (pageId && PAGE_TITLES[pageId]) {
-    document.title = PAGE_TITLES[pageId][currentLang];
+  const page = document.body?.dataset.page;
+  const title = PAGE_TITLES[page];
+  if (title) document.title = title[currentLang];
+  for (const el of document.querySelectorAll('[data-i18n], [data-i18n-html]')) {
+    const html = el.hasAttribute('data-i18n-html');
+    const prop = html ? 'innerHTML' : 'textContent';
+    if (!originals.has(el)) originals.set(el, el[prop]);
+    const key = el.dataset.i18nHtml ?? el.dataset.i18n;
+    const original = originals.get(el);
+    const value = currentLang === 'zh' ? original : dictionary[key] ?? DICT[key] ?? original;
+    if (el[prop] !== value) el[prop] = value;
   }
-
-  for (const el of document.querySelectorAll('[data-i18n]')) {
-    const snap = remember(el);
-    const key = el.dataset.i18n;
-    el.textContent = en && DICT[key] !== undefined ? DICT[key] : snap.text;
+  const descKey = {home: 'home.desc', kb: 'kb.sub', tools: 'tools.sub', benchmarks: 'bench.sub'}[page];
+  const desc = document.querySelector(`[data-i18n="${descKey}"], [data-i18n-html="${descKey}"]`);
+  const meta = document.querySelector('meta[name="description"]');
+  if (meta && desc) {
+    if (!originals.has(meta)) originals.set(meta, meta.content);
+    meta.content = currentLang === 'zh' ? originals.get(meta) : desc.textContent.trim();
   }
-
-  for (const el of document.querySelectorAll('[data-i18n-html]')) {
-    const snap = remember(el);
-    const key = el.dataset.i18nHtml;
-    el.innerHTML = en && DICT[key] !== undefined ? DICT[key] : snap.html;
+  const labels = {
+    '#primary-nav, .kb-nav': t('主导航', 'Main navigation', 'メインナビゲーション', 'Hauptnavigation'),
+    '.beam-rail': t('光学章节', 'Optical chapters', '光学の章', 'Optikkapitel'),
+    '[data-beam-hud]': t('实时光学参数', 'Optical readouts', '光学パラメーター', 'Optische Messwerte'),
+    '.calc-tabs': t('选择计算器', 'Select calculator', '計算ツールを選択', 'Rechner auswählen'),
+    '.views': t('工作台视图', 'Workbench views', '表示を選択', 'Ansichten'),
+    '.kb-toc': t('本页目录', 'On this page', 'このページの目次', 'Auf dieser Seite'),
+    '[data-enlarge-qr]': t('放大微信二维码', 'Enlarge WeChat QR code', 'WeChat QR コードを拡大', 'WeChat-QR-Code vergrößern'),
+    '#hero-title': document.title,
+  };
+  for (const [selector, label] of Object.entries(labels)) {
+    document.querySelector(selector)?.setAttribute('aria-label', label);
   }
-
-  for (const btn of document.querySelectorAll('[data-lang-toggle]')) {
-    btn.textContent = en ? '中文' : 'EN';
-    btn.lang = en ? 'zh-CN' : 'en';
-    btn.setAttribute('aria-label', en ? '切换为中文' : 'Switch to English');
-    btn.title = en ? '切换为中文界面' : 'Switch to English';
-  }
+  for (const picker of document.querySelectorAll('[data-language-picker]')) syncSelector(picker);
+  syncLinks();
 }
 
-export function setLang(next, { persist = true, updateUrl = true } = {}) {
-  const normalized = next === 'en' ? 'en' : 'zh';
-  currentLang = normalized;
+function replaceLang(lang) {
+  const url = new URL(location.href);
+  url.searchParams.set('lang', lang);
+  try { history.replaceState(history.state, '', url); } catch {}
+}
+
+export async function setLang(next, { persist = true, updateUrl = true } = {}) {
+  const lang = normalize(next);
+  if (!lang) return;
+  const request = ++revision;
+  let loaded;
+  try {
+    loaded = await loadDictionary(lang);
+  } catch (error) {
+    console.warn('Language pack unavailable', lang, error);
+    if (request === revision) return setLang('en', { persist: false, updateUrl });
+    return;
+  }
+  if (request !== revision) return;
+  currentLang = lang;
+  dictionary = loaded;
   if (persist) {
-    try { localStorage.setItem(STORAGE_KEY, normalized); } catch {}
+    try { localStorage.setItem(STORAGE_KEY, lang); } catch {}
   }
-  if (updateUrl) {
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('lang', normalized);
-      history.replaceState(null, '', url);
-    } catch {}
-  }
+  if (updateUrl) replaceLang(lang);
   applyTranslations();
-  window.dispatchEvent(new CustomEvent('beamweft:lang', { detail: { lang: normalized } }));
+  window.dispatchEvent(new CustomEvent('beamweft:lang', { detail: { lang } }));
 }
 
 export function initI18n() {
+  for (const picker of document.querySelectorAll('[data-language-picker]')) bindSelector(picker);
   applyTranslations();
-  for (const btn of document.querySelectorAll('[data-lang-toggle]')) {
-    btn.hidden = false;
-    if (btn.dataset.langBound) continue;
-    btn.dataset.langBound = '1';
-    btn.addEventListener('click', () => {
-      setLang(currentLang === 'en' ? 'zh' : 'en');
-    });
-  }
   window.dispatchEvent(new CustomEvent('beamweft:lang', { detail: { lang: currentLang } }));
 }
 
-// Auto-initialize once DOM is parsed
 if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initI18n, { once: true });
-  } else {
-    initI18n();
+  if (languages[currentLang].load) {
+    try { dictionary = await loadDictionary(currentLang); }
+    catch (error) {
+      console.warn('Language pack unavailable', currentLang, error);
+      currentLang = 'en';
+    }
   }
+  const requested = new URLSearchParams(location.search).get('lang');
+  if (requested !== null && requested !== currentLang) replaceLang(currentLang);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initI18n, { once: true });
+  else initI18n();
 }

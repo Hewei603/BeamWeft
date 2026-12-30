@@ -3,14 +3,13 @@
   const root = document.documentElement;
   const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   const initial = saved === 'light' || saved === 'dark' ? saved : 'dark';
-  const isEn = () => root.dataset.lang === 'en' || root.lang === 'en';
+  const label = (zh, en, ja, de) => ({ zh, en, ja, de })[root.dataset.lang] ?? zh;
 
   function syncThemeLabel(mode) {
-    const en = isEn();
     document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
       btn.textContent = mode === 'dark'
-        ? (en ? '☀ Paper White' : '☀ 纸白阅读')
-        : (en ? '☾ Dark Mode' : '☾ 暗色阅读');
+        ? label('☀ 纸白阅读', '☀ Paper White', '☀ ライト', '☀ Hell')
+        : label('☾ 暗色阅读', '☾ Dark Mode', '☾ ダーク', '☾ Dunkel');
       btn.setAttribute('aria-pressed', String(mode === 'light'));
     });
   }
@@ -40,8 +39,9 @@
       if (val && navigator.clipboard) {
         navigator.clipboard.writeText(val).then(() => {
           const orig = copyBtn.textContent;
-          copyBtn.textContent = isEn() ? 'Copied ✓' : '已复制 ✓';
-          setTimeout(() => { copyBtn.textContent = orig; }, 1600);
+          copyBtn.textContent = label('已复制 ✓', 'Copied ✓', 'コピー済み ✓', 'Kopiert ✓');
+          const copied = copyBtn.textContent;
+          setTimeout(() => { if (copyBtn.textContent === copied) copyBtn.textContent = orig; }, 1600);
         }).catch(() => {});
       }
     }

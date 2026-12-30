@@ -10,7 +10,7 @@
 python -X utf8 tools/site.py preview --port 49270
 ```
 
-打开 [本机预览](http://127.0.0.1:49270/)。如需在离线环境体验完整下载流程，在命令末尾添加 `--installer ..\release\native\BeamWeft-Setup-x64.exe`。预览服务会复制安装包并校验 SHA-256，仅监听本机回环地址。编辑文章、样式或首页后刷新浏览器即可。修改发布清单后需重启预览。
+打开 [本机预览](http://127.0.0.1:49270/)。如需在离线环境体验完整下载流程，在命令末尾添加 `--installer ..\release\native\BeamWeft-Setup-x64.exe`。预览服务会复制安装包并校验 SHA-256，仅监听本机回环地址。首页默认使用调 Q 谐振腔场景，使用 `?scene=v2` 可检查原透镜场景。首页、计算器、知识库目录和基准页支持 `?lang=zh`、`en`、`ja` 和 `de`。编辑文章、样式或首页后刷新浏览器即可。修改发布清单后需重启预览。
 
 ## 文档与验证
 
@@ -49,4 +49,4 @@ python -X utf8 tools/site.py build --base-url https://beamweft.com/ --installer 
 
 1. 验证 GitHub 上实际下载的安装包与清单 SHA-256 相同，再部署静态站。导出器会核对站内链接，排除安装程序、缓存、源码工具和未获准发布的工程。旧工具页面地址会跳至 MCP 文档。
 2. 将 ZIP 中的静态文件同步到 [BeamWeft-website](https://github.com/Tundracally/BeamWeft-website) 的 `main` 分支。保留部署配置和版本历史，检查差异中已移除过期的独立安装脚本。该分支触发 Cloudflare Workers Builds。
-3. 核对线上 `/release.json`、首页实际下载、两种语言、两份示例、文档搜索、MCP 配置与旧地址跳转。
+3. 核对线上 `/release.json`、首页实际下载、中英日德四种语言、两份示例、文档搜索、MCP 配置与旧地址跳转。

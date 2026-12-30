@@ -140,6 +140,7 @@ export function solveThermalCavity({
   let w0Mm = NaN;
   let zWaistMm = NaN;
   let qAtM1 = null;
+  let qAtM2Out = null;
 
   if (stable) {
     const lambdaMm = lambdaNm * 1e-6;
@@ -151,6 +152,7 @@ export function solveThermalCavity({
     wCrystalMm = beamParamsFromQ(qAtCrystal, lambdaNm).wMm;
     const qAfterCrystal = propagateABCD(qAtCrystal, lens(fThermalMm));
     const qAtM2 = propagateABCD(qAfterCrystal, space(half));
+    qAtM2Out = qAtM2;
     wM2Mm = beamParamsFromQ(qAtM2, lambdaNm).wMm;
     const leftWaist = beamParamsFromQ(qAtM1, lambdaNm);
     const rightWaist = beamParamsFromQ(qAfterCrystal, lambdaNm);
@@ -172,6 +174,12 @@ export function solveThermalCavity({
     return beamParamsFromQ(propagateABCD(qAfter, space(zMm - half)), lambdaNm).wMm;
   }
 
+  /** Output beam radius a distance dzMm beyond M2 (substrate lensing of the coupler neglected). */
+  function outputRadiusAtMm(dzMm) {
+    if (!stable || !qAtM2Out) return 0.35;
+    return beamParamsFromQ(propagateABCD(qAtM2Out, space(Math.max(0, dzMm))), lambdaNm).wMm;
+  }
+
   return {
     lengthMm,
     r1Mm,
@@ -189,6 +197,7 @@ export function solveThermalCavity({
     w0Um: w0Mm * 1000,
     zWaistMm,
     radiusAtMm,
+    outputRadiusAtMm,
   };
 }
 

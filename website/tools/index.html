@@ -8,6 +8,8 @@
   <link rel="canonical" href="https://beamweft.com/tools/">
   <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/tools/">
   <link rel="alternate" hreflang="en" href="https://beamweft.com/tools/?lang=en">
+  <link rel="alternate" hreflang="ja" href="https://beamweft.com/tools/?lang=ja">
+  <link rel="alternate" hreflang="de" href="https://beamweft.com/tools/?lang=de">
   <link rel="alternate" hreflang="x-default" href="https://beamweft.com/tools/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="BeamWeft Free Online Laser &amp; Optical Calculators (4-in-1 Photonics Suite)">
@@ -16,6 +18,7 @@
   <meta property="og:image" content="https://beamweft.com/kb/assets/thermal-cavity-stability-dark.png">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="stylesheet" href="/kb/kb.css">
+  <link rel="stylesheet" href="/language.css">
   <script type="module" src="/i18n.js"></script>
   <script type="application/ld+json">
   {
@@ -50,7 +53,10 @@
       <a href="/docs/agent-toolkit/" data-i18n="nav.mcp">MCP 接入</a>
       <a href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="nav.github">GitHub 源码</a>
       <a href="/#community" data-i18n="nav.community">开源与交流</a>
-      <button type="button" class="kb-lang-btn" data-lang-toggle aria-label="Switch to English" lang="en">EN</button>
+      <details data-language-picker hidden>
+        <summary class="kb-lang-btn"></summary>
+        <div class="lang-options"></div>
+      </details>
       <button type="button" class="kb-theme-btn" data-theme-toggle aria-pressed="false">☀ 纸白阅读</button>
     </nav>
   </div>

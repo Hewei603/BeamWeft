@@ -15,6 +15,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   solveLensFocus,
@@ -22,6 +23,13 @@ import {
   solveNonlinearStage,
   solveUltrafastCPA,
 } from './one-beam-physics.js';
+import {
+  HERO_LAYOUT,
+  HERO_CAVITY,
+  createResonatorHero,
+  createBreadboard,
+  createBackHaze,
+} from './one-beam-hero-v3.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -44,6 +52,10 @@ const COL_LIME = new THREE.Color(0xc7fc63);      // BeamWeft accent
 const COL_VIOLET = new THREE.Color(0x9a78ff);    // 355 nm UV harmonic
 const COL_RUBY = new THREE.Color(0xff7257);      // 800 nm Ti:Sapphire ultrafast
 const COL_CYAN = new THREE.Color(0x58dfd2);      // 1064/diffraction diagnostic accent
+const COL_IR = new THREE.Color(0x8a1414);        // 1064 nm intracavity (invisible; rendered as faint scatter)
+
+// Two bars at 106 BPM: one passive Q-switch giant pulse per cycle in the v3 hero
+const HERO_PULSE_PERIOD_S = (2 * 4 * 60) / 106;
 
 /** High-contrast dark studio softbox environment map for optical glass reflections. */
 function buildStudioEnvironment(renderer) {
@@ -143,7 +155,7 @@ function createPrecisionLens() {
     clearcoatRoughness: 0.04,
     iridescence: 0.78,
     iridescenceIOR: 1.36,
-    iridescenceThicknessRange: [200, 420],
+    iridescenceThicknessMinimum: 200, iridescenceThicknessMaximum: 420,
     attenuationColor: new THREE.Color(0x88f5cf),
     attenuationDistance: 2.8,
   });
@@ -224,7 +236,7 @@ function createCurvedMirror({ facing = 1, tint = 0x8ef5db, accent = 0x9ee9ff } =
     clearcoatRoughness: 0.03,
     iridescence: 0.96,
     iridescenceIOR: 1.42,
-    iridescenceThicknessRange: [240, 480],
+    iridescenceThicknessMinimum: 240, iridescenceThicknessMaximum: 480,
     attenuationColor: new THREE.Color(accent),
     attenuationDistance: 1.6,
   });
@@ -292,7 +304,7 @@ function createOpticalCrystal({ length = 1.45, size = 0.42, tint = 0xb9ffd9, glo
     clearcoatRoughness: 0.02,
     iridescence: 0.92,
     iridescenceIOR: 1.4,
-    iridescenceThicknessRange: [190, 460],
+    iridescenceThicknessMinimum: 190, iridescenceThicknessMaximum: 460,
     emissive: new THREE.Color(glow),
     emissiveIntensity: 0.08,
   });
@@ -549,7 +561,7 @@ function createArchitecturalFloor() {
 }
 
 /**
- * Volumetric Gaussian beam driven EVERY frame by exact analytical w(z) samples.
+ * Volumetric Gaussian beam. Only physical profile changes require a new w(z) texture.
  * Uses a constant-width rectangular billboard ribbon + per-fragment DataTexture lookup
  * of w(x) and I(x), eliminating all triangle-diagonal trapezoid UV aliasing so 1/e²
  * caustic envelopes render with razor-smooth optical precision.
@@ -582,7 +594,7 @@ function createVolumetricBeam(segments = 160) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
 
-  // Dynamic 1D Float DataTexture encoding [rWorld(x), intensity(x), 0, 1] for BOTH beam & Tyndall dust!
+  // Dynamic 1D RGBA8 DataTexture encoding [rWorld(x), intensity(x), 0, 1] for BOTH beam & Tyndall dust!
   const profileTexWidth = 256;
   const profileData = new Uint8Array(profileTexWidth * 4);
   const profileTex = new THREE.DataTexture(profileData, profileTexWidth, 1, THREE.RGBAFormat);
@@ -602,6 +614,17 @@ function createVolumetricBeam(segments = 160) {
       uCavitySpan: { value: new THREE.Vector2(-0.95, 2.55) },
       uPulseTrain: { value: 0.0 },
       uEndX: { value: 7.5 },
+      uStartX: { value: -7.5 },
+      uStartSoft: { value: 1.1 },
+      uSplitRange: { value: new THREE.Vector2(-0.55, 0.55) },
+      uCoreGain: { value: 1.08 },
+      uGaussGain: { value: 0.42 },
+      uHaloGain: { value: 0.10 },
+      uGain1: { value: 1.0 },
+      uWhite1: { value: 1.0 },
+      uWhite2: { value: 1.0 },
+      uGain2: { value: 1.0 },
+      uEndSoft: { value: 0.16 },
       uPulses: { value: [new THREE.Vector2(-99, 0), new THREE.Vector2(-99, 0), new THREE.Vector2(-99, 0), new THREE.Vector2(-99, 0)] },
     },
     transparent: true,
@@ -623,15 +646,16 @@ function createVolumetricBeam(segments = 160) {
     `,
     fragmentShader: `
       uniform float uTime, uSplitX, uEnvelopeWire, uResonance, uPulseTrain, uEndX;
+      uniform float uStartX, uStartSoft, uCoreGain, uGaussGain, uHaloGain, uGain1, uWhite1, uWhite2, uGain2, uEndSoft;
       uniform sampler2D uProfile;
       uniform vec3 uTint1, uTint2;
-      uniform vec2 uCavitySpan;
+      uniform vec2 uCavitySpan, uSplitRange;
       uniform vec2 uPulses[4];
       varying vec2 vUv;
       varying float vX;
 
       void main() {
-        float endFade = (1.0 - smoothstep(uEndX - 0.16, uEndX + 0.02, vX)) * smoothstep(-7.5, -6.4, vX);
+        float endFade = (1.0 - smoothstep(uEndX - uEndSoft, uEndX + 0.02, vX)) * smoothstep(uStartX, uStartX + uStartSoft, vX);
         if (endFade <= 0.001) discard;
 
         // Per-fragment smooth analytical lookup of exact w(x) and I(x)
@@ -675,14 +699,16 @@ function createVolumetricBeam(segments = 160) {
         float trainWave = pow(max(0.0, cos((vX * 0.72 - uTime * 2.9) * 3.14159)), 14.0);
         float cwDim = mix(1.0, 0.26 + 2.45 * trainWave, uPulseTrain);
 
-        float specMix = smoothstep(uSplitX - 0.55, uSplitX + 0.55, vX);
+        float specMix = smoothstep(uSplitX + uSplitRange.x, uSplitX + uSplitRange.y, vX);
         vec3 tint = mix(uTint1, uTint2, specMix);
+        float regionGain = mix(uGain1, uGain2, specMix);
 
-        float energy = ((core * 1.08 * sqrt(localI) + gauss * 0.42 * localI + halo * 0.10) * flow * standingWave * cwDim)
+        float energy = ((core * uCoreGain * sqrt(localI) + gauss * uGaussGain * localI + halo * uHaloGain) * flow * standingWave * cwDim) * regionGain
                      + causticEdge * (0.58 + 0.28 * inCav)
-                     + clickPulse * (core * 1.55 + gauss * 1.05 + halo * 0.34);
+                     + clickPulse * (core * 1.55 + gauss * 1.05 + halo * 0.34) * mix(0.7, 1.0, specMix);
 
-        vec3 hotCore = mix(tint, vec3(0.97, 1.0, 0.94), clamp(core * 0.70 + clickPulse * 0.42, 0.0, 0.94));
+        float whiten = clamp((core * 0.70 + clickPulse * 0.42) * mix(uWhite1, uWhite2, specMix), 0.0, 0.94);
+        vec3 hotCore = mix(tint, vec3(0.97, 1.0, 0.94), whiten);
         gl_FragColor = vec4(hotCore * energy * endFade, clamp(energy * endFade, 0.0, 1.0));
       }
     `,
@@ -694,18 +720,23 @@ function createVolumetricBeam(segments = 160) {
 
   /** Update 1D analytical lookup texture from any physical radiusAtMm(zMm) solver. */
   function syncFromSolver(radiusAtMm, wRefMm = 0.28, visualScale = 1.15) {
+    let changed = false;
     for (let k = 0; k < profileTexWidth; k++) {
       const t = k / (profileTexWidth - 1);
       const x = lerp(X_MIN, X_MAX, t);
       const wMm = Math.max(0.015, radiusAtMm(xToMm(x)));
       const rWorld = clamp(0.026 + Math.pow(wMm / wRefMm, 0.80) * 0.175 * visualScale, 0.044, 0.56);
       const inten = clamp((wRefMm / wMm) ** 1.25, 0.42, 3.1);
-      profileData[k * 4] = Math.round(clamp(rWorld / 0.8, 0, 1) * 255);
-      profileData[k * 4 + 1] = Math.round(clamp(inten / 3.2, 0, 1) * 255);
-      profileData[k * 4 + 2] = 0;
-      profileData[k * 4 + 3] = 255;
+      const r = Math.round(clamp(rWorld / 0.8, 0, 1) * 255);
+      const i = Math.round(clamp(inten / 3.2, 0, 1) * 255);
+      const offset = k * 4;
+      if (profileData[offset] === r && profileData[offset + 1] === i) continue;
+      profileData[offset] = r;
+      profileData[offset + 1] = i;
+      profileData[offset + 3] = 255;
+      changed = true;
     }
-    profileTex.needsUpdate = true;
+    if (changed) profileTex.needsUpdate = true;
   }
 
   return { mesh, mat, profileTex, syncFromSolver };
@@ -748,6 +779,10 @@ function createTyndallDust(profileTex, count = 1350) {
       uTint2: { value: COL_EMERALD.clone() },
       uSplitX: { value: 99.0 },
       uEndX: { value: 7.5 },
+      uStartX: { value: -7.5 },
+      uEndSoft: { value: 0.2 },
+      uSplitRange: { value: new THREE.Vector2(-0.55, 0.55) },
+      uFlash: { value: 0 },
       uPulses: { value: [new THREE.Vector2(-99, 0), new THREE.Vector2(-99, 0), new THREE.Vector2(-99, 0), new THREE.Vector2(-99, 0)] },
     },
     transparent: true,
@@ -755,7 +790,8 @@ function createTyndallDust(profileTex, count = 1350) {
     blending: THREE.AdditiveBlending,
     vertexShader: `
       attribute vec3 aSeed;
-      uniform float uTime, uPixelRatio, uSplitX, uEndX;
+      uniform float uTime, uPixelRatio, uSplitX, uEndX, uStartX, uEndSoft, uFlash;
+      uniform vec2 uSplitRange;
       uniform sampler2D uProfile;
       uniform vec3 uTint1, uTint2;
       uniform vec2 uPulses[4];
@@ -776,7 +812,7 @@ function createTyndallDust(profileTex, count = 1350) {
 
         float radial = length(p.yz);
         float inBeam = exp(-2.2 * pow(radial / (w * 1.55), 2.0));
-        float endFade = 1.0 - smoothstep(uEndX - 0.15, uEndX + 0.05, p.x);
+        float endFade = (1.0 - smoothstep(uEndX - uEndSoft, uEndX + 0.05, p.x)) * smoothstep(uStartX - 0.05, uStartX + 0.15, p.x);
 
         float pulseBoost = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -785,10 +821,10 @@ function createTyndallDust(profileTex, count = 1350) {
         }
 
         float twinkle = 0.72 + 0.28 * sin(uTime * 1.8 * aSeed.z + aSeed.x * 3.0);
-        float lit = inBeam * (0.38 + 0.45 * inten + pulseBoost * 1.45) * endFade;
+        float lit = inBeam * (0.38 + 0.45 * inten + pulseBoost * 1.45) * endFade * (1.0 + uFlash * 2.6);
         vAlpha = clamp(0.012 + lit * twinkle, 0.0, 0.95);
 
-        float specMix = smoothstep(uSplitX - 0.55, uSplitX + 0.55, p.x);
+        float specMix = smoothstep(uSplitX + uSplitRange.x, uSplitX + uSplitRange.y, p.x);
         vec3 baseTint = mix(uTint1, uTint2, specMix);
         vColor = mix(baseTint, vec3(0.96, 1.0, 0.94), clamp(lit * 0.6, 0.0, 0.85));
 
@@ -840,7 +876,7 @@ function createWaistMarker() {
     new THREE.LineBasicMaterial({ color: 0xc7fc63, transparent: true, opacity: 0.24 })
   );
   group.add(line);
-  return { group, ring };
+  return { group, ring, line };
 }
 
 /** Subtle cinema optical-film shader pass (micro-vignette + 1.2% analog sensor grain + micro CA). */
@@ -906,7 +942,16 @@ const CHAPTER_CAMERAS = [
   { pos: new THREE.Vector3(-0.35, 0.48, 5.45), look: new THREE.Vector3(0.45, 0.0, 0) },
 ];
 
-export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdate, onReady }) {
+// v3 hero: low camera skimming the breadboard, the cavity receding left into darkness,
+// the 532 nm output receding away from the pump.
+const CHAPTER_CAMERAS_V3 = [
+  { pos: new THREE.Vector3(-9.0, 1.05, -3.6), look: new THREE.Vector3(2.0, -0.45, 0.3) },
+  ...CHAPTER_CAMERAS.slice(1),
+];
+
+export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdate, onReady, heroScene = 'v2', getMusicTime }) {
+  const v3 = heroScene === 'v3';
+  const CAMS = v3 ? CHAPTER_CAMERAS_V3 : CHAPTER_CAMERAS;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   host.append(canvas);
@@ -923,15 +968,17 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   renderer.transmissionResolutionScale = isCompact() ? 0.45 : 0.65;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x050807);
-  scene.fog = new THREE.FogExp2(0x050807, 0.046);
+  const bgHex = v3 ? 0x030405 : 0x050807;
+  scene.background = new THREE.Color(bgHex);
+  scene.fog = new THREE.FogExp2(bgHex, v3 ? 0.05 : 0.046);
 
-  const env = buildStudioEnvironment(renderer);
+  let env = buildStudioEnvironment(renderer);
   scene.environment = env.texture;
   scene.environmentIntensity = 0.92;
 
   // Sculpted studio lighting (minimal, crisp specular highlights)
-  scene.add(new THREE.HemisphereLight(0xd9f2e6, 0x0a130f, 0.72));
+  const hemi = new THREE.HemisphereLight(0xd9f2e6, 0x0a130f, 0.72);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight(0xfff8e6, 2.5);
   key.position.set(-2.5, 5.5, 4.2);
   scene.add(key);
@@ -944,8 +991,22 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   scene.add(axisGlowLight);
 
   // Scene Actors
-  const floor = createArchitecturalFloor();
+  const floor = v3 ? createBreadboard() : createArchitecturalFloor();
   scene.add(floor.mesh);
+
+  let hero = null;
+  let haze = null;
+  let heroSpot = null;
+  if (v3) {
+    hero = createResonatorHero();
+    scene.add(hero.group);
+    haze = createBackHaze();
+    scene.add(haze.mesh);
+    heroSpot = new THREE.SpotLight(0xd6e8f2, 0, 16, 0.44, 0.85, 2);
+    heroSpot.position.set(-2.1, 5.6, 1.6);
+    heroSpot.target.position.set(-2.1, -1.2, 0);
+    scene.add(heroSpot, heroSpot.target);
+  }
 
   const lens = createPrecisionLens();
   scene.add(lens);
@@ -969,29 +1030,47 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   const beam = createVolumetricBeam(144);
   scene.add(beam.mesh);
 
-  const dust = createTyndallDust(beam.profileTex, isCompact() ? 650 : 1350);
+  const dust = createTyndallDust(beam.profileTex, 1350);
   scene.add(dust.points);
 
   const waistMarker = createWaistMarker();
+  if (v3) waistMarker.line.visible = false;
   scene.add(waistMarker.group);
 
   const camera = new THREE.PerspectiveCamera(31, 1, 0.08, 80);
 
   // Post-processing composer (bloom + subtle optical film grain/CA)
-  let useComposer = !isCompact();
+  const supportsHDR = renderer.extensions.has('EXT_color_buffer_float') ||
+    renderer.extensions.has('EXT_color_buffer_half_float');
+  let fxaaPass = null;
   let composer = null;
   let bloomPass = null;
   let filmPass = null;
 
+  function disposeComposer() {
+    if (!composer) return;
+    // EffectComposer.dispose() frees the ping-pong targets, not the custom passes.
+    for (const pass of composer.passes) pass.dispose();
+    bloomPass.materialHighPassFilter.dispose();
+    composer.dispose();
+    composer = bloomPass = filmPass = fxaaPass = null;
+  }
+
   function setupComposer(width, height) {
-    composer?.dispose();
-    composer = null;
-    if (!useComposer) return;
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.42, 0.64, 0.58);
+    bloomPass = v3
+      ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.62, 0.42, 0.6)
+      : new UnrealBloomPass(new THREE.Vector2(width, height), 0.42, 0.64, 0.58);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
+    // The canvas MSAA flag does not affect offscreen render targets. Smooth
+    // high-contrast edges in sRGB, before the grain pass and outside the DOM.
+    if (v3) {
+      fxaaPass = new ShaderPass(FXAAShader);
+      fxaaPass.enabled = qualityLevel === 0;
+      composer.addPass(fxaaPass);
+    }
     filmPass = new ShaderPass(OpticalFilmShader);
     composer.addPass(filmPass);
   }
@@ -1002,7 +1081,12 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   let frame = 0;
   let lastNow = 0;
   let clock = 0;
-  let quality = 1.0;
+  let contextLost = false;
+  let lastWidth = 0, lastHeight = 0, lastDpr = 0, lastCompact;
+  const heroCopy = v3 && host.closest('[data-beam-universe]')?.querySelector('.beam-hero-copy');
+  let heroZoom = 1, heroOffsetX = 0, heroOffsetY = 0;
+  let qualityLevel = 0;
+  let fastWindows = 0;
   let sampleTime = 0;
   let sampleCount = 0;
 
@@ -1022,7 +1106,17 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   ];
   let nextPulse = 0;
 
+  // v3 hero Q-switch cycle state
+  let heroCycle = null;
+  let heroFlash = 0;
+
+  let lastHeroWeight = 0;
   function firePulse(startX = X_MIN) {
+    // In the v3 hero the Q-switched pulse crosses the 1 m table in ~3 ns: render it as one flash
+    if (v3 && lastHeroWeight > 0.5 && startX === X_MIN) {
+      heroFlash = 1;
+      return;
+    }
     const p = pulses[nextPulse % pulses.length];
     nextPulse++;
     p.x = startX;
@@ -1036,6 +1130,19 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   const c1 = new THREE.Color();
   const c2 = new THREE.Color();
   let lastHudEmit = 0;
+  let lensSol, heroSol, cavSol;
+  let lastHeroMix = -1, lastCavityMix = -1;
+  let heroCharge = 0.6;
+  const hrMm = xToMm(HERO_LAYOUT.hrX);
+  const ocMm = xToMm(HERO_LAYOUT.ocX);
+  const shgExitMm = xToMm(HERO_LAYOUT.shgExitX);
+  const scaleCav = HERO_CAVITY.lengthMm / (ocMm - hrMm);
+
+  function heroRadiusMm(zMm) {
+    if (zMm <= ocMm) return heroSol.radiusAtMm(clamp((zMm - hrMm) * scaleCav, 0, HERO_CAVITY.lengthMm));
+    const w = heroSol.outputRadiusAtMm(zMm - ocMm);
+    return zMm >= shgExitMm ? w / Math.SQRT2 : w;
+  }
 
   /** Compute exact live physics & pose every scene actor for continuous chapter progress t in [0, 5]. */
   function evaluateScene(t, dt, forceHud = false) {
@@ -1045,22 +1152,52 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
     const frac = smoothstep(0, 1, ch - i0);
 
     // 1. Camera spline + subtle interactive parallax
-    camPos.lerpVectors(CHAPTER_CAMERAS[i0].pos, CHAPTER_CAMERAS[i1].pos, frac);
-    camLook.lerpVectors(CHAPTER_CAMERAS[i0].look, CHAPTER_CAMERAS[i1].look, frac);
+    camPos.lerpVectors(CAMS[i0].pos, CAMS[i1].pos, frac);
+    camLook.lerpVectors(CAMS[i0].look, CAMS[i1].look, frac);
+    const wHero = v3 ? 1 - smoothstep(0.18, 0.6, ch) : 0;
+    lastHeroWeight = wHero;
+    if (v3) {
+      // Swoop up and over the bench when leaving the hero, then a slow, heavy dolly while it is on screen
+      if (i0 === 0) camPos.y += Math.sin(frac * Math.PI) * 1.4;
+      camPos.x += Math.sin(clock * 0.11) * 0.24 * wHero;
+      camPos.z += Math.cos(clock * 0.085) * 0.14 * wHero;
+    }
     // Keep mobile composition lifted cleanly into upper showcase window above editorial copy
     if (isCompact()) {
       camPos.z *= 1.52;
       camPos.y -= 0.12;
       camLook.x = lerp(0.88, camLook.x + 0.50, smoothstep(0, 1.5, ch));
       camLook.y = -1.68;
+      if (v3) {
+        // Portrait: pull the whole resonator into the window above the hero copy
+        camPos.x -= 4.6 * wHero;
+        camPos.y += 0.35 * wHero;
+        camPos.z -= 2.0 * wHero;
+        camLook.x = lerp(camLook.x, -1.0, wHero);
+        camLook.y = lerp(-1.68, -2.55, wHero);
+      }
     }
     camPos.x += smoothPtrX * 0.28;
     camPos.y += -smoothPtrY * 0.18 + Math.sin(clock * 0.35) * 0.032;
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
+    // Keep the pump connector in frame and clear the mobile heading. Fade
+    // the crop correction out with the original camera track.
+    if (v3) {
+      const zoom = lerp(1, heroZoom, wHero);
+      const x = heroOffsetX * wHero, y = heroOffsetY * wHero;
+      const view = camera.view?.enabled && camera.view;
+      if (camera.zoom !== zoom || (view?.offsetX ?? 0) !== x || (view?.offsetY ?? 0) !== y) {
+        camera.zoom = zoom;
+        camera.setViewOffset(camera.aspect, 1, x, y, camera.aspect, 1);
+      }
+    }
+
     // 2. Chapter weights (smooth crossfades between optical assemblies)
-    const wLens = 1 - smoothstep(1.35, 1.95, ch);
+    const wLens = v3
+      ? smoothstep(0.38, 0.9, ch) * (1 - smoothstep(1.35, 1.95, ch))
+      : 1 - smoothstep(1.35, 1.95, ch);
     const wCav = smoothstep(1.45, 2.0, ch) * (1 - smoothstep(2.45, 3.0, ch));
     const wNonlin = smoothstep(2.45, 3.0, ch) * (1 - smoothstep(3.45, 4.0, ch));
     const wCpa = smoothstep(3.45, 4.0, ch) * (1 - smoothstep(4.45, 5.0, ch));
@@ -1072,43 +1209,21 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
     const zLensMm = xToMm(lensX);
     const focalMm = lerp(108, 92, smoothstep(0.25, 1.0, ch));
 
-    // Exact analytical Gaussian beam solver (drives Hero & Ch 1!)
-    const lensSol = solveLensFocus({
-      w0Mm: 0.28,
-      zWaistInMm: 120,
-      lambdaNm: 532,
-      zLensMm,
-      focalMm,
-    });
-
-    // Exact thermal resonator solver (drives Ch 2!)
-    const fThMm = 215 + 65 * Math.sin(clock * 0.48) + smoothPtrX * 45;
-    const cavSol = solveThermalCavity({
-      lengthMm: 160,
-      r1Mm: Infinity,
-      r2Mm: 300,
-      fThermalMm: clamp(fThMm, 120, 420),
-      lambdaNm: 1064,
-    });
-
-    // Exact nonlinear stage solver (drives Ch 3!)
-    const detune = Math.abs(smoothPtrX) * 0.08 * wNonlin;
-    const nlSol = solveNonlinearStage({
-      lambdaInNm: 532,
-      harmonicOrder: 1.5, // 532 -> 354.67 nm (THG)
-      crystalLengthMm: 15,
-      walkoffMrad: 18.2,
-      deltaKInvMm: detune,
-      wInUm: 125,
-    });
-
-    // Exact ultrafast CPA solver (drives Ch 4!)
-    const netGdd = smoothPtrX * 12000 * wCpa;
-    const cpaSol = solveUltrafastCPA({
-      tau0Fs: 120,
-      netGddFs2: netGdd,
-      pulseEnergyUj: 3.1,
-    });
+    // A stationary pump is independent of the pulse phase, dust and camera.
+    // Cache the analytical solutions and the sampled beam profile separately.
+    const lensChanged = !lensSol || lensSol.zLensMm !== zLensMm || lensSol.focalMm !== focalMm;
+    if (lensChanged) {
+      lensSol = solveLensFocus({ w0Mm: 0.28, zWaistInMm: 120, lambdaNm: 532, zLensMm, focalMm });
+    }
+    const fThMm = clamp(215 + 65 * Math.sin(clock * 0.48) + smoothPtrX * 45, 120, 420);
+    const cavityChanged = wCav >= 0.01 && cavSol?.fThermalMm !== fThMm;
+    if (cavityChanged) {
+      cavSol = solveThermalCavity({ lengthMm: 160, r1Mm: Infinity, r2Mm: 300, fThermalMm: fThMm, lambdaNm: 1064 });
+    }
+    let profileChanged = wHero !== lastHeroMix || wCav !== lastCavityMix || cavityChanged ||
+      (wHero < 1 && lensChanged);
+    lastHeroMix = wHero;
+    lastCavityMix = wCav;
 
     // 3. Pose each floating optical assembly smoothly (emerge vertically from dark studio space)
     lens.visible = wLens > 0.01;
@@ -1154,7 +1269,58 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
       const rCav = cavSol.radiusAtMm(zInCav) * 0.95;
       return lerp(rLens, rCav, wCav);
     };
-    beam.syncFromSolver(blendedRadiusMm, 0.28, 1.15);
+    // v3 hero: end-pumped, passively Q-switched resonator with live thermal lens
+    let pumpW = 0;
+    if (v3) {
+      const pumpN = clamp((smoothPtrX + 1) / 2, 0, 1);
+      pumpW = lerp(HERO_CAVITY.pumpMinW, HERO_CAVITY.pumpMaxW, pumpN);
+      const fThermalMm = HERO_CAVITY.thermalK / pumpW;
+      if (wHero > 0.001 && heroSol?.fThermalMm !== fThermalMm) {
+        heroSol = solveThermalCavity({
+          lengthMm: HERO_CAVITY.lengthMm, r1Mm: HERO_CAVITY.r1Mm, r2Mm: HERO_CAVITY.r2Mm,
+          fThermalMm, lambdaNm: 1064,
+        });
+        profileChanged = true;
+      }
+
+      // Q-switch clock: follows the soundtrack bar grid when music is playing
+      const musicT = getMusicTime?.();
+      const tq = typeof musicT === 'number' && Number.isFinite(musicT) ? musicT : clock;
+      const cycle = Math.floor(tq / HERO_PULSE_PERIOD_S);
+      const phase = tq - cycle * HERO_PULSE_PERIOD_S;
+      if (dt > 0) {
+        if (heroCycle !== null && cycle !== heroCycle && wHero > 0.3) {
+          heroFlash = 1;
+        }
+        heroCycle = cycle;
+        heroCharge = phase / HERO_PULSE_PERIOD_S;
+      }
+      heroFlash *= Math.exp(-dt * 3.6);
+
+      // The lens enters at 0.38. Clear the physical resonator before it arrives.
+      const hardware = 1 - smoothstep(0.18, 0.38, ch);
+      hero.group.visible = hardware > 0.001;
+      haze.mesh.visible = wHero > 0.01;
+      heroSpot.visible = wHero > 0.01;
+      hero.animate(heroCharge, heroFlash, pumpN, hardware);
+      haze.mat.uniforms.uIntensity.value = 0.55 + 0.45 * wHero;
+      heroSpot.intensity = 16 * wHero;
+      hemi.intensity = lerp(0.72, 0.14, wHero);
+      key.intensity = lerp(2.5, 0.5, wHero);
+      scene.environmentIntensity = lerp(0.92, 0.55, wHero);
+      rim.intensity = lerp(2.1, 2.6, wHero);
+      axisGlowLight.intensity = 1.4 * (1 - wHero);
+      if (bloomPass) {
+        bloomPass.strength = lerp(0.4, 0.62, wHero);
+        bloomPass.radius = lerp(0.55, 0.42, wHero);
+      }
+    }
+
+    if (profileChanged) {
+      const radius = wHero === 1 ? heroRadiusMm : wHero <= 0.001 ? blendedRadiusMm
+        : zMm => lerp(blendedRadiusMm(zMm), heroRadiusMm(zMm), wHero);
+      beam.syncFromSolver(radius, 0.28, v3 ? lerp(0.8, 0.42, wHero) : 1.15);
+    }
 
     // Wavelength color evolution across chapters
     c1.copy(COL_EMERALD);
@@ -1163,18 +1329,44 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
 
     c2.copy(c1);
     c2.lerp(COL_VIOLET, wNonlin);
+    // v3 hero: invisible 1064 nm inside the cavity, 532 nm only after the LBO oven
+    const fundamental = v3 ? 1 - smoothstep(0.38, 0.6, ch) : 0;
+    if (v3) c1.lerp(COL_IR, fundamental);
 
-    const splitX = wNonlin > 0.02 ? 0.72 : 99.0;
+    const heroSplit = v3 && wHero > 0.02;
+    const splitX = heroSplit ? HERO_LAYOUT.shgExitX : wNonlin > 0.02 ? 0.72 : 99.0;
+    const splitRange = beam.mat.uniforms.uSplitRange.value;
+    if (heroSplit) splitRange.set(0, 0.025);
+    else splitRange.set(-0.55, 0.55);
+    dust.mat.uniforms.uSplitRange.value.copy(splitRange);
+    // Diffuse spill on the table is wider than the change at the exit aperture.
+    if (v3) floor.mat.uniforms.uSplitRange.value.set(heroSplit ? 0 : -0.35, heroSplit ? 0.6 : 0.35);
     const endX = lerp(7.5, 1.90, wDiff);
+    const startX = v3 ? lerp(-7.5, HERO_LAYOUT.hrX + 0.03, fundamental) : -7.5;
 
     beam.mat.uniforms.uTime.value = clock;
     beam.mat.uniforms.uTint1.value.copy(c1);
     beam.mat.uniforms.uTint2.value.copy(c2);
     beam.mat.uniforms.uSplitX.value = splitX;
     beam.mat.uniforms.uEndX.value = endX;
-    beam.mat.uniforms.uEnvelopeWire.value = 0.14 + 0.52 * smoothstep(0.55, 1.0, ch) * (1 - wDiff * 0.45);
+    beam.mat.uniforms.uEnvelopeWire.value = (0.14 + 0.52 * smoothstep(0.55, 1.0, ch) * (1 - wDiff * 0.45)) * (1 - wHero);
     beam.mat.uniforms.uResonance.value = wCav;
     beam.mat.uniforms.uPulseTrain.value = wCpa;
+    beam.mat.uniforms.uStartX.value = startX;
+    beam.mat.uniforms.uStartSoft.value = v3 ? lerp(1.1, 0.05, wHero) : 1.1;
+    if (v3) {
+      beam.mat.uniforms.uCoreGain.value = lerp(1.08, 1.3, wHero);
+      beam.mat.uniforms.uGaussGain.value = lerp(0.34, 0.26, wHero);
+      beam.mat.uniforms.uHaloGain.value = lerp(0.03, 0.008, wHero);
+      beam.mat.uniforms.uGain1.value = lerp(1.0, 0.3 + heroFlash * 1.6, wHero);
+      beam.mat.uniforms.uWhite1.value = 0.6 * (1 - wHero);
+      beam.mat.uniforms.uWhite2.value = lerp(0.6, 0.32 + 0.5 * heroFlash, wHero);
+      beam.mat.uniforms.uGain2.value = lerp(1, 1 + 3.4 * heroFlash, wHero);
+      dust.mat.uniforms.uFlash.value = heroFlash * wHero;
+      beam.mat.uniforms.uEndSoft.value = lerp(0.16, 6.5, wHero);
+      dust.mat.uniforms.uEndSoft.value = lerp(0.2, 6.5, wHero);
+      floor.mat.uniforms.uEndSoft.value = lerp(0.3, 6.5, wHero);
+    }
 
     // Advance clicked optical pulses
     for (let i = 0; i < pulses.length; i++) {
@@ -1193,6 +1385,7 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
     dust.mat.uniforms.uTint2.value.copy(c2);
     dust.mat.uniforms.uSplitX.value = splitX;
     dust.mat.uniforms.uEndX.value = endX;
+    dust.mat.uniforms.uStartX.value = startX;
 
     // Focal waist marker tracks exact analytical lensSol.zWaistOutMm during Hero & Ch 1!
     const waistX = clamp(mmToX(lensSol.zWaistOutMm), -5.0, 6.2);
@@ -1208,6 +1401,12 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
     floor.mat.uniforms.uTint.value.copy(c1);
     floor.mat.uniforms.uTint2.value.copy(c2);
     floor.mat.uniforms.uSplitX.value = splitX;
+    if (v3) {
+      floor.mat.uniforms.uStartX.value = startX;
+      floor.mat.uniforms.uEndX.value = endX;
+      floor.mat.uniforms.uFlash.value = heroFlash * wHero;
+      floor.mat.uniforms.uPump.value = (0.25 + 0.75 * heroCharge * heroCharge) * wHero * (pumpW / HERO_CAVITY.pumpMaxW);
+    }
 
     // 5. Emit truthful analytical HUD snapshot (~18 Hz or forced on static frame)
     if (onHudUpdate && (forceHud || clock - lastHudEmit > 0.055)) {
@@ -1218,30 +1417,95 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
         progress: ch,
         lens: lensSol,
         cavity: cavSol,
-        nonlinear: nlSol,
-        cpa: cpaSol,
+        nonlinear: activeChapter === 3 ? solveNonlinearStage({
+          lambdaInNm: 532, harmonicOrder: 1.5, crystalLengthMm: 15, walkoffMrad: 18.2,
+          deltaKInvMm: Math.abs(smoothPtrX) * 0.08 * wNonlin, wInUm: 125,
+        }) : null,
+        cpa: activeChapter === 4 ? solveUltrafastCPA({
+          tau0Fs: 120, netGddFs2: smoothPtrX * 12000 * wCpa, pulseEnergyUj: 3.1,
+        }) : null,
+        hero: v3 && heroSol
+          ? {
+              pumpW,
+              fThermalMm: heroSol.fThermalMm,
+              g1g2: heroSol.g1g2,
+              wCrystalUm: heroSol.wCrystalUm,
+              lengthMm: heroSol.lengthMm,
+              stable: heroSol.stable,
+            }
+          : null,
       });
     }
   }
 
-  function resize() {
-    const box = host.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return;
-    const maxDpr = isCompact() ? 1.25 : 1.5;
-    const dpr = quality * Math.min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(1550000 / (box.width * box.height)));
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(box.width, box.height, false);
-    camera.aspect = box.width / box.height;
-    camera.updateProjectionMatrix();
-    dust.mat.uniforms.uPixelRatio.value = dpr;
-    if (useComposer) {
-      if (!composer) setupComposer(box.width, box.height);
-      else composer.setSize(box.width, box.height);
+  function fitHero(width, height, compact) {
+    const aspect = width / height;
+    heroZoom = Math.min(1, aspect / (compact ? 0.76 : 1.8));
+    heroOffsetX = heroOffsetY = 0;
+    if (!compact || aspect >= 1 || !heroCopy) return;
+    // Only measure on resize. The copy can wrap differently across locales.
+    const top = heroCopy.closest('[data-beam-chapter]').getBoundingClientRect().top;
+    const space = heroCopy.getBoundingClientRect().top - top;
+    const title = heroCopy.querySelector('h1').getBoundingClientRect();
+    // The projected bench spans about 36% of the unzoomed portrait height.
+    // On short screens keep the mounts beside the title, clear of the text.
+    if (space < Math.min(180, 0.30 * heroZoom * height)) {
+      const titleEdge = Math.min(0.55, title.right / width);
+      const scale = clamp((0.90 - titleEdge) / 0.67, 0.52, 0.69);
+      heroZoom *= scale;
+      heroOffsetX = -aspect * Math.max(0.115, titleEdge - 0.44 + 0.20 * scale);
+      heroOffsetY = 0.5 - 0.18 * heroZoom - (title.top + title.height / 2 - top) / height;
+    } else {
+      heroZoom = Math.min(heroZoom, (space - 36) / (0.36 * height));
+      heroOffsetY = Math.max(0.28 * (1 - heroZoom) + Math.min(0.12, 90 / height),
+        0.5 - (space - 18) / height);
     }
   }
 
+  function resize() {
+    if (released || contextLost) return false;
+    const { width, height } = host.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return false;
+    const compact = isCompact();
+    const oldZoom = heroZoom, oldX = heroOffsetX, oldY = heroOffsetY;
+    if (v3) fitHero(width, height, compact);
+    const maxDpr = compact ? (v3 ? 2 : 1.25) : 1.5;
+    const scale = [1, 0.82, 0.66, 0.66][qualityLevel];
+    const dpr = scale * Math.min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(1550000 / (width * height)));
+    const useComposer = supportsHDR && !compact && qualityLevel < 3;
+    if (width === lastWidth && height === lastHeight && dpr === lastDpr &&
+        compact === lastCompact && useComposer === !!composer) {
+      return oldZoom !== heroZoom || oldX !== heroOffsetX || oldY !== heroOffsetY;
+    }
+    lastWidth = width;
+    lastHeight = height;
+    lastDpr = dpr;
+    lastCompact = compact;
+    renderer.setDrawingBufferSize(width, height, dpr);
+    renderer.transmissionResolutionScale = compact ? 0.45 : 0.65;
+    camera.clearViewOffset();
+    camera.zoom = 1;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    dust.points.geometry.setDrawRange(0, compact ? 650 : 1350);
+    dust.mat.uniforms.uPixelRatio.value = dpr;
+    if (!useComposer) {
+      disposeComposer();
+    } else {
+      if (!composer) {
+        setupComposer(width, height);
+        // Work in physical pixels so a monitor or quality change cannot leave
+        // a stale DPR on any of the internal bloom targets.
+        composer.setPixelRatio(1);
+      }
+      composer.setSize(canvas.width, canvas.height);
+      if (fxaaPass) fxaaPass.uniforms.resolution.value.set(1 / canvas.width, 1 / canvas.height);
+    }
+    return true;
+  }
+
   function renderFrame() {
-    if (useComposer && composer) {
+    if (composer) {
       if (filmPass) filmPass.uniforms.uTime.value = clock;
       composer.render();
     } else {
@@ -1251,27 +1515,36 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
 
   function tick(now) {
     frame = 0;
-    if (released || !visible || !shouldRun() || document.hidden) return;
+    if (released || contextLost || !visible || !shouldRun() || document.hidden) return;
     const gap = lastNow ? now - lastNow : 16.6;
     if (lastNow && gap < 600) {
       sampleTime += gap;
       sampleCount++;
     }
-    // Adaptive performance guard: drop bloom first, then scale DPR smoothly
-    if (sampleCount >= 36) {
+    // Drop the optional edge filter before reducing resolution or losing bloom.
+    // Only restore a quality step after six consecutive windows with headroom.
+    if (sampleCount >= 60) {
       const avg = sampleTime / sampleCount;
-      sampleTime = 0;
-      sampleCount = 0;
-      if (avg > 44 && useComposer) {
-        useComposer = false;
-        composer?.dispose();
-        composer = null;
+      sampleTime = sampleCount = 0;
+      const limit = isCompact() || !supportsHDR ? 2 : 3;
+      const restoreAA = fxaaPass && !fxaaPass.enabled && qualityLevel === 0;
+      const spare = restoreAA ? avg < 17 : qualityLevel > 0 && avg < (v3 ? 18 : 21);
+      fastWindows = spare ? fastWindows + 1 : 0;
+      if (fxaaPass?.enabled && avg > 20) {
+        fxaaPass.enabled = false;
+      } else if (avg > (v3 ? 30 : 40) && qualityLevel < limit) {
+        qualityLevel++;
         resize();
-      } else if (avg > 48 && quality > 0.62) {
-        quality *= 0.78;
-        resize();
+      } else if (fastWindows >= 6) {
+        fastWindows = 0;
+        if (restoreAA) fxaaPass.enabled = true;
+        else {
+          qualityLevel--;
+          resize();
+        }
       }
     }
+
     const dt = lastNow ? Math.min(0.06, gap / 1000) : 0.016;
     lastNow = now;
     clock += dt;
@@ -1282,6 +1555,8 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
 
     const scrollBlend = 1 - Math.exp(-dt * 12.5);
     currentProgress += (targetProgress - currentProgress) * scrollBlend;
+    if (Math.abs(targetProgress - currentProgress) < 1e-6) currentProgress = targetProgress;
+    if (Math.abs(pointerX - smoothPtrX) < 1e-6) smoothPtrX = pointerX;
 
     evaluateScene(currentProgress, dt);
     renderFrame();
@@ -1289,6 +1564,7 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   }
 
   function renderStatic() {
+    if (released || contextLost || !visible || document.hidden) return;
     currentProgress = targetProgress;
     smoothPtrX = pointerX;
     smoothPtrY = pointerY;
@@ -1302,8 +1578,10 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
     lastNow = 0;
     sampleTime = 0;
     sampleCount = 0;
-    if (released) return;
-    if (visible && !document.hidden && shouldRun()) {
+    fastWindows = 0;
+    if (released || contextLost || !visible || document.hidden) return;
+    resize();
+    if (shouldRun()) {
       frame = requestAnimationFrame(tick);
     } else {
       renderStatic();
@@ -1312,7 +1590,7 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
 
   function setProgress(p) {
     targetProgress = clamp(p, 0, 5);
-    if (!shouldRun()) renderStatic();
+    if (!shouldRun() && currentProgress !== targetProgress) renderStatic();
   }
 
   function setPointer(nx, ny) {
@@ -1328,26 +1606,58 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
   }
 
   const ro = new ResizeObserver(() => {
-    resize();
-    if (!shouldRun()) renderStatic();
+    if (resize() && !shouldRun()) renderStatic();
   });
-  ro.observe(host);
 
-  canvas.addEventListener(
-    'webglcontextlost',
-    e => {
-      e.preventDefault();
-      cancelAnimationFrame(frame);
-      frame = 0;
-    },
-    { once: true }
-  );
+  function onContextLost(event) {
+    event.preventDefault();
+    contextLost = true;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    host.dataset.fallback = 'true';
+    delete host.dataset.live;
+  }
+
+  function onContextRestored() {
+    if (released) return;
+    // Three restores buffers from CPU arrays, but a PMREM is a GPU-only texture.
+    contextLost = false;
+    env.dispose();
+    env = buildStudioEnvironment(renderer);
+    scene.environment = env.texture;
+    disposeComposer();
+    lastWidth = 0;
+    delete host.dataset.fallback;
+    host.dataset.live = 'true';
+    update();
+  }
+
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   resize();
   evaluateScene(0, 0, true);
-  renderFrame();
-  onReady?.();
-  update();
+  // Compile only the visible first frame with the same color pipeline that
+  // will render it. Let the intro and page controls run while the GPU works.
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+    const initial = new THREE.Group();
+    scene.traverseVisible(obj => {
+      if (obj.isMesh || obj.isLine || obj.isPoints) initial.children.push(obj);
+    });
+    renderer.setRenderTarget(composer?.readBuffer ?? null);
+    const ready = renderer.compileAsync(initial, camera, scene);
+    renderer.setRenderTarget(null);
+    await ready;
+  }
+  if (!contextLost) {
+    resize();
+    evaluateScene(0, 0);
+    renderFrame();
+    onReady?.();
+  }
+  ro.observe(host);
+  if (heroCopy) ro.observe(heroCopy);
+  if (shouldRun()) update();
 
   return {
     update,
@@ -1360,7 +1670,9 @@ export async function mountOneBeamStage(host, { shouldRun, isCompact, onHudUpdat
       released = true;
       cancelAnimationFrame(frame);
       ro.disconnect();
-      composer?.dispose();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      disposeComposer();
       beam.profileTex.dispose();
       env.dispose();
       scene.traverse(obj => {

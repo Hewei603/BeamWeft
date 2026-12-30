@@ -11,7 +11,7 @@
  *   6. Respects prefers-reduced-motion, header pause toggle, and off-screen GPU sleep
  */
 
-import { t } from './i18n.js';
+import { getLang, t, applyTranslations } from './i18n.js';
 
 const root = document.querySelector('[data-beam-universe]');
 const stageHost = document.querySelector('[data-one-beam-stage]');
@@ -26,14 +26,38 @@ const compactQuery = window.matchMedia('(max-width: 820px)');
 const shouldRun = () => !reduceQuery.matches && document.documentElement.dataset.motion !== 'off';
 const isCompact = () => compactQuery.matches;
 
+// The resonator is the public default. Keep the original lens scene available via ?scene=v2.
+const HERO_SCENE = new URLSearchParams(location.search).get('scene') === 'v2' ? 'v2' : 'v3';
+
+if (HERO_SCENE === 'v3') {
+  const hint = document.querySelector('.beam-hint');
+  if (hint) {
+    const fresh = hint.cloneNode(false);
+    fresh.setAttribute('data-i18n-html', 'home.hintV3');
+    fresh.innerHTML = '<i></i>移动鼠标调节泵浦功率 · 点击触发调 Q 脉冲 · 向下滚动穿越 5 个物理域';
+    hint.replaceWith(fresh);
+    applyTranslations();
+  }
+}
+
 const CHAPTER_LABELS = [
-  { code: '00', zh: 'COHERENT IGNITION · 相干光束', en: 'COHERENT IGNITION · TEM₀₀ BEAM' },
-  { code: '01', zh: 'PARAXIAL ABCD · 高斯包络', en: 'PARAXIAL ABCD · CAUSTIC ENVELOPE' },
-  { code: '02', zh: 'THERMAL CAVITY · 热腔本征模', en: 'THERMAL CAVITY · EIGENMODE' },
-  { code: '03', zh: 'NONLINEAR MIXING · 频率转换', en: 'NONLINEAR MIXING · PHASE MATCHING' },
-  { code: '04', zh: 'ULTRAFAST CPA · 色散脉冲压缩', en: 'ULTRAFAST CPA · GRATING COMPRESSOR' },
-  { code: '05', zh: 'WAVE DIFFRACTION · 二维艾里衍射', en: 'WAVE DIFFRACTION · 2D AIRY DISK' },
+  HERO_SCENE === 'v3'
+    ? { code: '00', zh: 'Q-SWITCHED RESONATOR · 调 Q 谐振腔', en: 'Q-SWITCHED RESONATOR · 1064 → 532 nm', ja: "Q スイッチ共振器 · 1064 → 532 nm", de: "Q-SWITCH · 1064 → 532 nm" }
+    : { code: '00', zh: 'COHERENT IGNITION · 相干光束', en: 'COHERENT IGNITION · TEM₀₀ BEAM', ja: "コヒーレント光 · TEM₀₀", de: "KOHÄRENTES LICHT · TEM₀₀" },
+  { code: '01', zh: 'PARAXIAL ABCD · 高斯包络', en: 'PARAXIAL ABCD · CAUSTIC ENVELOPE', ja: "近軸 ABCD · ビーム包絡線", de: "PARAXIALE OPTIK · ABCD" },
+  { code: '02', zh: 'THERMAL CAVITY · 热腔本征模', en: 'THERMAL CAVITY · EIGENMODE', ja: "熱レンズ · 共振器固有モード", de: "THERMISCHE LINSE · EIGENMODE" },
+  { code: '03', zh: 'NONLINEAR MIXING · 频率转换', en: 'NONLINEAR MIXING · PHASE MATCHING', ja: "非線形光学 · 位相整合", de: "FREQUENZMISCHUNG · PHASENANPASSUNG" },
+  { code: '04', zh: 'ULTRAFAST CPA · 色散脉冲压缩', en: 'ULTRAFAST CPA · GRATING COMPRESSOR', ja: "超短パルス · 回折格子圧縮器", de: "CPA · GITTERKOMPRESSOR" },
+  { code: '05', zh: 'WAVE DIFFRACTION · 二维艾里衍射', en: 'WAVE DIFFRACTION · 2D AIRY DISK', ja: "波動光学 · エアリーディスク", de: "BEUGUNG · AIRY-SCHEIBCHEN" },
 ];
+
+function translateRail() {
+  for (const button of railButtons) {
+    const meta = CHAPTER_LABELS[Number(button.dataset.railChapter)];
+    if (meta) button.setAttribute('aria-label', meta.code + ' · ' + t(meta.zh, meta.en, meta.ja, meta.de));
+  }
+}
+translateRail();
 
 /**
  * Restrained optical soundscape (default ON unless muted in localStorage):
@@ -62,6 +86,7 @@ function createOpticalAudio(onStateChange) {
   // Background score state
   let bgmGain = null;
   let bgmSource = null;
+  let bgmStartedAt = 0;
   let bgmBuffer = null;
   let bgmLoading = null;
   let bgmFallback = null;
@@ -105,6 +130,7 @@ function createOpticalAudio(onStateChange) {
     src.connect(bgmGain);
     src.start(0, BGM_PAD_S);
     bgmSource = src;
+    bgmStartedAt = ctx.currentTime;
   }
 
   // HTMLAudio fallback (only if Web Audio is unavailable or decoding fails)
@@ -314,6 +340,12 @@ function createOpticalAudio(onStateChange) {
     unlock,
     ping,
     tune,
+    /** Seconds into the bar-aligned loop body while the score is audible, else null. */
+    musicTime() {
+      if (!enabled || !ctx || !bgmSource || ctx.state !== 'running') return null;
+      const elapsed = ctx.currentTime - bgmStartedAt;
+      return elapsed >= 0 ? elapsed % BGM_LOOP_S : null;
+    },
   };
 }
 
@@ -352,8 +384,8 @@ if (audioBtn) {
     if (active) disarmAutoplayUnlock();
     audioBtn.setAttribute('aria-pressed', String(active));
     const label = audioBtn.querySelector('span');
-    if (label) label.textContent = active ? t('声景开', 'Sound On') : t('声景', 'Sound');
-    audioBtn.title = t('开启或关闭光学声景（默认开启）', 'Toggle optical soundscape (on by default)');
+    if (label) label.textContent = active ? t('声景开', 'Sound On', '音声オン', 'Ton an') : t('声景', 'Sound', '音声', 'Ton');
+    audioBtn.title = t('开启或关闭光学声景（默认开启）', 'Toggle optical soundscape (on by default)', '光学サウンドの切り替え（初期設定はオン）', 'Klang ein- oder ausschalten (standardmäßig aktiv)');
     const useEl = audioBtn.querySelector('use');
     if (useEl) useEl.setAttribute('href', active ? '#sound-on-icon' : '#sound-off-icon');
   };
@@ -387,44 +419,53 @@ if (savedAudioPref !== 'off') {
 
 /** Build the 4 truthful HUD readouts for the active optical domain. */
 function buildHudCells(snapshot) {
-  const { chapter, lens, cavity, nonlinear, cpa } = snapshot;
+  const { chapter, lens, cavity, nonlinear, cpa, hero } = snapshot;
+  if (chapter === 0 && hero) {
+    const ok = hero.stable;
+    return [
+      { key: 'P_pump', val: `${hero.pumpW.toFixed(1)} W`, formula: t('808 nm 端面泵浦功率（横向移动鼠标调节）· 红外光以伪色显示', '808 nm end-pump power (move horizontally) · infrared shown in false color', '808 nm の端面励起パワー。マウスを左右に動かして調整します。赤外光は疑似カラー表示です。', '808-nm-Endpumpleistung mit horizontaler Mausbewegung einstellen. Infrarotlicht erscheint in Falschfarben.') },
+      { key: 'f_th', val: `${hero.fThermalMm.toFixed(0)} mm`, formula: t('f_th = K / P_pump · Nd:YVO₄ 热透镜焦距（演示系数 K = 3000 W·mm）', 'f_th = K / P_pump · Nd:YVO₄ thermal lens (demo coefficient K = 3000 W·mm)', 'f_th = K / P_pump · Nd:YVO₄ の熱レンズ焦点距離（例示用の係数 K = 3000 W·mm）', 'f_th = K / P_pump · Thermische Brennweite in Nd:YVO₄ (Beispielwert K = 3000 W·mm)') },
+      { key: 'g₁g₂', val: ok ? hero.g1g2.toFixed(3) : '—', formula: t(`0 < g₁g₂ < 1 · ${hero.lengthMm.toFixed(0)} mm 平–凹腔（R₂ = 500 mm）含热透镜稳定判据`, `0 < g₁g₂ < 1 · ${hero.lengthMm.toFixed(0)} mm flat–concave cavity (R₂ = 500 mm) with thermal lens`, `0 < g₁g₂ < 1 · 熱レンズを含む全長 ${hero.lengthMm.toFixed(0)} mm の平凹共振器の安定条件（R₂ = 500 mm）`, `0 < g₁g₂ < 1 · Stabilität des ${hero.lengthMm.toFixed(0)} mm langen plankonkaven Resonators mit thermischer Linse (R₂ = 500 mm)`) },
+      { key: 'w_c', val: ok ? `${hero.wCrystalUm.toFixed(0)} µm` : '—', formula: t('晶体处 1064 nm TEM₀₀ 光斑半径（1/e²）· 画面束径与脉冲时序为示意', '1064 nm TEM₀₀ radius (1/e²) at crystal · beam size and pulse timing are illustrative', '結晶内の 1064 nm TEM₀₀ ビーム半径（1/e²）。ビーム径とパルスの時間軸は模式表示です。', '1064 nm · TEM₀₀-Radius (1/e²) im Kristall. Strahldurchmesser und Pulszeiten sind schematisch.') },
+    ];
+  }
   if (chapter <= 1) {
     return [
-      { key: 'λ', val: '532.0 nm', formula: t('TEM₀₀ 基模相干光波长', 'TEM₀₀ fundamental coherent wavelength') },
-      { key: 'z_lens', val: `${lens.zLensMm.toFixed(0)} mm`, formula: t(`薄透镜轴向坐标（焦距 f = ${lens.focalMm.toFixed(0)} mm）`, `Thin-lens axial position (focal length f = ${lens.focalMm.toFixed(0)} mm)`) },
-      { key: 'w₀′', val: `${(lens.w0OutMm * 1000).toFixed(1)} µm`, formula: t('1/q′ = 1/q − 1/f · 聚焦后精确束腰半径', '1/q′ = 1/q − 1/f · Focused beam waist radius') },
-      { key: 'z_R′', val: `${lens.zROutMm.toFixed(1)} mm`, formula: t('z_R′ = π w₀′² / λ · 聚焦瑞利长度', 'z_R′ = π w₀′² / λ · Focused Rayleigh range') },
+      { key: 'λ', val: '532.0 nm', formula: t('TEM₀₀ 基模相干光波长', 'TEM₀₀ fundamental coherent wavelength', 'TEM₀₀ 基本モードの波長', 'Wellenlänge der TEM₀₀-Grundmode') },
+      { key: 'z_lens', val: `${lens.zLensMm.toFixed(0)} mm`, formula: t(`薄透镜轴向坐标（焦距 f = ${lens.focalMm.toFixed(0)} mm）`, `Thin-lens axial position (focal length f = ${lens.focalMm.toFixed(0)} mm)`, `薄レンズの光軸上の位置（焦点距離 f = ${lens.focalMm.toFixed(0)} mm）`, `Axiale Position der dünnen Linse (Brennweite f = ${lens.focalMm.toFixed(0)} mm)`) },
+      { key: 'w₀′', val: `${(lens.w0OutMm * 1000).toFixed(1)} µm`, formula: t('1/q′ = 1/q − 1/f · 聚焦后精确束腰半径', '1/q′ = 1/q − 1/f · Focused beam waist radius', '1/q′ = 1/q − 1/f · 集光後のビームウエスト半径', '1/q′ = 1/q − 1/f · Taillenradius nach der Fokussierung') },
+      { key: 'z_R′', val: `${lens.zROutMm.toFixed(1)} mm`, formula: t('z_R′ = π w₀′² / λ · 聚焦瑞利长度', 'z_R′ = π w₀′² / λ · Focused Rayleigh range', 'z_R′ = π w₀′² / λ · 集光後のレイリー長', 'z_R′ = π w₀′² / λ · Rayleigh-Länge nach der Fokussierung') },
     ];
   }
   if (chapter === 2) {
     return [
-      { key: 'f_th', val: `${cavity.fThermalMm.toFixed(0)} mm`, formula: t('动态热透镜焦距（光热闭环固定点）', 'Dynamic thermal lens focal length (self-consistent fixed point)') },
-      { key: 'g₁g₂', val: cavity.g1g2.toFixed(3), formula: t('0 < g₁g₂ < 1 · 谐振腔几何稳定判据', '0 < g₁g₂ < 1 · Resonator stability criterion') },
-      { key: '|m|', val: Math.abs(cavity.m).toFixed(3), formula: t('m = (A + D) / 2 · 往返 ABCD 矩阵半迹', 'm = (A + D) / 2 · Round-trip ABCD half-trace') },
-      { key: 'w_c', val: `${cavity.wCrystalUm.toFixed(0)} µm`, formula: t('激光晶体处自洽基模光斑半径', 'Self-consistent TEM₀₀ spot radius inside gain crystal') },
+      { key: 'f_th', val: `${cavity.fThermalMm.toFixed(0)} mm`, formula: t('动态热透镜焦距（光热闭环固定点）', 'Dynamic thermal lens focal length (self-consistent fixed point)', '熱レンズの焦点距離（自己無撞着解）', 'Dynamische thermische Brennweite am selbstkonsistenten Fixpunkt') },
+      { key: 'g₁g₂', val: cavity.g1g2.toFixed(3), formula: t('0 < g₁g₂ < 1 · 谐振腔几何稳定判据', '0 < g₁g₂ < 1 · Resonator stability criterion', '0 < g₁g₂ < 1 · 共振器の安定条件', '0 < g₁g₂ < 1 · Stabilitätsbedingung des Resonators') },
+      { key: '|m|', val: Math.abs(cavity.m).toFixed(3), formula: t('m = (A + D) / 2 · 往返 ABCD 矩阵半迹', 'm = (A + D) / 2 · Round-trip ABCD half-trace', 'm = (A + D) / 2 · 往復 ABCD 行列のトレースの半分', 'm = (A + D) / 2 · Halbe Spur der ABCD-Matrix eines Umlaufs') },
+      { key: 'w_c', val: `${cavity.wCrystalUm.toFixed(0)} µm`, formula: t('激光晶体处自洽基模光斑半径', 'Self-consistent TEM₀₀ spot radius inside gain crystal', '利得結晶内の TEM₀₀ 固有モード半径', 'Selbstkonsistenter TEM₀₀-Strahlradius im Laserkristall') },
     ];
   }
   if (chapter === 3) {
     return [
-      { key: 'λ_out', val: `${nonlinear.lambdaOutNm.toFixed(1)} nm`, formula: t('1/λ₃ = 1/λ₁ + 1/λ₂ · 非线性混频输出波长', '1/λ₃ = 1/λ₁ + 1/λ₂ · Sum-frequency / THG output wavelength') },
-      { key: 'η', val: `${(nonlinear.efficiency * 100).toFixed(1)} %`, formula: t('η ∝ sinc²(Δk·L / 2) · 相位匹配转换效率', 'η ∝ sinc²(Δk·L / 2) · Phase-matched conversion efficiency') },
-      { key: 'ρ', val: `${nonlinear.walkoffMrad.toFixed(1)} mrad`, formula: t('双折射晶体坡印亭矢量走离角', 'Birefringent Poynting-vector spatial walk-off angle') },
-      { key: 'Δx', val: `${nonlinear.walkoffShiftUm.toFixed(0)} µm`, formula: t('Δx = ρ·L · 晶体出射端空间走离偏移', 'Δx = ρ·L · Transverse walk-off shift at crystal exit') },
+      { key: 'λ_out', val: `${nonlinear.lambdaOutNm.toFixed(1)} nm`, formula: t('1/λ₃ = 1/λ₁ + 1/λ₂ · 非线性混频输出波长', '1/λ₃ = 1/λ₁ + 1/λ₂ · Sum-frequency / THG output wavelength', '1/λ₃ = 1/λ₁ + 1/λ₂ · 和周波・第 3 高調波の出力波長', '1/λ₃ = 1/λ₁ + 1/λ₂ · Wellenlänge der Summenfrequenz bzw. dritten Harmonischen') },
+      { key: 'η', val: `${(nonlinear.efficiency * 100).toFixed(1)} %`, formula: t('η ∝ sinc²(Δk·L / 2) · 相位匹配转换效率', 'η ∝ sinc²(Δk·L / 2) · Phase-matched conversion efficiency', 'η ∝ sinc²(Δk·L / 2) · 位相整合時の変換効率', 'η ∝ sinc²(Δk·L / 2) · Konversionseffizienz bei Phasenanpassung') },
+      { key: 'ρ', val: `${nonlinear.walkoffMrad.toFixed(1)} mrad`, formula: t('双折射晶体坡印亭矢量走离角', 'Birefringent Poynting-vector spatial walk-off angle', '複屈折結晶中のポインティングベクトルのウォークオフ角', 'Walk-off-Winkel des Poynting-Vektors im doppelbrechenden Kristall') },
+      { key: 'Δx', val: `${nonlinear.walkoffShiftUm.toFixed(0)} µm`, formula: t('Δx = ρ·L · 晶体出射端空间走离偏移', 'Δx = ρ·L · Transverse walk-off shift at crystal exit', 'Δx = ρ·L · 結晶出射面での横方向のずれ', 'Δx = ρ·L · Seitlicher Versatz am Kristallaustritt') },
     ];
   }
   if (chapter === 4) {
     return [
-      { key: 'λ₀', val: '800.0 nm', formula: t('宽带超快飞秒脉冲中心波长', 'Broadband ultrafast center wavelength') },
+      { key: 'λ₀', val: '800.0 nm', formula: t('宽带超快飞秒脉冲中心波长', 'Broadband ultrafast center wavelength', '超短パルスの中心波長', 'Zentralwellenlänge des ultrakurzen Pulses') },
       { key: 'τ', val: `${cpa.tauFs.toFixed(0)} fs`, formula: 'τ = τ₀ √(1 + [4 ln 2 · GDD / τ₀²]²)' },
-      { key: 'GDD', val: `${cpa.netGddFs2 >= 0 ? '+' : ''}${(cpa.netGddFs2 / 1000).toFixed(1)}k fs²`, formula: t('平行光栅对净群延迟色散', 'Net group-delay dispersion across Treacy grating pair') },
-      { key: 'P_pk', val: `${cpa.peakPowerMw.toFixed(1)} MW`, formula: t('P_peak ≈ 0.94 · E_p / τ · 压缩峰值功率', 'P_peak ≈ 0.94 · E_p / τ · Compressed peak power') },
+      { key: 'GDD', val: `${cpa.netGddFs2 >= 0 ? '+' : ''}${(cpa.netGddFs2 / 1000).toFixed(1)}k fs²`, formula: t('平行光栅对净群延迟色散', 'Net group-delay dispersion across Treacy grating pair', '平行回折格子対の合計群遅延分散', 'Gesamte Gruppenlaufzeitdispersion des parallelen Gitterpaars') },
+      { key: 'P_pk', val: `${cpa.peakPowerMw.toFixed(1)} MW`, formula: t('P_peak ≈ 0.94 · E_p / τ · 压缩峰值功率', 'P_peak ≈ 0.94 · E_p / τ · Compressed peak power', 'P_peak ≈ 0.94 · E_p / τ · 圧縮後のピークパワー', 'P_peak ≈ 0,94 · E_p / τ · Spitzenleistung nach der Kompression') },
     ];
   }
   return [
-    { key: 'Airy', val: '1.22 λ/D', formula: t('θ₁ = 1.22 λ / D · 圆孔夫琅禾费第一暗环', 'θ₁ = 1.22 λ / D · Circular-aperture first Airy dark ring') },
-    { key: 'I(r)', val: '[2J₁(x)/x]²', formula: t('圆孔二维衍射光强精确贝塞尔解析分布', 'Exact Bessel 2D Fraunhofer diffraction intensity') },
-    { key: 'x₁', val: '3.8317', formula: t('一阶贝塞尔函数 J₁(x) = 0 首个非零根', 'First positive root of Bessel function J₁(x) = 0') },
-    { key: 'FFT', val: t('2D 标量衍射', '2D Scalar FFT'), formula: t('角谱 / 菲涅耳传递函数自由空间演化', 'Angular-spectrum / Fresnel scalar wave propagation') },
+    { key: 'Airy', val: '1.22 λ/D', formula: t('θ₁ = 1.22 λ / D · 圆孔夫琅禾费第一暗环', 'θ₁ = 1.22 λ / D · Circular-aperture first Airy dark ring', 'θ₁ = 1.22 λ / D · 円形開口の第 1 暗環', 'θ₁ = 1,22 λ / D · Erster dunkler Ring der Kreisblendenbeugung') },
+    { key: 'I(r)', val: '[2J₁(x)/x]²', formula: t('圆孔二维衍射光强精确贝塞尔解析分布', 'Exact Bessel 2D Fraunhofer diffraction intensity', '円形開口の 2D 回折強度分布のベッセル関数による解析解', 'Exakte 2D-Intensitätsverteilung der Fraunhofer-Beugung mit Bessel-Funktionen') },
+    { key: 'x₁', val: '3.8317', formula: t('一阶贝塞尔函数 J₁(x) = 0 首个非零根', 'First positive root of Bessel function J₁(x) = 0', 'ベッセル関数 J₁(x) の最初の正の零点', 'Erste positive Nullstelle der Bessel-Funktion J₁(x)') },
+    { key: 'FFT', val: t('2D 标量衍射', '2D Scalar FFT', '2D スカラー回折', '2D-FFT'), formula: t('角谱 / 菲涅耳传递函数自由空间演化', 'Angular-spectrum / Fresnel scalar wave propagation', '角スペクトル法・フレネル法による自由空間伝搬', 'Freiraumpropagation mit Winkelspektrum oder Fresnel-Übertragungsfunktion') },
   ];
 }
 
@@ -473,18 +514,19 @@ function renderHud(snapshot, forceChapterRefresh = false) {
   ensureHudDom();
   const ch = snapshot.chapter;
   const cells = buildHudCells(snapshot);
+  if (getLang() === 'de') {
+    for (const cell of cells) cell.val = cell.val.replace(/(\d)\.(?=\d)/g, '$1,');
+  }
 
   if (ch !== lastRenderedChapter || forceChapterRefresh) {
     const changed = ch !== lastRenderedChapter;
     lastRenderedChapter = ch;
     const meta = CHAPTER_LABELS[ch] || CHAPTER_LABELS[0];
-    if (hudChapterNode) hudChapterNode.textContent = `${meta.code} · ${t(meta.zh, meta.en)}`;
+    if (hudChapterNode) hudChapterNode.textContent = `${meta.code} · ${t(meta.zh, meta.en, meta.ja, meta.de)}`;
     for (let i = 0; i < hudItemNodes.length; i++) {
       const cell = cells[i];
       if (!cell) continue;
       if (hudKeyNodes[i]) hudKeyNodes[i].textContent = cell.key;
-      hudItemNodes[i].dataset.formula = cell.formula;
-      hudItemNodes[i].setAttribute('aria-label', `${cell.key}: ${cell.val} (${cell.formula})`);
     }
     syncChapterUI(ch);
     if (changed && audio.enabled) audio.ping(440 + ch * 72, 0.2);
@@ -493,20 +535,25 @@ function renderHud(snapshot, forceChapterRefresh = false) {
   for (let i = 0; i < hudValNodes.length; i++) {
     const cell = cells[i];
     if (!cell || !hudValNodes[i]) continue;
-    hudValNodes[i].textContent = cell.val;
-    hudItemNodes[i].dataset.formula = cell.formula;
+    const item = hudItemNodes[i];
+    if (hudValNodes[i].textContent !== cell.val) hudValNodes[i].textContent = cell.val;
+    if (item.dataset.formula !== cell.formula) item.dataset.formula = cell.formula;
+    const label = `${cell.key}: ${cell.val} (${cell.formula})`;
+    if (item.getAttribute('aria-label') !== label) item.setAttribute('aria-label', label);
   }
   if (activeFormulaIdx >= 0 && hudFormulaNode && cells[activeFormulaIdx]) {
-    hudFormulaNode.textContent = cells[activeFormulaIdx].formula;
+    const formula = cells[activeFormulaIdx].formula;
+    if (hudFormulaNode.textContent !== formula) hudFormulaNode.textContent = formula;
   }
 }
 
 window.addEventListener('beamweft:lang', () => {
+  translateRail();
   syncAudioBtn?.();
   if (lastHudSnapshot) renderHud(lastHudSnapshot, true);
   else if (hudChapterNode) {
     const meta = CHAPTER_LABELS[0];
-    hudChapterNode.textContent = `${meta.code} · ${t(meta.zh, meta.en)}`;
+    hudChapterNode.textContent = `${meta.code} · ${t(meta.zh, meta.en, meta.ja, meta.de)}`;
   }
 });
 
@@ -548,14 +595,24 @@ function computeScrollProgress() {
 
 if (root && stageHost) {
   let stage = null;
+  let destroyed = false;
   let inView = true;
   let lastProgress = 0;
   let lastPtrX = 0.12;
   let scrollRaf = 0;
+  const heroActions = root.querySelector('.beam-hero-copy .hero-actions');
 
   const applyScroll = () => {
     scrollRaf = 0;
     const p = computeScrollProgress();
+    // On short screens wrapped download links can extend behind the sticky HUD.
+    // Restore the readouts as soon as the controls have scrolled clear.
+    if (heroActions && hudEl) {
+      const overlap = isCompact() && p < 0.5 &&
+        heroActions.getBoundingClientRect().bottom + 4 > hudEl.getBoundingClientRect().top;
+      const visibility = overlap ? 'hidden' : '';
+      if (hudEl.style.visibility !== visibility) hudEl.style.visibility = visibility;
+    }
     lastProgress = p;
     stage?.setProgress(p);
     if (audio.enabled) audio.tune(p, lastPtrX);
@@ -585,7 +642,7 @@ if (root && stageHost) {
   window.addEventListener(
     'pointermove',
     event => {
-      if (!inView || event.pointerType === 'touch') return;
+      if (!inView || event.pointerType === 'touch' || !shouldRun()) return;
       const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       const ny = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
       lastPtrX = nx;
@@ -611,7 +668,7 @@ if (root && stageHost) {
   window.addEventListener('resize', onScroll, { passive: true });
 
   // Sleep GPU cleanly when user scrolls past Chapter 05 into #laboratory / #workbench / #downloads
-  const visObserver = new IntersectionObserver(
+  const visObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(
     entries => {
       inView = entries.some(e => e.isIntersecting);
       stage?.setVisible(inView);
@@ -619,7 +676,7 @@ if (root && stageHost) {
     },
     { rootMargin: '120px 0px 120px 0px', threshold: 0.01 }
   );
-  visObserver.observe(root);
+  visObserver?.observe(root);
 
   const syncPlayback = () => {
     stage?.update();
@@ -636,9 +693,11 @@ if (root && stageHost) {
   // Mount the unified One Beam WebGL stage
   import('./assets/hero/one-beam-renderer.js')
     .then(({ mountOneBeamStage }) =>
-      mountOneBeamStage(stageHost, {
+      !destroyed && mountOneBeamStage(stageHost, {
         shouldRun,
         isCompact,
+        heroScene: HERO_SCENE,
+        getMusicTime: () => audio.musicTime(),
         onHudUpdate: renderHud,
         onReady() {
           stageHost.dataset.live = 'true';
@@ -646,16 +705,35 @@ if (root && stageHost) {
       })
     )
     .then(mounted => {
+      if (destroyed) {
+        mounted?.dispose?.();
+        return;
+      }
       stage = mounted;
       stage.setVisible(inView);
       applyScroll();
     })
-    .catch(() => {
+    .catch(error => {
+      console.warn('BeamWeft WebGL stage unavailable', error);
+      stageHost.querySelector('canvas')?.remove();
       stageHost.dataset.fallback = 'true';
+      if (hudEl) hudEl.hidden = true;
+      const hint = root.querySelector('.beam-hint');
+      if (hint) hint.hidden = true;
     });
 
-  window.addEventListener('pagehide', () => {
-    visObserver.disconnect();
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) {
+      stage?.setVisible(false);
+      return;
+    }
+    destroyed = true;
+    visObserver?.disconnect();
     stage?.dispose();
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    stage?.setVisible(inView);
+    onScroll();
   });
 }

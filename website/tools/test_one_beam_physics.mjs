@@ -74,3 +74,19 @@ test('Ultrafast CPA Gaussian stretching and transform-limited compression are ex
   assert.ok(Math.abs(stretched.tauFs - expected) < 1e-10);
   assert.ok(rayleighRangeMm(0.1, 1000) > 31 && rayleighRangeMm(0.1, 1000) < 32);
 });
+
+test('End-pumped thermal resonator stays stable across 9..21 W pump range with continuous output beam', () => {
+  for (const pumpW of [9, 12, 15, 18, 21]) {
+    const sol = solveThermalCavity({
+      lengthMm: 180,
+      r1Mm: Infinity,
+      r2Mm: 500,
+      fThermalMm: 3000 / pumpW,
+      lambdaNm: 1064,
+    });
+    assert.equal(sol.stable, true);
+    assert.ok(sol.g1g2 > 0 && sol.g1g2 < 1);
+    assert.ok(Math.abs(sol.outputRadiusAtMm(0) * 1000 - sol.wM2Um) < 1e-9);
+    assert.ok(sol.outputRadiusAtMm(400) > sol.outputRadiusAtMm(0));
+  }
+});
