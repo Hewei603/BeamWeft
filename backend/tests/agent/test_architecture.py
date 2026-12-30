@@ -4,11 +4,12 @@ from pathlib import Path
 from app.agent import service, tools
 from app.api import workbench_runs
 from app.mcp import external
+from scripts.audit_endpoint_acl import registered_routes
 from scripts.build_desktop_trial import runtime_sources
 
 
 def test_only_project_scoped_agent_runs_are_registered(client):
-    paths = {route.path for route in client.app.routes}
+    paths = {route.path for route in registered_routes(client.app)}
     assert "/api/cases/{case_id}/workbench/runs" in paths
     assert not any(path == "/api/agent" or path.startswith("/api/agent/") for path in paths)
     for route in ("/api/agent/chat", "/api/agent/tasks", "/api/agent/sessions"):

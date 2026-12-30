@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, routing
 from fastapi.routing import APIRoute
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -29,6 +29,15 @@ PUBLIC_ENDPOINTS = {
 }
 
 
+def registered_routes(app: FastAPI) -> Iterator[APIRoute | routing.RouteContext]:
+    """Yield mounted HTTP operations with their full paths and effective dependencies."""
+    # Newer FastAPI keeps included routers grouped. Older versions expose a flat list.
+    contexts = getattr(routing, "iter_route_contexts", iter)
+    for route in contexts(app.routes):
+        if isinstance(getattr(route, "original_route", route), APIRoute):
+            yield route
+
+
 def dependency_calls(dependant: Any) -> Iterator[Any]:
     """Walk nested Depends declarations, excluding the endpoint itself."""
     for child in dependant.dependencies:
@@ -37,7 +46,7 @@ def dependency_calls(dependant: Any) -> Iterator[Any]:
         yield from dependency_calls(child)
 
 
-def route_record(route: APIRoute, *, app: FastAPI | None = None) -> dict[str, Any]:
+def route_record(route: APIRoute | routing.RouteContext, *, app: FastAPI | None = None) -> dict[str, Any]:
     from app.api import mcp_workbench
     from app.auth.security import get_current_principal
     from app.mcp import local
@@ -84,11 +93,7 @@ def route_record(route: APIRoute, *, app: FastAPI | None = None) -> dict[str, An
 
 
 def audit_routes(app: FastAPI) -> dict[str, Any]:
-    records = [
-        route_record(route, app=app)
-        for route in app.routes
-        if isinstance(route, APIRoute)
-    ]
+    records = [route_record(route, app=app) for route in registered_routes(app)]
     findings = [record for record in records if record["finding"]]
     api_routes = [record for record in records if record["should_be_protected"]]
     return {
@@ -119,6 +124,9 @@ def main() -> None:
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report["summary"], ensure_ascii=False, indent=2))
     print(f"REPORT_PATH={args.output}")
+    if args.fail_on_findings and not report["summary"]["api_routes"]:
+        print("No API routes discovered. Check the application and FastAPI route traversal.", file=sys.stderr)
+        raise SystemExit(1)
     if report["findings"] and args.fail_on_findings:
         raise SystemExit(1)
 

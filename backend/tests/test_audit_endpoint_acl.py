@@ -2,7 +2,7 @@
 import json
 import sys
 
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
@@ -11,7 +11,7 @@ from app.auth.security import get_current_principal
 from app.database import get_db
 from app.main import app
 from app.mcp import local
-from scripts.audit_endpoint_acl import audit_routes, main, route_record
+from scripts.audit_endpoint_acl import audit_routes, main, registered_routes, route_record
 
 
 def test_registered_api_coverage_includes_hidden_mcp_routes():
@@ -23,8 +23,31 @@ def test_registered_api_coverage_includes_hidden_mcp_routes():
     mcp = [row for row in report["routes"] if row["protection"] == "mcp"]
     assert all(not row["requires_principal"] and "workspace" in row["dependencies"] for row in mcp)
     assert sum("selected" in row["dependencies"] for row in mcp) == 4
-    tools = next(route for route in app.routes if route.path == "/api/mcp/tools")
+    tools = next(route for route in registered_routes(app) if route.path == "/api/mcp/tools")
     assert route_record(tools)["protection"] == "mcp"
+
+
+def test_hidden_nested_router_preserves_prefix_and_inherited_dependencies():
+    api = FastAPI()
+    child = APIRouter()
+    child.get("/probe")(lambda: {})
+    parent = APIRouter()
+    parent.include_router(child, prefix="/internal", include_in_schema=False)
+    api.include_router(parent, prefix="/api", dependencies=[Depends(get_current_principal)])
+    api.include_router(parent, prefix="/api/open")
+    rows = {row["path"]: row for row in audit_routes(api)["routes"]}
+    assert rows["/api/internal/probe"]["protection"] == "principal"
+    assert rows["/api/open/internal/probe"]["finding"] == "api_endpoint_without_principal_dependency"
+
+
+def test_cli_rejects_empty_api_coverage(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("app.main.app", FastAPI())
+    monkeypatch.setattr(sys, "argv", ["audit_endpoint_acl.py", "--output", str(tmp_path / "routes.json"),
+                                      "--fail-on-findings"])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    assert "No API routes discovered" in capsys.readouterr().err
 
 
 def test_cli_reports_and_rejects_an_unprotected_route(tmp_path, monkeypatch):
