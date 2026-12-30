@@ -7,9 +7,9 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --ui-bg: #f5f2eb;
-  --ui-surface: #fcfaf5;
+  --ui-surface: #fcf8ef;
   --ui-panel: #f4f0e8;
-  --ui-panel-elevated: #fcfaf5;
+  --ui-panel-elevated: #fcf8ef;
   --ui-inset: #ece8df;
   --ui-control: #f1ede5;
   --ui-control-hover: #e5dfd4;
@@ -58,15 +58,15 @@
   color: #084f49;
 }
 :root[data-theme="light"] :where(.app input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .app select, .app textarea) {
-  background-color: #fcfaf5;
+  background-color: #fcf8ef;
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .app select {
-  background-color: #fcfaf5;
+  background-color: #fcf8ef;
 }
 :root[data-theme="light"] :where(.app select option, .app select optgroup) {
-  background: #fcfaf5;
+  background: #fcf8ef;
   color: var(--ui-text);
 }
 :root[data-theme="light"] :where(.app fieldset) {
@@ -76,7 +76,7 @@
 
 /* Top Navbar, Brand & AppMenu */
 :root[data-theme="light"] .navbar {
-  background: rgba(252, 250, 245, 0.9);
+  background: rgba(252, 248, 239, 0.9);
   border-bottom: 1px solid var(--ui-border);
   box-shadow: 0 1px 6px rgba(55, 46, 34, 0.04);
 }
@@ -104,7 +104,7 @@
   color: #0a524c;
 }
 :root[data-theme="light"] .app-menu-panel {
-  background: rgba(252, 250, 245, 0.98);
+  background: rgba(252, 248, 239, 0.98);
   border-color: var(--ui-border-strong);
   box-shadow: 0 14px 36px rgba(55, 46, 34, 0.14);
 }
@@ -121,7 +121,7 @@
   color: #93a3b0;
 }
 :root[data-theme="light"] .app-menu-help {
-  background: #fcfaf5;
+  background: #fcf8ef;
   color: var(--ui-text);
   border-color: var(--ui-border-strong);
   box-shadow: 0 20px 50px rgba(55, 46, 34, 0.18);
@@ -168,12 +168,12 @@
   background: linear-gradient(90deg, rgba(13, 116, 107, 0.45), rgba(154, 104, 41, 0.3) 38%, transparent 78%);
 }
 :root[data-theme="light"] .home-recent-item {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   box-shadow: 0 2px 8px rgba(55, 46, 34, 0.04);
 }
 :root[data-theme="light"] .home-recent-item:hover {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: rgba(13, 116, 107, 0.42);
   box-shadow: 0 8px 20px rgba(55, 46, 34, 0.08);
 }
@@ -198,7 +198,7 @@
 :root[data-theme="light"] .card,
 :root[data-theme="light"] .panel,
 :root[data-theme="light"] .modal-content {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   color: var(--ui-text);
   box-shadow: 0 4px 16px rgba(55, 46, 34, 0.05);
@@ -219,14 +219,14 @@
 }
 :root[data-theme="light"] .case-manage-menu,
 :root[data-theme="light"] .case-document-context .project-file-location > div {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
   box-shadow: 0 12px 30px rgba(55, 46, 34, 0.14);
 }
 /* Agent Conversation Drawer & Results Surface */
 :root[data-theme="light"] .wb-conversation {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   box-shadow: 0 10px 30px rgba(55, 46, 34, 0.1);
 }
@@ -259,7 +259,7 @@
 }
 :root[data-theme="light"] .wb-results,
 :root[data-theme="light"] .wb-legacy-details {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -286,7 +286,7 @@
 
 /* Single-Segment Optical Bench (Drafting-Paper Light Canvas) */
 :root[data-theme="light"] .optical-bench {
-  background: #fcfaf5;
+  background: #fcf8ef;
   color: var(--ui-text);
   border-color: var(--ui-border);
   box-shadow: 0 6px 24px rgba(55, 46, 34, 0.06);
@@ -301,7 +301,7 @@
   color: var(--ui-text);
 }
 :root[data-theme="light"] .optical-bench .bench-diagram {
-  background: #fcfaf5;
+  background: #fcf8ef;
 }
 :root[data-theme="light"] .optical-bench .bench-plot-scroll {
   background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(13, 116, 107, 0.05), transparent 72%), linear-gradient(180deg, #fdfbf6 0%, #f6f3eb 100%);
@@ -387,7 +387,7 @@
 :root[data-theme="light"] .bench-viewport button,
 :root[data-theme="light"] .optical-bench .bench-projection select,
 :root[data-theme="light"] .optical-bench .bench-viewport > select {
-  background-color: #fcfaf5;
+  background-color: #fcf8ef;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -428,7 +428,7 @@
   border-left-color: var(--ui-border);
 }
 :root[data-theme="light"] .optical-bench .bench-measure {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   border-left: 3px solid #0d746b;
 }
@@ -436,11 +436,11 @@
   color: #0a5851;
 }
 :root[data-theme="light"] .bench-position-form {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .bench-object-chooser {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   box-shadow: 0 10px 28px rgba(55, 46, 34, 0.14);
 }
@@ -467,7 +467,7 @@
 :root[data-theme="light"] .draft-scan-axis,
 :root[data-theme="light"] .draft-scan-result .field-view,
 :root[data-theme="light"] .draft-scan-empty {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .draft-scan-stale-bar {
@@ -488,7 +488,7 @@
   color: #5a370c !important;
 }
 :root[data-theme="light"] .export-hub-menu {
-  background: rgba(252, 250, 245, 0.98);
+  background: rgba(252, 248, 239, 0.98);
   border-color: var(--ui-border-strong);
   box-shadow: 0 16px 40px rgba(55, 46, 34, 0.16);
 }
@@ -511,7 +511,7 @@
 
 /* Full-Chain System Workbench & Optical/Wiring Plots */
 :root[data-theme="light"] .system-chain-workbench {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   box-shadow: 0 6px 24px rgba(55, 46, 34, 0.06);
 }
@@ -530,7 +530,7 @@
 }
 :root[data-theme="light"] .chain-kpi-state,
 :root[data-theme="light"] .chain-kpi {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -554,7 +554,7 @@
 :root[data-theme="light"] .chain-optical-toolbar button,
 :root[data-theme="light"] .chain-optical-toolbar label,
 :root[data-theme="light"] .chain-optical-zoom {
-  background: rgba(252, 250, 245, 0.92);
+  background: rgba(252, 248, 239, 0.92);
   color: var(--ui-text);
   border-color: var(--ui-border);
   box-shadow: 0 2px 10px rgba(55, 46, 34, 0.08);
@@ -624,7 +624,7 @@
   stroke: #b45309;
 }
 :root[data-theme="light"] .chain-optical-legend > span {
-  background: rgba(252, 250, 245, 0.88);
+  background: rgba(252, 248, 239, 0.88);
   border: 1px solid var(--ui-border-subtle);
   color: var(--ui-muted);
 }
@@ -632,11 +632,11 @@
   color: #546978;
 }
 :root[data-theme="light"] .chain-side-panel {
-  background: rgba(252, 250, 245, 0.96);
+  background: rgba(252, 248, 239, 0.96);
   border-color: var(--ui-border-strong);
 }
 :root[data-theme="light"] .chain-side-panel header {
-  background: rgba(252, 250, 245, 0.98);
+  background: rgba(252, 248, 239, 0.98);
 }
 :root[data-theme="light"] .chain-element-kind {
   background: #e9f6f4;
@@ -650,7 +650,7 @@
 
 /* Bottom Dock & Result Cards */
 :root[data-theme="light"] .chain-dock {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-dock-resize {
@@ -673,7 +673,7 @@
 }
 :root[data-theme="light"] .chain-dock-tabs button[role=tab].active {
   color: #084f49;
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: rgba(13, 116, 107, 0.35);
 }
 :root[data-theme="light"] .chain-dock-badge {
@@ -849,7 +849,7 @@
 
 /* Light-mode Plotly modebar polish */
 :root[data-theme="light"] .js-plotly-plot .plotly .modebar-group {
-  background-color: rgba(252, 250, 245, 0.92) !important;
+  background-color: rgba(252, 248, 239, 0.92) !important;
   border: 1px solid var(--ui-border);
   border-radius: 6px;
 }
@@ -871,7 +871,7 @@
 :root[data-theme="light"] .bench-source :is(input:not([type=checkbox]), select),
 :root[data-theme="light"] textarea,
 :root[data-theme="light"] select {
-  background-color: #fcfaf5;
+  background-color: #fcf8ef;
   color: var(--ui-text);
   border-color: var(--ui-border);
 }
@@ -916,7 +916,7 @@
 
 /* Light-mode DraftScan & Optical Field View */
 :root[data-theme="light"] .field-view {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -949,7 +949,7 @@
 }
 :root[data-theme="light"] .field-toolbar select,
 :root[data-theme="light"] .field-toolbar button {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border);
   color: var(--ui-text);
 }
@@ -1075,7 +1075,7 @@
   color: #9a5506;
 }
 :root[data-theme="light"] .case-card {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: rgba(55, 46, 34, 0.16);
   color: var(--ui-text);
   box-shadow: 0 1px 4px rgba(55, 46, 34, 0.04);
@@ -1119,7 +1119,7 @@
   color: #655f56;
 }
 :root[data-theme="light"] .case-select-panel {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
 }
@@ -1203,7 +1203,7 @@
   color: var(--ui-muted);
 }
 :root[data-theme="light"] .bench-tool-body {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
   box-shadow: 0 14px 36px rgba(55, 46, 34, 0.14);
@@ -1289,7 +1289,7 @@
   font-weight: 550;
 }
 :root[data-theme="light"] .bench-inspector select {
-  background-color: #fcfaf5;
+  background-color: #fcf8ef;
   color: #292823;
   border-color: rgba(55, 46, 34, 0.22);
 }
@@ -1303,7 +1303,7 @@
   font-weight: 600;
 }
 :root[data-theme="light"] .power-result {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border: 1px solid var(--ui-border-subtle);
   color: #292823;
 }
@@ -1315,7 +1315,7 @@
   border-color: var(--ui-border);
 }
 :root[data-theme="light"] .chain-starter-card {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: rgba(55, 46, 34, 0.16);
 }
 :root[data-theme="light"] .chain-starter-card:hover:not(:disabled) {
@@ -1374,7 +1374,7 @@
   background-image: radial-gradient(#cbd6e2 1px, transparent 1px);
 }
 :root[data-theme="light"] .bench-first-optic {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   box-shadow: 0 8px 24px rgba(55, 46, 34, 0.08);
 }
@@ -1419,7 +1419,7 @@
   color: #145a3d;
 }
 :root[data-theme="light"] .inventory-return-dialog {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   color: #322f28;
   box-shadow: 0 20px 50px rgba(55, 46, 34, 0.2);
@@ -1488,7 +1488,7 @@
   color: #322f28;
 }
 :root[data-theme="light"] .bench-tool-heading button {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #c1b8ab;
   color: #095e56;
   box-shadow: none;
@@ -1547,7 +1547,7 @@
 }
 :root[data-theme="light"] .component-editor :is(input, select, textarea),
 :root[data-theme="light"] .component-picker :is(input, select, textarea) {
-  background: #fcfaf5;
+  background: #fcf8ef;
   color: #322f28;
   border-color: #c1b8ab;
 }
@@ -1559,7 +1559,7 @@
 :root[data-theme="light"] .component-card,
 :root[data-theme="light"] .component-preview,
 :root[data-theme="light"] .component-photo {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #d9d2c5;
   color: #322f28;
 }
@@ -1631,7 +1631,7 @@
   color: #074f48;
 }
 :root[data-theme="light"] .component-stock-list > button {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #cfc7b9;
   color: #322f28;
   box-shadow: none;
@@ -1655,7 +1655,7 @@
 
 /* (5) 设置 → 模型设置 (AgentSettings modal) */
 :root[data-theme="light"] .agent-settings-dialog {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: var(--ui-border-strong);
   color: #322f28;
   box-shadow: 0 24px 60px rgba(55, 46, 34, 0.22);
@@ -1705,7 +1705,7 @@
 :root[data-theme="light"] .form-input,
 :root[data-theme="light"] .form-textarea,
 :root[data-theme="light"] .form-select {
-  background: #fcfaf5;
+  background: #fcf8ef;
   color: #322f28;
   border-color: #c1b8ab;
 }
@@ -1765,7 +1765,7 @@
   color: #1d4ed8;
 }
 :root[data-theme="light"] .lab-docs-delete-btn {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #e6a8a4;
   color: #b91c1c;
 }
@@ -1786,7 +1786,7 @@
 :root[data-theme="light"] .generated-header,
 :root[data-theme="light"] .generated-section,
 :root[data-theme="light"] .generated-meta-row {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #d9d2c5;
   color: #322f28;
 }
@@ -1866,7 +1866,7 @@
 }
 :root[data-theme="light"] .beam-study :is(input:not([type="checkbox"]), select),
 :root[data-theme="light"] .measurement-fields :is(input, select) {
-  background: #fcfaf5;
+  background: #fcf8ef;
   color: #322f28;
   border-color: #c1b8ab;
 }
@@ -1875,7 +1875,7 @@
   color: #524f48;
 }
 :root[data-theme="light"] .measurement-extrema button {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #c5d4de;
   color: #243b4d;
 }
@@ -1943,7 +1943,7 @@
 }
 :root[data-theme="light"] .study-original-list li button,
 :root[data-theme="light"] .element-order button {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: #c1b8ab;
   color: #322f28;
 }

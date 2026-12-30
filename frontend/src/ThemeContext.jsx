@@ -58,7 +58,7 @@ export function plotlyTheme(theme = 'dark') {
   if (theme === 'light') {
     return {
       paper_bgcolor: 'rgba(0,0,0,0)',
-      plot_bgcolor: '#fcfaf5',
+      plot_bgcolor: '#fcf8ef',
       fontColor: '#292823',
       gridColor: 'rgba(15, 23, 42, 0.09)',
       zeroColor: 'rgba(15, 23, 42, 0.24)',

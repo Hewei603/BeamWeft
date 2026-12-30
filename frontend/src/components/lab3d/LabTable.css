@@ -5,16 +5,16 @@
   overflow:hidden;
   isolation:isolate;
   container-type:inline-size;
-  background:radial-gradient(ellipse 68% 58% at 50% 52%,#11191d 0%,#080c0e 56%,#040607 100%);
-  --lab-tools:#0b1012d9;
-  --lab-ink:#dce6e3;
-  --lab-sel:#9ff5e1;
-  --lab-line:rgba(218,238,233,0.12);
-  --lab-copy:#7c8f8a;
+  background:radial-gradient(ellipse 68% 58% at 50% 52%,#373839 0%,#242526 56%,#1c1c1c 100%);
+  --lab-tools:#212122e8;
+  --lab-ink:#e1e3e3;
+  --lab-sel:#94ebd7;
+  --lab-line:#ffffff1c;
+  --lab-copy:#adafaf;
 }
 .bw-table[data-light=true] {
   background:radial-gradient(ellipse at 50% 60%,#e0dcd5 0%,#f5f2eb 76%);
-  --lab-tools:#faf8f2e8;
+  --lab-tools:#fcf8efe8;
   --lab-ink:#343638;
   --lab-sel:#065d51;
   --lab-line:#23242426;

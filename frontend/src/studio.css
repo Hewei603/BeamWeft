@@ -46,9 +46,9 @@
 :root[data-theme] .app .optical-bench :is(.bench-open-inspector,.bench-view-actions button,.bench-inspector .btn-secondary):hover:not(:disabled) {background:var(--ui-control-hover);}
 :root[data-theme] .app .optical-bench .bench-view-actions button[aria-pressed=true] {color:var(--ui-accent);border-color:var(--ui-accent);}
 :root[data-theme] .app .optical-bench .bench-plot-scroll {background:var(--ui-surface);border:1px solid var(--ui-border-subtle);border-radius:12px;}
-:root[data-theme=dark] .app .optical-bench .bench-plot-scroll {background:radial-gradient(ellipse 74% 58% at 50% 50%, rgba(159,245,225,0.032), transparent 72%), #050708;}
-:root[data-theme=dark] .optical-bench .bench-grid {stroke:rgba(220,238,234,0.08);}
-:root[data-theme=dark] .optical-bench .bench-svg :is(.bench-legend-name,text) {fill:#b8c7c2;}
+:root[data-theme=dark] .app .optical-bench .bench-plot-scroll {background:radial-gradient(ellipse 74% 58% at 50% 50%, rgba(238,238,236,0.032), transparent 72%), #181818;}
+:root[data-theme=dark] .optical-bench .bench-grid {stroke:rgba(233,231,225,0.08);}
+:root[data-theme=dark] .optical-bench .bench-svg :is(.bench-legend-name,text) {fill:#d8d7d3;}
 :root[data-theme=dark] .optical-bench .bench-envelope-area {fill-opacity:.082;}
 .weft-emblem {color:var(--ui-text);}
 .weft-emblem-ray {transition:stroke-opacity .22s ease, transform .22s ease;}

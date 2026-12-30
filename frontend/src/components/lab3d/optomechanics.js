@@ -49,7 +49,7 @@ function worktop(light,{width,depth}) {
         vec2 footprint = max(fwidth(t),vec2(.0001));
         float pitch = max(footprint.x,footprint.y);
         float grain = fract(sin(dot(floor(t*vec2(6.,310.)),vec2(9.21,65.26))) * 732.5);
-        vec3 base = mix(vec3(.048,.058,.066),vec3(.50,.489,.46),light);
+        vec3 base = mix(vec3(.088,.098,.112),vec3(.50,.489,.46),light);
         vec2 local = t*vec2(.036,.06);
         float radialFade = mix(.82 + .24/(1.+dot(xy*2.4,xy*2.4)), 1., light);
         base *= radialFade * (.91 + .26*xy.y - .12*xy.x + .09/(1.+dot(local,local))
@@ -63,13 +63,13 @@ function worktop(light,{width,depth}) {
         // ten-pitch grid. Both layers remain anchored to the same origin.
         vec2 major = abs(fract(t*.1+.5)-.5)*10./footprint;
         float line = 1.-smoothstep(.0,1.,min(major.x,major.y));
-        base = mix(base, base + mix(vec3(.032,.062,.058), vec3(-.06), light), .42*line*(1.-fade)*(1.-smoothstep(2.,6.,pitch)));
+        base = mix(base, base + mix(vec3(.04,.04,.04), vec3(-.06), light), .42*line*(1.-fade)*(1.-smoothstep(2.,6.,pitch)));
         float lip = 1. - smoothstep(.168-aa, .168+aa, r);
         float fill = 1. - smoothstep(.127-aa, .127+aa, r);
         float glint = clamp(.48 - cell.y*2.5 + cell.x,0.,1.);
         vec3 bevel = mix(.12 * base, mix(2.15,2.65,light) * base, glint);
         vec3 result = mix(base, bevel, lip*fade);
-        result = mix(result, vec3(.006,.009,.011)+.046*light, fill*fade);
+        result = mix(result, vec3(.009,.012,.013)+.046*light, fill*fade);
         gl_FragColor = vec4(result,1.);
         #include <colorspace_fragment>
       }

@@ -361,7 +361,7 @@
 :root[data-theme="light"] .optic-card,
 :root[data-theme="light"] .optic-template-card,
 :root[data-theme="light"] .optic-saved-card {
-  background: #fcfaf5;
+  background: #fcf8ef;
   border-color: rgba(15, 28, 42, 0.16);
 }
 :root[data-theme="light"] .optic-card:hover:not(:disabled),

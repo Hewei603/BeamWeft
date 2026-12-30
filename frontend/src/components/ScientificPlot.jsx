@@ -104,7 +104,7 @@ function adaptLayoutForTheme(layout, theme) {
   if (layout.legend && typeof layout.legend === 'object') {
     next.legend = {
       ...layout.legend,
-      bgcolor: theme === 'light' ? 'rgba(255,255,255,0.88)' : (layout.legend.bgcolor || 'rgba(8,14,20,0.72)'),
+      bgcolor: theme === 'light' ? 'rgba(252,248,239,0.88)' : (layout.legend.bgcolor || 'rgba(28,28,28,0.72)'),
       font: { ...(layout.legend.font || {}), color: palette.fontColor },
     };
   }
