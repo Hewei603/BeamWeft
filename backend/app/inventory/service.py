@@ -4,6 +4,8 @@ Callers own the transaction. Inventory edits never rewrite saved optical project
 """
 from copy import deepcopy
 
+from sqlalchemy.orm import selectinload
+
 from ..auth.acl import can_manage_knowledge
 from ..models import CoatingSpec, InventoryItem
 from ..observability.audit import record_audit
@@ -140,3 +142,64 @@ def update_item(db, item_id: int, payload: ManualItemPatch, principal, *, proven
                  metadata={"fields": changed_fields, "existing_project_revisions_unchanged": True,
                            "source": "agent" if provenance else "manual", **deepcopy(provenance or {})})
     return item
+
+
+def inventory_snapshot(db, case=None):
+    """Read-only structured snapshot of owned inventory items for Agent & workbench queries."""
+    rows = db.query(InventoryItem).options(selectinload(InventoryItem.coatings), selectinload(InventoryItem.loans)).all()
+    result = [
+        {
+            "id": item.id,
+            "name": item.name,
+            "category": item.category,
+            "roc_mm": item.roc_mm,
+            "roc_is_flat": item.roc_is_flat,
+            "diameter_mm": item.diameter_mm,
+            "focal_length_mm": item.focal_length_mm,
+            "condition": item.effective_condition,
+            "thickness_mm": item.thickness_mm,
+            "dimensions": item.dimensions,
+            "material": item.material,
+            "crystal_spec": item.crystal_spec,
+            "parse_notes": item.parse_notes or [],
+            "cut_axis": item.cut_axis,
+            "doping_pct": item.doping_pct,
+            "available_quantity": max(
+                0,
+                (item.quantity or 0) - sum(loan.quantity for loan in item.loans if loan.returned_at is None),
+            ),
+            "location": item.location,
+            "raw_spec": item.raw_spec,
+            "parse_confidence": item.parse_confidence,
+            "coatings": [
+                {
+                    key: getattr(band, key)
+                    for key in ["surface", "wl_min_nm", "wl_max_nm", "function", "value_type", "comparator", "value_pct"]
+                }
+                for band in item.coatings
+            ],
+        }
+        for item in rows
+    ]
+    if case is not None:
+        selected = (case.parameters or {}).get("current_crystal") or {}
+        if selected.get("inventory_id") and isinstance(selected.get("spec"), dict):
+            for item in result:
+                if item["id"] == selected["inventory_id"]:
+                    item["crystal_spec"] = selected["spec"]
+                    item["selected_orientation"] = selected.get("orientation")
+                    spec = CrystalSpec.model_validate(selected["spec"])
+                    thickness = spec.overall_length_mm if spec.overall_length_mm is not None else spec.total_length_mm
+                    item.update(
+                        thickness_mm=thickness,
+                        dimensions=spec.dimension_summary(thickness),
+                        material=spec.material_label or spec.material_summary,
+                        doping_pct=spec.gain_doping,
+                    )
+                    context = (case.parameters or {}).get("current_component_context") or {}
+                    source = (context.get("components") or {}).get("crystal") or {}
+                    if source.get("inventory_id") == item["id"]:
+                        for field in ("name", "raw_spec", "cut_axis", "coatings"):
+                            if field in source:
+                                item[field] = deepcopy(source[field])
+    return result

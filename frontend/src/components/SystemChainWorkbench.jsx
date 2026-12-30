@@ -630,18 +630,17 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
           }
         }}>{ui('继续编辑当前草稿','Keep editing current draft')}</button>
       </div></div>}
-    <div className="chain-document-bar" role="toolbar" aria-label={ui('光路操作','Optical layout actions')}>
+    <div className="chain-document-bar" role="toolbar" aria-label={ui('光学实验台操作','Optical bench actions')}>
       <SystemVersionPicker items={list} head={head} dirty={dirty} busy={busy}
         onSelect={id=>{if(dirty||hasPending)setPendingOpen(id);else openRecord(id);}}/>
       <div className="chain-toolbar-group">
         <select className="chain-stage-select" aria-label={ui('添加功能级','Add stage')} disabled={Boolean(busy)||!loaded||hasPending} value="" onChange={e=>appendStage(e.target.value)}>
-          <option value="">{ui('＋ 添加功能级','＋ Add stage')}</option>{stages.map(([key,zh,en])=><option key={key} value={key}>{ui(zh,en)}</option>)}</select>
-        <button type="button" aria-pressed={panel==='placement'} className="chain-place" disabled={Boolean(busy)||!loaded||!catalog||hasPending||(!graph.nodes.some(node=>node.kind==='layout')&&graph.nodes.length>=36)} onClick={startPlacement}>{ui('＋ 添加元件','＋ Add optic')}</button>
+          <option value="">{ui('＋ 功能级','＋ Stage')}</option>{stages.map(([key,zh,en])=><option key={key} value={key}>{ui(zh,en)}</option>)}</select>
+        <button type="button" aria-pressed={panel==='placement'} className="chain-place" disabled={Boolean(busy)||!loaded||!catalog||hasPending||(!graph.nodes.some(node=>node.kind==='layout')&&graph.nodes.length>=36)} onClick={startPlacement}>{ui('＋ 元件','＋ Optic')}</button>
         <button type="button" title={ui('撤销 (Ctrl+Z)','Undo (Ctrl+Z)')} disabled={Boolean(busy)||!undo.length||hasPending} onClick={undoGraph}>{ui('撤销','Undo')}</button>
         <button type="button" title={ui('重做 (Ctrl+Shift+Z)','Redo (Ctrl+Shift+Z)')} disabled={Boolean(busy)||!redo.length||hasPending} onClick={redoGraph}>{ui('重做','Redo')}</button>
         <button type="button" aria-expanded={panel==='properties'} disabled={!selected} onClick={()=>setPanel(previous=>previous==='properties'?null:'properties')}>{ui('属性','Properties')}</button>
-        {nextComparison&&<button type="button" onClick={()=>{setDrawing('optical');select({node:nextComparison.node.uid,kind:'plane',path:'primary',uid:nextComparison.plane.uid});setPanel('properties');}}>{ui('模式匹配','Mode matching')}</button>}
-        <button type="button" onClick={()=>setDrawing(d=>d==='calculation'?'optical':'calculation')}>{drawing==='calculation'?ui('返回光路图','Return to optical path'):ui('计算接线','Calculation connections')}</button>
+        {drawing==='calculation'&&<button type="button" onClick={()=>setDrawing('optical')}>{ui('返回实验台','Back to bench')}</button>}
       </div>
       <div className="chain-toolbar-group chain-toolbar-end">
         <ExportHub
@@ -679,8 +678,8 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
             };
           }}
         />
-        {dirty&&<button type="button" title="Ctrl+S" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save()}>{ui('仅保存','Save only')}</button>}
-        <button type="button" className="btn btn-primary chain-run-button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save(true)}>{busy==='run'?ui('全链路执行中…','Executing system…'):ui('保存并执行全链路','Save and execute system')}</button>
+        {dirty&&<button type="button" title="Ctrl+S" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save()}>{ui('仅保存','Save')}</button>}
+        <button type="button" className="btn btn-primary chain-run-button" disabled={Boolean(busy)||!loaded||hasPending||!!issues.length||!graph.title.trim()||!graph.nodes.length} onClick={()=>save(true)}>{busy==='run'?ui('求解中…','Running…'):ui('保存并运行','Save & run')}</button>
       </div>
     </div>
     {(busy||notice||storageError||hasPending) && <div className="chain-feedback" data-tone={!busy ? noticeTone || undefined : undefined} role={!busy && noticeTone === 'failed' ? 'alert' : 'status'}>

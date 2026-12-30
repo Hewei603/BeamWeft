@@ -467,9 +467,38 @@ _CRYSTAL_FACT_KEYS = {
 }
 
 
+_FACT_LABELS = {
+    "gain_material": ("增益介质", ""),
+    "crystal_inventory_id": ("晶体库存编号", ""),
+    "crystal_part": ("晶体器件名称", ""),
+    "crystal_width_mm": ("晶体宽度", "mm"),
+    "crystal_height_mm": ("晶体高度", "mm"),
+    "crystal_length_mm": ("晶体总长度", "mm"),
+    "active_length_mm": ("增益段长度", "mm"),
+    "front_cap_mm": ("前端帽长度", "mm"),
+    "rear_cap_mm": ("后端帽长度", "mm"),
+    "doping_pct": ("掺杂浓度", "at.%"),
+    "cut_axis": ("晶体切割方向", ""),
+    "has_saturable_absorber": ("是否含可饱和吸收体", ""),
+    "absorber_length_mm": ("可饱和吸收体长度", "mm"),
+    "absorber_material": ("可饱和吸收体材料", ""),
+    "absorber_initial_transmission_pct": ("可饱和吸收体初始透过率", "%"),
+    "absorber_transmission_wavelength_nm": ("吸收体透过率标称波长", "nm"),
+    "M1_inventory_id": ("输入镜库存编号", ""),
+    "M2_inventory_id": ("输出镜库存编号", ""),
+    "input_mirror_owned": ("输入镜已拥有", ""),
+    "output_mirror_owned": ("输出镜已拥有", ""),
+    "input_mirror_flat": ("输入镜为平面镜", ""),
+    "output_mirror_flat": ("输出镜为平面镜", ""),
+    "input_roc_mm": ("输入镜曲率半径", "mm"),
+    "output_roc_mm": ("输出镜曲率半径", "mm"),
+    "oc_transmission_pct": ("输出镜透过率", "%"),
+}
+
+
 def _refresh_selected_facts(case, item, role, context):
     """A newly selected physical part supersedes old part facts, not the goal."""
-    from ..design.brief import FIELDS
+    FIELDS = _FACT_LABELS
     params = deepcopy(case.parameters or {})
     facts = dict(params.get("design_facts") or {})
     quote = item.raw_spec or item.name
@@ -695,7 +724,7 @@ def _validate_crystal_group(project,optics,bindings,path_uid,raw_spec,element_ui
 
 def _sync_saved_project(case, project, previous, revision_id, scope_warnings):
     """Every save/restore owns one current snapshot; inventory remains mutable."""
-    from ..design.brief import FIELDS
+    FIELDS = _FACT_LABELS
     params = deepcopy(case.parameters or {})
     old_selected = dict(params.get("component_selection") or {})
     context = deepcopy(project.get("component_context") or {})

@@ -50,10 +50,10 @@ export default function ChainReceiverSpot({caseId,chainId,runId,receiverId,wavel
       colorscale:'Viridis', colorbar:{title:{text:units},thickness:12},
       hovertemplate:'x = %{x:.4f} mm<br>y = %{y:.4f} mm<br>%{z:.4g} '+units+'<extra></extra>',
     }]} layout={{
-      height:350, autosize:true, paper_bgcolor:'#111c28', plot_bgcolor:'#111c28',
-      margin:{l:53,r:65,t:15,b:48}, font:{color:'#d6e2ef',size:12},
-      xaxis:{title:{text:ui('切向 x / mm','Tangential x / mm')},range:axisRange('tangential'),constrain:'domain',zeroline:false},
-      yaxis:{title:{text:ui('弧矢 y / mm','Sagittal y / mm')},range:axisRange('sagittal'),scaleanchor:'x',scaleratio:1,zeroline:false},
+      height:368, autosize:true, paper_bgcolor:'#111c28', plot_bgcolor:'#111c28',
+      margin:{l:58,r:68,t:18,b:58}, font:{color:'#d6e2ef',size:12},
+      xaxis:{title:{text:ui('切向 x / mm','Tangential x / mm'),standoff:10},range:axisRange('tangential'),constrain:'domain',automargin:true,zeroline:false},
+      yaxis:{title:{text:ui('弧矢 y / mm','Sagittal y / mm'),standoff:8},range:axisRange('sagittal'),scaleanchor:'x',scaleratio:1,automargin:true,zeroline:false},
       uirevision:`${runId}:${receiverId}:${fullWindow}`,
     }} />}
   </div>;

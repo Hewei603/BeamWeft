@@ -24,8 +24,8 @@
 .app .lab-guide input[type=checkbox] {margin:0;width:13px;height:13px;accent-color:var(--ui-accent);cursor:pointer;}
 .lab-revision {display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--ui-border-subtle);font-size:12px;}
 .lab-revision>span {white-space:nowrap;color:var(--ui-muted);}
-.lab-revision>div {flex:1;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;}
-.lab-revision>div button {background:var(--ui-control);border:0;color:var(--ui-accent);font-variant-numeric:tabular-nums;}
+.lab-revision>div {flex:1;display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0;}
+.lab-revision>div button {background:var(--ui-control);border:0;color:var(--ui-accent);font-variant-numeric:tabular-nums;border-radius:4px;padding:2px 6px;font-size:11.5px;}
 .lab-revision>div button:hover {text-decoration:underline;}
 .lab-revision>button {background:transparent;border:0;color:var(--ui-muted);}
 .lab-revision del {padding:4px;color:var(--ui-muted);}

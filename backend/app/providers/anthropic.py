@@ -51,25 +51,7 @@ class AnthropicProvider(AIProvider):
         return await anthropic_turn(self, instructions, messages, tools)
 
     async def extract_design_facts(self, context: dict, images: list[dict]) -> dict:
-        from ..design.brief import extraction_prompt
-
-        content = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
-        for item in images:
-            content.extend([
-                {"type": "text", "text": f"Evidence source: image:{item['id']}"},
-                {"type": "image", "source": {"type": "base64", "media_type": item["mime"],
-                                             "data": base64.b64encode(item["data"]).decode("ascii")}},
-            ])
-        response = await asyncio.to_thread(
-            self.client.messages.create, model=self.model, max_tokens=6000,
-            system=extraction_prompt(), messages=[{"role": "user", "content": content}],
-        )
-        if getattr(response, "stop_reason", None) == "max_tokens":
-            raise RuntimeError("模型需求提取被截断，请拆分说明或减少图片后重试。")
-        result = self._extract_json(self._message_text(response))
-        result["model"] = self.model
-        usage = response.usage.model_dump() if response.usage else {}
-        return attach_usage_payload(result, provider="anthropic", model=self.model, usage=usage)
+        raise NotImplementedError("Legacy Gen-2 design brief extraction has been removed in BeamWeft 2.1.")
 
     def __init__(
         self,

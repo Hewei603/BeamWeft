@@ -199,80 +199,6 @@ def test_attachment_read_and_case_boundary(workbench, db, monkeypatch, tmp_path)
     assert response.status_code == 404
 
 
-def test_planner_reads_mixed_originals_and_only_credits_delivered_sources(workbench, monkeypatch):
-    case, client = workbench
-    root = f"/api/cases/{case.id}"
-
-    def upload(name, data):
-        response = client.post(root + "/attachments", files={"file": (name, data, "application/octet-stream")})
-        assert response.status_code == 201, response.text
-        return response.json()["id"]
-
-    buf = BytesIO()
-    Image.new("I;16", (3, 2), 1000).save(buf, format="TIFF")
-    photo = upload("camera.capture", buf.getvalue())
-    raw = b"instrument configuration\npump wavelength = 808 nm\n" + b"unrecorded\n" * 480 + b"beyond excerpt 12 W"
-    config = upload("settings.txt", raw)
-    spectrum = upload("scan.csv", b"wavelength_nm,counts\n500,14\n501,32\n")
-    binary = upload("raw.wfm", b"\x01\x00binary\x00readout")
-    provider = use_script(monkeypatch, [
-        ("design_linear_laser", {"message": "读取元件标签"}),
-        ("inspect_measurement_table", {"attachment_id": spectrum}),
-        finish_with_evidence,
-    ])
-    async def extract(context, images):
-        assert [i["id"] for i in images] == [photo]
-        assert images[0]["mime"] == "image/png" and images[0]["data"].startswith(b"\x89PNG")
-        rows = {i["attachment_id"]: i for i in context["selected_originals"]}
-        assert rows[photo]["display_copy"] and rows[photo]["content_hash"] == sha256(buf.getvalue()).hexdigest()
-        assert rows[config]["next_offset"] == len(rows[config]["text"]) and "12 W" not in rows[config]["text"]
-        assert rows[spectrum]["table_candidate"] and rows[binary]["status"] == "unsupported"
-        return {"facts": [
-            {"key": "pump_wavelength_nm", "value": 808, "quote": "pump wavelength = 808 nm", "source": f"file:{config}"},
-            {"key": "crystal_part", "value": "label-A", "quote": "label-A", "source": f"image:{photo}"},
-            {"key": "focus_f_mm", "value": 55, "quote": "made up", "source": f"image:{binary}"},
-            {"key": "gain_material", "value": "glass", "quote": "glass", "source": f"image:{spectrum}"},
-            {"key": "pump_power_w", "value": 12, "quote": "beyond excerpt 12 W", "source": f"file:{config}"},
-        ]}
-
-    provider.extract_design_facts = extract
-    response = client.post(root + "/workbench/runs", json={"message": "读取元件资料和光谱。",
-                                                            "attachment_ids": [photo, config, spectrum, binary]})
-    assert response.status_code == 202
-    run = client.get(root + "/workbench").json()["runs"][0]
-    design = run["tools"][0]["output"]
-    assert "engineering_design" in design, design
-    plan = design["engineering_design"]
-    assert plan["assumption_policy"] == "evidence_only" and not plan["assumptions"]
-    assert plan["evidence_assessment"]["cold_cavity"]["status"] == "needs_input"
-    assert set(plan["facts"]) == {"pump_wavelength_nm", "crystal_part"}
-    record = plan["facts"]["pump_wavelength_nm"]
-    assert record["verification"] == "file_quote"
-    assert record["source_file"]["content_hash"] == sha256(raw).hexdigest()
-    assert {f["attachment_id"] for f in plan["intake_files"]} == {photo, config, spectrum, binary}
-    assert not any("text" in f or "data" in f for f in plan["intake_files"])
-    assert run["tools"][1]["output"]["maximum"] == [3, 501, 32]
-
-
-def test_planner_can_explicitly_explore_without_adopting_assumptions(workbench, monkeypatch):
-    case, client = workbench
-    root = f"/api/cases/{case.id}"
-    provider = use_script(monkeypatch, [
-        ("design_linear_laser", {"assumption_policy": "exploratory"}),
-        finish_with_evidence,
-    ])
-
-    async def extract(context, images):
-        return {"facts": []}
-
-    provider.extract_design_facts = extract
-    assert client.post(root + "/workbench/runs", json={"message": "请允许使用假设，做一次条件设计探索。"}).status_code == 202
-    run = client.get(root + "/workbench").json()["runs"][0]
-    plan = run["tools"][0]["output"]["engineering_design"]
-    assert plan["assumption_policy"] == "exploratory"
-    assert not plan["facts"] and not client.get(root + "/design").json()["facts"]
-
-
 def test_round_limit_returns_partial_not_success(workbench, monkeypatch):
     case, client = workbench
     monkeypatch.setattr(service, "MAX_ROUNDS", 2)
@@ -292,7 +218,7 @@ def test_cancel_during_model_call_does_not_execute_returned_tool(workbench, db, 
             task.status = "cancelled"
             other.commit()
             other.close()
-            return {"calls": [{"id": "stop", "name": "design_linear_laser", "arguments": "{}"}]}
+            return {"calls": [{"id": "stop", "name": "list_inventory", "arguments": "{}"}]}
 
     monkeypatch.setattr(service, "get_ai_provider", CancellingProvider)
     client.post(f"/api/cases/{case.id}/workbench/runs", json={"message": "run"})

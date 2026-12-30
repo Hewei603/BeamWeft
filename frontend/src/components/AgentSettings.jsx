@@ -25,11 +25,19 @@ function mcpSnippet(info, method) {
 }
 
 function McpConnection() {
-  const {t} = useLanguage();
+  const {t, lang} = useLanguage();
   const [info, setInfo] = useState(null);
+  const [clients, setClients] = useState([]);
+  const [clientBusy, setClientBusy] = useState('');
+  const [clientMsg, setClientMsg] = useState('');
   const [method, setMethod] = useState('json');
   const [feedback, setFeedback] = useState('');
   const preview = useRef(null);
+  const reloadClients = (signal) => {
+    apiClient.get('/api/settings/mcp-clients', {signal}).then(({data}) => {
+      if (!signal?.aborted) setClients(data?.clients || []);
+    }).catch(() => {});
+  };
   useEffect(() => {
     const controller = new AbortController();
     apiClient.get('/api/settings/mcp', {signal:controller.signal}).then(({data}) => {
@@ -37,8 +45,30 @@ function McpConnection() {
     }).catch(() => {
       if (!controller.signal.aborted) setInfo({enabled:false, reason:'unavailable'});
     });
+    reloadClients(controller.signal);
     return () => controller.abort();
   }, []);
+  const toggleClient = async (client, action) => {
+    setClientBusy(client.id);
+    setClientMsg('');
+    try {
+      const {data} = await apiClient.post(`/api/settings/mcp-clients/${action}`, {client: client.id});
+      setClientMsg(
+        action === 'install'
+          ? (lang === 'zh'
+            ? `已一键写入 ${client.label} MCP 配置${data.backup ? '（已自动备份原配置）' : ''}，重启客户端即可生效。`
+            : `Registered BeamWeft MCP in ${client.label}${data.backup ? ' (backup saved)' : ''}. Restart the client to apply.`)
+          : (lang === 'zh'
+            ? `已从 ${client.label} 移除 BeamWeft MCP 配置。`
+            : `Removed BeamWeft MCP from ${client.label}.`)
+      );
+      reloadClients();
+    } catch (err) {
+      setClientMsg(err?.response?.data?.detail || err?.message || String(err));
+    } finally {
+      setClientBusy('');
+    }
+  };
   if (!info) return <p className="agent-settings-hint" role="status">{t('common.loading')}</p>;
   if (!info.enabled) return <p className="agent-settings-hint" role="status">{
     t(info.reason === 'disabled' ? 'mcpSettings.disabled' : 'mcpSettings.unavailable')
@@ -57,6 +87,37 @@ function McpConnection() {
     }
   };
   return <div className="agent-mcp-body">
+    {clients.length > 0 && <div className="agent-mcp-clients" style={{marginBottom:'0.85rem',padding:'0.65rem 0.75rem',border:'1px solid var(--ui-border)',borderRadius:'8px',background:'var(--ui-inset)'}}>
+      <strong style={{display:'block',marginBottom:'0.45rem',fontSize:'0.82rem'}}>
+        {lang === 'zh' ? '一键自动接入本地 AI 客户端（安全备份原配置，防手改 JSON 报错）' : 'One-Click Local AI Client Setup (safe backup, zero JSON typos)'}
+      </strong>
+      <div style={{display:'grid',gap:'0.38rem'}}>
+        {clients.map(c => (
+          <div key={c.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'0.5rem',fontSize:'0.8rem'}}>
+            <div>
+              <strong>{c.label}</strong>
+              <span style={{marginLeft:'0.45rem',fontSize:'0.74rem',color:c.installed ? 'var(--ui-success, #5eead4)' : 'var(--ui-muted)'}}>
+                {c.installed ? (lang === 'zh' ? '● 已接入' : '● Connected') : c.config_exists ? (lang === 'zh' ? '已检测到配置' : 'Config detected') : (lang === 'zh' ? '未配置' : 'Not configured')}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={c.installed ? 'btn btn-secondary' : 'btn btn-primary'}
+              disabled={clientBusy === c.id}
+              style={{padding:'0.22rem 0.6rem',fontSize:'0.76rem',minHeight:'28px'}}
+              onClick={() => toggleClient(c, c.installed ? 'uninstall' : 'install')}
+            >
+              {clientBusy === c.id
+                ? (lang === 'zh' ? '处理中…' : 'Working…')
+                : c.installed
+                  ? (lang === 'zh' ? '卸载接入' : 'Disconnect')
+                  : (lang === 'zh' ? '一键接入' : 'Connect')}
+            </button>
+          </div>
+        ))}
+      </div>
+      {clientMsg && <p className="agent-mcp-feedback" role="status" style={{marginTop:'0.5rem'}}>{clientMsg}</p>}
+    </div>}
     <div className="agent-mcp-actions">
       <select className="form-select" aria-label={t('mcpSettings.format')} value={method}
         onChange={event => { setMethod(event.target.value); setFeedback(''); }}>

@@ -7,7 +7,6 @@ import {nativeFileId, nativeRequiresSaveAs} from '../api/client';
 import AgentSettings from './AgentSettings';
 import {OpenProjectFile} from './ProjectFile';
 import {useCurrentAction} from './menuCommands';
-import ProductLicense, {LicenseNotice, useProductLicense} from './ProductLicense';
 import './AppMenu.css';
 
 const copy = {
@@ -39,7 +38,6 @@ export default function AppMenu({statusSlot = null}) {
   const {pathname} = useLocation();
   const projectId = /^\/cases\/(\d+)\/?$/.exec(pathname)?.[1];
   const words = copy[lang];
-  const [license,setLicense,refreshLicense] = useProductLicense();
   const [menu, setMenu] = useState(null);
   const [dialog, setDialog] = useState(null);
   const nav = useRef(null);
@@ -60,7 +58,7 @@ export default function AppMenu({statusSlot = null}) {
   }, [dialog]);
   function dismissDialog() {
     setDialog(null);
-    triggers.current[['settings','license'].includes(dialog) ? 'settings' : 'help']?.focus();
+    triggers.current[dialog === 'settings' ? 'settings' : 'help']?.focus();
   }
   function showDialog(which) { setMenu(null); setDialog(which); }
   function command(action) {
@@ -99,7 +97,7 @@ export default function AppMenu({statusSlot = null}) {
       {projectId ? <Link to={'/cases/'+projectId+'/edit'}>{words.editProject}</Link> : <button disabled>{words.editProject}</button>}</>,
     resources:<><Link to="/inventory">{t('nav.inventory')}</Link><Link to="/lab-documents">{t('nav.labDocs')}</Link>
       <Link to="/literature">{t('nav.literature')}</Link></>,
-    settings:<>{license?.edition==='commercial' && <button onClick={()=>showDialog('license')}>{lang==='zh'?'桌面版授权…':'Desktop license…'}</button>}<button onClick={()=>showDialog('settings')}>{t('agentSettings.open')}</button>
+    settings:<><button onClick={()=>showDialog('settings')}>{t('agentSettings.open')}</button>
       <button onClick={()=>command(toggleTheme)}>{theme === 'dark' ? (lang === 'zh' ? '☀ 切换暖色' : '☀ Switch to Light theme') : (lang === 'zh' ? '☾ 切换暗色' : '☾ Switch to Dark theme')}</button>
       <button onClick={()=>command(()=>setLang(lang === 'zh' ? 'en' : 'zh'))}>{lang === 'zh' ? 'English' : '简体中文'}</button></>,
     help:<><button onClick={()=>showDialog('start')}>{words.start}</button>
@@ -130,8 +128,6 @@ export default function AppMenu({statusSlot = null}) {
           onClick={()=>setLang(lang === 'zh' ? 'en' : 'zh')}>{lang === 'zh' ? 'EN' : '中文'}</button>
       </div>
     </nav>
-    <LicenseNotice status={license} open={()=>showDialog('license')} retry={refreshLicense}/>
-    {dialog==='license' && license && <ProductLicense status={license} onChange={setLicense} dismiss={dismissDialog} retry={refreshLicense}/>}
     {dialog==='settings' && <AgentSettings onDismiss={dismissDialog}/>}
     {(dialog==='start'||dialog==='keys') && <dialog className="app-menu-help" ref={help} aria-labelledby="menu-help-title" onClose={dismissDialog}>
       <h2 id="menu-help-title">{words[dialog]}</h2>

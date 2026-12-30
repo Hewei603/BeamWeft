@@ -86,18 +86,14 @@ def test_save_reaches_factory_and_survives_reload(client, provider):
     assert "secret-saved-value" not in client.get(URL).text
 
 
-def test_new_config_used_by_next_generation_request(client, isolated_provider_clients):
+def test_new_config_used_by_next_provider_instance(client):
     response = client.put(URL, json={
         "provider": "openai", "model": "custom-deployment", "api_key": "work-key",
         "base_url": "https://custom.example/v1/",
     })
     assert response.status_code == 200
-    cid = client.post("/api/cases", json={"title": "Settings", "goal": "test", "cavity_type": "linear"}).json()["id"]
-    result = client.post(f"/api/cases/{cid}/generate-report", json={"use_rag": False})
-    assert result.status_code == 200, result.text
-    assert result.json()["content"]["title"] == "Configured provider was called"
-    call = isolated_provider_clients[-1]
-    assert (call["api_key"], call["model"], call["base_url"]) == (
+    provider = get_ai_provider()
+    assert (provider.api_key, provider.model, provider.base_url) == (
         "work-key", "custom-deployment", "https://custom.example/v1",
     )
     assert client.get("/health").json()["provider"]["is_mock"] is False
@@ -145,12 +141,10 @@ def test_reasoning_settings_preserve_profiles_and_legacy_clients(client):
     assert get_ai_provider().reasoning_effort is None
 
 
-def test_explicit_openai_effort_is_used_by_chat_generation(client, isolated_provider_clients):
+def test_explicit_openai_effort_is_applied_to_provider(client):
     profile = {"provider": "openai", "model": "custom-deployment", "api_key": "test-key", "reasoning_effort": "none"}
     client.put(URL, json=profile).raise_for_status()
-    cid = client.post("/api/cases", json={"title": "Synthetic effort fixture"}).json()["id"]
-    client.post(f"/api/cases/{cid}/generate-report", json={"use_rag": False}).raise_for_status()
-    assert isolated_provider_clients[-1]["reasoning_effort"] == "none"
+    assert get_ai_provider().reasoning_effort == "none"
 
 
 @pytest.mark.parametrize("patch", [
@@ -205,31 +199,6 @@ def test_only_model_overrides_persist_and_environment_defaults_stay_intact(clien
     assert settings.openai_base_url == "https://existing.example/v1"
     stored = json.loads(Path(settings.agent_settings_file).read_text())
     assert stored == {"ai_provider": "openai", "openai_model": "replacement"}
-
-
-@pytest.mark.parametrize("failure, expected_status, detail", [
-    (RuntimeError("API key 无效或无权限"), 502, "API key 无效或无权限"),
-    (ValueError("unexpected internal failure"), 500, "Internal server error"),
-])
-def test_generation_errors_remain_readable_in_browser(client, monkeypatch, failure, expected_status, detail):
-    case_id = client.post("/api/cases", json={"title": "Generation error"}).json()["id"]
-
-    class BrokenProvider:
-        async def generate_plan(self, case_data):
-            raise failure
-
-    def provider():
-        if isinstance(failure, ValueError):
-            raise failure  # Unexpected initialization failure goes through the global handler.
-        return BrokenProvider()
-
-    monkeypatch.setattr("app.api.generation.get_ai_provider", provider)
-    response = client.post(f"/api/cases/{case_id}/generate-plan", json={"use_rag": False},
-                           headers={"Origin": "http://localhost:5173"})
-    assert response.status_code == expected_status
-    assert response.json()["detail"] == (f"Failed to generate plan: {detail}" if expected_status == 502 else detail)
-    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
-    assert "x-request-id" in response.headers or expected_status == 500
 
 
 @pytest.mark.parametrize("provider", ["openai", "deepseek", "anthropic"])
@@ -315,9 +284,6 @@ def test_retired_connection_requires_explicit_selection_and_keeps_api_profiles(c
         assert "API" in data["status"]["error"] and data["status"]["is_mock"] is False
         with pytest.raises(ProviderNotConfigured):
             get_ai_provider()
-        case = client.post("/api/cases", json={"title": "Old configuration"}).json()
-        report = client.post(f"/api/cases/{case['id']}/generate-report", json={"use_rag": False})
-        assert report.status_code == 503 and "模型设置" in report.json()["detail"]
     assert client.put(URL, json={"provider": "openai", "model": "restored"}).status_code == 200
     assert "codex_exec" not in path.read_text(encoding="utf8")
     get_settings.cache_clear()

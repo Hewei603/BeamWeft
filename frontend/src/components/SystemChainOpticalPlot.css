@@ -33,8 +33,8 @@
 .chain-optical-plot .chain-optical-plane{fill:#e6ca91;stroke:#e6ca91;stroke-width:1}.chain-optical-plot .chain-optical-plane>path{stroke-dasharray:4 4;stroke-opacity:.65}.chain-optical-plot .chain-optical-plane.selected>path{stroke-width:2;stroke-opacity:1}
 .chain-optical-plot .chain-optical-branch-join{fill:none;stroke:#dfb784;stroke-width:1.4;stroke-dasharray:3 5;pointer-events:none}.chain-optical-plot .chain-optical-wave-transfer{fill:none;stroke:var(--chain-wavelength-color,#a5afd9);stroke-dasharray:4 5;stroke-width:1.4;pointer-events:none}.chain-optical-plot .chain-optical-wave-transfer text{stroke:none;fill:var(--chain-wavelength-color,#c3c8e6);font-size:12px;font-weight:600;paint-order:stroke;stroke:#122027;stroke-width:3px;stroke-dasharray:none}.chain-optical-plot .chain-optical-wavelength{fill:var(--chain-wavelength-color,#e8d9ad);pointer-events:none}.chain-optical-plot .chain-optical-wavelength text{fill:var(--chain-wavelength-color,#e8d9ad);font-size:12px;font-weight:600;paint-order:stroke;stroke:#122027;stroke-width:3px}
 .chain-optical-plot .chain-optical-wavelength>path{stroke:var(--chain-wavelength-color,#e8d9ad);stroke-opacity:.4;stroke-width:.8;fill:none}
-.chain-optical-legend{bottom:.45rem;gap:.4rem .9rem;font-size:var(--text-xs,.75rem);color:var(--ui-muted,#b9cbd1)}
-.chain-optical-legend>span{padding:.1rem .4rem;border-radius:4px;background:#0d1a20b0}
+.chain-optical-legend{bottom:.55rem;gap:.35rem .8rem;padding:.2rem .45rem;border-radius:var(--radius-sm);background:rgba(7,13,19,0.72);backdrop-filter:blur(6px);font-size:var(--text-xs,.75rem);color:var(--ui-muted,#b9cbd1)}
+.chain-optical-legend>span{padding:.06rem .3rem;border-radius:4px;background:transparent}
 .chain-optical-legend .chain-optical-cavity-key{color:#e7f2f4}
 .chain-optical-legend .chain-optical-hint{margin-inline-start:auto;color:#9fb6bc}
 .chain-optical-loading{position:absolute;z-index:3;top:3rem;left:50%;transform:translateX(-50%);padding:.25rem .7rem;border:1px solid #76dcd255;border-radius:999px;background:#0f1d24e6;color:#bfeee5;font-size:var(--text-xs,.75rem);pointer-events:none}

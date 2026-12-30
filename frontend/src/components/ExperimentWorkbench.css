@@ -182,3 +182,16 @@
   .wb-workspace.wb-chain-conversation { grid-template-columns:minmax(0,1fr) 410px!important; }
 }
 .wb-workspace > .wb-conversation[hidden], .wb-workspace > .wb-results[hidden] { display:none!important; }
+.wb-external-toast {
+  grid-column:1 / -1; display:flex; align-items:center; gap:.55rem; padding:.42rem .75rem;
+  border:1px solid rgba(94,234,212,0.42); border-radius:var(--radius-md,8px);
+  background:rgba(16,42,46,0.92); color:#e4fffb; font-size:.8rem;
+}
+.wb-external-toast button {
+  margin-inline-start:auto; padding:.18rem .58rem; border:1px solid rgba(94,234,212,0.48);
+  border-radius:var(--radius-sm,6px); background:rgba(20,122,112,0.32); color:#ecfffc; font-size:.76rem; cursor:pointer;
+}
+.wb-external-toast button:hover { background:rgba(20,122,112,0.52); }
+.wb-external-toast .wb-toast-close {
+  margin-inline-start:0; border:0; background:transparent; color:var(--ui-muted); font-size:1rem; padding:0 .3rem;
+}

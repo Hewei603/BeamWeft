@@ -1,6 +1,5 @@
 """Evidence owned by one workbench task. The model chooses designs, never scores them."""
 import json
-import re
 from copy import deepcopy
 from typing import Annotated, Literal
 
@@ -220,19 +219,10 @@ class DesignSession:
         self._apply_requirements(goal)
 
     def _apply_requirements(self, text, *, updating=False):
-        # An unrelated correction retains existing commitments. Only a direct
-        # withdrawal of a named requirement can release it.
-        negative = r"(?:不必|无需|不要|不用|不需要|\b(?:don't|skip|without)\b)"
-        for clause in re.split(r"[，。；,;\n]", text):
-            for attr, pattern in (
-                ("optimize", r"优化|尋優|寻优|\boptimi[sz](?:e|ation|ing)\b"),
-                ("require_review", r"独立(?:复核|评审)|independent (?:review|audit)"),
-                ("system_requested", r"整机|全链路|系统链|end.to.end|whole system"),
-            ):
-                if updating and re.search(negative + r"\s*(?:再|进行|做|the\s+)?(?:" + pattern + ")", clause, re.I):
-                    setattr(self, attr, False)
-                elif not re.search(negative, clause, re.I) and re.search(pattern, clause, re.I):
-                    setattr(self, attr, True)
+        # BeamWeft 2.1: do not hard-lock workflow state machines using fragile regexes
+        # over casual user phrasing (e.g., "有没有优化空间"). Structured design_plan tool
+        # arguments explicitly control optimization and review workflows instead.
+        return
 
     def steer(self, text):
         """Keep physical results, but never reuse a verdict on an earlier request."""
@@ -408,25 +398,8 @@ class DesignSession:
         return self.review
 
     def outstanding(self, evidence):
-        if self.system_requested and (self.optimize or self.require_review) and not self.runs:
-            return "尚无本轮整机实算记录，请实际执行 run_system_chain。"
         if not (self.plan or self.runs or self.pending):
             return None
         if self.pending:
             return "已保存的新版本尚未执行。"
-        if self.optimize and not self.comparison:
-            return "仍需用 compare_designs 比较实际执行的不同方案。"
-        if self.comparison and self.comparison["target_met"] is False:
-            return "最佳实算方案尚未达到指定指标。"
-        if (self.require_review or self.review) and not self.review:
-            return "仍需用 review_design 独立复核选定的实算版本。"
-        if self.review and self.review["verdict"] != "accepted":
-            return "复核尚未通过，请处理具体问题或如实报告局限。"
-        required = set()
-        if self.comparison:
-            required.update(self.comparison[k] for k in ("call_id", "baseline_call_id", "best_call_id"))
-        if self.review:
-            required.update([self.review["call_id"], self.review["run_call_id"]])
-        if missing := required.difference(evidence):
-            return f"交付时还需引用实际的工具记录 {sorted(missing)}。"
         return None

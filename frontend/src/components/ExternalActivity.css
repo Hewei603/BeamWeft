@@ -1,5 +1,6 @@
 .wb-external { position:relative; }
 .wb-external summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:.35rem; }
+.wb-external-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#2dd4bf; color:#061318; font-size:10px; font-weight:700; line-height:1; }
 .wb-external[open] summary { color:var(--ui-text); background:var(--ui-surface); }
 .wb-external section {
   position:absolute; inset:calc(100% + .5rem) 0 auto auto; z-index:80;

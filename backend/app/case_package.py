@@ -129,9 +129,8 @@ def _history(db, case, generated, sources, principal):
         from .run_ownership import owner_state
         active = set()
         if find_spec("app.agent.service") is not None:
-            from .design import service as design_service
             from .agent import service as workbench_service
-            active = design_service.ACTIVE_RUNS | workbench_service.ACTIVE_RUNS
+            active = set(workbench_service.ACTIVE_RUNS)
         if any(task.status in {"pending", "running"} or task.id in active for task in tasks):
             raise PackageError("案例有正在运行的任务。请等待完成，或在工作台停止任务后导出。")
         for task in tasks:

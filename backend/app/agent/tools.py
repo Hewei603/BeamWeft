@@ -13,20 +13,14 @@ from ..knowledge.retrieval import search_payload
 from ..auth.security import Principal
 from ..config import get_settings
 from ..version import provider_display_name
-from ..design.brief import merge_facts
-from ..design.analysis import analyze_design
-from ..design.projection import accepted_updates, record_projection
-from ..design.service import inventory_snapshot, read_design_files, specialized_projection
-from ..design.solver import solve_design
 from ..workbench.component_selection import replacement_optical_results, stock_candidates
 from ..workbench.projects import PreviewReplacement, ReplacementCandidates
 from ..inventory.evaluator import evaluate_candidates
 from ..inventory.crystals import ManualItemCreate, ManualItemPatch
-from ..inventory.service import create_item, update_item
+from ..inventory.service import create_item, inventory_snapshot, update_item
 from ..attachment_files import read_file
 from ..literature.service import run_literature_search
 from ..models import AgentChatMessage, AgentTask, AgentToolCall, Attachment, GeneratedContent, InventoryItem, User
-from ..observability.usage import apply_usage_to_generated
 from ..workbench.observation import OpticalLayout, PowerAnalysis, host_positions, locate_planes, power_for_layout
 from ..workbench.mode_overlap import InspectModeOverlap, SECTION_MODE_STUDY, evaluate_overlap, overlap_input
 from ..workbench.prediction_comparisons import PredictionComparison, agent_compare_predictions
@@ -36,7 +30,7 @@ from ..workbench.beam_comparisons import CompareBeam, ReadingQuery, agent_compar
 from ..auth.acl import assert_case_edit, assert_case_view
 from ..workbench.component_models import CaptureModel, LibraryQuery, PlaceModel, capture_model, library, place_model
 from ..workbench.measurement_view import InspectMeasurement, agent_inspect_measurement
-from ..workbench.study_inputs import AdoptSnapshot, BeginStudy, adopt_snapshot, begin_study, case_for_planning, save_working_project
+from ..workbench.study_inputs import AdoptSnapshot, BeginStudy, adopt_snapshot, begin_study, save_working_project
 from ..workbench.project_outputs import ProjectOutputQuery, discover_project_outputs
 from ..workbench.model_comparison import CompareProjectInputs, RecheckProject, compare_project_inputs, read_recheck_source, recheck_project
 from ..workbench.power_measurements import MeasurePower, MeterHistory, agent_measure, meter_history
@@ -45,8 +39,6 @@ from ..workbench.measured_launch import MeasuredLaunch, bind_measured_launch
 from ..workbench.analyses import ProjectScan, ProjectScan2D, run_scan
 from ..workbench.projects import (SaveProject, ProjectLookup, ReadInventoryItem, ReplaceComponent, ReplaceComponentTool,
                        ReplaceCrystalTool, read_project, model_version_index, replace_component)
-from ..workbench.design_import import independent_design, saved_geometry
-from ..workbench.contracts import ImportDesignProject
 from ..workbench.studies import ConnectedStudy, discover_studies, inspect_native_grid, installed_study_receipt, run_study
 from ..workbench.grid_export import InspectNativeGrid, native_grid_access
 from ..workbench.study_replay import StudyReplay, replay_study, study_project_basis
@@ -63,8 +55,8 @@ from .discovery import CapabilityDirectory, CapabilitySearch
 from .context import attachment_page
 from ..workbench.device_laws import device_definition
 from .contracts import (ArtifactQuery, AttachmentQuery, ComponentMatch, Finish, HistoryQuery,
-                        InventoryQuery, KnowledgeQuery, LinearDesign, LiteratureQuery,
-                        SavedAnalysis, ToolHelp, ToolResultQuery, CreateInventoryItem, UpdateInventoryItem)
+                        InventoryQuery, KnowledgeQuery, LiteratureQuery,
+                        ToolHelp, ToolResultQuery, CreateInventoryItem, UpdateInventoryItem)
 from ..workbench.chain_graph import ChainSubmission, read_chain, run_chain, save_chain
 from .chain_agent import (SPATIAL_SEARCH_ALIASES, ReadSystemChain, RunSystemChain, UpdateSystemChainLayout,
                           compact_stage_contract, inspect_chain, spatial_chain_contract, update_chain_layout)
@@ -120,9 +112,7 @@ REGISTRY = {
     "replace_crystal": (ReplaceCrystalTool, "Install a user-selected structured crystal using the requested axial mounting datum and append the recalculated geometry. Requires source_quote from the current human request."),
     "read_optical_project": (ProjectLookup, "Read the model attached to this question by default, including its full deterministic analysis. Request a revision_id for a particular saved project or study snapshot, or case_head=true for the latest official case model."),
     "save_optical_project": (SaveProject, "Build or update the editable canvas model and recalculate it using its exact base revision. On an empty project a direct save creates its first main layout. A draft creates a study snapshot. The project can have an ordered beam train, a passive optical port network, or both. Preserve identities, wiring and untargeted settings across edits. A network-only model uses a single-pass system with the wavelength and an empty element list. Assemblies group ordered primitives of one physical piece; distinct installations may share a stock ID."),
-    "import_design_project": (ImportDesignProject, "Open the computed geometry in a saved design as editable optics. Choose an assessed pump path, a cold-cavity row, or their shared-crystal layout. Returns an editable version with source references. An omitted baseline uses the current working model."),
     "scan_optical_system_2d": (ProjectScan2D, "Compute and save a two-parameter T/S stability map, linked to its matching engineering revision and visible in the workspace. Supports physical gaps, radii, focal power and indices. Finite grid, no output-power optimization."),
-    "analyze_saved_design": (SavedAnalysis, "Precisely re-evaluate a saved specialized laser design: cavity/pump q traces, analytic waists and physical boundaries. Use this to investigate narrow pump waists instead of inferring a minimum from sampled artifact rows. Thermal focal length here is INSIDE the crystal; convert f_air=f_inside/n for the general system tool."),
     "read_tool_result": (ToolResultQuery, "Read a tool_call_id from the Agent execution trace (工具调用). For a saved calculation record (计算记录), use read_artifact with its content_id. For sampled tool output, supply the list path, zero-based offset and limit up to 24."),
     "list_inventory": (InventoryQuery, "Search actual owned inventory, coating records and available quantities; paginate using offset. Empty inventory does not prevent proposing purchase specifications."),
     "inspect_measurement_table": (InspectMeasurement, "Plot and inspect a case instrument table directly, including delimited vendor text and workbooks. Start with attachment_id, or provide explicit sheet, delimiter, decimal mark, 1-based rows and x/y columns (null x uses record number). x_lower and x_upper bound the inclusive region in actual x values, including repeated or descending sweeps. Returns the exact selected range's finite count, skipped records and first global extrema as [source record, x, y]. Plotted points may be reduced. Infer physical units and significance only from documented acquisition conditions."),
@@ -133,7 +123,6 @@ REGISTRY = {
     "search_literature": (LiteratureQuery, "Search OpenAlex/arXiv metadata and abstracts, not full texts. Return actual records; do not invent literature when a source fails."),
     "scan_optical_system": (ProjectScan, "Scan and save one element parameter; link to the matching engineering revision. Inspect stability and input/output beam size in both planes. Exploratory systems remain proposals; finite grid, no hidden optimization objective."),
     "match_components": (ComponentMatch, "Evaluate actual inventory against coating/ROC/aperture/quantity requirements; returns matched, uncertain and rejected candidates with reasons. Inspect_tool gives exact configuration."),
-    "design_linear_laser": (LinearDesign, "Two-mirror end-pumped linear design. M1=input, M2=output; either mirror can be flat or concave. Computes supported quantities from documented inputs by default. Select exploratory for a conditional design search. Reads selected labels and bounded text excerpts and records their sources. Saves a detailed design; import_design_project creates an editable engineering model."),
     "inspect_tool": (ToolHelp, "Read supported configuration and model boundaries of a named tool before using unfamiliar fields."),
     "finish": (Finish, "Deliver results, evidence, assumptions, actionable questions and next steps. This ends the run, preserving all actual tool outputs."),
 }
@@ -531,29 +520,6 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
         if allow:
             check_unlock(db, case.id, task.goal, args)
         return save_working_project(db, case.id, args, working, allow_unlock=allow)
-    if name == "import_design_project":
-        artifact = db.get(GeneratedContent, args.content_id)
-        if not artifact or artifact.case_id != case.id:
-            raise ValueError("Design is outside this case")
-        design = artifact.content.get("engineering_design", {})
-        db.refresh(task)
-        if task.status == "cancelled":
-            raise ValueError("Task stopped before project import")
-        source_id = args.base_revision_id
-        if "base_revision_id" not in args.model_fields_set and working:
-            source_id = working["revision_id"]
-        if working and working["revision_id"] != source_id:
-            raise ValueError("请使用本轮正在分析的光路版本作为导入基线。")
-        previous = read_project(db, case.id, source_id) if source_id else None
-        if not working and "base_revision_id" not in args.model_fields_set:
-            previous = read_project(db, case.id)
-            source_id = previous["revision_id"] if previous else None
-        if args.target != "cold_cavity" or design.get("assumption_policy") == "evidence_only" or previous or (working or {}).get("study_only"):
-            base = previous.get("base_revision_id") if previous and previous.get("model_kind") == "draft" else source_id
-            return independent_design(db, case.id, design, args.content_id, args.candidate, source_id, base, target=args.target)
-        project = saved_geometry(design, args.content_id, args.candidate, target=args.target)
-        return save_working_project(db, case.id, SaveProject(base_revision_id=source_id, project=project,
-                                    change_note=f"从设计 #{args.content_id} 候选 {args.candidate} 导入"), working)
     if name == "scan_optical_system_2d":
         return await run_scan(db, case.id, args, task_id=task.id, working=working)
     if name == "inspect_measurement_table":
@@ -576,17 +542,6 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
     if name == "read_beam_studies":
         found = beam_study_history(db, case.id, args.study_id, args.positions_mm)
         return {"status": found["status"] if args.study_id else "completed", "result": found}
-    if name == "analyze_saved_design":
-        artifact = db.get(GeneratedContent, args.content_id)
-        if not artifact or artifact.case_id != case.id:
-            raise ValueError("Design artifact does not belong to this case")
-        design = artifact.content.get("engineering_design", {})
-        candidates = design.get("candidates", [])
-        if not 1 <= args.candidate <= len(candidates):
-            raise ValueError("Saved design has no such candidate")
-        result = await asyncio.to_thread(analyze_design, design, candidates[args.candidate - 1], scan_samples=150,
-                                         **args.model_dump(exclude={"content_id", "candidate"}))
-        return {"status": "completed", "content_id": artifact.id, "candidate": args.candidate, "analysis": result}
     if name == "read_tool_result":
         call = db.query(AgentToolCall).join(AgentTask).filter(AgentToolCall.id == args.tool_call_id, AgentTask.case_id == case.id).first()
         if not call or call.tool_name in {"workbench_request", "design_request", "mcp_request"}:
@@ -768,42 +723,4 @@ async def execute(name, args, *, db, case, task, provider, session_id, attachmen
                 device = device_definition(study, provider_name)
                 result["study"]["element_law"].update(prescription=device["prescription"], length_mm=device["length_mm"])
         return result
-    if name == "design_linear_laser":
-        model_case = case_for_planning(db, case, working)
-        previous, projection, model_revision = specialized_projection(db, model_case, revision_id=(working or {}).get("revision_id"))
-        if projection:
-            projection["assumption_policy"] = args.assumption_policy
-            return {"status":"unsupported","engineering_design":projection,
-                    "next_tools":["read_optical_project","analyze_observation_planes","analyze_optical_system","scan_optical_system","scan_optical_system_2d"]}
-        inventory = inventory_snapshot(db, model_case)
-        # Extract from actual human input, not the model-generated tool arguments.
-        context = {"title": case.title, "description": case.description or "", "message": task.goal,
-                   "existing_facts": previous, "inventory": inventory[:150]}
-        images, readings = await read_design_files(db, case.id, attachment_ids)
-        context["selected_originals"] = readings
-        extraction = await provider.extract_design_facts(context, images)
-        facts, changes, notes = merge_facts(context["existing_facts"], extraction,
-                                            {key: context[key] for key in ("title", "description", "message")},
-                                            [image["id"] for image in images], readings)
-        design = await asyncio.to_thread(solve_design, facts, inventory, assumption_policy=args.assumption_policy)
-        record_projection(design, previous, model_revision)
-        db.refresh(task)
-        if task.status == "cancelled":
-            raise ValueError("Task stopped; no new design or case facts were saved")
-        design.update({"changes": changes, "intake_notes": notes,
-                       "intake_files": [{key: value for key, value in page.items() if key != "text"} for page in readings]})
-        if not persist_design:
-            return {"status": design["status"], "engineering_design": design, "saved": False}
-        content = {"engineering_design": design, "summary": design.get("summary", ""), "_usage": extraction.get("_usage", {})}
-        artifact = GeneratedContent(case_id=case.id, content_type="plan", content=content, prompt_version="workbench-linear-tool-v1")
-        apply_usage_to_generated(artifact, content)
-        db.add(artifact)
-        db.flush()
-        if model_case is case:
-            db.refresh(case, with_for_update=True)
-            head = read_project(db, case.id) if working else None
-            if not working or working["revision_id"] == (head["revision_id"] if head else None):
-                case.parameters = {**(case.parameters or {}), "design_facts": accepted_updates(
-                    (case.parameters or {}).get("design_facts", {}), previous, facts)}
-        return {"status": design["status"], "content_id": artifact.id, "engineering_design": design}
     raise ValueError("Unknown executable tool")

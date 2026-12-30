@@ -93,18 +93,6 @@ def test_image_upload_can_be_analyzed(client):
     assert analysis.json()["content"]["attachment_id"] == upload.json()["id"]
 
 
-def test_generation_returns_citations(client):
-    case_id = _create_case(client)
-
-    response = client.post(f"/api/cases/{case_id}/generate-troubleshooting", json={"use_rag": True})
-
-    assert response.status_code == 200
-    content = response.json()["content"]
-    assert "citations" in content
-    assert content["confidence"] in {"high", "medium", "low"}
-    assert "retrieval" in content
-
-
 def test_offline_workbench_persists_question_and_honest_reply(workbench):
     case, client = workbench
     root = f"/api/cases/{case.id}/workbench"
@@ -153,44 +141,3 @@ def test_global_knowledge_source_can_be_reindexed(client):
 
     assert reindex.status_code == 200
     assert reindex.json()["id"] == upload.json()["id"]
-
-
-def test_troubleshooting_provider_failure_leaves_no_partial_artifact(client, monkeypatch):
-    case_id = _create_case(client)
-
-    class FailingProvider:
-        async def generate_troubleshooting(self, symptoms, case_data):
-            raise RuntimeError("provider request was blocked")
-
-    monkeypatch.setattr("app.api.generation.get_ai_provider", FailingProvider)
-    root = f"/api/cases/{case_id}"
-    response = client.post(root + "/generate-troubleshooting", json={"use_rag": True})
-    assert response.status_code == 502
-    assert "Failed to generate troubleshooting" in response.json()["detail"]
-    assert client.get(root + "/generated-contents").json() == []
-
-
-def test_audit_logs_are_role_protected(client):
-    _create_case(client)
-
-    forbidden = client.get("/api/admin/audit-logs")
-    assert forbidden.status_code == 403
-
-    allowed = client.get("/api/admin/audit-logs", headers={"x-user-role": "admin"})
-    assert allowed.status_code == 200
-    assert any(item["action"] == "case.create" for item in allowed.json())
-
-
-def test_usage_summary_is_role_protected_and_counts_generated_content(client):
-    case_id = _create_case(client)
-    generated = client.post(f"/api/cases/{case_id}/generate-plan", json={"use_rag": True})
-    assert generated.status_code == 200
-
-    forbidden = client.get("/api/admin/usage-summary")
-    assert forbidden.status_code == 403
-
-    allowed = client.get("/api/admin/usage-summary", headers={"x-user-role": "admin"})
-    assert allowed.status_code == 200
-    payload = allowed.json()
-    assert payload["requests"] >= 1
-    assert "by_model" in payload

@@ -223,3 +223,34 @@ async def test_api_connection(payload: AgentSettingsUpdate, principal: Principal
         raise HTTPException(502, detail) from None
     return {"ok":True,"provider":payload.provider,"model":provider.model,
             "message":"已完成真实模型及工具协议调用；测试未保存配置。"}
+
+
+class McpClientAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client: Literal["antigravity", "claude-code", "claude-desktop", "cursor", "windsurf", "all"] = "all"
+    with_viewer: bool = False
+    server_name: str = Field(default="beamweft", min_length=1, max_length=64)
+
+
+@router.get("/mcp-clients")
+async def list_mcp_clients(principal: Principal = Depends(get_current_principal)):
+    _check_access(principal)
+    from beamweft.mcp_install import detect_clients
+
+    return {"clients": detect_clients()}
+
+
+@router.post("/mcp-clients/install")
+async def install_mcp_client(payload: McpClientAction, principal: Principal = Depends(get_current_principal)):
+    _check_access(principal)
+    from beamweft.mcp_install import install_mcp
+
+    return install_mcp(clients=[payload.client], server_name=payload.server_name, with_viewer=payload.with_viewer)
+
+
+@router.post("/mcp-clients/uninstall")
+async def uninstall_mcp_client(payload: McpClientAction, principal: Principal = Depends(get_current_principal)):
+    _check_access(principal)
+    from beamweft.mcp_install import uninstall_mcp
+
+    return uninstall_mcp(clients=[payload.client], server_name=payload.server_name)

@@ -1,12 +1,59 @@
 """Fiber-coupled pump imaging study wrapping the desktop design propagation model."""
 from __future__ import annotations
 
+import math
+
 from pydantic import Field, model_validator
 
-from ..design.assessment import pump_prediction
+from ..physics import beam
 from ..study_api import Port, StrictInput, Study
 from .chain_ports import PUMP_RADIUS
 from .project_outputs import LENGTH, WAVELENGTH
+
+
+def pump_prediction(values, f1, f2, *, observation_z_mm=None):
+    """Axisymmetric paraxial second-moment pump propagation through two thin lenses and flat crystal faces."""
+    radius = values["pump_exit_waist_radius_um"] / 1000
+    angle = values["pump_farfield_half_angle_mrad"] / 1000
+    effective_wavelength = math.pi * radius * angle * 1e6
+    actual_wavelength = values["pump_wavelength_nm"]
+    quality = effective_wavelength / actual_wavelength
+    if quality < 1 - 8 * math.ulp(1.0):
+        return None, "实测束腰半径与发散半角给出的 M² 小于 1，请核对半径／直径、半角／全角及测量平面。"
+    quality = max(1.0, quality)
+    effective_wavelength = quality * actual_wavelength
+    z = values["source_z_mm"]
+    front = values["crystal_front_mm"]
+    rear = front + values["crystal_length_mm"]
+    if not z < values["collimator_z_mm"] < values["focus_lens_z_mm"] < front:
+        return None, "固定元件位置没有沿传播方向依次经过出光端、准直镜、聚焦镜与晶体。"
+    n = values["pump_index"]
+    q = complex(0, radius / angle)
+    medium = 1
+    rows = [{"z_mm": z, "w_mm": radius}]
+    observed_radius = None
+    for plane, transform, next_index in (
+        (values["collimator_z_mm"], beam.thin_lens(f1), 1),
+        (values["focus_lens_z_mm"], beam.thin_lens(f2), 1),
+        (front, beam.interface_flat(1, n), n),
+        (rear, beam.interface_flat(n, 1), 1),
+    ):
+        offsets = {i * (plane - z) / 32 for i in range(1, 33)}
+        if 0 < -q.real < plane - z:
+            offsets.add(-q.real)
+        if observation_z_mm is not None and z <= observation_z_mm <= plane:
+            observed_radius = beam.w_from_q(q + (observation_z_mm - z), effective_wavelength, medium)
+        for dz in sorted(offsets):
+            rows.append({"z_mm": plane if dz == plane - z else z + dz,
+                         "w_mm": beam.w_from_q(q + dz, effective_wavelength, medium)})
+        q = beam.propagate_q(transform, q + (plane - z))
+        z, medium = plane, next_index
+    prediction = {"points": rows, "m2": quality,
+                  "minimum_inside_crystal": min((row for row in rows if front <= row["z_mm"] <= rear),
+                                                key=lambda row: row["w_mm"])}
+    if observation_z_mm is not None:
+        prediction["radius_at_observation_mm"] = observed_radius
+    return prediction, None
 
 
 class FiberPumpImaging(StrictInput):

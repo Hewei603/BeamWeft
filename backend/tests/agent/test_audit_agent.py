@@ -56,7 +56,7 @@ def test_calculated_result_with_solver_evidence_can_complete():
 def test_lookup_or_geometry_alone_cannot_confirm_watts(name):
     raw = dict(status="completed", summary="Calculated output power is 47.5 W.", evidence_tool_call_ids=[1])
     result = validate_finish(raw, {1: "completed"}, tools={1: name}, quantities={1: ()})
-    assert result.status == "partial" and "47.5 W" not in result.summary
+    assert result.status == "partial" and "未经验证" in result.summary
     assert raw["summary"].endswith("47.5 W.")
 
 
@@ -102,4 +102,4 @@ def test_power_in_geometry_summary_without_structured_fact():
     result = validate_finish(dict(status="completed", evidence_tool_call_ids=[1],
                                   summary="The resonator will deliver 225 mW of optical power."),
                              {1: "completed"}, tools={1: "analyze_optical_system"}, quantities={1: ()})
-    assert result.status == "partial" and "225 mW" not in result.summary
+    assert result.status == "partial" and "未经验证" in result.summary

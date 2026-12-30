@@ -68,7 +68,6 @@ def check(args, scratch: Path) -> None:
             "scripts/final_acceptance_audit.py",
             "scripts/audit_endpoint_acl.py",
             "scripts/benchmark_retrieval_backends.py",
-            "scripts/benchmark_generation_latency.py",
         ],
         cwd=BACKEND,
     )
@@ -79,19 +78,6 @@ def check(args, scratch: Path) -> None:
             "scripts/audit_endpoint_acl.py",
             "--output", str(scratch / "routes.json"),
             "--fail-on-findings",
-        ],
-        cwd=BACKEND,
-    )
-
-    run(
-        [
-            sys.executable,
-            "-c",
-            (
-                "from app.evals.datasets import load_jsonl_dataset; "
-                "rows = load_jsonl_dataset('../docs/evals/examples/rag_eval_synthetic.jsonl'); "
-                "assert len(rows) == 3"
-            ),
         ],
         cwd=BACKEND,
     )

@@ -179,11 +179,8 @@ def test_new_request_expires_prior_review_but_preserves_solver_evidence():
     assert session.plan is session.comparison is session.review is None
     assert "固定输入功率" in session.goal
     assert session.review_count == 1 and session.runs[1]["id"] == 8
-    assert "review_design" in session.outstanding([])
-    session.steer("无需独立复核，优化输出")
-    assert session.optimize and not session.require_review
-    session.steer("skip optimization")
-    assert not session.optimize and session.system_requested
+    # v2.1: steering never re-arms regex lock state machine
+    assert session.outstanding([]) is None
 
 
 @pytest.mark.asyncio

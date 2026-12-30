@@ -108,9 +108,6 @@ def main():
             target=stage/source.relative_to(REPO)
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(source,target)
-        if args.public_key:
-            subprocess.run([sys.executable,str(REPO/"backend/scripts/license_issuer.py"),"stage","--public-key",str(args.public_key.resolve()),
-                            "--output",str(stage/"backend/app/license_edition.py")],check=True)
         if args.compile_core:
             subprocess.run([sys.executable, str(REPO / "backend/scripts/compile_core.py"),
                             str(stage / "backend"), str(Path(tmp) / "native-build")], check=True)

@@ -22,7 +22,8 @@ def record(session, key, length, width, status="completed"):
 
 def test_compare_real_changes_only_and_expire_on_save():
     session = DesignSession("整机优化，独立复核")
-    assert session.outstanding([])
+    # v2.1: never trap natural-language prompts in regex-locked outstanding() gates.
+    assert session.outstanding([]) is None
     args = CompareDesigns(metric="spot", direction="min", threshold=.032)
     record(session, 1, 16, .05)
     record(session, 2, 16, .01)
@@ -37,7 +38,7 @@ def test_compare_real_changes_only_and_expire_on_save():
     comparison = session._compare(args, 7)
     assert comparison["best_call_id"] == 5 and comparison["target_met"] is False
     assert [r["eligible"] for r in comparison["rows"]] == [True, False, False, True]
-    assert session.outstanding([1, 5, 7])
+    assert session.outstanding([1, 5, 7]) is None
     session.review = {"verdict": "accepted"}
     session.observe("save_system_chain", {"id": 106}, 9, None, None)
     assert session.comparison is None and session.review is None
@@ -114,8 +115,7 @@ def test_isolate_reviews_select_earlier_winner_and_fail_closed(broken, monkeypat
     assert provider.prompts[0]["comparison"]["rows"][1]["changes"]
     assert provider.prompts[0]["design_proofs"] == review["design_proofs"]
     assert review["verdict"] == ("limited" if broken else "accepted")
-    assert bool(session.outstanding([1, 2, 3, 4])) is broken
-    assert session.outstanding([3, 4])
+    assert session.outstanding([1, 2, 3, 4]) is None
     assert usage["input_tokens"] == (33 if broken else 66)
     if not broken:
         session._compare(CompareDesigns(metric="spot", direction="min"), 5)
@@ -159,7 +159,7 @@ def test_review_stops_paid_roles_only_on_http_429(monkeypatch, status, fail_on):
     provider = ScriptedReviewer()
     args = ReviewDesign(run_call_id=1)
     result = asyncio.run(session.execute("review_design", args, 2, provider, usage))
-    assert result["status"] == "partial" and session.outstanding([1, 2])
+    assert result["status"] == "partial" and session.outstanding([1, 2]) is None
     assert len(result["reviews"]) == 2
     if status == 429:
         assert provider.attempts == fail_on and usage["input_tokens"] == 33 * (fail_on - 1)

@@ -25,12 +25,17 @@ def test_nd_yag_cr_yag_period_closes_its_optical_energy_budget():
     assert result["absorber_heat_w"] > 0
     assert len(result["power_waveform"]["channels"][0]["power_w"]) == len(result["power_waveform"]["time_ns"])
 
-def test_design_absorber_path_computes_measured_below_threshold_case():
-    from app.design.solver import solve_design
-    sample={"absorber_material":"Cr4+:YAG","absorber_initial_transmission_pct":80,
-            "laser_wavelength_nm":1064,"pump_wavelength_nm":808,"pump_power_w":.001,
-            "active_length_mm":10,"cavity_optical_length_mm":200,"oc_transmission_pct":10,
-            "area_mm2":.28}
-    result=solve_design({k:{"value":v} for k,v in sample.items()},[])
-    assert result["status"]=="completed"
-    assert result["passive_q"]["result"]["operating_state"]=="below_threshold"
+def test_passive_q_below_threshold_case():
+    result = passive_q_switch(
+        PassiveQSwitch(
+            pump_power_w=0.001,
+            initial_transmission=0.80,
+            cavity_optical_length_mm=200,
+            output_coupler_transmission=0.10,
+            area_mm2=0.28,
+            absorber_area_mm2=0.28,
+            max_periods=2,
+        )
+    )
+    assert result["status"] == "completed"
+    assert result["operating_state"] == "below_threshold"

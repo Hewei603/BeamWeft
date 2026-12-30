@@ -7,6 +7,7 @@ export default function ExternalActivity({caseId, initial, onChange, onOpen, dir
   const ui=useUiText(), errorText=useErrorText();
   const [rows,setRows]=useState(initial);
   const [offline,setOffline]=useState(false), [error,setError]=useState('');
+  const [unread,setUnread]=useState(0);
   const menu=useRef(null), latest=useRef(initial), change=useRef(onChange);
   useEffect(()=>{change.current=onChange;});
   useEffect(()=>{
@@ -21,7 +22,10 @@ export default function ExternalActivity({caseId, initial, onChange, onOpen, dir
       latest.current=operations;
       setRows(operations);
       onActivity?.(operations);
-      if(finished.length)change.current(finished);
+      if(finished.length){
+        if(!menu.current?.open)setUnread(n=>n+finished.length);
+        change.current(finished);
+      }
     };
     source.onerror=()=>{setOffline(true);onActivity?.([]);};
     return ()=>source.close();
@@ -38,10 +42,12 @@ export default function ExternalActivity({caseId, initial, onChange, onOpen, dir
   }
   if(!rows.length&&!offline)return null;
   return <details className="wb-external" ref={menu}
+    onToggle={event=>{if(event.currentTarget.open)setUnread(0);}}
     onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
     onKeyDown={event=>{if(event.key==='Escape'){menu.current.open=false;menu.current.querySelector('summary').focus();}}}>
     <summary className="wb-seg" aria-label={ui('MCP 外部操作','MCP activity')}>
       {running&&<i className="wb-live-dot"/>} MCP {offline?ui('重连中','Reconnecting'):running?ui('执行中','Running'):''}
+      {unread>0&&<span className="wb-external-badge" aria-label={ui(`${unread} 条新外部更新`,`${unread} new external updates`)}>{unread}</span>}
     </summary>
     <section>
       <strong>{ui('外部 Agent · 最近操作','External agents · Recent activity')}</strong>

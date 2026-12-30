@@ -17,8 +17,7 @@ def compile_staged(root, scratch, stable=False):
         raise RuntimeError("Install Cython and setuptools in the build environment, or select --pure-python for local debugging.") from exc
     root = root.resolve()
     app = root / "app"
-    sources = [app / "commercial_license.py", app / "license_edition.py",
-               *sorted(p for p in (app / "physics").glob("*.py") if p.name != "__init__.py")]
+    sources = [*sorted(p for p in (app / "physics").glob("*.py") if p.name != "__init__.py")]
     scratch = scratch.resolve()
     scratch.mkdir(parents=True, exist_ok=True)
     extensions = []

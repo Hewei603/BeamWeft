@@ -12,7 +12,7 @@ from app.workbench.projects import OpticalProject, ReplaceComponentTool, SavePro
 from app.agent.service import context_for_case, session_for_case
 from app.agent.tools import execute
 from app.physics.case_context import compute_case_physics
-from app.design.service import inventory_snapshot
+from app.inventory.service import inventory_snapshot
 
 
 def crystal_payload():

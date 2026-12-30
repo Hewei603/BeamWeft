@@ -1,6 +1,6 @@
 /* Keep stage controls subdued. Spectral color belongs to the traces and dots. */
-:root[data-theme] .app .system-chain-workbench{box-shadow:none;background:var(--ui-bg);border-color:var(--ui-border-subtle)}
-:root[data-theme] .system-chain-workbench .chain-document-bar{gap:.4rem;padding-bottom:.46rem;margin-bottom:.32rem}
+:root[data-theme] .app .system-chain-workbench{box-shadow:none;background:var(--ui-bg);border-color:var(--ui-border-subtle);padding:.4rem .62rem .58rem}
+:root[data-theme] .system-chain-workbench .chain-document-bar{gap:.32rem;padding-bottom:.34rem;margin-bottom:.24rem}
 :root[data-theme] .chain-document-bar .chain-toolbar-group{gap:.15rem .2rem}
 :root[data-theme] .system-chain-workbench .chain-version-picker{background:var(--ui-surface);border-color:var(--ui-border-subtle)}
 :root[data-theme] .chain-document-bar .chain-toolbar-group>:is(button,.chain-stage-select){border-color:transparent;box-shadow:none;background:transparent;color:var(--ui-text);font-size:var(--text-sm);font-weight:500;line-height:1.35}
@@ -47,7 +47,7 @@
 /* The integrated 2D camera and export reference survive a visit to the table. */
 .chain-show-lab .chain-drawing>.chain-optical-plot{display:none}
 .chain-lab-bar,.chain-section-notes{display:flex;align-items:center;gap:.5rem .85rem;flex-wrap:wrap;color:var(--ui-muted);font-size:var(--text-sm,.813rem)}
-.chain-view-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin:3px 0 8px}
+.chain-view-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:0 0 6px}
 :root[data-theme] .system-chain-workbench .chain-view-line>.chain-kpi-strip{min-width:0;margin:0;padding:0}
 .chain-lab-bar{flex:1 1 21rem;min-width:0}
 .chain-lab-bar:has(label){flex-basis:34rem}

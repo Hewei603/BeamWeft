@@ -82,7 +82,9 @@ test('all placed incident trains share one primary, use distinct paths and keep 
   assert.equal(data.channels.filter(c=>c.mode==='beam').length,2);
   assert.equal(data.routes3d[scopedKey('A','broken')],undefined);
   const first=data.routes3d[scopedKey('A','aux')],second=data.routes3d[scopedKey('A','other')];
-  assert.notEqual(first[0].y,second[0].y);
+  // v2.1: 2D display_lane_hint must never displace coaxial 3D incident paths off-axis.
+  assert.equal(first[0].y,0);
+  assert.equal(second[0].y,0);
   assert.deepEqual(first.at(-1),second.at(-1));
   assert.equal(data.beams.some(b=>b.pathUid===scopedKey('B','primary')),false);
   assert.equal(data.items.some(i=>i.key===scopedKey('B','source')),false);

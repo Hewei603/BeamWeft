@@ -9,13 +9,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import admin, attachments, case_modules, cases, collaboration, design, evals, generation, inventory, knowledge, literature, settings as settings_api, versioning
+from .api import attachments, case_modules, cases, inventory, knowledge, literature, settings as settings_api
 from .config import get_settings
 from .database import Base, engine, sync_additive_schema
 from .version import APP_NAME, APP_VERSION
 from .api import research_workspace, workbench, workbench_runs
 from .api import inventory_label
-from . import license_api
 from .api import desktop_documents, mcp_workbench
 from .mcp import local as mcp_local
 from . import models  # noqa: F401 - register SQLAlchemy models
@@ -65,8 +64,6 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 
-app.middleware("http")(license_api.license_middleware)
-
 # Keep CORS outside the error middleware so even an unexpected failure is
 # readable by the frontend, rather than being reported as an offline backend.
 app.add_middleware(
@@ -85,23 +82,16 @@ app.middleware("http")(mcp_local.guard)
 # file — case attachments, lab documents, the inventory workbook — to anyone
 # who can reach the port, even with REQUIRE_AUTH=true.
 
-app.include_router(license_api.router, prefix="/api/license", tags=["license"])
 app.include_router(cases.router, prefix="/api/cases", tags=["cases"])
 app.include_router(desktop_documents.router, prefix="/api/desktop", tags=["desktop"])
 app.include_router(mcp_workbench.router, prefix="/api", include_in_schema=False)
 app.include_router(case_modules.router, prefix="/api/cases", tags=["case-modules"])
 app.include_router(attachments.router, prefix="/api", tags=["attachments"])
-app.include_router(generation.router, prefix="/api/cases", tags=["generation"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["knowledge"])
-app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
-app.include_router(collaboration.router, prefix="/api/collaboration", tags=["collaboration"])
-app.include_router(versioning.router, prefix="/api/versioning", tags=["versioning"])
-app.include_router(evals.router, prefix="/api/evals", tags=["evals"])
 app.include_router(inventory.router, prefix="/api/inventory", tags=["inventory"])
 app.include_router(inventory_label.router, prefix="/api/inventory", tags=["inventory"])
 app.include_router(literature.router, prefix="/api/literature", tags=["literature"])
 app.include_router(settings_api.router, prefix="/api/settings", tags=["settings"])
-app.include_router(design.router, prefix="/api/cases", tags=["design"])
 app.include_router(workbench.router, prefix="/api/cases", tags=["workbench"])
 app.include_router(workbench_runs.router, prefix="/api/cases", tags=["workbench"])
 app.include_router(research_workspace.router, prefix="/api/cases", tags=["workspace"])

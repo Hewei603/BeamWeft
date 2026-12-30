@@ -1,6 +1,6 @@
 """
 API路由模块
 """
-from . import cases, attachments, generation
+from . import cases, attachments
 
-__all__ = ["cases", "attachments", "generation"]
+__all__ = ["cases", "attachments"]

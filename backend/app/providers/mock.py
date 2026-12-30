@@ -25,8 +25,7 @@ class MockProvider(AIProvider):
     """Template-based provider that requires no external model call."""
 
     async def extract_design_facts(self, context: dict, images: list[dict]) -> dict:
-        from ..design.brief import mock_extract
-        return {**mock_extract(context), "model": "mock"}
+        return {"facts": {}, "model": "mock"}
 
     async def generate_plan(self, case_data: Dict[str, Any]) -> Dict[str, Any]:
         cavity_type = case_data.get("cavity_type", "linear")

@@ -20,7 +20,9 @@ def report(summary, **fields):
 ])
 def test_unverified_claim_cannot_complete(claim):
     result = report(claim)
-    assert result.status == "partial" and claim not in result.summary
+    assert result.status == "partial" and "未经验证" in result.summary
+    # v2.1: never silently delete user-facing summary text; preserve it with a partial status notice.
+    assert claim in result.summary
 
 
 @pytest.mark.parametrize("claim", [
@@ -59,13 +61,13 @@ def test_unsupported_next_step_does_not_hide_separately_supported_results():
     assert result.findings == ["Peak power 3 W."] and result.next_steps == ["Check the receiver."]
 
 
-def test_mixed_report_keeps_independent_claims_but_never_detaches_a_table_cell():
+def test_mixed_report_keeps_independent_claims_and_preserves_markdown_tables():
     result = report("完成了计算。平均功率 34 W。仍需复核。\n\n"
                     "| Channel | Peak |\n|---|---|\n| red | 34 W |\n| unknown | 3 W |\n\n"
                     "Channel blue energy 9 nJ. Output power 99 W.")
     assert result.status == "partial"
-    assert all(s in result.summary for s in ("完成了计算", "仍需复核", "9 nJ", "未经验证"))
-    assert all(s not in result.summary for s in ("34 W", "99 W", "unknown", "3 W", "|"))
+    # v2.1: preserve valid Markdown tables instead of silently amputating table lines.
+    assert all(s in result.summary for s in ("完成了计算", "仍需复核", "9 nJ", "| Channel | Peak |", "未经验证"))
 
 
 def test_partial_diagnostic_cannot_supply_an_unverified_measurement_or_complete_a_task():
@@ -73,8 +75,8 @@ def test_partial_diagnostic_cannot_supply_an_unverified_measurement_or_complete_
     result = validate_finish(raw, {7: "partial"}, tools={7: "run_system_chain"},
                              quantities={7: tuple(_reported_quantities({"peak_power_w": 3.}))})
     assert result.status == "partial" and result.diagnostic_tool_call_ids == [7]
-    assert result.evidence_tool_call_ids == [] and "3 W" not in result.summary
-    assert "Checked the beam." in result.summary
+    assert result.evidence_tool_call_ids == []
+    assert "Checked the beam." in result.summary and "未经验证" in result.summary
     for recorded in ({}, {7: "completed"}, {7: "running"}):
         with pytest.raises(ValueError):
             validate_finish(raw, recorded)

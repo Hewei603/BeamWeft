@@ -32,8 +32,6 @@ import ExternalActivity from './ExternalActivity';
 import {AgentFeed} from './CanvasActivity';
 import { chainsApi } from '../api/chains';
 import {useErrorText,useUiText} from '../LanguageContext';
-import {deferredPanel} from './deferredPanel';
-import DesignBasis from './DesignBasis';
 import OpticalProject from './OpticalProject';
 import SystemChainWorkbench from './SystemChainWorkbench';
 import ScientificPlot from './ScientificPlot';
@@ -49,18 +47,14 @@ import AgentActivity from './AgentActivity.jsx';
 import AgentAvatar from './AgentAvatar';
 import {acceptActivity,activityLabel,lastChainChange,milestoneChainId,resultChainId,steerState} from './agentRunActivity.js';
 import TaskProgress from './TaskProgress';
-import DesignHistory, {DesignReceipt} from './DesignReceipt';
 import {correctionDraft,taskState,linkedTaskId} from './taskControl';
 import {mergeLatestMessages, prependMessages} from './conversationHistory';
 import { StudyResult } from './BeamStudy';
 import {downloadJSON as saveJSON} from './downloadFile';
 import {tidyNumbers} from './formatQuantity';
 import { PowerResult } from './PathPower';
-import './OpticalAnalysis.css';
 import './ExperimentWorkbench.css';
 import './BenchConversation.css';
-
-const DesignWorkspace = deferredPanel(() => import('./DesignWorkspace'), ['历史专用设计','historical dedicated design']);
 
 const states = { pending: '排队中', running: '正在工作', stopping:'停止请求已接收 · 当前调用仍在收尾', completed: '本轮已完成', partial: '已有部分结果', needs_input: '需要你补充', unsupported: '当前工具有边界', failed: '运行中断', cancelled: '已停止', unverified: '运行归属待确认' };
 const receiptStates = {completed:'已执行', partial:'部分结果', failed:'失败', needs_input:'需补输入', cancelled:'已停止'};
@@ -147,11 +141,6 @@ function numericalView(call,caseId,onUseFit,onAsk) {
     return <p>比较 #{search_id} · 名义取值 {nominal.position}。{scope==='all'?'核对所有已采样工况':'固定其他参数组'}时，名义点{state}。</p>;
   }
   if(call.name==='recheck_optical_project' && call.output?.difference_counts) return <RecheckResult result={call.output}/>;
-  if(call.name==='design_linear_laser' && call.output?.engineering_design) {
-    const design = call.output.engineering_design;
-    return <>{!design.evidence_assessment && <p>{design.summary}</p>}
-      <DesignBasis key={call.id} design={design} caseId={caseId} contentId={call.output.content_id}/></>;
-  }
   if(call.name==='compare_project_inputs' && Array.isArray(call.output?.items)) return <InputDifferences result={call.output}/>;
   if(candidateComparison(call.output)){
     const report=call.output;
@@ -252,7 +241,6 @@ function ToolTrace({ caseId, call, onAsk, highlighted, onOpenStudy, onUseFit }) 
   return <details ref={node} onToggle={event => { if (event.currentTarget === event.target) setOpen(event.currentTarget.open); }} className={`wb-tool ${call.status}`}><summary><span>{call.status === 'running' ? '◌' : call.status === 'failed' ? '!' : call.status === 'partial' || call.status === 'needs_input' ? '◐' : '✓'}</span><strong>{call.output?.study_record?.title || call.label || call.name}</strong><small>#{call.id} · {stateText(call.status,ui)}{call.latency_ms != null ? ` · ${(call.latency_ms / 1000).toFixed(1)} s` : ''}</small></summary>
     {open && <><p>{call.input?.purpose}</p>{typeof problem === 'string' && problem && <p className="wb-error">{problem}</p>}<StudyLink call={call} onOpenStudy={onOpenStudy}/>{numericalView(call,caseId,onUseFit,onAsk)}
     <div className="wb-row"><small>{ui('输入、输出及来源均保留，可复核','Inputs, outputs and sources are retained for review')}</small>{onAsk && <button className="btn btn-secondary" onClick={() => onAsk('关于这条执行记录：\n', resultReferences(call))}>{ui('引用并提问','Reference and ask')}</button>}<button className="btn btn-secondary" onClick={() => saveJSON(`tool-${call.id}.json`, call)}>{ui('下载计算记录','Download calculation record')}</button></div>
-    <DesignReceipt call={call} caseId={caseId}/>
     <JsonDetails title={ui("输入参数","Input parameters")} value={call.input}/><JsonDetails title={ui("完整工具输出","Complete tool output")} value={call.output}/>
   </>}</details>;
 }
@@ -450,18 +438,15 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
   const docked = showBench && conversationOpen && conversationHost != null;
   const conversationTrigger = useRef(null);
   const {hash,key:locationKey} = useLocation();
-  const archiveRevision = search.get('design_revision');
-  const archiveRow = search.get('design_row');
-  const archiveTarget = search.get('design_target');
   useEffect(() => {
     if (openingModel == null) return;
     const bench=benchHost?.querySelector('.optical-bench');
     bench?.scrollIntoView({block:'start'});
     bench?.focus({preventScroll:true});
   }, [openingModel, benchHost]);
-  const [advancedOpen, setAdvancedOpen] = useState(archiveRevision != null);
-  const [visitedDesign, setVisitedDesign] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [directoryOpen,setDirectoryOpen]=useState(false);
+  const [externalToast,setExternalToast]=useState(null);
   const [evidenceTarget, setEvidenceTarget] = useState(null);
   const [localRunId,setLocalRunId] = useState(linkedRunId);
   const runId=linkedRunId ?? localRunId;
@@ -1212,12 +1197,31 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
     onArtifactsChanged?.()?.catch(setError);
     const run=rows.find(r=>r.chain_run_id&&r.chain_id===systemView?.chainId)??rows.find(r=>r.chain_run_id);
     if(run)setExternalRun(run);
+    const hasLocalEdit=Boolean(dirty||positionPending||rawPending||trial||systemView?.dirty);
     const successor=externalSuccessor(rows,systemView,{pinned:linkedChainId,
       editing:dirty||positionPending||rawPending||trial,viewRevision});
     if(successor)setExternalChain({id:successor,from:systemView?.chainId??null});
-    if(tab==='project'&&(dirty||positionPending||rawPending||trial||viewRevision))setLocalTab('project');
+    const latestOp=rows.find(r=>r.chain_id||r.revision_id||r.project_revision_id)||rows[0];
+    if(latestOp){
+      const target=latestOp.chain_id?'chain':(latestOp.revision_id||latestOp.project_revision_id)?'model_revision':null;
+      const num=latestOp.chain_id||latestOp.revision_id||latestOp.project_revision_id;
+      setExternalToast({target,number:num,label:latestOp.title||latestOp.name||'MCP'});
+      if(!hasLocalEdit&&latestOp.chain_id){
+        setChainVisited(true);
+        setHistoryRequest(n=>n+1);
+        setExternalChain({id:latestOp.chain_id,from:systemView?.chainId??null});
+        if(tab==='project')setLocalTab('chain');
+      }
+    }
+    if(tab==='project'&&(dirty||positionPending||rawPending||trial))setLocalTab('project');
   }
+  useEffect(()=>{
+    if(!externalToast)return;
+    const timer=setTimeout(()=>setExternalToast(null),9000);
+    return ()=>clearTimeout(timer);
+  },[externalToast]);
   function openExternal(target,number) {
+    setExternalToast(null);
     const next=new URLSearchParams(search);
     for(const key of ['study','run','model_revision','chain'])next.delete(key);
     next.set(target,String(number));
@@ -1234,13 +1238,15 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
     setLocalTab('chain');
     setSearch(next,{replace:true});
   }
+  const benchActive=tab==='chain'||tab==='project';
   const primaryNav = <nav className="wb-primary-actions" aria-label={ui('当前工程操作','Project actions')}>
-      {hasWholeSystem?<button type="button" className={'wb-seg'+(tab==='chain'?' active':'')} aria-pressed={tab==='chain'}
-        onClick={()=>{if(tab!=='chain')setTab('chain');else if(workbenchMenu.current)workbenchMenu.current.open=false;}}>{ui('整机多级链路','Multi-stage chain')}</button>:
-        <><button type="button" className={'wb-seg'+(tab==='project'?' active':'')} aria-pressed={tab==='project'} onClick={()=>setTab('project')}>{ui('自由实验台','Free bench')}</button>
-          <button type="button" className={'wb-seg'+(tab==='chain'?' active':'')} aria-pressed={tab==='chain'} onClick={()=>setTab('chain')}>{ui('多级整机','Multi-stage')}</button>
-          <button type="button" className="wb-seg" onClick={openInputs}>{ui('物理计算','Solvers')}</button></>}
-      <button type="button" className={'wb-seg'+(tab==='analysis'?' active':'')} aria-pressed={tab==='analysis'} onClick={()=>setTab('analysis')}>{ui('分析记录','Analysis history')}</button>
+      <button type="button" className={'wb-seg'+(benchActive?' active':'')} aria-pressed={benchActive}
+        onClick={()=>{
+          const target=hasWholeSystem?'chain':'project';
+          if(tab!==target)setTab(target);
+          else if(workbenchMenu.current)workbenchMenu.current.open=false;
+        }}>{ui('光学实验台','Optical bench')}</button>
+      <button type="button" className={'wb-seg'+(tab==='analysis'?' active':'')} aria-pressed={tab==='analysis'} onClick={()=>setTab('analysis')}>{ui('物理计算与记录','Calculations')}</button>
       <button type="button" className={'wb-seg'+(['result','evidence','tools'].includes(tab)?' active':'')} aria-pressed={['result','evidence','tools'].includes(tab)} onClick={()=>setTab('result')}>{ui('任务与证据','Tasks & evidence')}</button>
       <button type="button" className={'wb-seg wb-seg-agent'+(conversationOpen?' active':'')} aria-pressed={conversationOpen}
         title={liveAction || conversationLabel} onClick={()=>conversationOpen?closeComposer():openComposer()}>
@@ -1249,7 +1255,7 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
       </button>
       {state?.external_operations&&<ExternalActivity key={id} caseId={id} initial={state.external_operations}
         onActivity={setExternalFeed} onChange={externalChanged} onOpen={openExternal} dirty={dirty||positionPending||rawPending||systemView?.dirty}/>}
-      {hasWholeSystem&&<details className="wb-workbench-menu" ref={workbenchMenu}
+      <details className="wb-workbench-menu" ref={workbenchMenu}
         onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
         onKeyDown={event=>{
         if(event.key==='Escape'&&event.currentTarget.open){
@@ -1259,19 +1265,27 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
       }}>
         <summary className="wb-seg">{ui('更多','More')}</summary>
         <div className="wb-workbench-menu-panel">
-          <button type="button" onClick={openInputs}>{ui('手工计算','Manual calculation')}</button>
-          <button type="button" onClick={()=>setTab('evidence')}>{ui('证据与约束','Evidence and constraints')}</button>
+          {tab==='chain'
+            ? <button type="button" onClick={()=>setTab('project')}>{ui('切换单段光路编辑','Edit single optical section')}{modelView?.dirty?' · '+ui('有草稿','Draft'):''}</button>
+            : <button type="button" onClick={()=>setTab('chain')}>{ui('多级整机视图','Multi-stage system view')}</button>}
+          <button type="button" onClick={openInputs}>{ui('手工物理计算','Manual physics solver')}</button>
+          <button type="button" onClick={()=>setTab('evidence')}>{ui('证据与约束','Evidence & constraints')}</button>
           <button type="button" onClick={()=>setTab('tools')}>{ui('执行记录','Execution log')}</button>
-          <details className="wb-standalone-archive"><summary>{ui('单段光路与存档','Standalone layouts and archives')}{modelView?.dirty?' · '+ui('有草稿','Has draft'):''}</summary>
-            <div className="wb-model-choices"><button type="button" onClick={()=>setTab('project')}>{ui('当前单段光路','Current standalone layout')} · {tidyNumbers(canvasLabel)}</button>
-              {canvasLinks(otherModels)}</div>
-          </details>
+          {otherModels.length>0&&<details className="wb-standalone-archive"><summary>{ui('光路存档版本','Saved layouts')} ({otherModels.length})</summary>
+            <div className="wb-model-choices">{canvasLinks(otherModels)}</div>
+          </details>}
         </div>
-      </details>}
+      </details>
     </nav>;
   return <AgentFeed key={id} task={latest} stream={activity} external={externalFeed} label={liveAction}>
   <div className={'wb-workspace'+(docked?' wb-canvas-conversation':'')+(tab==='chain'?' wb-system-workspace':'')+(!docked&&conversationOpen?' wb-chain-conversation':'')}>
     {navSlot ? createPortal(primaryNav,navSlot) : primaryNav}
+    {externalToast&&<div className="wb-external-toast" role="status">
+      <i className="wb-live-dot" aria-hidden="true"/>
+      <span>{ui('外部 MCP 已更新光学实验台','External MCP updated the optical bench')}{externalToast.number?` (#${externalToast.number})`:''}</span>
+      {externalToast.target&&externalToast.number&&<button type="button" onClick={()=>openExternal(externalToast.target,externalToast.number)}>{ui('立即查看','View now')}</button>}
+      <button type="button" className="wb-toast-close" aria-label={ui('关闭提示','Dismiss')} onClick={()=>setExternalToast(null)}>×</button>
+    </div>}
     {tab===null&&<p className="wb-stage field-note" role="status">{ui('正在读取工程画布…','Loading project canvas…')}</p>}
     <div className="wb-stage" ref={setBenchHost} tabIndex={-1} hidden={!showBench} />
     {(chainVisited||useSystemCanvas)&&<div className="wb-chain-stage" id="current-system-canvas" ref={chainHost} tabIndex={-1} hidden={tab!=='chain'}><SystemChainWorkbench key={id} caseId={id} draftScope={caseData.draft_scope}
@@ -1344,7 +1358,6 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
           <details className="wb-goal"><summary>{ui('本轮目标','Run goal')}</summary><p>{current.goal}</p></details>
           {handoff && systemReceipt ? <details className="wb-goal"><summary>{ui('完整回执原文','Complete original receipt')}</summary><AgentText>{result.summary}</AgentText></details>
             : <AgentText>{result.summary}</AgentText>}
-          <DesignHistory calls={tools} caseId={id} afterUpdate={current?.latest_steering_step} onRecord={value=>{setEvidenceTarget(value);setTab('tools');}}/>
           <EngineeringParameters calls={tools} onRecord={value=>{setEvidenceTarget(value);setTab('tools');}}/>
           {bullets(result.findings, 'wb-findings')}
           {handoff && <>{!systemReceipt && <h3>{ui('系统整理的任务交接','System task handoff')}</h3>}<TaskHandoff handoff={handoff}
@@ -1370,20 +1383,11 @@ export default function ExperimentWorkbench({ caseData, caseFiles = [], fileList
         </>}
         </div>
       </>}
-      <details className="wb-advanced" open={archiveRevision != null || undefined} onToggle={event => { if (event.currentTarget === event.target) setAdvancedOpen(event.currentTarget.open); }}>
-        <summary>{ui('高级工具与历史记录','Advanced tools and history')}</summary>
-        {advancedOpen && <>
-          <details className="wb-capabilities" onToggle={e=>{if(e.target===e.currentTarget)setDirectoryOpen(e.currentTarget.open);}}>
-            <summary>可调用工具与计算范围</summary>{directoryOpen && <CapabilityBrowser caseId={id}/>}
-          </details>
-          <details open={archiveRevision != null || undefined} onToggle={event => {
-            if (event.target === event.currentTarget && event.currentTarget.open) setVisitedDesign(true);
-          }}><summary>历史专用设计</summary>
-            <p className="field-note">保留当时的元件、尺寸和假设。打开某份记录可继续试算或建立独立工程。</p>
-            {(visitedDesign || archiveRevision != null) && <DesignWorkspace key={`${archiveRevision}-${archiveRow}-${archiveTarget}`} caseData={caseData} savedOnly onAsk={seed}
-              openingRevision={archiveRevision} openingRow={archiveRow} openingTarget={archiveTarget} />}
-          </details>
-        </>}
+      <details className="wb-advanced" onToggle={event => { if (event.currentTarget === event.target) setAdvancedOpen(event.currentTarget.open); }}>
+        <summary>{ui('高级工具与能力目录','Advanced tools and capability catalog')}</summary>
+        {advancedOpen && <details className="wb-capabilities" onToggle={e=>{if(e.target===e.currentTarget)setDirectoryOpen(e.currentTarget.open);}}>
+          <summary>{ui('可调用工具与计算范围','Available tools and physics scope')}</summary>{directoryOpen && <CapabilityBrowser caseId={id}/>}
+        </details>}
       </details>
     </div>
   </div></AgentFeed>;

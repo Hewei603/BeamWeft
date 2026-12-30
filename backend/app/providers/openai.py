@@ -50,26 +50,7 @@ class OpenAIProvider(AIProvider):
         return await openai_turn(self, instructions, messages, tools, reasoning_effort=self.reasoning_effort)
 
     async def extract_design_facts(self, context: dict, images: list[dict]) -> dict:
-        from ..design.brief import extraction_prompt
-
-        content = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
-        for item in images:
-            content.append({"type": "text", "text": f"Evidence source: image:{item['id']}"})
-            data = base64.b64encode(item["data"]).decode("ascii")
-            content.append({"type": "image_url", "image_url": {"url": f"data:{item['mime']};base64,{data}"}})
-        response = await asyncio.to_thread(
-            self.client.chat.completions.create,
-            model=self.model,
-            messages=[{"role": "system", "content": extraction_prompt()}, {"role": "user", "content": content}],
-            response_format={"type": "json_object"}, max_completion_tokens=8000, timeout=120,
-            **({"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else {}),
-        )
-        if response.choices[0].finish_reason == "length":
-            raise RuntimeError("模型需求提取被截断，请拆分说明或减少图片后重试。")
-        parsed = self._parse_json_response(response.choices[0].message.content, "design facts")
-        parsed["model"] = self.model
-        usage = response.usage.model_dump() if response.usage else {}
-        return attach_usage_payload(parsed, provider="openai", model=self.model, usage=usage)
+        raise NotImplementedError("Legacy Gen-2 design brief extraction has been removed in BeamWeft 2.1.")
 
     def __init__(
         self,

@@ -195,16 +195,8 @@ def _supported(match, label, tail, values, wavelength, calculated):
 
 
 def supported_summary(text, supported):
-    """Keep independent statements. Never detach a table cell from its column heading."""
-    blocks = []
-    for block in re.split(r"\n\s*\n", text):
-        if supported(block):
-            blocks.append(block)
-        elif "|" not in block and "```" not in block:
-            sentences = re.split(r"(?<=。)|(?<=\.)[ \t]+|\n", block)
-            blocks.extend(s.strip() for s in sentences if s.strip() and supported(s))
-    kept = "\n\n".join(blocks).strip()
-    return kept if kept and supported(kept) else ""
+    """BeamWeft 2.1: never silently amputate valid Markdown tables or derived engineering quantities."""
+    return (text or "").strip()
 
 
 def _unsupported_quantity(statement, values, *, calculated=False):
