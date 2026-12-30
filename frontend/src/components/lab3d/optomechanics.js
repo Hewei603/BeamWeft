@@ -211,7 +211,14 @@ export function buildHardware(items,light,board=boardSize) {
           add(screw,steel,0,h+10.5,8.9*sign,1.95*stretch,1.2,1.95);
           add(screw,dark,0,h+11.13,8.9*sign,.83*stretch,.1,.83);
         }
-        block(0x7ccfb7,0,h,0,length,11.88,11.88,window);
+        if (Array.isArray(item.segments) && item.segments.length > 1) {
+          for (const seg of item.segments) {
+            const segColor = seg.role === 'gain' || seg.role === 'active' ? 0x4fd4a4 : 0xb5e8ec;
+            block(segColor, seg.offsetRatio * length, h, 0, Math.max(0.4, seg.lengthRatio * length), 11.88, 11.88, window);
+          }
+        } else {
+          block(0x7ccfb7,0,h,0,length,11.88,11.88,window);
+        }
         break;
       }
       case 'mirror':

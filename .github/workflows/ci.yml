@@ -67,8 +67,8 @@ jobs:
       - name: Lint backend
         run: cd .. && python -m ruff check backend
 
-      - name: Exercise the file-only CLI and stdio interface
-        run: python -m pytest batch -q
+      - name: Exercise the unified headless CLI and 15-tool MCP interface
+        run: python -m pytest tests/test_v21_core_and_chain_fixes.py tests/test_v21_headless_and_mcp.py -q
 
       - name: Run backend tests
         env:

@@ -105,15 +105,64 @@ export function benchScene(project, analysis, {pathUid, allPaths=false, addition
   const max=positions.at(-1)?.end ?? 0;
   const min=Math.min(0,...active.map(r=>r.sourceZ??0));
   const cavity=system.mode!=='single_pass';
+  function isCompositeSegment(element, medium) {
+    if (element.kind !== 'space') return false;
+    const role = (element.medium_role || '').toLowerCase();
+    return role === 'gain' || role === 'undoped_endcap' || role === 'endcap' || role === 'bonded_endcap' ||
+      ['active', 'cap'].includes(medium?.region);
+  }
   function addTrain(rows,owner,offset,prefix,path) {
     const media=opticalMedia(owner.system.elements,owner.component_context,owner.parts);
-    for (const {element,index,start,end} of rows) {
+    const assembliesByUid=new Map();
+    for (const asm of owner.assemblies || []) {
+      if ((asm.path_uid || 'primary') !== path) continue;
+      for (const uid of asm.element_uids || []) assembliesByUid.set(uid, asm);
+    }
+    for (let ri = 0; ri < rows.length; ri++) {
+      const {element,index,start,end} = rows[ri];
       const kind=opticKind(element,media[index]);
       if(!kind){
         gaps.push({key:prefix+(element.uid??index),kind:'gap',label:element.name||ui('空气段','Air gap'),
           z:start+offset,end:end+offset,index,pathUid:path,
           terminalKey:path==='primary'&&system.mode==='single_pass'&&index===rows.length-1&&element.uid&&adjustableGap(project,index)?'tail:'+element.uid:null});
         continue;
+      }
+      // Merge contiguous diffusion-bonded composite crystal segments (e.g. 5YAG + 10Nd:YAG + 5YAG)
+      // into ONE single rod + ONE copper heatsink pedestal instead of 3 colliding mounts.
+      if (kind === 'crystal' && isCompositeSegment(element, media[index])) {
+        const group = [{element, index, start, end, medium: media[index]}];
+        const asm0 = element.uid ? assembliesByUid.get(element.uid) : null;
+        while (ri + 1 < rows.length) {
+          const next = rows[ri + 1];
+          const nextKind = opticKind(next.element, media[next.index]);
+          const sameAsm = asm0 && next.element.uid && assembliesByUid.get(next.element.uid) === asm0;
+          const touching = Math.abs(next.start - group.at(-1).end) <= 1e-6;
+          if (nextKind === 'crystal' && touching && (sameAsm || isCompositeSegment(next.element, media[next.index]))) {
+            group.push({...next, medium: media[next.index]});
+            ri++;
+          } else {
+            break;
+          }
+        }
+        if (group.length > 1) {
+          const first = group[0], last = group.at(-1);
+          const totalLen = Math.max(last.end - first.start, 1e-6);
+          const gainEntry = group.find(g => (g.element.medium_role || '').toLowerCase() === 'gain') || first;
+          const key = prefix + (gainEntry.element.uid ?? gainEntry.index);
+          const label = asm0?.name || group.map(g => g.element.name || g.element.uid).join(' + ');
+          const segments = group.map(g => ({
+            offsetRatio: ((g.start + g.end) / 2 - (first.start + last.end) / 2) / totalLen,
+            lengthRatio: (g.end - g.start) / totalLen,
+            role: (g.element.medium_role || g.medium?.region || 'cap').toLowerCase(),
+          }));
+          items.push({
+            key, kind: 'crystal', label, z: first.start + offset, end: last.end + offset,
+            readout: `${Number(totalLen.toPrecision(4))} mm · ${group.length} ${ui('段键合复合晶体', 'bonded segments')}`,
+            normalAngle: pathGeometry.normals.get(key), locked: locks.has(key), lockReason: locks.get(key),
+            index: gainEntry.index, pathUid: path, segments,
+          });
+          continue;
+        }
       }
       const key=prefix+(element.uid??index);
       items.push({key,kind,label:element.name || element.uid || kind,z:start+offset,

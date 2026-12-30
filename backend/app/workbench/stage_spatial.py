@@ -164,12 +164,15 @@ def _conversion(state,section,node,fields,time):
         solution = propagate_field(model,arrays,state.spacing,refractive_indices=indices,
                                    walkoff_xy_mrad=walk or model.get("walkoff_xy_mrad"),profile_samples=9)
         # Independent, unused polarizations diffract through the same physical slab.
-        for name in fields.keys() - set(names):
+        for name in list(fields.keys() - set(names)):
             light = fields[name]
             spectator = binding.spectator_index_model if binding else None
             if not spectator and element.index_reference:
                 spectator = element.index_reference.model
             if not spectator:
+                # Without a declared birefringent axis dispersion model for this unused
+                # spectator wave, drop it rather than leaving it stranded at crystal entrance.
+                del fields[name]
                 continue
             n = n_real(spectator,light.wavelength_nm,model["temperature_c"])
             freq = np.fft.fftfreq(state.cells,state.spacing)

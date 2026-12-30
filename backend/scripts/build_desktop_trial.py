@@ -41,8 +41,9 @@ def build_interface(stage, dist):
     (stage / "public").mkdir()
     for name in PUBLIC_ART:
         shutil.copyfile(frontend / "public" / name, stage / "public" / name)
-    for name in ("index.html", "package.json", "vite.config.js"):
-        shutil.copyfile(frontend / name, stage / name)
+    for name in ("index.html", "viewer.html", "package.json", "vite.config.js"):
+        if (frontend / name).is_file():
+            shutil.copyfile(frontend / name, stage / name)
     # Vite reads the current directory's .env files and the process's VITE_* variables.
     # Building in a clean root keeps the developer's endpoint and local config out of the ZIP.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("VITE_")}
@@ -61,7 +62,7 @@ def runtime_sources():
                  "docs/WORKBENCH.md", "docs/AGENT_FAILURES.md", "docs/WINDOWS_TRIAL.md", "docs/MCP.md"):
         yield REPO / name
     yield from source_files(REPO / "backend/app", {".py"})
-    yield from (p for p in source_files(REPO / "backend/batch", {".py"}) if not p.name.startswith("test_"))
+    yield from source_files(REPO / "backend/beamweft", {".py"})
     yield from source_files(REPO / "skills/beamweft", {".md"})
     yield from source_files(REPO / "examples/v2", {".beamweft"})
     yield from (REPO / "backend/app" / name for name in RUNTIME_DATA)

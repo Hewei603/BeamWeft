@@ -193,7 +193,7 @@ def test_headless_single_owner_declines_browser_and_hands_over(isolated):
 def test_packaging_includes_stdio_and_headless_runtime():
     sources = {p.name: p for p in runtime_sources()}
     for name in ("beamweft_mcp.py", "connect_mcp.py", "native_library.py", "local.py", "mcp_workbench.py",
-                 "MCP.md", "beamweft.py", "batch_tools.py", "visualizer.py", "schema_helpers.py", "profile_plot.py",
+                 "MCP.md", "core.py", "bench.py", "mcp_server.py", "mcp_install.py", "viewer.py", "cli.py",
                  "Yb-YAG-1030.beamweft", "Ti-Sapphire-800.beamweft"):
         assert sources[name].is_file()
     assert "mcp>=" in sources["requirements-desktop.txt"].read_text(encoding="utf8")

@@ -16,9 +16,11 @@ TRIAL_GUIDE = ("Use beamweft_try for read, compute, save_optical_variant and beg
 
 
 def offline(arguments):
-    """Keep file-only batch jobs isolated from the shared library and provider settings."""
-    return subprocess.call([sys.executable, "-I", "-X", "utf8", "-u",
-                            str(BACKEND / "batch" / "beamweft.py"), *(arguments or ["mcp"])])
+    """Run the unified BeamWeft 2.1 Headless CLI / 15-tool MCP server directly without a database."""
+    cmd = arguments or ["mcp", "serve"]
+    if cmd == ["mcp"]:
+        cmd = ["mcp", "serve"]
+    return subprocess.call([sys.executable, "-X", "utf8", "-u", "-m", "beamweft", *cmd])
 
 
 class Pages:

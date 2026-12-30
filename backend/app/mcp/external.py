@@ -31,7 +31,7 @@ read_attachment inspect_measurement_table list_inventory read_inventory_item
 read_component_library find_replacement_candidates match_components
 compare_project_inputs inspect_native_grid find_study_usage inspect_study_tolerance
 inspect_adjustment_policy read_beam_studies read_beam_readings read_power_measurements
-inspect_tool
+inspect_tool read_workspace
 """.split())
 COMPUTE = frozenset("""
 scan_optical_system scan_optical_system_2d run_system_chain run_connected_study
@@ -42,7 +42,7 @@ check_prediction_reading analyze_path_power preview_component_replacement
 """.split()) | tools.STUDIES.keys()
 WRITE = frozenset("""
 save_optical_project save_optical_variant save_system_chain update_system_chain_layout
-begin_optical_study save_adjustment_evaluation write_workspace read_workspace
+begin_optical_study save_adjustment_evaluation write_workspace
 """.split())
 ACCESS = {name: access for access, names in (("read", READ), ("compute", COMPUTE), ("write", WRITE))
           for name in names}
@@ -80,12 +80,17 @@ def _title(name):
 
 
 def catalogue(name="", query=""):
-    entries = []
+    from beamweft.compact import score_search_match
+
+    scored = []
     for key in [name] if name else sorted(ACCESS):
         model, text = _definition(key)
         title = _title(key)
-        if not name and not all(word in f"{key} {title} {text}".casefold() for word in query.casefold().split()):
-            continue
+        score = 100.0
+        if not name and query.strip():
+            score = score_search_match(query, f"{key} {title} {text}", exact_name=key)
+            if score <= 0.0:
+                continue
         entry = {"name": key, "access": ACCESS[key], "title": title, "description": text if name else text[:160]}
         entry["preferred_tool"] = "beamweft_try" if key in TRIAL else "beamweft_call"
         if name:
@@ -97,8 +102,10 @@ def catalogue(name="", query=""):
                 schema["properties"]["content"] = {"type": "string", "minLength": 1, "maxLength": 48000}
                 schema["required"] = ["path", "content"]
             entry["schema"] = schema
-        entries.append(entry)
-    return {"tools": entries}
+        scored.append((score, key, entry))
+    if not name and query.strip():
+        scored.sort(key=lambda item: (-item[0], item[1]))
+    return {"tools": [entry for _, _, entry in scored]}
 
 
 def heads(db, case_id):

@@ -69,13 +69,13 @@ function registerRoutes(section,scene,offset,lanes,routes) {
   const origin=connected?station(last,last.end):{x:offset,y:0};
   const heading=connected?last.angle:0,cos=Math.cos(heading),sin=Math.sin(heading);
   for(const [uid,legs] of Object.entries(scene.routes3d)) {
-    const route=section.routes.find(entry=>entry.path.uid===uid);
-    const branch=route?.display_lane_hint==='branch'&&!route.broken&&!scene.folded&&route.entrance.start>route.sourceZ;
     const key=scopedKey(section.uid,uid);
+    // 3D coordinates are strictly faithful to physical optical axes and fold angles:
+    // NEVER apply 2D display_lane_hint row separation to 3D world coordinates.
     routes[key]=legs.map(leg=>{
       const placed={start:leg.start+offset,end:leg.end+offset,angle:leg.angle+heading,
         x:origin.x+cos*leg.x-sin*leg.y,y:origin.y+sin*leg.x+cos*leg.y};
-      (branch&&leg.end+section.offset_mm<=route.entrance.start?lane(key):main).legs.push(placed);
+      main.legs.push(placed);
       return placed;
     });
   }

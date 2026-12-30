@@ -50,7 +50,6 @@ def check(args, scratch: Path) -> None:
 
     if not args.skip_tests:
         run([sys.executable, "-m", "pytest", "tests", "-q"], cwd=BACKEND)
-        run([sys.executable, "-m", "pytest", "batch", "-q"], cwd=BACKEND)
 
     run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
