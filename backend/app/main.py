@@ -9,15 +9,15 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import admin, agent, attachments, case_modules, cases, collaboration, design, evals, generation, inventory, knowledge, literature, settings as settings_api, versioning
+from .api import admin, attachments, case_modules, cases, collaboration, design, evals, generation, inventory, knowledge, literature, settings as settings_api, versioning
 from .config import get_settings
 from .database import Base, engine, sync_additive_schema
 from .version import APP_NAME, APP_VERSION
-from .api import research_workspace, workbench
+from .api import research_workspace, workbench, workbench_runs
 from .api import inventory_label
 from . import license_api
 from .api import desktop_documents, mcp_workbench
-from . import mcp_local
+from .mcp import local as mcp_local
 from . import models  # noqa: F401 - register SQLAlchemy models
 from .attachment_evidence import OriginalRemoved
 
@@ -93,7 +93,6 @@ app.include_router(case_modules.router, prefix="/api/cases", tags=["case-modules
 app.include_router(attachments.router, prefix="/api", tags=["attachments"])
 app.include_router(generation.router, prefix="/api/cases", tags=["generation"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["knowledge"])
-app.include_router(agent.router, prefix="/api/agent", tags=["agent"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(collaboration.router, prefix="/api/collaboration", tags=["collaboration"])
 app.include_router(versioning.router, prefix="/api/versioning", tags=["versioning"])
@@ -104,6 +103,7 @@ app.include_router(literature.router, prefix="/api/literature", tags=["literatur
 app.include_router(settings_api.router, prefix="/api/settings", tags=["settings"])
 app.include_router(design.router, prefix="/api/cases", tags=["design"])
 app.include_router(workbench.router, prefix="/api/cases", tags=["workbench"])
+app.include_router(workbench_runs.router, prefix="/api/cases", tags=["workbench"])
 app.include_router(research_workspace.router, prefix="/api/cases", tags=["workspace"])
 
 

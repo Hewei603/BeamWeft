@@ -7,6 +7,9 @@ These cover the two classes of holes fixed together:
     caller's accessible cases, so it cannot be used as a content oracle.
 """
 
+from tests.support.harness import use_script
+
+
 # Bootstrap identities: high ids that no test provisions, so they stay on the
 # "unknown user -> header role" bootstrap path (demo mode, REQUIRE_AUTH off).
 ADMIN_HEADERS = {"x-user-role": "admin", "x-user-id": "99", "x-user-email": "admin@example.com"}
@@ -137,34 +140,23 @@ def test_rag_eval_does_not_leak_inaccessible_case_content(client):
     assert grant.json()["hit_rate"] == 1.0
 
 
-def test_failed_agent_task_rolls_back_partial_writes(client, monkeypatch):
-    """A provider failure must not commit half-built artifacts; the task is
-    recorded as 'failed' and no generated content is persisted."""
-    case = client.post(
-        "/api/cases",
-        json={"title": "Rollback case", "cavity_type": "linear", "goal": "no output"},
-    )
-    assert case.status_code == 201, case.text
-    case_id = case.json()["id"]
+def test_failed_workbench_run_preserves_only_a_system_receipt(workbench, monkeypatch):
+    case, client = workbench
+    secret = "private-provider-failure-7c14"
+    use_script(monkeypatch, [RuntimeError(secret)])
+    root = f"/api/cases/{case.id}"
+    response = client.post(root + "/workbench/runs", json={"message": "Diagnose no output."})
+    assert response.status_code == 202, response.text
+    detail = client.get(f"{root}/workbench/runs/{response.json()['task_id']}")
+    assert detail.status_code == 200, detail.text
+    run = detail.json()
+    assert run["status"] == run["result"]["status"] == "failed"
+    assert run["result_origin"] == "system_receipt"
+    assert not run["result"]["evidence_tool_call_ids"]
+    assert secret not in detail.text
 
-    class FailingProvider:
-        async def generate_troubleshooting(self, symptoms, case_data):
-            raise RuntimeError("provider request was blocked")
-
-    monkeypatch.setattr("app.agent.orchestrator.get_ai_provider", lambda: FailingProvider())
-
-    response = client.post(
-        "/api/agent/tasks",
-        json={"case_id": case_id, "goal": "diagnose no output", "mode": "troubleshooting"},
-    )
-    assert response.status_code == 502
-
-    tasks = client.get(f"/api/agent/tasks?case_id={case_id}")
-    assert tasks.status_code == 200
-    statuses = [t["status"] for t in tasks.json()]
-    assert statuses == ["failed"]
-
-    # No partially generated artifact leaked from the failed run.
-    contents = client.get(f"/api/cases/{case_id}/generated-contents")
-    assert contents.status_code == 200
-    assert contents.json() == []
+    contents = client.get(root + "/generated-contents")
+    assert contents.status_code == 200, contents.text
+    assert [item["id"] for item in contents.json()] == [run["final_content_id"]]
+    assert contents.json()[0]["content"]["result_origin"] == "system_receipt"
+    assert secret not in contents.text

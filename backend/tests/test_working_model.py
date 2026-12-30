@@ -6,10 +6,10 @@ from copy import deepcopy
 import pytest
 
 from app.models import AgentTask, AgentToolCall, ExperimentCase, GeneratedContent
-from app.workbench import service
+from app.agent import service
 from app.workbench.projects import SaveProject, read_project, save_project
 from app.workbench.study_inputs import WorkingDraft, basis, capture_snapshot
-from app.workbench.tools import REGISTRY, execute
+from app.agent.tools import REGISTRY, execute
 
 
 def new_case(db):

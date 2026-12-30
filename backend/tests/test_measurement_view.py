@@ -28,7 +28,7 @@ def upload(client, root, name, data):
     ({"first_row":100}, (0,0,0,0), ["第 100 行", "没有读到记录", "数据首行"], ["窗口","数值格式"]),
 ])
 def test_empty_read_uses_actual_window_and_row_diagnostics(client, selection, counts, expected, irrelevant):
-    from app.workbench.handoff import LIMIT, build_handoff
+    from app.agent.handoff import LIMIT, build_handoff
 
     root = case(client)
     fid = upload(client, root, "signal.csv", b"x,y\n1,2\n2,4\n3,ERR\nERR,3\nERR,ERR\n6,5\n")

@@ -262,7 +262,7 @@ def capabilities(include_schema=False):
         "usage": "Use beamweft_catalog to list all registered studies and beamweft_schema(target) to inspect exact input contracts on demand.",
         "scope": "Deterministic physics solvers with explicit convergence, conservation and validity receipts. "
                  "Cold-cavity stability alone never establishes lasing, output power or M².",
-        "registered_device_runtime": find_spec("app.workbench.tools") is not None,
+        "registered_device_runtime": find_spec("app.agent.tools") is not None,
     }
     if include_schema:
         info["model_schema"] = OpticalProject.model_json_schema()
@@ -609,7 +609,7 @@ def calculate(model, output=None, *, _context=None):
         raise format_validation_error(exc, OpticalProject, "optical_project", minimal_example_for("optical_project")) from None
     unit_warnings = check_unit_warnings(model)
     project = request.project
-    if find_spec("app.workbench.tools") is None:
+    if find_spec("app.agent.tools") is None:
         elements = [element for path in (project.system, *project.incident_paths) for element in path.elements]
         devices = [component.model for component in project.network.components] if project.network else []
         if any(item.kind == "registered" for item in [*elements, *devices]):

@@ -10,7 +10,7 @@ from app.workbench.mode_overlap import ModeOverlap, evaluate_overlap
 from app.workbench.observation import OpticalLayout, PowerAnalysis, analyze_sections, power_for_layout
 from app.workbench.optics import analyze_system
 from app.workbench.power_measurements import meter_targets
-from app.workbench.tools import execute
+from app.agent.tools import execute
 
 
 def station(uid, z, side=None):

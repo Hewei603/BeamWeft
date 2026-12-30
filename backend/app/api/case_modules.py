@@ -254,14 +254,6 @@ def _load_curve_csv(filepath: str, unit: str = "fraction") -> dict[str, Any] | N
         raise ValueError("无法读取镀膜 CSV，请检查文件并重新上传。") from exc
 
 
-def _split_data_line(line: str) -> list[str]:
-    """Split one data line on comma, tab, semicolon, or whitespace."""
-    for sep in (",", "\t", ";"):
-        if sep in line:
-            return [part.strip() for part in line.split(sep)]
-    return line.split()
-
-
 def _load_xy_csv(filepath: str, *, pump_unit=None, output_unit=None, ingestion=None) -> tuple[list[float], list[float]] | None:
     """Load powers in watts, preserving the legacy headerless pump/output pair format."""
     try:

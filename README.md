@@ -82,6 +82,8 @@ The engine provides 65 registered studies alongside the optical bench. The [solv
 
 ## Run from source
 
+[Source map and execution flow](docs/ARCHITECTURE.md) · [Test guide](backend/tests/README.md)
+
 On Windows, install Python 3.11+ and Node.js 22.12+ and run the launcher from a writable checkout. The first start needs a network connection for dependencies.
 
 ```powershell

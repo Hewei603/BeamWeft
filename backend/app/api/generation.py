@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..auth.acl import assert_case_edit, assert_case_view
 from ..auth.security import Principal, get_current_principal
-from ..agent.tools import get_case_payload, saved_project_physics
+from ..workbench.report_context import get_case_payload, saved_project_physics
 from ..database import get_db
 from ..knowledge.ingestion import create_generated_content_source
 from ..knowledge.retrieval import results_to_citations, search_case_and_global_knowledge

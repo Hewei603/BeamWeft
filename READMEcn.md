@@ -82,6 +82,8 @@ Windows 安装包已包含本机 MCP 入口。外部助手使用宿主自己的�
 
 ## 从源码运行
 
+[源码地图与执行流程](docs/ARCHITECTURE.md) · [测试入口](backend/tests/README.md)
+
 Windows 下安装 Python 3.11+ 与 Node.js 22.12+，在有写入权限的目录中运行启动器。首次启动需要联网安装依赖。
 
 ```powershell

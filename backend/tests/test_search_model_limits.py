@@ -7,7 +7,7 @@ from app.models import ExperimentCase, GeneratedContent
 from app.workbench.studies import run_study
 from app.workbench.study_search import StudyReassessment, StudySearch, reassess_search, run_search
 from app.workbench.study_tolerance import StudyTolerance, inspect_tolerance
-from app.workbench.tools import STUDIES
+from app.agent.tools import STUDIES
 
 
 @pytest.fixture

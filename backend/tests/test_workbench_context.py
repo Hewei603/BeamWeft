@@ -5,9 +5,9 @@ import pytest
 from pydantic import ValidationError
 
 from app.models import AgentTask, AgentToolCall, Attachment, ExperimentCase, GeneratedContent
-from app.workbench import service
+from app.agent import service
 from app.workbench.chain_graph import ChainSubmission, save_chain
-from app.workbench.context import ContextRefs, attachment_page, selected_context, validate_context_refs, workspace_view
+from app.agent.context import ContextRefs, attachment_page, selected_context, validate_context_refs, workspace_view
 from app.workbench.projects import SaveProject, read_project, save_project
 
 

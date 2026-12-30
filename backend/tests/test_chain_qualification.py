@@ -5,7 +5,7 @@ import pytest
 
 from app.models import GeneratedContent
 from app.study_api import Port, StrictInput, Study
-from app.workbench import tools
+from app.agent import tools
 from app.workbench.nonlinear_power import WAVEFORM_PORT
 from app.workbench.studies import preview_connected_study
 

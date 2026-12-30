@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings
 from pathlib import Path
 
 from pydantic import ConfigDict, Field, field_validator
-from .agent_settings import RETIRED_PROVIDER, OpenAIReasoningEffort
+from .agent.settings import RETIRED_PROVIDER, OpenAIReasoningEffort
 from .storage_paths import database_path
 
 # Look for .env next to the repo root as well as the current working directory,
@@ -176,7 +176,7 @@ class Settings(BaseSettings):
 @lru_cache()
 def get_settings() -> Settings:
     """Return cached application settings."""
-    from .agent_settings import read_overrides
+    from .agent.settings import read_overrides
 
     settings = Settings()
     settings = settings.model_copy(update=read_overrides(settings))

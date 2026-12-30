@@ -14,7 +14,7 @@ from app.physics.caustic import fit_caustic
 from app.physics.materials import n_real
 from app.workbench.beam_comparisons import CompareBeam, compare_reading
 from app.workbench.beam_studies import _compare_to_project
-from app.workbench.service import validate_finish
+from app.agent.service import validate_finish
 
 
 WAVELENGTH = 808

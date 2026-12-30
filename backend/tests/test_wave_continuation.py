@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.models import GeneratedContent
 from app.open_case import open_package
 from app.study_api import ElementLaw, MissingStudyInput, StrictInput, Study
-from app.workbench import tools
+from app.agent import tools
 from app.workbench.studies import run_study
 from app.workbench.wave_study import WavePropagation, propagate_field
 

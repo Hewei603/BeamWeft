@@ -4,7 +4,7 @@ import pytest
 
 from app.models import GeneratedContent
 from app.workbench.chain_builder import chain_examples
-from app.workbench.design_proofs import design_proofs
+from app.agent.design_proofs import design_proofs
 
 
 def test_frozen_cw_thermal_and_receiver_proofs(db, client):

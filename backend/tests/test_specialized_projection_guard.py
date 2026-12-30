@@ -8,9 +8,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app.design import service
 from app.models import AgentTask, ExperimentCase
-from app.workbench.contracts import LinearDesign
+from app.agent.contracts import LinearDesign
 from app.workbench.projects import SaveProject, read_project, save_project
-from app.workbench.tools import execute
+from app.agent.tools import execute
 
 
 def current_project(db, kind):

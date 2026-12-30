@@ -76,7 +76,7 @@ class Pages:
 
 
 def workspaces(open_library):
-    from app.mcp_local import discover, ensure
+    from app.mcp.local import discover, ensure
 
     try:
         active = discover()
@@ -137,7 +137,7 @@ def describe(data, name, query, definition, full):
 
 def request(workspace_id, path, *, params=None, body=None):
     import httpx
-    from app.mcp_local import HEADER, PREFIX, ensure
+    from app.mcp.local import HEADER, PREFIX, ensure
 
     if not workspace_id.strip():
         raise ValueError("Select an explicit workspace_id from beamweft_workspaces.")

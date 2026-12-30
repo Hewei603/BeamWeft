@@ -3,11 +3,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from starlette.middleware.base import BaseHTTPMiddleware
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +20,6 @@ DEFAULT_OUTPUT = ROOT / "docs" / "benchmarks" / "latest_endpoint_acl_audit.json"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-AUTH_DEPENDENCIES = {"get_current_principal", "dependency"}
 PUBLIC_ENDPOINTS = {
     ("GET", "/"),
     ("GET", "/health"),
@@ -27,28 +29,46 @@ PUBLIC_ENDPOINTS = {
 }
 
 
-def dependency_names(route: APIRoute) -> set[str]:
-    names: set[str] = set()
-
-    def visit(dependant: Any) -> None:
-        call = getattr(dependant, "call", None)
-        if call is not None:
-            names.add(getattr(call, "__name__", repr(call)))
-        for child in getattr(dependant, "dependencies", []) or []:
-            visit(child)
-
-    visit(route.dependant)
-    return names
+def dependency_calls(dependant: Any) -> Iterator[Any]:
+    """Walk nested Depends declarations, excluding the endpoint itself."""
+    for child in dependant.dependencies:
+        if child.call is not None:
+            yield child.call
+        yield from dependency_calls(child)
 
 
-def route_record(route: APIRoute) -> dict[str, Any]:
+def route_record(route: APIRoute, *, app: FastAPI | None = None) -> dict[str, Any]:
+    from app.api import mcp_workbench
+    from app.auth.security import get_current_principal
+    from app.mcp import local
+
     methods = sorted(method for method in route.methods if method not in {"HEAD", "OPTIONS"})
-    deps = sorted(dependency_names(route))
-    requires_principal = "get_current_principal" in deps
+    calls = tuple(dependency_calls(route.dependant))
+    deps = sorted({getattr(call, "__name__", type(call).__name__) for call in calls})
+    requires_principal = any(call is get_current_principal for call in calls)
     public_methods = [method for method in methods if (method, route.path) in PUBLIC_ENDPOINTS]
     should_be_protected = route.path.startswith("/api/")
+    protection = None
     finding = None
-    if should_be_protected and not requires_principal:
+    if local.is_mcp(route.path):
+        # The transport checks the local client and token. Workspace and case
+        # dependencies independently restrict which data that client can use.
+        owner = app if app is not None else route.dependency_overrides_provider
+        has_guard = any(
+            middleware.cls is BaseHTTPMiddleware and middleware.kwargs.get("dispatch") is local.guard
+            for middleware in getattr(owner, "user_middleware", ())
+        )
+        if not has_guard:
+            finding = "mcp_endpoint_without_transport_guard"
+        elif not any(call is mcp_workbench.workspace for call in calls):
+            finding = "mcp_endpoint_without_workspace_dependency"
+        elif "case_id" in route.param_convertors and not any(call is mcp_workbench.selected for call in calls):
+            finding = "mcp_case_endpoint_without_selected_dependency"
+        else:
+            protection = "mcp"
+    elif requires_principal:
+        protection = "principal"
+    elif should_be_protected:
         finding = "api_endpoint_without_principal_dependency"
     return {
         "path": route.path,
@@ -56,45 +76,50 @@ def route_record(route: APIRoute) -> dict[str, Any]:
         "name": route.name,
         "dependencies": deps,
         "requires_principal": requires_principal,
+        "protection": protection,
         "public_methods": public_methods,
         "should_be_protected": should_be_protected,
         "finding": finding,
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Audit FastAPI endpoints for v1.0 auth/ACL coverage.")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--fail-on-findings", action="store_true")
-    args = parser.parse_args()
-
-    from app.main import app
-
+def audit_routes(app: FastAPI) -> dict[str, Any]:
     records = [
-        route_record(route)
+        route_record(route, app=app)
         for route in app.routes
         if isinstance(route, APIRoute)
     ]
     findings = [record for record in records if record["finding"]]
-    protected = [record for record in records if record["requires_principal"]]
-    api_routes = [record for record in records if record["path"].startswith("/api/")]
-    report = {
+    api_routes = [record for record in records if record["should_be_protected"]]
+    return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "summary": {
             "total_routes": len(records),
             "api_routes": len(api_routes),
-            "protected_routes": len(protected),
+            "protected_routes": sum(r["protection"] is not None for r in api_routes),
+            "principal_routes": sum(r["protection"] == "principal" for r in api_routes),
+            "mcp_routes": sum(r["protection"] == "mcp" for r in api_routes),
             "findings": len(findings),
         },
         "findings": findings,
         "routes": records,
     }
 
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Audit FastAPI principal and local MCP authorization coverage.")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--fail-on-findings", action="store_true")
+    args = parser.parse_args()
+
+    from app.main import app
+
+    report = audit_routes(app)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report["summary"], ensure_ascii=False, indent=2))
     print(f"REPORT_PATH={args.output}")
-    if findings and args.fail_on_findings:
+    if report["findings"] and args.fail_on_findings:
         raise SystemExit(1)
 
 

@@ -1,11 +1,8 @@
 """Integration test for pgvector retrieval.
 
 Requires a live PostgreSQL + pgvector database.
-Run with:
-  $env:RUN_PGVECTOR_TESTS="1"
-  $env:DATABASE_URL="postgresql://laserclaw:laserclaw123@localhost:5432/laserclaw"
-  $env:RETRIEVAL_BACKEND="pgvector"
-  py -m pytest tests/integration -q
+Use a disposable test database after applying migrations. See tests/README.md.
+Set PGVECTOR_TEST_DATABASE_URL for this module or use the dedicated CI job.
 """
 import os
 import pytest

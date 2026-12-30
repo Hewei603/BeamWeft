@@ -104,7 +104,7 @@ def test_wavelength_channels_relaxation_and_ion_population_limits_are_not_silent
 
 
 def test_real_saved_q_switch_to_amplifier_to_crystal_chain(client):
-    from app.workbench import tools
+    from app.agent import tools
     case=client.post("/api/cases",json={"title":"Q oscillator to saturated amplifier to crystal"}).json()["id"]
     root=f"/api/cases/{case}/studies"
     def run(name,inputs,reference=None):

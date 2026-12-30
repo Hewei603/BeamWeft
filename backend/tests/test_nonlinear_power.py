@@ -234,7 +234,7 @@ def test_material_reference_preserves_missing_conditions_and_raman_regime():
 
 
 def test_cascade_uses_saved_upstream_state_without_retyping_waveform(client):
-    from app.workbench import tools
+    from app.agent import tools
     cid = client.post("/api/cases", json={"title":"Nonlinear waveform record connections"}).json()["id"]
     root = f"/api/cases/{cid}/studies"
     study, provider = tools.STUDIES["nonlinear_waveform_cascade"]
@@ -257,7 +257,7 @@ def test_cascade_uses_saved_upstream_state_without_retyping_waveform(client):
 
 
 def test_q_switch_record_connects_directly_to_crystal_cascade(client):
-    from app.workbench import tools
+    from app.agent import tools
     cid = client.post("/api/cases", json={"title":"Actual active-Q to nonlinear crystal"}).json()["id"]
     root = f"/api/cases/{cid}/studies"
     q, qp = tools.STUDIES["active_q_switch"]

@@ -6,7 +6,7 @@ import pytest
 from openpyxl import Workbook
 
 from app.workbench.power_measurements import MeasurePower
-from app.workbench.tools import compact
+from app.agent.tools import compact
 
 
 def test_large_meter_trace_keeps_late_global_extreme_in_agent_context():

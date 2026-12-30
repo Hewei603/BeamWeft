@@ -9,8 +9,8 @@ from pydantic import ValidationError
 from app.inventory.crystals import ManualItemCreate
 from app.models import AgentTask, ExperimentCase, InventoryItem
 from app.workbench.projects import OpticalProject, ReplaceComponentTool, SaveProject, read_project, save_project
-from app.workbench.service import context_for_case, session_for_case
-from app.workbench.tools import execute
+from app.agent.service import context_for_case, session_for_case
+from app.agent.tools import execute
 from app.physics.case_context import compute_case_physics
 from app.design.service import inventory_snapshot
 

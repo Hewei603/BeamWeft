@@ -8,7 +8,7 @@ import pytest
 from pydantic import Field
 
 from app.study_api import Condition, Port, RowOutputs, StrictInput, Study
-from app.workbench import tools
+from app.agent import tools
 
 
 def test_frozen_engineering_power_and_length_as_study_inputs(client, bench, monkeypatch):

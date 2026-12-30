@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationInfo, field_validator
 
-from ..agent_settings import (
+from ..agent.settings import (
     COMPATIBLE_PROVIDERS, MODEL_SUGGESTIONS, PROVIDERS, REASONING_EFFORTS, SETTINGS_LOCK,
     read_overrides, write_overrides,
 )
@@ -200,7 +200,7 @@ async def test_api_connection(payload: AgentSettingsUpdate, principal: Principal
     _check_access(principal)
     if payload.provider == "mock":
         raise HTTPException(422, "请选择 API 服务商再测试连接。")
-    from ..workbench.handoff import exception_cause
+    from ..agent.handoff import exception_cause
     try:
         provider = _probe_api_provider(payload)
         result = await provider.agent_turn("Connection test only. Call connection_ok with ok=true. Do not access files or perform work.",

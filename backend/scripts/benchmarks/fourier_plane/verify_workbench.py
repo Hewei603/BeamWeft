@@ -257,7 +257,7 @@ def main():
             from app.open_case import open_package
             from app.workbench.grid_export import InspectNativeGrid
             from app.workbench.studies import inspect_native_grid
-            from app.workbench.tools import STUDIES
+            from app.agent.tools import STUDIES
 
             folder, metadata = open_package(args.package, lab / "reopened")
             local = create_engine(URL.create("sqlite", database=str(folder / "beamweft.db")))

@@ -117,7 +117,7 @@ def test_ambiguous_uid_references_and_unsupported_tilts_are_not_silent():
 
 def test_only_end_faces_are_known_for_a_registered_transfer(monkeypatch):
     from app.study_api import ElementLaw, StrictInput, Study
-    from app.workbench import tools
+    from app.agent import tools
 
     class Settings(StrictInput):
         wavelength: float

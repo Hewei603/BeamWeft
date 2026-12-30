@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 
 from app.workbench.projects import OpticalProject, calculate_project_outputs
-from app.workbench.service import _calculated_values, validate_finish
+from app.agent.service import _calculated_values, validate_finish
 
 
 @pytest.fixture

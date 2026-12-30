@@ -21,6 +21,7 @@ Run:  cd backend && py scripts/demo_thg_inventory_case.py --inventory <path.xlsx
 from __future__ import annotations
 
 import argparse
+import tempfile
 import os
 import re
 import sys
@@ -29,6 +30,8 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
+os.environ["BEAMWEFT_NO_DOTENV"] = "1"
+os.environ["MIGRATE_LEGACY_ON_START"] = "0"
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["AI_PROVIDER"] = "mock"
 os.environ["EMBEDDING_PROVIDER"] = "local"
@@ -289,17 +292,13 @@ def main() -> None:
     print(f"   最终几何: M1平镜@0, 晶体@20-30mm, M2凹镜@{rec_best['length_mm']}mm, "
           f"晶体内光斑 {rec_best.get('w_in_crystal_mm')}mm")
 
-    # Agent path for the audit trail
-    client.put(f"/api/cases/{case['id']}", json={"parameters": {
+    # Retain the selected inventory geometry in this isolated case.
+    updated = client.put(f"/api/cases/{case['id']}", json={"parameters": {
         **case["parameters"],
         "R2_mm": roc_best,
         "L_scan_mm": {"start": 40, "stop": min(2 * roc_best, 800), "step": 5},
     }})
-    task = client.post("/api/agent/tasks", json={
-        "case_id": case["id"], "goal": "按库存凹面镜设计基频腔并保存审计轨迹", "mode": "cavity_design",
-    }).json()
-    tools_used = [c["tool_name"] for c in task.get("tool_calls", [])]
-    print(f"   Agent 任务 #{task.get('id')} status={task.get('status')} 工具链: {tools_used}")
+    updated.raise_for_status()
 
     # ------------------------------------------------------------------
     section("STEP 5  相位匹配:SHG 532 与 THG(SFG 1064+532 -> 354.7)")
@@ -410,4 +409,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory(prefix="beamweft-inventory-") as tmp:
+        os.environ["UPLOAD_DIR"] = str(Path(tmp) / "uploads")
+        os.environ["AGENT_SETTINGS_FILE"] = str(Path(tmp) / "settings.json")
+        main()

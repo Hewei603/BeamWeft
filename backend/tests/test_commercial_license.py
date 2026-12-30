@@ -99,7 +99,7 @@ def test_runtime_gates_paid_calculation_and_preserves_export(client, tmp_path, c
     case_id = client.post("/api/cases",json={"title":"Previously saved"}).json()["id"]
     monkeypatch.setattr(license_edition,"COMMERCIAL_BUILD",True)
     assert client.get("/api/license/status").json()["device"] == license.device_request()
-    assert client.post("/api/agent/tasks", json={}).status_code == 402
+    assert client.post(f"/api/cases/{case_id}/workbench/runs", json={"message": "Compute a cavity"}).status_code == 402
     assert client.post(f"/api/cases/{case_id}/optical-project/preview", json={}).status_code == 402
     assert client.get(f"/api/cases/{case_id}/project-file").content.startswith(b"PK")
     text = order(tmp_path, commercial)

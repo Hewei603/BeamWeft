@@ -1,15 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { agentApi } from '../api/agent';
 import { API_BASE_URL, nativeFileId, nativeFileSource, openedCase } from '../api/client';
 import { casesApi } from '../api/cases';
-import { knowledgeApi } from '../api/knowledge';
 import { workbenchApi } from '../api/workbench';
 import { deferredPanel } from '../components/deferredPanel';
 import ModuleConfigForm, { buildModuleConfig, configToFormValues, OWNED_KEYS } from '../components/ModuleConfigForm';
 import { useErrorText, useLanguage, useUiText } from '../LanguageContext';
 import { ModuleFile } from '../components/ModuleFile';
-import { legacyDiagnostic, legacyModuleTitle, legacyReadMode, legacyState } from '../components/legacyLabels';
+import { legacyModuleTitle, legacyReadMode, legacyState } from '../components/legacyLabels';
 import ExperimentWorkbench from '../components/ExperimentWorkbench';
 import { ArchiveList, FilePreview, FileUpload } from '../components/CaseFiles';
 import ResearchWorkspace from '../components/ResearchWorkspace';
@@ -21,10 +19,8 @@ import { ProjectFileActions } from '../components/ProjectFile';
 import { transfersFor } from '../components/archiveTransfers';
 import './CaseDetail.css';
 
-const readLatest = (caseId, type) => casesApi.getGeneratedContents(caseId, type, 1);
 const loadModuleResults = () => import('../components/ModuleResults');
 const ModuleResult = deferredPanel(loadModuleResults, ['模块计算结果','module calculation results'], 'ModuleResult');
-const PhysicsFactsBlock = deferredPanel(loadModuleResults, ['物理计算依据','calculation basis'], 'PhysicsFactsBlock');
 
 function ReadStatus({ record, label }) {
   const q = useUiText();
@@ -132,18 +128,13 @@ function CaseDetail() {
   },[search,setSearch]);
   const [artifactVersion, setArtifactVersion] = useState(0);
   const ready = caseData != null;
-  const type = ['report', 'troubleshooting'].includes(activeTab) ? activeTab : null;
   const projectRecord = useCaseRead(caseId, workbenchApi.getModelInput, ready && activeTab === 'overview');
   const projectInfo = projectRecord.data;
-  const contentRecord = useCaseRead(caseId, readLatest, ready && !!type, type);
-  const generationRecord=useCaseRead(caseId, casesApi.generationBasis, ready && !!type);
   const readFiles = useCallback(async id => {
     const confirmedBeforeRequest = [...localReceipts.current.keys()];
     return {items:await casesApi.listAttachments(id), confirmedBeforeRequest};
   }, []);
   const filesRecord = useCaseRead(caseId, readFiles, ready);
-  const sourceRecord = useCaseRead(caseId, knowledgeApi.listSources, ready && activeTab === 'knowledge');
-  const taskRecord = useCaseRead(caseId, agentApi.listTasks, ready && activeTab === 'agent');
   const moduleRecord = useCaseRead(caseId, casesApi.listModules, ready && activeTab === 'modules');
   const partsRecord = useCaseRead(caseId, casesApi.listComponents, ready && activeTab === 'modules');
   const modules = moduleRecord.data || [];
@@ -153,22 +144,12 @@ function CaseDetail() {
     target?.focus({preventScroll:true});target?.scrollIntoView({block:'start'});
   },[requestedModule,moduleRecord.data,activeTab]);
   const components = partsRecord.data || [];
-  const sources = sourceRecord.data || [];
-  const tasks = taskRecord.data || [];
-  const [generating, setGenerating] = useState({});
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [agentGoal, setAgentGoal] = useState('');
-  const [agentMode, setAgentMode] = useState('troubleshooting');
-  const [agentRunning, setAgentRunning] = useState(false);
   const [analyzingAttachment, setAnalyzingAttachment] = useState(null);
   const [newModuleType, setNewModuleType] = useState('stability');
   const [moduleRunning, setModuleRunning] = useState(null);
   const [moduleConfigs, setModuleConfigs] = useState({});
   const [moduleForms, setModuleForms] = useState({});
   const [actionError, setActionError] = useState(null);
-  const [searching, setSearching] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
 
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
   useEffect(() => transfers?.onArchived((item,composer) => {
@@ -190,59 +171,11 @@ function CaseDetail() {
 
   const refreshArtifacts = async () => {
     caseRecord.refresh();
-    contentRecord.refresh();
     projectRecord.refresh();
     setArtifactVersion(value => value + 1);
   };
 
   const savedForm = module => configToFormValues(module.module_type, module.config_json || {});
-
-  const handleGenerate = async (type) => {
-    setGenerating((prev) => ({ ...prev, [type]: true }));
-    try {
-      if (type === 'plan') await casesApi.generatePlan(id);
-      if (type === 'troubleshooting') await casesApi.generateTroubleshooting(id);
-      if (type === 'report') await casesApi.generateReport(id);
-      await refreshArtifacts();
-      generationRecord.refresh();
-    } catch (err) {
-      setActionError({key:'caseDetail.attachmentsTab.generateFailed',cause:err});
-    } finally {
-      setGenerating((prev) => ({ ...prev, [type]: false }));
-    }
-  };
-
-  const handleSearch = async (event) => {
-    event.preventDefault();
-    if (!searchQuery.trim()) return;
-    setSearching(true);
-    try {
-      const response = await knowledgeApi.search({ query: searchQuery, caseId, topK: 8 });
-      setSearchResults(response.results);
-      setHasSearched(true);
-    } catch (err) {
-      setActionError({key:'caseDetail.actionFailed',cause:err});
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const handleAgentSubmit = async (event) => {
-    event.preventDefault();
-    if (!agentGoal.trim()) return;
-    setAgentRunning(true);
-    try {
-      await agentApi.createTask({ caseId, goal: agentGoal, mode: agentMode });
-      setAgentGoal('');
-      taskRecord.refresh();
-      caseRecord.refresh();
-      setActiveTab('agent');
-    } catch (err) {
-      setActionError({key:'caseDetail.agentTab.taskFailed',cause:err});
-    } finally {
-      setAgentRunning(false);
-    }
-  };
 
   const openFiles = (fileId, selection, target) => {
     setActiveTab('attachments');
@@ -385,26 +318,6 @@ function CaseDetail() {
   const renderJson = (value) => (
     <pre className="json-view">{JSON.stringify(value, null, 2)}</pre>
   );
-
-  const renderCitations = (citations = []) => {
-    if (!citations.length) return null;
-    return (
-      <section className="generated-section">
-        <h3>{t('caseDetail.citations')}</h3>
-        <div className="citation-list">
-          {citations.map((citation) => (
-            <article key={`${citation.source_id}-${citation.chunk_id}`} className="generated-card">
-              <div className="generated-card-title">
-                <span>{citation.title}</span>
-                <span className="meta-pill">{citation.source_type} · {citation.score}</span>
-              </div>
-              <p>{citation.snippet}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-    );
-  };
 
   const moduleLabel = (type) => {
     const labels = {
@@ -557,138 +470,6 @@ function CaseDetail() {
     </div>
   );
 
-  // Keys handled specially (or internal) — everything else renders generically,
-  // so no provider's output field silently disappears from the card again.
-  const HANDLED_KEYS = new Set([
-    'title', 'summary', 'disclaimer', 'notice', 'citations', 'computed_physics',
-    'retrieval', 'confidence', 'usage', 'model', 'model_provider', 'goal',
-    'generation_basis',
-  ]);
-
-  const sectionTitle = (key) => {
-    const translated = t(`caseDetail.genSections.${key}`);
-    return translated !== `caseDetail.genSections.${key}` ? translated : key.replace(/_/g, ' ');
-  };
-
-  const entryLine = (entry) => {
-    if (typeof entry !== 'object' || entry === null) return String(entry);
-    return entry.title || entry.step_title || entry.description || entry.step || entry.name
-      || entry.symptom || entry.check || entry.action || JSON.stringify(entry);
-  };
-
-  const renderValue = (key, value) => {
-    if (value == null || value === '') return null;
-    if (Array.isArray(value)) {
-      if (value.length === 0) return null;
-      return (
-        <div key={key} className="generated-section">
-          <h3>{sectionTitle(key)}</h3>
-          <ol>
-            {value.map((entry, i) => (
-              <li key={i}>{entryLine(entry)}
-                {typeof entry === 'object' && entry !== null && (entry.detail || (entry.description && entry.title)) && (
-                  <p className="muted">{entry.detail || entry.description}</p>
-                )}
-                {typeof entry === 'object' && entry !== null && Array.isArray(entry.possible_causes) && (
-                  <ul>
-                    {entry.possible_causes.map((cause, j) => <li key={j} className="muted">{cause}</li>)}
-                  </ul>
-                )}
-                {typeof entry === 'object' && entry !== null && Array.isArray(entry.solutions || entry.recommended_actions) && (
-                  <ul>
-                    {(entry.solutions || entry.recommended_actions).map((s, j) => <li key={j}>{s}</li>)}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
-      );
-    }
-    if (typeof value === 'object') {
-      return (
-        <div key={key} className="generated-section">
-          <h3>{sectionTitle(key)}</h3>
-          <table className="mini-table">
-            <tbody>
-              {Object.entries(value).map(([k, v]) => (
-                <tr key={k}><td>{k}</td><td className="num">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-    }
-    return (
-      <div key={key} className="generated-section">
-        <h3>{sectionTitle(key)}</h3>
-        <p>{String(value)}</p>
-      </div>
-    );
-  };
-
-  const renderGenerationBasis=(basis)=>basis && <><p>{q('光路依据：','Optical input: ')}{basis.project_revision_id?q('已保存工程 #','Saved revision #')+basis.project_revision_id:
-    basis.geometry_source==='engineering_design'?q('已存专用设计','Saved dedicated design'):q('案例参数','Project parameters')} · {q('最近 Agent 结果：','Latest Agent result: ')}{basis.workbench_content_id?q('记录 #','Record #')+basis.workbench_content_id:q('无','None')}.</p>
-    <p>{q('已完成独立模块：','Completed independent modules: ')}{basis.modules.length?basis.modules.map(module=>'#'+module.id+' '+moduleTitle(module)).join('; '):q('无','None')}.</p>
-    <details><summary>{q('核对案例资料与测量记录','Review project details and measurements')}</summary><p>{q('目标：','Goal: ')}{basis.case_record.goal || q('未填写','Not specified')}</p>
-      {renderJson({[q('参数','Parameters')]:basis.case_record.parameters,[q('症状','Symptoms')]:basis.case_record.symptoms,[q('测量','Measurements')]:basis.case_record.measurements,[q('结论','Conclusions')]:basis.case_record.conclusions})}</details></>;
-  const generationContext=type=><section className="card" aria-label={q('生成内容的数据来源','Sources for generated content')}><h2 className="card-title">{type==='report'?q('文字实验报告','Written experiment report'):q('案例故障排查建议','Project troubleshooting advice')}</h2>
-    <p>{q('采用执行时最新保存的光路、最近 Agent 答复、已完成模块和案例资料，并检索本工程与全局知识。未保存草稿不在其中；不会重新运行物理仿真或自动打包所有独立研究。','Uses the latest saved optical model, latest Agent response, completed modules and project details at execution time, with project and global knowledge retrieval. Unsaved drafts are excluded. This does not rerun physics or bundle every independent study.')}</p>
-    <ReadStatus record={generationRecord} label={q('生成依据','generation inputs')}/>{renderGenerationBasis(generationRecord.data)}
-    <p>{q('这里生成供核对的文字记录，保存在本页。含波形、热图和完整工况的计算报告，请从对应研究结果导出。','The written record is saved on this page for review. Export calculation reports with waveforms, thermal maps and complete conditions from the corresponding study result.')}</p>
-    <div className="action-row"><button className="btn btn-secondary" onClick={()=>setActiveTab('plan')}>{q('回工作台查看计算结果','View calculations in workbench')}</button>
-      <button className="btn btn-secondary" onClick={()=>setActiveTab('overview')}>{q('核对案例资料','Review project details')}</button></div></section>;
-  const renderGenerated = (type) => {
-    const item = contentRecord.data?.[0];
-    if (!item) {
-      return (
-        <>{generationContext(type)}<div className="card">
-          <p>{t('caseDetail.noContent')}</p>
-          <button className="btn btn-primary" disabled={generating[type]} onClick={() => handleGenerate(type)}>
-            {generating[type] ? t('caseDetail.generating') : type==='report'?q('生成文字报告','Generate written report'):q('生成排查建议','Generate troubleshooting advice')}
-          </button>
-          {generating[type] && <p className="muted">{t('caseDetail.generatingHint')}</p>}
-        </div></>
-      );
-    }
-    const c = item.content || {};
-    return (
-      <>{generationContext(type)}<div className="card">
-        <p className="field-note">{q('已存记录','Saved record')} #{item.id} · {new Date(item.generated_at).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN')}.
-          {c.generation_basis?q('下方可核对本次实际采用的输入。','Review the actual inputs used below.'):q('这份历史记录没有输入快照，可核对文末引用；上方显示下一次生成的当前依据。','This historical record has no input snapshot. Check its citations; the current inputs above apply to the next generation.')}</p>
-        {c.generation_basis && <details><summary>{q('本记录实际输入依据','Actual inputs for this record')}</summary>{renderGenerationBasis(c.generation_basis)}</details>}
-        <div className="generated-card-title">
-          <h2 className="card-title">{c.title || c.summary || item.content_type}</h2>
-          <div className="action-row">
-            {item.model && <span className="meta-pill">{t('caseDetail.modelLabel')}: {item.model}</span>}
-            {item.latency_ms != null && <span className="meta-pill">{t('caseDetail.latencyLabel')}: {(item.latency_ms / 1000).toFixed(1)}s</span>}
-            {/* Print lives with the content, not in the page header: only the
-                active tab is mounted, so a header button would print whatever
-                tab happens to be open rather than what the user is looking at. */}
-            <button className="btn btn-secondary" onClick={() => window.print()}
-              title={t('caseDetail.printHint')}>
-              {t('caseDetail.print')}
-            </button>
-            <button className="btn btn-secondary" disabled={generating[type]} onClick={() => handleGenerate(type)}>
-              {generating[type] ? t('caseDetail.generating') : type==='report'?q('生成新版文字报告','Generate a new written report'):q('生成新版排查建议','Generate new troubleshooting advice')}
-            </button>
-          </div>
-        </div>
-        {generating[type] && <p className="muted">{t('caseDetail.generatingHint')}</p>}
-        {c.notice && <div className="disclaimer">{c.notice}</div>}
-        {type === 'plan' && <PhysicsFactsBlock physics={c.computed_physics} />}
-        {c.summary && c.title && <p className="result-summary">{c.summary}</p>}
-        {Object.entries(c).filter(([key]) => !HANDLED_KEYS.has(key)).map(([key, value]) => renderValue(key, value))}
-        {c.disclaimer && <div className="disclaimer">{c.disclaimer}</div>}
-        {renderCitations(c.citations)}
-        <details>
-          <summary className="muted">{t('caseDetail.modulesTab.rawResult')}</summary>
-          {renderJson(c)}
-        </details>
-      </div></>
-    );
-  };
-
   if (!caseData) return <ReadStatus record={caseRecord} label={q('案例','project')} />;
 
   const {workbench_session_id: workbenchSession, design_session_id: designSession, ...parameters} = caseData.parameters || {};
@@ -788,7 +569,6 @@ function CaseDetail() {
         <p>{t('caseDetail.previousWorkspace')} <code>{caseData.recovered_from}</code></p></details>}
       <ReadStatus record={caseRecord} label={q('案例','project')} />
       {activeTab === 'overview' && <ReadStatus record={projectRecord} label={q('当前工程记录','current saved project')} />}
-      {type && <ReadStatus record={contentRecord} label={type === 'report' ? q('报告','report') : q('排障记录','troubleshooting records')} />}
       {actionError && (
         <div className="error action-error" role="alert">
           <span>{actionError.fileId != null
@@ -845,114 +625,12 @@ function CaseDetail() {
       )}
 
       <div hidden={activeTab !== 'plan'}><ExperimentWorkbench key={id} caseData={caseData} caseFiles={attachments} fileListReady={filesRecord.data != null} selected={selectedFileIds} setSelected={setSelectedFileIds} refreshFiles={filesRecord.refresh} transfers={transfers} onArtifactsChanged={refreshArtifacts} composerActions={composerActions} openFiles={openFiles} onDocumentState={setDocumentState} navSlot={viewSlot} /></div>
-      {activeTab === 'troubleshooting' && contentRecord.data != null && renderGenerated('troubleshooting')}
-      {activeTab === 'report' && contentRecord.data != null && renderGenerated('report')}
-
-      {activeTab === 'knowledge' && (
-        <div>
-          <form className="card search-panel" onSubmit={handleSearch}>
-            <h2 className="card-title">{t('caseDetail.knowledge.searchTitle')}</h2>
-            <div className="input-row">
-              <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t('caseDetail.knowledge.searchPlaceholder')} />
-              <button className="btn btn-primary" type="submit" disabled={searching}>{searching ? t('caseDetail.knowledge.searching') : t('common.search')}</button>
-            </div>
-          </form>
-
-          <div className="card">
-            <h2 className="card-title">{t('caseDetail.knowledge.sourcesTitle')}</h2>
-            <ReadStatus record={sourceRecord} label={q('知识来源','knowledge sources')} />
-            {sourceRecord.data == null ? null : sources.length === 0 ? <p>{t('caseDetail.knowledge.noSources')}</p> : sources.map((source) => (
-              <div key={source.id} className="source-row">
-                <strong>{source.title}</strong>
-                <span className="meta-pill">{source.source_type}</span>
-                <span className="meta-pill">{legacyState(source.governance_status, q)}</span>
-                <span className="meta-pill">v{source.version}</span>
-              </div>
-            ))}
-          </div>
-
-          {hasSearched && searchResults.length === 0 && (
-            <div className="card"><p className="muted">{t('caseDetail.knowledge.noResults')}</p></div>
-          )}
-          {searchResults.length > 0 && (
-            <div className="card">
-              <h2 className="card-title">{t('caseDetail.knowledge.resultsTitle')}</h2>
-              {searchResults.map((result) => (
-                <article key={result.chunk_id} className="generated-card">
-                  <div className="generated-card-title">
-                    <span>{result.title}</span>
-                    <span className="meta-pill">#{result.rank} · {result.score}</span>
-                  </div>
-                  <p>{result.snippet}</p>
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
       {activeTab === 'modules' && <>
         <ReadStatus record={moduleRecord} label={q('仿真模块','simulation modules')} />
         <ReadStatus record={partsRecord} label={q('元件记录','component records')} />
         {moduleRecord.data != null && renderModules()}
       </>}
-
-      {activeTab === 'agent' && (
-        <div>
-          <form className="card" onSubmit={handleAgentSubmit}>
-            <h2 className="card-title">{t('caseDetail.agentTab.newTask')}</h2>
-            <textarea aria-label={q('任务目标','Task goal')} value={agentGoal} onChange={(event) => setAgentGoal(event.target.value)} placeholder={t('caseDetail.agentTab.placeholder')} rows={4} />
-            <div className="input-row">
-              <select aria-label={q('任务模式','Task mode')} value={agentMode} onChange={(event) => setAgentMode(event.target.value)}>
-                <option value="troubleshooting">{t('caseDetail.agentTab.mTroubleshooting')}</option>
-                <option value="plan">{t('caseDetail.agentTab.mPlan')}</option>
-                <option value="report">{t('caseDetail.agentTab.mReport')}</option>
-                <option value="cavity_design">{t('caseDetail.agentTab.mCavityDesign')}</option>
-                <option value="phase_match">{t('caseDetail.agentTab.mPhaseMatch')}</option>
-                <option value="coating_tmm">{t('caseDetail.agentTab.mCoatingTmm')}</option>
-                <option value="component_match">{t('caseDetail.agentTab.mComponentMatch')}</option>
-                <option value="power_curve">{t('caseDetail.agentTab.mPowerCurve')}</option>
-                <option value="literature_search">{t('caseDetail.agentTab.mLiteratureSearch')}</option>
-              </select>
-              <button className="btn btn-primary" disabled={agentRunning} type="submit">
-                {agentRunning ? t('caseDetail.agentTab.running') : t('caseDetail.agentTab.run')}
-              </button>
-            </div>
-          </form>
-
-          <ReadStatus record={taskRecord} label={q('历史任务','task history')} />
-          {tasks.map((task) => (
-            <article key={task.id} className="card">
-              <div className="generated-card-title">
-                <h2 className="card-title">{t('caseDetail.agentTab.taskTitle')}{task.id}</h2>
-                <span className={`meta-pill status-${task.status}`}>{legacyState(task.status, q)} · {legacyState(task.risk_level, q)}</span>
-              </div>
-              <p>{task.goal}</p>
-              <div className="timeline">
-                {task.steps.map((step) => (
-                  <div key={step.id} className="timeline-step">
-                    <span className="step-index">{step.step_index}</span>
-                    <div>
-                      <strong>{step.title}</strong>
-                      <p>{legacyDiagnostic(step.result_summary || step.rationale, q)}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <h3>{t('caseDetail.agentTab.toolCalls')}</h3>
-              {task.tool_calls.map((call) => (
-                <div key={call.id} className="source-row">
-                  <strong>{call.tool_name}</strong>
-                  <div className="action-row">
-                    <span className="meta-pill">{legacyState(call.status, q)}</span>
-                    {call.latency_ms != null && <span className="meta-pill">{call.latency_ms} ms</span>}
-                  </div>
-                </div>
-              ))}
-            </article>
-          ))}
-        </div>
-      )}
 
       <div className="case-materials" hidden={activeTab !== 'attachments'}>
           <div className="card" id="case-upload-files" tabIndex={-1}>

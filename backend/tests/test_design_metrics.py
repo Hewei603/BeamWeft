@@ -1,7 +1,7 @@
 import json
 
 from app.workbench.chain_builder import DETECT, OSC
-from app.workbench.design_metrics import chain_metrics, chain_snapshot
+from app.agent.design_metrics import chain_metrics, chain_snapshot
 from app.workbench.project_outputs import VACUUM_NM
 
 

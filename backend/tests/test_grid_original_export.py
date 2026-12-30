@@ -10,7 +10,7 @@ import pytest
 
 from app.study_api import StrictInput, Study
 from app.models import GeneratedContent
-from app.workbench import tools
+from app.agent import tools
 from app.workbench.grid_export import GridViewport, InspectNativeGrid, grid_digest, grid_view
 from app.workbench.grid_original import GridOriginal, read_grid
 from app.workbench.studies import inspect_native_grid

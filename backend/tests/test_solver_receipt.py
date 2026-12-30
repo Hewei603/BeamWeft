@@ -7,7 +7,8 @@ import pytest
 
 from app import solver_receipt as identity
 from app.models import GeneratedContent
-from app.workbench import optics, tools
+from app.workbench import optics
+from app.agent import tools
 from app.workbench.authoring import EditableLayout, layout_receipt
 from app.workbench.device_laws import device_catalog
 

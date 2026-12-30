@@ -7,10 +7,10 @@ from pydantic import Field
 
 from app.study_api import Port, StrictInput, Study
 from app.workbench.studies import discover_studies
-from app.workbench import tools
+from app.agent import tools
 from app.models import ExperimentCase, GeneratedContent
-from app.workbench.contracts import ArtifactQuery
-from app.workbench.context import selected_context
+from app.agent.contracts import ArtifactQuery
+from app.agent.context import selected_context
 
 
 class PolarizerInputs(StrictInput):

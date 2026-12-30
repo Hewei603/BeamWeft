@@ -8,9 +8,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.models import Attachment
-from app.workbench import service
-from app.workbench.task_scope import ScopeError, TaskScope
-from app.workbench.workspace_tools import WorkspaceWrite, _content
+from app.agent import service
+from app.agent.task_scope import ScopeError, TaskScope
+from app.agent.workspace_tools import WorkspaceWrite, _content
 
 
 @pytest.mark.parametrize("request_text", [

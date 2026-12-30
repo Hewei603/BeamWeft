@@ -267,16 +267,16 @@ Model a change of apparatus in the case project first. For example, a physical c
 
 For a new equation or file-analysis method, define the inputs, physical assumptions, outputs and solver version in a `Study`. The manual workbench and the Agent discover the same installed method. A device with a supported optical representation can also publish its law through that interface. Case files carry the settings and evidence used for a particular experiment. [Scientific extension interface](ARCHITECTURE.md) · [Installable computation](../examples/study-extension/) · [Installable device](../examples/device-extension/)
 
-The base Agent actions in `backend/app/workbench/tools.py` handle operations such as reading or saving projects and invoking calculations. New case layouts, equipment selections and measurement values use the existing operations.
+The base Agent actions in `backend/app/agent/tools.py` handle operations such as reading or saving projects and invoking calculations. New case layouts, equipment selections and measurement values use the existing operations.
 
-- `backend/app/workbench/service.py`: model → validated call → persisted real result → model loop. A maximum of 16 model turns / 32 executed tool calls bounds each run. Only `finish` ends a successful model turn; invalid output is returned for repair.
-- `backend/app/workbench/contracts.py`: typed result/questions/evidence contracts. `needs_input` without an acquisition guide, or a fabricated tool evidence id, fails validation.
+- `backend/app/agent/service.py`: model → validated call → persisted real result → model loop. See MAX_ROUNDS, MAX_CALLS and MAX_AUTO_CONTINUATIONS together with the per-task token budget. Only `finish` ends a successful model turn; invalid output is returned for repair.
+- `backend/app/agent/contracts.py`: typed result/questions/evidence contracts. `needs_input` without an acquisition guide, or a fabricated tool evidence id, fails validation.
 - `backend/app/workbench/optics.py`: typed application adapter around the dependency-free physics library. Distances are physical mm; wavelengths vacuum nm; radius is 1/e² intensity; propagation uses reduced q with explicit medium conversion.
 - `backend/app/providers/tool_calling.py`: native OpenAI Responses, Anthropic Messages and configured Chat Completions-compatible provider adapters. Responses continuation preserves encrypted reasoning items and call ids with `store=false`.
-- `backend/app/api/workbench.py`: case-scoped submit/read/stop APIs. Existing ACL rules are reused, not redesigned.
+- `backend/app/api/workbench_runs.py` handles case-scoped submit, read, steer and stop requests. The manual workbench uses `backend/app/api/workbench.py`.
 - `frontend/src/components/ExperimentWorkbench.jsx`: task input, conversation, results, actionable questions, tool traces and prior design artifacts.
 
-No database migration: existing chat, task, step, tool-call and generated-content tables are reused. Old fixed module APIs and chat are retained as **旧版模块助手 / 旧版对话记录** for compatibility; new tasks use the workbench.
+Use the [project-scoped Agent](ARCHITECTURE.md) for new requests. Stored task, message, step, tool and result records remain in the project library. The old fixed-step chat interface has been retired. Historical designs, inventory and measurements remain accessible from the project.
 
 The **光学工程** tab is usable without a model request: expand element parameters, edit free geometry, save a new version and calculate a 2D map. Owned hardware requires an explicit unlock to change. Historical selection is read-only until saved as a new version; the revision's own scan is restored on reload. Element-table wavefront radii use the air-equivalent reference convention, while segment profiles use their physical medium.
 

@@ -22,8 +22,8 @@ from app.design.solver import solve_design  # noqa: E402
 from app.models import AgentChatMessage, AgentTask, AgentToolCall, ExperimentCase, GeneratedContent  # noqa: E402
 from app.version import APP_NAME
 from app.workbench.projects import read_project  # noqa: E402
-from app.workbench.service import session_for_case  # noqa: E402
-from app.workbench.tools import REGISTRY, execute  # noqa: E402
+from app.agent.service import session_for_case  # noqa: E402
+from app.agent.tools import REGISTRY, execute  # noqa: E402
 
 
 async def run(args):

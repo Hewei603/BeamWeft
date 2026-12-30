@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import GeneratedContent
-from app.workbench.handoff import _progress
+from app.agent.handoff import _progress
 
 
 def _receiver(peak=30.):

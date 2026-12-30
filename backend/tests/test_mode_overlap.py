@@ -12,7 +12,7 @@ from app.workbench.mode_overlap import ModeOverlap, evaluate_overlap
 from app.workbench.observation import OpticalLayout
 from app.workbench.projects import SaveProject, save_project
 from app.workbench.study_inputs import WorkingDraft, capture_snapshot, basis
-from app.workbench.tools import execute
+from app.agent.tools import execute
 
 WAVELENGTH = 0.001064
 AXES = ("tangential", "sagittal")

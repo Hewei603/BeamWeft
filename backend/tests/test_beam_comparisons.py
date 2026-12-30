@@ -11,7 +11,7 @@ from app.models import AgentTask, Attachment, ExperimentCase, GeneratedContent
 from app.workbench.beam_comparisons import CompareBeam, ReadingQuery, compare_reading
 from app.workbench.projects import SaveProject, read_project, save_project
 from app.workbench.study_inputs import WorkingDraft, capture_snapshot, basis
-from app.workbench.tools import execute
+from app.agent.tools import execute
 
 
 def bench():

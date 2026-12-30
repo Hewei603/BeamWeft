@@ -142,7 +142,7 @@ def test_studies_are_registered_and_waveform_is_reusable():
 
 
 def test_public_study_history_waveform_and_time_average_type_safety(client,monkeypatch):
-    from app.workbench import tools
+    from app.agent import tools
     from app.study_api import StrictInput,Study
     from app.workbench.project_outputs import OUTGOING_POWER,at_wavelength
     class CWConsumer(StrictInput):

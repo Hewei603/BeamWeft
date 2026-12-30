@@ -180,7 +180,7 @@ async def analyze_attachment_image(
     try:
         content = await get_ai_provider().analyze_image(image_data, mime, context)
     except Exception as exc:
-        from ..workbench.handoff import image_failure_message
+        from ..agent.handoff import image_failure_message
         logger.warning("Image analysis failed for attachment %s (%s)", attachment.id, type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

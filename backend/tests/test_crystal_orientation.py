@@ -141,7 +141,7 @@ def test_public_workbench_catalog_frozen_inputs_and_sources(client):
 
 
 def test_real_q_waveform_and_material_records_connect_without_retyping_coefficients(client):
-    from app.workbench import tools
+    from app.agent import tools
     cid=client.post("/api/cases",json={"title":"Q and sourced material records to pulse crystals"}).json()["id"]
     root=f"/api/cases/{cid}/studies"
     def run(name,inputs,connections=None):

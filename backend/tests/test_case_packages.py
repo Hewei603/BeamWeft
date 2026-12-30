@@ -338,7 +338,7 @@ def test_missing_original_active_run_and_damaged_archive(client, db, tmp_path, m
     assert client.get(url + "/bundle").status_code == 409
     task.status = "cancelled"
     db.commit()
-    from app.workbench import service
+    from app.agent import service
     monkeypatch.setattr(service, "ACTIVE_RUNS", {task.id})
     assert client.get(url + "/bundle").status_code == 409
     service.ACTIVE_RUNS.clear()

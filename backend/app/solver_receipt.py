@@ -201,7 +201,7 @@ def _prescriptions(value):
 
 
 def _device_identity(method, provider, version):
-    from .workbench.tools import STUDIES
+    from .agent.tools import STUDIES
 
     entry = STUDIES.get(method)
     implementation, complete, frozen = None, False, True

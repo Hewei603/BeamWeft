@@ -18,7 +18,7 @@ from app.version import APP_VERSION  # noqa: E402
 PUBLIC_ART = ("beamweft.png", "background.png", "optical-relay.webp", "optical-relay-small.webp")
 DESKTOP_SCRIPTS = ("desktop_launcher", "desktop_status", "serve_desktop_ui", "open_case_bundle",
                    "choose_project_location", "native_library", "beamweft_mcp", "connect_mcp")
-RUNTIME_DATA = ("physics/data/materials.json", "physics/data/laser_media.json", "workbench/element_catalog.json", "workbench/action_labels.json", "workbench/study_examples.json")
+RUNTIME_DATA = ("physics/data/materials.json", "physics/data/laser_media.json", "workbench/element_catalog.json", "agent/action_labels.json", "workbench/study_examples.json")
 
 
 def source_files(directory, extensions):

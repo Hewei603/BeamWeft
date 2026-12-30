@@ -4,8 +4,8 @@ import asyncio
 import pytest
 
 from app.models import Attachment, ExperimentCase, GeneratedContent
-from app.workbench import tools
-from app.workbench.contracts import ArtifactQuery
+from app.agent import tools
+from app.agent.contracts import ArtifactQuery
 from app.workbench.study_usage import StudyUsage, _port_change, study_usage
 
 

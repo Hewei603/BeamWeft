@@ -114,7 +114,7 @@ def test_agent_save_and_actual_legacy_archive_readback_use_distinct_surface_prov
     from copy import deepcopy
     from app.models import AgentTask, ExperimentCase, GeneratedContent
     from app.workbench.projects import SaveProject
-    from app.workbench.tools import execute
+    from app.agent.tools import execute
 
     raw = apparatus()
     host = raw["system"]["elements"]

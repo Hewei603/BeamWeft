@@ -46,9 +46,6 @@ docs/benchmarks/
 docs/evals/private/*
 !docs/evals/private/.gitkeep
 
-# Docker
-.dockerignore
-
 # OS
 .DS_Store
 Thumbs.db

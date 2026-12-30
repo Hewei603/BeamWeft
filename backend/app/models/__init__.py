@@ -1,5 +1,6 @@
 """SQLAlchemy model exports."""
-from .agent import AgentChatMessage, AgentChatSession, AgentMemoryItem, AgentSessionSummary, AgentStep, AgentTask, AgentToolCall
+from . import archived_chat  # noqa: F401 - register schema only, keep historical rows intact
+from .agent import AgentChatMessage, AgentChatSession, AgentStep, AgentTask, AgentToolCall
 from .attachment import Attachment
 from .audit import AuditLog
 from .case_module import CaseComponentItem, CaseModule, CaseModuleFile
@@ -15,8 +16,6 @@ from .. import attachment_evidence as _attachment_evidence  # noqa: F401 - regis
 __all__ = [
     "AgentChatMessage",
     "AgentChatSession",
-    "AgentMemoryItem",
-    "AgentSessionSummary",
     "AgentStep",
     "AgentTask",
     "AgentToolCall",

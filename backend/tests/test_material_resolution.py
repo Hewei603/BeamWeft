@@ -128,7 +128,7 @@ def test_replay_keeps_nested_card_and_allows_sweeping_a_material_field(client):
 ])
 def test_agent_typed_and_raw_inputs_produce_identical_material_evidence(client, db, method, raw):
     from app.workbench.studies import run_study
-    from app.workbench.tools import REGISTRY, STUDIES
+    from app.agent.tools import REGISTRY, STUDIES
 
     typed = REGISTRY[method][0].model_validate(raw)
     assert typed.model_dump(exclude_unset=True) == raw

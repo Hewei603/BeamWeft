@@ -6,7 +6,7 @@ import pytest
 from app.models import AgentTask, ExperimentCase, GeneratedContent
 from app.workbench.projects import PreviewReplacement, ReplaceComponentTool, SaveProject, read_project, save_project
 from app.workbench.study_inputs import begin_study
-from app.workbench.tools import execute
+from app.agent.tools import execute
 
 
 def lens(client, name, focal=None, quantity=1):

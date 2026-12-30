@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
 
 class ExperimentCaseBase(BaseModel):
@@ -244,110 +244,6 @@ class KnowledgeSearchResponse(BaseModel):
     max_score: float = 0.0
     message: Optional[str] = None
     results: List[KnowledgeSearchResult]
-
-
-class AgentTaskCreate(BaseModel):
-    case_id: Optional[int] = None
-    goal: str = Field(..., min_length=1)
-    mode: str = Field(default="troubleshooting", pattern="^(troubleshooting|plan|report|stability|beam_profile|spectrum|components|module_management|cavity_design|phase_match|coating_tmm|component_match|power_curve|literature_search)$")
-    require_citations: bool = True
-
-
-class AgentChatRequest(BaseModel):
-    session_id: Optional[int] = None
-    message: str = Field(..., min_length=1)
-    case_id: Optional[int] = None
-    mode: str = Field(default="auto", pattern="^(auto|chat|troubleshooting|plan|report|stability|beam_profile|spectrum|components|module_management|cavity_design|phase_match|coating_tmm|component_match|power_curve|literature_search)$")
-    require_citations: bool = True
-
-
-class AgentChatResponse(BaseModel):
-    session_id: int
-    message: str
-    routed_mode: str
-    task: Optional["AgentTaskResponse"] = None
-    generated_content_id: Optional[int] = None
-    citations: List[Citation] = Field(default_factory=list)
-
-
-class AgentChatSessionCreate(BaseModel):
-    case_id: Optional[int] = None
-    title: Optional[str] = None
-
-
-class AgentChatMessageResponse(BaseModel):
-    id: int
-    session_id: int
-    role: str
-    content: str
-    metadata_json: Dict[str, Any] = Field(default_factory=dict)
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class AgentChatSessionResponse(BaseModel):
-    id: int
-    case_id: Optional[int] = None
-    title: Optional[str] = None
-    created_at: datetime
-    updated_at: Optional[datetime] = None
-    messages: List[AgentChatMessageResponse] = Field(default_factory=list)
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class AgentStepResponse(BaseModel):
-    id: int
-    task_id: int
-    step_index: int
-    title: str
-    status: str
-    rationale: Optional[str] = None
-    result_summary: Optional[str] = None
-    created_at: datetime
-    updated_at: Optional[datetime] = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class AgentToolCallResponse(BaseModel):
-    id: int
-    task_id: int
-    step_id: Optional[int] = None
-    tool_name: str
-    input_json: Dict[str, Any] = Field(default_factory=dict)
-    output_json: Dict[str, Any] = Field(default_factory=dict)
-    status: str
-    latency_ms: Optional[int] = None
-    error_message: Optional[str] = None
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-    @field_serializer("input_json")
-    def public_input(self, value):
-        if self.tool_name in {"workbench_request", "design_request", "mcp_request"}:
-            return {key: item for key, item in value.items()
-                    if key not in {"execution_owner", "principal", "fingerprint", "request_id"}}
-        return value
-
-
-class AgentTaskResponse(BaseModel):
-    id: int
-    case_id: Optional[int] = None
-    user_id: Optional[int] = None
-    goal: str
-    mode: str
-    status: str
-    risk_level: str
-    final_content_id: Optional[int] = None
-    created_at: datetime
-    updated_at: Optional[datetime] = None
-    steps: List[AgentStepResponse] = Field(default_factory=list)
-    tool_calls: List[AgentToolCallResponse] = Field(default_factory=list)
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class AuditLogResponse(BaseModel):

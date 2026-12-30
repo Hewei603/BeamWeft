@@ -1,4 +1,4 @@
-"""Power transfer curve module: fitting, cross-series loss analysis, agent path."""
+"""Power transfer curve module: fitting, cross-series loss analysis and inline data."""
 import io
 
 import numpy as np
@@ -113,7 +113,7 @@ def test_cross_series_findlay_clay(client):
     assert "Findlay-Clay" in result["summary"]
 
 
-def test_inline_data_and_agent_routing(client):
+def test_inline_power_curve_data(client):
     case_id = _create_case(client)
     module = client.post(f"/api/cases/{case_id}/modules", json={
         "module_type": "power_curve",
@@ -122,9 +122,3 @@ def test_inline_data_and_agent_routing(client):
     }).json()
     run = client.post(f"/api/cases/modules/{module['id']}/run", json={"config_json": {}})
     assert run.json()["result_json"]["status"] == "completed"
-
-    chat = client.post("/api/agent/chat", json={
-        "case_id": case_id, "message": "帮我分析一下功率曲线，算阈值和斜率效率",
-    })
-    assert chat.status_code == 200
-    assert chat.json()["routed_mode"] == "power_curve"

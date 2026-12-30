@@ -3,6 +3,9 @@ import io
 
 from app.inventory.parser import classify_category, parse_coating, parse_geometry
 
+from tests.support.harness import finish_with_evidence, use_script
+
+
 REVIEWER = {"x-user-role": "reviewer", "x-user-id": "98", "x-user-email": "rev@example.com"}
 
 
@@ -237,35 +240,20 @@ def test_match_unknown_coating_needs_measurement(client):
     assert mystery["parameters"]["coatings"][0]["status"] in ("unknown", "off")
 
 
-# --- agent path -------------------------------------------------------------
-
-def test_agent_task_matches_components(client):
+def test_workbench_matches_components_against_inventory(workbench, monkeypatch):
+    case, client = workbench
     _import_inventory(client)
-    case = client.post("/api/cases", json={
-        "title": "Match test case", "cavity_type": "linear", "goal": "find mirrors",
-        "parameters": {"component_requirement": {
-            "category": "mirror",
-            "surfaces": [{"wavelength_nm": 1064, "function": "HR"}],
-            "roc_mm": 400,
-        }},
-    })
-    task = client.post("/api/agent/tasks", json={
-        "case_id": case.json()["id"], "goal": "从库存里选1064腔镜", "mode": "component_match",
-    })
-    assert task.status_code == 201, task.text
-    body = task.json()
-    assert body["status"] == "completed"
-    compute = next(c for c in body["tool_calls"] if c["tool_name"] == "match_components")
-    assert compute["output_json"]["eligible_count"] >= 1
-
-
-def test_chat_routes_component_match(client):
-    case = client.post("/api/cases", json={
-        "title": "Route test", "cavity_type": "linear", "goal": "g",
-    })
-    resp = client.post("/api/agent/chat", json={
-        "case_id": case.json()["id"],
-        "message": "帮我从库存里选元件，找一块1064的HR镜",
-    })
-    assert resp.status_code == 200
-    assert resp.json()["routed_mode"] == "component_match"
+    requirement = {
+        "category": "mirror",
+        "surfaces": [{"wavelength_nm": 1064, "function": "HR"}],
+        "roc_mm": 400,
+    }
+    use_script(monkeypatch, [("match_components", {"requirement": requirement}), finish_with_evidence])
+    root = f"/api/cases/{case.id}/workbench/runs"
+    response = client.post(root, json={"message": "Match a 1064 nm HR mirror with 400 mm ROC from inventory."})
+    assert response.status_code == 202, response.text
+    run = client.get(f"{root}/{response.json()['task_id']}").json()
+    match = next(call for call in run["tools"] if call["name"] == "match_components")
+    assert match["status"] == "completed"
+    assert match["output"]["eligible_count"] >= 1
+    assert match["output"]["candidates"][0]["parameters"]["roc"]["status"] == "match"

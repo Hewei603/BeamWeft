@@ -3,7 +3,7 @@ import pytest
 from pydantic import Field
 
 from app.study_api import ElementLaw, StrictInput, Study
-from app.workbench import tools
+from app.agent import tools
 from app.workbench.device_laws import Prescription, device_catalog
 from app.workbench.network import PortNetwork, evaluate_network
 from app.workbench.observation import OpticalLayout, analyze_layout

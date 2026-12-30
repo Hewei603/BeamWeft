@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import os
 import statistics
@@ -50,7 +49,7 @@ def has_expected_shape(mode: str, content: dict[str, Any]) -> bool:
     return True
 
 
-async def run_benchmark(modes: list[str], repeats: int) -> dict[str, Any]:
+def run_benchmark(modes: list[str], repeats: int) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="beamweft-generation-") as tmp:
         tmp_path = Path(tmp)
         os.environ["DATABASE_URL"] = f"sqlite:///{tmp_path / 'bench.db'}"
@@ -62,10 +61,15 @@ async def run_benchmark(modes: list[str], repeats: int) -> dict[str, Any]:
         os.environ["RERANKER_PROVIDER"] = os.environ.get("RERANKER_PROVIDER", "none")
         os.environ["AUTO_CREATE_TABLES"] = "true"
 
-        from app.agent.orchestrator import create_and_run_task
+        # Benchmark the same case report endpoints as the UI. Do not use any personal settings.
+        os.environ["BEAMWEFT_NO_DOTENV"] = "1"
+        os.environ["MIGRATE_LEGACY_ON_START"] = "0"
+        os.environ["AGENT_SETTINGS_FILE"] = str(tmp_path / "settings.json")
+        from fastapi.testclient import TestClient
+        from app.main import app
         from app.database import Base, SessionLocal, engine
         from app.knowledge.ingestion import create_global_file_source, upsert_case_source
-        from app.models import ExperimentCase, GeneratedContent
+        from app.models import ExperimentCase
 
         Base.metadata.create_all(bind=engine)
         upload_dir = Path(os.environ["UPLOAD_DIR"])
@@ -75,6 +79,7 @@ async def run_benchmark(modes: list[str], repeats: int) -> dict[str, Any]:
             "Class 4 laser experiments require OD-rated eyewear, interlocks, beam blocks, emergency stop checks, and human review.",
             encoding="utf-8",
         )
+        client = TestClient(app)
         db = SessionLocal()
         try:
             case = ExperimentCase(
@@ -100,16 +105,10 @@ async def run_benchmark(modes: list[str], repeats: int) -> dict[str, Any]:
                 for index in range(repeats):
                     start = time.perf_counter()
                     try:
-                        task = await create_and_run_task(
-                            db,
-                            case_id=case.id,
-                            goal=f"Create a {mode} artifact for the synthetic laser case run {index + 1}.",
-                            mode=mode,
-                        )
-                        elapsed_ms = (time.perf_counter() - start) * 1000
-                        latencies.append(elapsed_ms)
-                        generated = db.query(GeneratedContent).filter(GeneratedContent.id == task.final_content_id).first()
-                        if generated and has_expected_shape(mode, generated.content or {}):
+                        response = client.post(f"/api/cases/{case.id}/generate-{mode}", json={})
+                        response.raise_for_status()
+                        latencies.append((time.perf_counter() - start) * 1000)
+                        if has_expected_shape(mode, response.json()["content"]):
                             schema_pass += 1
                     except Exception:
                         db.rollback()
@@ -131,6 +130,7 @@ async def run_benchmark(modes: list[str], repeats: int) -> dict[str, Any]:
                 "results": results,
             }
         finally:
+            client.close()
             db.close()
             engine.dispose()
 
@@ -142,7 +142,10 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
-    report = asyncio.run(run_benchmark([mode.strip() for mode in args.modes.split(",") if mode.strip()], args.repeats))
+    modes = [mode.strip() for mode in args.modes.split(",") if mode.strip()]
+    if not modes or set(modes) - {"plan", "troubleshooting", "report"} or args.repeats < 1:
+        parser.error("Choose plan, troubleshooting or report and a positive number of repeats.")
+    report = run_benchmark(modes, args.repeats)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))

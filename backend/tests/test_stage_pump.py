@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from app.workbench.chain_agent import compact_stage_contract
+from app.agent.chain_agent import compact_stage_contract
 from app.workbench.chain_builder import OSC, DETECT, compile_laser_chain
 
 

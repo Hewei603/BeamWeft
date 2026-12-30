@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from app.physics.focal_plane import focal_plane
-from app.workbench.tools import STUDIES
+from app.agent.tools import STUDIES
 
 
 @pytest.mark.parametrize("shape,padding", [((13,17),3),((10,12),2)])

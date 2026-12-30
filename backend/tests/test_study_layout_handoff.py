@@ -17,7 +17,7 @@ from app.workbench.projects import SaveProject, read_project, save_project
 from app.workbench.studies import run_study
 from app.workbench.study_layouts import begin_study_input
 from app.workbench.study_search import StudySearch, run_search
-from app.workbench.tools import REGISTRY, STUDIES, execute
+from app.agent.tools import REGISTRY, STUDIES, execute
 
 
 def layout():

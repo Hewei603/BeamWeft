@@ -25,7 +25,7 @@ class Prescription(StrictInput):
         return {**self.model_dump(), "provider": provider_display_name(self.provider)}
 
     def definition(self, representation):
-        from .tools import STUDIES
+        from ..agent.tools import STUDIES
         entry = STUDIES.get(self.study)
         if entry:
             study, provider = entry
@@ -183,7 +183,7 @@ def device_definition(study, provider):
 
 
 def device_catalog():
-    from .tools import STUDIES, STUDY_ISSUES
+    from ..agent.tools import STUDIES, STUDY_ISSUES
     devices = {}
     for study, provider in STUDIES.values():
         if study.element_law:

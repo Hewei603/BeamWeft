@@ -46,7 +46,7 @@ def serve(folder, marker, port, show_browser, document=None, assets=None):
     from starlette.responses import JSONResponse, PlainTextResponse
 
     from app.main import app
-    from app import mcp_local
+    from app.mcp import local as mcp_local
 
     dist = assets or REPO / "frontend" / "dist"
     legacy = "legacy" if marker["legacy"] else "current"

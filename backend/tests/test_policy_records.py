@@ -3,9 +3,9 @@ import json
 from zipfile import ZipFile
 
 from app.models import GeneratedContent
-from app.workbench.context import selected_context
+from app.agent.context import selected_context
 from app.workbench.policy_records import policy_selection
-from app.workbench.service import study_view_for_call
+from app.agent.service import study_view_for_call
 from .test_study_tolerance import archive, axis
 
 

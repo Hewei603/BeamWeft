@@ -76,31 +76,10 @@ def test_rezonator_endpoint_is_gone(client):
     assert resp.status_code == 404
 
 
-def test_rezonator_agent_mode_rejected(client):
-    case = client.post("/api/cases", json={
-        "title": "x", "cavity_type": "linear", "goal": "g"}).json()
-    resp = client.post("/api/agent/tasks",
-                       json={"case_id": case["id"], "goal": "g", "mode": "rezonator"})
-    assert resp.status_code == 422
-
-
 def test_providers_no_longer_expose_rezonator():
     from app.providers.mock import MockProvider
 
     assert not hasattr(MockProvider(), "generate_rezonator_schema")
-
-
-def test_rezonator_artifact_schema_removed():
-    from app.agent.schemas import _SCHEMA_MAP
-
-    assert "rezonator" not in _SCHEMA_MAP
-
-
-@pytest.mark.parametrize("phrase", ["腔稳定性分析", "曲率半径参数", "谐振腔设计"])
-def test_cavity_phrases_route_to_cavity_design(phrase):
-    from app.agent.router import TOOL_CAVITY_DESIGN, route_sync
-
-    assert route_sync(phrase).selected_tool == TOOL_CAVITY_DESIGN
 
 
 # --- design search: the user gives almost nothing, BeamWeft finds a geometry ---
@@ -213,8 +192,11 @@ def test_plan_prompt_receives_computed_geometry(client, captured_plan_input):
     assert prompt_physics, "the model was given no computed physics at all"
     length = prompt_physics["results"]["cavity_design"]["recommended_length_mm"]
     assert isinstance(length, (int, float)) and length > 0
-    # And what the user is shown must be the same computation, not a second one.
     assert resp.json()["content"]["computed_physics"] == prompt_physics
+    contents = client.get(f"/api/cases/{case_id}/generated-contents").json()
+    saved = next(item for item in contents if item["id"] == resp.json()["id"])
+    assert saved["content_type"] == "plan"
+    assert saved["content"]["computed_physics"] == prompt_physics
 
 
 def test_plan_prompt_receives_searched_geometry_when_user_gives_no_mirrors(
@@ -235,33 +217,8 @@ def test_plan_prompt_receives_searched_geometry_when_user_gives_no_mirrors(
     assert search["wavelength_nm"] == 1064, "computed values must carry their wavelength"
 
 
-def test_agent_plan_task_receives_computed_physics(client, captured_plan_input):
-    """The agent path must be grounded identically to the REST path."""
-    case_id = _make_case(client, {
-        "wavelength_nm": 1064, "R1_mm": "flat", "R2_mm": 400,
-        "L_scan_mm": {"start": 50, "stop": 500, "step": 10},
-    })
-    resp = client.post("/api/agent/tasks", json={
-        "case_id": case_id, "goal": "给出可搭建的腔长与元件位置", "mode": "plan",
-    })
-    assert resp.status_code in (200, 201), resp.text
-
-    assert captured_plan_input, "the agent generated a plan without calling the physics kernel"
-    physics = captured_plan_input[-1].get("computed_physics")
-    assert physics and physics["available"] is True
-    assert physics["results"]["cavity_design"]["recommended_length_mm"] > 0
-
-    # The SAVED artifact must carry the kernel result too — the plan tab's
-    # green kernel box and red "unverified" warning both read it, and the
-    # provider only echoes prose, never this key.
-    contents = client.get(f"/api/cases/{case_id}/generated-contents").json()
-    plans = [c for c in contents if c["content_type"] == "plan"]
-    assert plans and plans[-1]["content"].get("computed_physics"), \
-        "agent-generated plan saved without computed_physics: the audit box disappears"
-
-
-def test_agent_plan_search_is_constrained_to_the_inventory(client, captured_plan_input, db):
-    """The agent path must search the mirrors the lab owns, like the REST path.
+def test_plan_search_is_constrained_to_the_inventory(client, captured_plan_input, db):
+    """The plan must search the mirrors the lab owns.
 
     A plan recommending a curvature nobody has sends the student to component
     matching to be told the mirror does not exist.
@@ -279,14 +236,12 @@ def test_agent_plan_search_is_constrained_to_the_inventory(client, captured_plan
     db.commit()
 
     case_id = _make_case(client, {"wavelength_nm": 1064})
-    resp = client.post("/api/agent/tasks", json={
-        "case_id": case_id, "goal": "帮我设计一个腔", "mode": "plan",
-    })
-    assert resp.status_code in (200, 201), resp.text
+    resp = client.post(f"/api/cases/{case_id}/generate-plan", json={"use_rag": False})
+    assert resp.status_code == 200, resp.text
 
     space = captured_plan_input[-1]["computed_physics"]["results"]["cavity_design_search"]["search_space"]
     assert space["roc_source"] == "lab inventory", \
-        "agent path fell back to the catalogue while the lab has mirrors"
+        "plan fell back to the catalogue while the lab has mirrors"
     assert 777.0 in space["candidate_rocs"]
     assert 333.0 not in space["candidate_rocs"], \
         "a manually-damaged mirror seeded the design search"

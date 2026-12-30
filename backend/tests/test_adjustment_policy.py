@@ -223,8 +223,8 @@ def test_all_three_valued_two_by_two_grids_match_bounds_of_boolean_completions(d
 def test_agent_receives_the_same_two_reopenable_results_that_the_workbench_stores(client, db, monkeypatch):
     import json
     from sqlalchemy.orm import sessionmaker
-    from app.workbench import service
-    from .test_workbench import finish_with_evidence, use_script
+    from app.agent import service
+    from tests.support.harness import finish_with_evidence, use_script
 
     monkeypatch.setattr(service, "SessionLocal", sessionmaker(bind=db.get_bind(), expire_on_commit=False))
     case, source, _ = archive(db, [axis("condition", [1, 2]), axis("setting", [1, 2])],

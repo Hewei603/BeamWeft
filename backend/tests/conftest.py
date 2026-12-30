@@ -9,13 +9,19 @@ from pathlib import Path
 os.environ["BEAMWEFT_NO_DOTENV"] = "1"
 _settings_directory = tempfile.TemporaryDirectory(prefix="beamweft-test-settings-")
 os.environ["AGENT_SETTINGS_FILE"] = os.path.join(_settings_directory.name, "initial.json")
+# app.main initializes before fixtures. Never import the developer's library into a test DB.
+os.environ["MIGRATE_LEGACY_ON_START"] = "0"
+if not os.environ.get("RUN_PGVECTOR_TESTS"):
+    os.environ["DATABASE_URL"] = "sqlite:///" + (Path(_settings_directory.name) / "app.db").as_posix()
+os.environ["UPLOAD_DIR"] = os.path.join(_settings_directory.name, "uploads")
+os.environ["VECTOR_STORE_DIR"] = os.path.join(_settings_directory.name, "vectors")
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.config import get_settings
-from app.database import Base
+from app.database import Base, engine as application_engine
 from app import models  # noqa: F401 - register models with Base.metadata
 from app.main import app
 from app.database import get_db
@@ -30,6 +36,12 @@ engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    # SQLite keeps an open pool on Windows. Release it before TemporaryDirectory cleanup.
+    application_engine.dispose()
+    engine.dispose()
 
 
 @pytest.fixture(scope='session')
@@ -94,3 +106,17 @@ def client(db):
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def workbench(db, client, monkeypatch):
+    from app.agent import service
+    from app.models import ExperimentCase
+
+    monkeypatch.setattr(service, "SessionLocal", sessionmaker(bind=db.get_bind(), expire_on_commit=False))
+    case = ExperimentCase(title="多种任务验收", description="用户只有目标和部分信息", cavity_type="custom", goal="理解任务")
+    db.add(case)
+    db.commit()
+    service.ACTIVE_RUNS.clear()
+    yield case, client
+    service.ACTIVE_RUNS.clear()

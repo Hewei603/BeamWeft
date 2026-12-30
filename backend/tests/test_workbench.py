@@ -11,13 +11,13 @@ import numpy as np
 import pytest
 from PIL import Image
 from pydantic import ValidationError
-from sqlalchemy.orm import sessionmaker
 
-from app.models import AgentTask, Attachment, ExperimentCase, GeneratedContent
+from app.models import AgentTask, Attachment, GeneratedContent
 from app.workbench.optics import OpticalSystem, analyze_system, scan_system
 from app.providers.tool_calling import openai_turn
-from app.workbench import service
-from app.workbench.contracts import Finish
+from app.agent import service
+from app.agent.contracts import Finish
+from tests.support.harness import finish_with_evidence, plane_cavity, use_script
 
 
 def test_failed_attempt_is_linked_to_its_diagnosis_and_a_successful_retry_can_complete():
@@ -29,12 +29,6 @@ def test_failed_attempt_is_linked_to_its_diagnosis_and_a_successful_retry_can_co
     assert retried.status == "completed" and not retried.diagnostic_tool_call_ids
     with pytest.raises(ValueError):
         service.validate_finish({**proposed, "diagnostic_tool_call_ids":[8]}, {8:"completed"})
-
-
-def plane_cavity(length=50, radius=100):
-    return {"mode": "standing_wave", "wavelength_nm": 1064,
-            "elements": [{"name": "M1", "kind": "mirror"}, {"name": "air", "kind": "space", "length_mm": length},
-                         {"name": "M2", "kind": "mirror", "radius_mm": radius}]}
 
 
 def test_general_cavity_matches_analytic_gaussian_solution():
@@ -108,44 +102,6 @@ def test_finish_requires_actionable_guidance():
         Finish(status="needs_input", summary="Missing data")
     with pytest.raises(ValidationError):
         Finish(status="unsupported", summary="No tool")
-
-
-class ScriptedProvider:
-    def __init__(self, script):
-        self.script = iter(script)
-        self.messages = []
-
-    async def agent_turn(self, instructions, messages, tools):
-        self.messages.append(json.loads(json.dumps(messages)))
-        step = next(self.script)
-        if isinstance(step, Exception):
-            raise step
-        name, args = step(messages) if callable(step) else step
-        return {"items": [], "calls": [{"id": f"c{len(self.messages)}", "name": name, "arguments": json.dumps(args)}],
-                "_usage": {"provider": "script", "model": "test", "input_tokens": 10, "output_tokens": 5}}
-
-
-def finish_with_evidence(messages):
-    outputs = [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
-    ids = [o["tool_call_id"] for o in outputs if o["result"].get("status", "completed") == "completed"]
-    return "finish", {"status": "completed", "summary": "已根据实际计算给出结果。", "evidence_tool_call_ids": ids}
-
-
-@pytest.fixture
-def workbench(db, client, monkeypatch):
-    monkeypatch.setattr(service, "SessionLocal", sessionmaker(bind=db.get_bind(), expire_on_commit=False))
-    case = ExperimentCase(title="多种任务验收", description="用户只有目标和部分信息", cavity_type="custom", goal="理解任务")
-    db.add(case)
-    db.commit()
-    service.ACTIVE_RUNS.clear()
-    yield case, client
-    service.ACTIVE_RUNS.clear()
-
-
-def use_script(monkeypatch, script):
-    provider = ScriptedProvider(script)
-    monkeypatch.setattr(service, "get_ai_provider", lambda: provider)
-    return provider
 
 
 def test_native_tool_loop_repairs_error_then_computes_and_persists(workbench, db, monkeypatch):
@@ -405,8 +361,8 @@ def test_followup_can_read_exact_prior_tool_and_history_is_loaded_on_demand(work
 
 
 def test_sample_receipt_locates_nested_originals_and_literal_instrument_keys():
-    from app.workbench.contracts import ToolResultQuery
-    from app.workbench.tools import compact, _result_at_path
+    from app.agent.contracts import ToolResultQuery
+    from app.agent.tools import compact, _result_at_path
     original = {"probe.v2":[{"data":[i,i+1,i+2,i+3]} for i in range(40)]}
     view = compact(original, max_items=3, tool_call_id=17)["probe.v2"]
     index = view["sampled_indices"][-1]
@@ -432,7 +388,7 @@ def test_resolved_narrow_waist_is_not_missed_between_uniform_samples():
 
 
 def test_context_compaction_preserves_narrow_interior_minima():
-    from app.workbench.tools import compact
+    from app.agent.tools import compact
     points = [{"z_mm": i, "w_mm": 10 - i / 1000} for i in range(200)]
     points[109]["w_mm"] = .003  # missed by uniform 24-point subsampling
     result = compact(points)
@@ -441,8 +397,8 @@ def test_context_compaction_preserves_narrow_interior_minima():
 
 
 def test_saved_matrix_receipt_preserves_unsampled_extrema_and_allows_exact_row_reads():
-    from app.workbench.contracts import ToolResultQuery
-    from app.workbench.tools import compact, _result_at_path, _record_page
+    from app.agent.contracts import ToolResultQuery
+    from app.agent.tools import compact, _result_at_path, _record_page
     grid = [[None] * 64 for _ in range(32)]
     grid[11][7], grid[9][42] = -0.14, 0.91
     original = {"sensor.A": {"difference": grid}}
@@ -461,7 +417,7 @@ def test_saved_matrix_receipt_preserves_unsampled_extrema_and_allows_exact_row_r
 
 
 def test_model_context_accepts_numeric_instrument_column_labels():
-    from app.workbench.tools import compact
+    from app.agent.tools import compact
     assert compact({"labels": {1: "time_us", 2: "reading_mV"}, "_images": []}) == {
         "labels": {"1": "time_us", "2": "reading_mV"}}
 

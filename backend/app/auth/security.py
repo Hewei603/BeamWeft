@@ -58,12 +58,3 @@ async def get_current_principal(
         elif settings.require_auth:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unknown user")
     return Principal(actor=email, role=role, user_id=x_user_id)
-
-
-def require_role(*allowed_roles: str):
-    async def dependency(principal: Principal = Depends(get_current_principal)):
-        if allowed_roles and principal.role not in allowed_roles:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient role")
-        return principal
-
-    return dependency

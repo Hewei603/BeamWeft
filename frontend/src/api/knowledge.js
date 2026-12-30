@@ -8,15 +8,6 @@ export const knowledgeApi = {
     return response.data;
   },
 
-  search: async ({ query, caseId, topK = 5 }) => {
-    const response = await apiClient.post('/api/knowledge/search', {
-      query,
-      case_id: caseId,
-      top_k: topK,
-    });
-    return response.data;
-  },
-
   uploadGlobalSource: async (file) => {
     const formData = new FormData();
     formData.append('file', file);

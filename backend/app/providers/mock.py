@@ -106,26 +106,6 @@ class MockProvider(AIProvider):
             "attachments_note": "请附上原始测量数据、照片与腔型设计文件。",
         }
 
-    async def generate_chat_response(self, context: Dict[str, Any]) -> Dict[str, Any]:
-        case = context.get("case") or {}
-        message = context.get("message", "")
-        retrieved = context.get("retrieved_knowledge", [])
-        title = case.get("title", "当前工作区")
-        snippets = [item.get("snippet", "")[:180] for item in retrieved[:3] if item.get("snippet")]
-        answer = (
-            f"【演示模式】未接入真实 AI 模型,此回复为模板。当前案例:{title}。"
-            f"你的消息:{message}。"
-            "接入真实模型后,这里会基于案例上下文与引用来源给出针对性的建议。"
-        )
-        if snippets:
-            answer += " 检索到的相关内容:" + " | ".join(snippets)
-        return {
-            "message": answer,
-            "summary": "演示模式的案例感知回复。",
-            "model_provider": "mock",
-            "citations": context.get("citations", []),
-        }
-
     async def analyze_image(self, image_data: bytes, mime_type: str, context: Dict[str, Any]) -> Dict[str, Any]:
         filename = context.get("filename", "上传的图片")
         case_title = context.get("case", {}).get("title", "案例")
@@ -158,34 +138,3 @@ class MockProvider(AIProvider):
             "custom": ["经验证的光学元件"],
         }
         return base + specific.get(cavity_type, specific["custom"])
-
-    async def summarize_chat(
-        self,
-        messages: List[Dict[str, Any]],
-        previous_summary: str | None = None,
-    ) -> Dict[str, Any]:
-        joined = " ".join(item.get("content", "") for item in messages)
-        base = (previous_summary + " " if previous_summary else "")
-        summary = (base + joined)[:1200]
-
-        memories: List[Dict[str, Any]] = []
-        lower = joined.lower()
-        if "no output" in lower or "不出光" in lower or "无输出" in lower:
-            memories.append({
-                "memory_type": "fact",
-                "content": "The user reported a no-output laser cavity issue.",
-                "importance": 3,
-            })
-        if "alignment" in lower or "准直" in lower:
-            memories.append({
-                "memory_type": "fact",
-                "content": "Alignment was discussed during this session.",
-                "importance": 2,
-            })
-        if "safety" in lower or "安全" in lower or "ppe" in lower:
-            memories.append({
-                "memory_type": "constraint",
-                "content": "Safety requirements or PPE were mentioned.",
-                "importance": 2,
-            })
-        return {"summary": summary, "memories": memories}

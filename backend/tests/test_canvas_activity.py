@@ -1,4 +1,4 @@
-from app.workbench.canvas_activity import canvas_activity
+from app.agent.canvas_activity import canvas_activity
 
 
 def test_edit_target_and_receipt_dont_expose_tool_payload():

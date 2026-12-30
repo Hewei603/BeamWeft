@@ -5,6 +5,8 @@ The persona: a laser-physics grad student with zero software background who
 reads only Chinese. Every fix here failed a review from that viewpoint —
 English dead-ends, silent degradation, or a lying confirmation.
 """
+import json
+
 import pytest
 
 from app.physics.case_context import compute_case_physics
@@ -114,8 +116,11 @@ async def test_mock_output_is_labelled_as_demo():
 
     plan = await MockProvider().generate_plan({"cavity_type": "linear", "goal": "x"})
     assert "演示模式" in plan["notice"]
-    chat = await MockProvider().generate_chat_response({"message": "你好"})
-    assert "演示模式" in chat["message"]
+    turn = await MockProvider().agent_turn("Test", [{"role": "user", "content": "你好"}], [])
+    assert [call["name"] for call in turn["calls"]] == ["finish"]
+    reply = json.loads(turn["calls"][0]["arguments"])
+    assert reply["status"] == "needs_input"
+    assert "演示模式" in reply["summary"]
 
 
 def test_anthropic_auth_errors_are_not_retryable():
@@ -145,25 +150,14 @@ def test_openai_auth_errors_are_not_retryable():
     assert openai.APIError not in OPENAI_RETRYABLE_ERRORS
 
 
-# --- agent chat confirmation is status-aware Chinese --------------------------
-
-def test_agent_chat_module_needs_input_is_reported_honestly(client):
-    case = client.post("/api/cases", json={
-        "title": "空参数案例", "cavity_type": "linear", "goal": "设计谐振腔",
-    }).json()
-    resp = client.post("/api/agent/chat", json={
-        "case_id": case["id"], "message": "帮我设计谐振腔", "mode": "cavity_design",
-    })
-    assert resp.status_code == 200, resp.text
-    message = resp.json()["message"]
-    assert "缺少输入" in message, f"needs_input module must not claim success: {message}"
-    assert "Created and completed" not in message
-
-
-def test_agent_chat_without_case_explains_in_chinese(client):
-    resp = client.post("/api/agent/chat", json={"message": "生成实验计划", "mode": "plan"})
-    assert resp.status_code == 200, resp.text
-    assert "案例" in resp.json()["message"]
+def test_cavity_module_without_inputs_does_not_claim_success(client):
+    case_id = client.post("/api/cases", json={"title": "Unspecified cavity"}).json()["id"]
+    module = client.post(f"/api/cases/{case_id}/modules", json={"module_type": "cavity_design"}).json()
+    response = client.post(f"/api/cases/modules/{module['id']}/run", json={})
+    assert response.status_code == 200, response.text
+    result = response.json()["result_json"]
+    assert result["status"] == "needs_input"
+    assert result["message"]
 
 
 # --- module runner path (REST) ------------------------------------------------

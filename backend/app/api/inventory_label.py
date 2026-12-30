@@ -51,7 +51,7 @@ async def recognize_label(file: UploadFile = File(...), principal: Principal = D
     except (UnidentifiedImageError, OSError, ValueError):
         raise HTTPException(415, "请选择有效的PNG、JPEG或WebP标签照片。") from None
     def provider_failure(exc):
-        from ..workbench.handoff import image_failure_message
+        from ..agent.handoff import image_failure_message
         return HTTPException(502, image_failure_message(exc) + "本次没有入库，可继续手动填写。")
 
     try:

@@ -9,8 +9,8 @@ from pydantic import RootModel
 import pytest
 
 from app.study_api import OriginalFile, StrictInput, Study
-from app.workbench import tools
-from app.workbench.discovery import CapabilityDirectory, CapabilitySearch
+from app.agent import tools
+from app.agent.discovery import CapabilityDirectory, CapabilitySearch
 
 
 def case(client):

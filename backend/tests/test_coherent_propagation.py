@@ -6,7 +6,7 @@ from scipy.integrate import quad
 from scipy.special import erf, j0
 
 from app.study_api import ElementLaw, MissingStudyInput, StrictInput, Study
-from app.workbench import tools
+from app.agent import tools
 from app.workbench.detector_position import _travel
 from app.workbench.observation import analyze_layout, host_positions
 from app.workbench.optics import OpticalElement, PropagationStudySystem

@@ -18,7 +18,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 from app.database import Base  # noqa: E402
 from app.models import AgentChatMessage, AgentTask, AgentToolCall, ExperimentCase  # noqa: E402
 from app.providers import get_ai_provider  # noqa: E402
-from app.workbench import service  # noqa: E402
+from app.agent import service  # noqa: E402
 
 TASKS = [
     ("4f 扩束验证", "这是合成验收任务。1064nm 理想高斯束，输入面为束腰，1/e²半径0.2mm。输入面后50mm放f50薄透镜，再后150mm放f100薄透镜，再后100mm为观察面。计算观察面光斑与波前，给出图和元件位置。", "analyze_optical_system"),

@@ -1,6 +1,6 @@
 """Compact links from a saved assistant answer to its cited calculations."""
 from ..models import AgentTask, AgentToolCall, GeneratedContent
-from .tools import capability_title
+from ..agent.tools import capability_title
 
 
 def cited_study_views(db, case_id, receipts):

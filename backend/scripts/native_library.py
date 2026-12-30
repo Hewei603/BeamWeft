@@ -12,7 +12,7 @@ from app.storage_paths import database_path, library_data_root
 
 def main():
     import uvicorn
-    from app import mcp_local
+    from app.mcp import local as mcp_local
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     from starlette.responses import PlainTextResponse
     from app.desktop_session import bind_shell, watch_shell

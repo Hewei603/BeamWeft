@@ -8,7 +8,7 @@ import pytest
 from app.models import AgentTask, ExperimentCase, GeneratedContent
 from app.workbench.analyses import ProjectScan, ProjectScan2D, run_scan
 from app.workbench.projects import SaveProject, read_project, save_project
-from app.workbench.tools import execute
+from app.agent.tools import execute
 
 
 def setup_project(db):

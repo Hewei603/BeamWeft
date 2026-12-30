@@ -108,22 +108,22 @@ def test_knowledge_search_does_not_leak_inaccessible_case_chunks(client):
     assert explicit_forbidden.status_code == 403
 
 
-def test_agent_task_requires_case_edit_access(client):
+def test_workbench_run_requires_case_edit_access(client, db, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+    from app.agent import service
+
+    monkeypatch.setattr(service, "SessionLocal", sessionmaker(bind=db.get_bind(), expire_on_commit=False))
     case_id, owner_id, outsider_id = _create_project_case(client)
+    runs = f"/api/cases/{case_id}/workbench/runs"
+    payload = {"message": "Create a troubleshooting plan."}
+    assert client.post(runs, headers=_user_headers(outsider_id), json=payload).status_code == 403
 
-    forbidden = client.post(
-        "/api/agent/tasks",
-        headers=_user_headers(outsider_id),
-        json={"case_id": case_id, "goal": "Create a troubleshooting plan.", "mode": "troubleshooting"},
-    )
-    assert forbidden.status_code == 403
-
-    owner_without_editor = client.post(
-        "/api/agent/tasks",
-        headers=_user_headers(owner_id),
-        json={"case_id": case_id, "goal": "Create a troubleshooting plan.", "mode": "troubleshooting"},
-    )
-    assert owner_without_editor.status_code == 201
+    owner_run = client.post(runs, headers=_user_headers(owner_id), json=payload)
+    assert owner_run.status_code == 202, owner_run.text
+    detail = f"{runs}/{owner_run.json()['task_id']}"
+    assert client.get(detail, headers=_user_headers(owner_id)).status_code == 200
+    assert client.get(detail, headers=_user_headers(outsider_id)).status_code == 403
+    assert client.post(detail + "/stop", headers=_user_headers(outsider_id)).status_code == 403
 
 
 def test_case_modules_follow_case_acl(client):

@@ -8,7 +8,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from .base import AIProvider
-from ..agent_settings import COMPATIBLE_PROVIDERS
+from ..agent.settings import COMPATIBLE_PROVIDERS
 from ..config import get_settings
 from ..observability.usage import attach_usage_payload
 
@@ -178,23 +178,6 @@ Return JSON with exactly these fields:
   "hypotheses": ["unverified inference (clearly labelled)"],
   "conclusion": "conclusions supported by the recorded data",
   "next_steps": ["recommended next step 1", "recommended next step 2"]
-}
-""",
-        )
-
-    async def generate_chat_response(self, context: Dict[str, Any]) -> Dict[str, Any]:
-        return await self._generate_json(
-            "case-aware laser experiment chat",
-            context,
-            """
-Return JSON with this shape:
-{
-  "message": "direct assistant reply for the user",
-  "summary": "brief internal summary",
-  "safety_notes": ["note"],
-  "follow_up_questions": ["question if needed"],
-  "model_provider": "openai",
-  "model": "model name"
 }
 """,
         )
@@ -385,29 +368,3 @@ Return JSON with this shape:
                 "total_tokens": getattr(usage, "total_tokens", None),
             },
         )
-
-    async def summarize_chat(
-        self,
-        messages: List[Dict[str, Any]],
-        previous_summary: str | None = None,
-    ) -> Dict[str, Any]:
-        formatted = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages)
-        user_prompt = (
-            f"Previous summary:\n{previous_summary or '(none)'}\n\n"
-            f"New messages:\n{formatted[:12000]}\n\n"
-            "Summarise the conversation for future laser experiment assistance context. "
-            "Return a JSON object with exactly two keys:\n"
-            '  "summary": a concise rolling summary string (max 1200 chars),\n'
-            '  "memories": a list of objects each with keys '
-            '"content" (string), "memory_type" (fact|decision|constraint|preference), '
-            '"importance" (integer 1-5).'
-        )
-        result = await self._generate_json(
-            "chat_summarise",
-            {"user_prompt": user_prompt},
-            user_prompt,
-        )
-        return {
-            "summary": str(result.get("summary", "")),
-            "memories": result.get("memories") or [],
-        }

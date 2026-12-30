@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from starlette.responses import PlainTextResponse
-from . import mcp_local
+from .mcp import local as mcp_local
 
 
 def bind_shell(app, port, document=None):

@@ -1,4 +1,4 @@
-"""Integration tests: physics kernel exposed as case modules and agent tools."""
+"""Integration tests for physics kernels exposed through case modules."""
 
 
 def _create_case(client, parameters=None):
@@ -95,71 +95,25 @@ def test_module_config_falls_back_to_case_parameters(client):
     assert result["analysis"]["stable"] is True
 
 
-# --- Agent task path --------------------------------------------------------
-
-def test_agent_task_executes_cavity_design_tool(client):
+def test_cavity_scan_uses_case_parameters_and_recommends_a_stable_length(client):
     case_id = _create_case(client, parameters={
         "wavelength_nm": 1064, "R1_mm": "flat", "R2_mm": 500,
         "L_scan_mm": {"start": 100, "stop": 600, "step": 50},
         "target_waist_mm": 0.25,
     })
-    task = client.post(
-        "/api/agent/tasks",
-        json={"case_id": case_id, "goal": "设计谐振腔并给出腔长与束腰", "mode": "cavity_design"},
-    )
-    assert task.status_code == 201, task.text
-    body = task.json()
-    assert body["status"] == "completed"
-    tool_names = [c["tool_name"] for c in body["tool_calls"]]
-    assert "compute_cavity_design" in tool_names
-    assert "search_knowledge" in tool_names
-    compute = next(c for c in body["tool_calls"] if c["tool_name"] == "compute_cavity_design")
-    assert compute["status"] == "completed"
-    assert compute["output_json"]["recommended"]["stable"] is True
+    module_id = _create_module(client, case_id, "cavity_design")
+    response = client.post(f"/api/cases/modules/{module_id}/run", json={})
+    assert response.status_code == 200, response.text
+    result = response.json()["result_json"]
+    assert result["status"] == "completed"
+    assert result["recommended"]["stable"] is True
 
 
-def test_agent_task_executes_phase_match_tool(client):
+def test_lbo_shg_phase_match_uses_case_parameters(client):
     case_id = _create_case(client, parameters={"crystal": "lbo", "lambda1_nm": 1064, "pm_type": "I"})
-    task = client.post(
-        "/api/agent/tasks",
-        json={"case_id": case_id, "goal": "计算LBO倍频相位匹配角", "mode": "phase_match"},
-    )
-    assert task.status_code == 201, task.text
-    body = task.json()
-    compute = next(c for c in body["tool_calls"] if c["tool_name"] == "compute_phase_match")
-    matched = [s for s in compute["output_json"]["solutions"] if s["theta_deg"] is not None]
-    assert matched, "LBO SHG 1064 must phase-match"
-
-
-# --- Chat routing -----------------------------------------------------------
-
-def test_chat_routes_cavity_design(client):
-    case_id = _create_case(client, parameters={
-        "wavelength_nm": 1064, "R1_mm": "flat", "R2_mm": 500, "L_mm": 350,
-    })
-    response = client.post(
-        "/api/agent/chat",
-        json={"case_id": case_id, "message": "帮我设计一个谐振腔，算一下腔长和束腰"},
-    )
+    module_id = _create_module(client, case_id, "phase_match")
+    response = client.post(f"/api/cases/modules/{module_id}/run", json={})
     assert response.status_code == 200, response.text
-    assert response.json()["routed_mode"] == "cavity_design"
-
-
-def test_chat_routes_phase_match(client):
-    case_id = _create_case(client)
-    response = client.post(
-        "/api/agent/chat",
-        json={"case_id": case_id, "message": "帮我计算LBO的相位匹配角"},
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["routed_mode"] == "phase_match"
-
-
-def test_chat_without_intent_stays_chat(client):
-    case_id = _create_case(client)
-    response = client.post(
-        "/api/agent/chat",
-        json={"case_id": case_id, "message": "谐振腔是什么原理？"},
-    )
-    assert response.status_code == 200
-    assert response.json()["routed_mode"] == "chat"
+    result = response.json()["result_json"]
+    assert result["status"] == "completed"
+    assert any(s["theta_deg"] is not None for s in result["solutions"]), "LBO SHG 1064 must phase-match"

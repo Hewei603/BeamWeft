@@ -1,4 +1,4 @@
-"""Local MCP transport. Authentication and discovery live in mcp_local."""
+"""Local MCP transport. Authentication and discovery live in app.mcp.local."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -9,7 +9,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import ExperimentCase
 from ..schemas import ExperimentCaseCreate
-from ..workbench import external
+from ..mcp import external
 from ..workbench.projects import ProjectRevisionConflict
 from ..workbench.studies import StudyFailure
 from .cases import create_case, get_case_or_404

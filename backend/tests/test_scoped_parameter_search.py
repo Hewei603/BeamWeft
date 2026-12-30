@@ -7,7 +7,7 @@ from app.models import GeneratedContent
 from app.workbench import projects
 from app.workbench.project_outputs import project_outputs
 from app.workbench.studies import run_study
-from app.workbench.tools import STUDIES
+from app.agent.tools import STUDIES
 from app.workbench.study_search import StudySearch, run_search
 from app.workbench.study_usage import StudyUsage, study_usage
 
@@ -151,8 +151,8 @@ def test_unchanged_values_can_have_different_registration_and_dispersion_owners(
 @pytest.mark.parametrize("port", ["v1/layout","layout-prefix-v1/station/primary/layout"])
 def test_catalog_identity_and_inactive_fields_cannot_be_search_axes_even_at_the_baseline(db, client, port):
     from app.models import AgentTask, ExperimentCase
-    from app.workbench.contracts import ArtifactQuery
-    from app.workbench.tools import execute
+    from app.agent.contracts import ArtifactQuery
+    from app.agent.tools import execute
     cid = client.post("/api/cases", json={"title":"Source and mask audit"}).json()["id"]
     origin = {"model_revision_id":71,"version":2,"name":"Bench part","instance_uid":"one","ordinal":1,"wavelength_nm":800}
     optics = [{"uid":"lens","name":"Ideal lens","kind":"lens","focal_mm":100,"n":None,"component_origin":origin},

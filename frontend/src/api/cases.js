@@ -8,8 +8,14 @@ export function caseWorkspaceUrl(item) {
   return item.opening_revision_id == null ? url : url + '?model_revision=' + item.opening_revision_id;
 }
 
+// The model can finish loading before the conversation reads its #agent link.
+export function withoutOpeningRevision({ pathname, search, hash }) {
+  const next = new URLSearchParams(search);
+  next.delete('model_revision');
+  return { pathname, search: next.toString(), hash };
+}
+
 export const casesApi = {
-  generationBasis: async caseId => (await apiClient.get(`/api/cases/${caseId}/generation-basis`)).data,
   importProjectFile: async (file,onUploadProgress) => {
     const form=new FormData();form.append('file',file);
     return (await apiClient.post('/api/cases/import-project-file',form,{
@@ -48,33 +54,6 @@ export const casesApi = {
   // 删除案例
   delete: async (id) => {
     await apiClient.delete(`/api/cases/${id}`);
-  },
-
-  // 生成实验计划
-  generatePlan: async (id) => {
-    const response = await apiClient.post(`/api/cases/${id}/generate-plan`);
-    return response.data;
-  },
-
-
-  // 生成故障排查
-  generateTroubleshooting: async (id) => {
-    const response = await apiClient.post(`/api/cases/${id}/generate-troubleshooting`);
-    return response.data;
-  },
-
-  // 生成报告
-  generateReport: async (id) => {
-    const response = await apiClient.post(`/api/cases/${id}/generate-report`);
-    return response.data;
-  },
-
-  // 获取生成的内容
-  getGeneratedContents: async (id, contentType = null, limit = null) => {
-    const params = contentType ? { content_type: contentType } : {};
-    if (limit != null) params.limit = limit;
-    const response = await apiClient.get(`/api/cases/${id}/generated-contents`, { params });
-    return response.data;
   },
 
   // 上传附件

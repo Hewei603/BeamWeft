@@ -6,7 +6,7 @@ import pytest
 
 from app.physics.laser_metrics import fit_power_curve
 from app.physics.measurement_data import read_named_csv_columns
-from app.workbench import tools
+from app.agent import tools
 
 
 def _read(raw, **kwargs):

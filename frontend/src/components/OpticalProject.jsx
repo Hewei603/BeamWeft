@@ -2,7 +2,8 @@ import {assistantName} from '../brand';
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {useLanguage, useUiText} from '../LanguageContext';
 import { createPortal } from 'react-dom';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { withoutOpeningRevision } from '../api/cases';
 import { workbenchApi } from '../api/workbench';
 import {chainsApi} from '../api/chains';
 import ChainOscillator from './ChainOscillator.jsx';
@@ -100,14 +101,12 @@ export default function OpticalProject({ caseId, fileActions, onUseQuantity, onO
   const {t}=useLanguage();
   const ui=useUiText();
   const [search, setSearch] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const openingRevision = search.get('model_revision');
   const clearOpeningRevision = () => {
     showProject();
-    setSearch(params => {
-      const next = new URLSearchParams(params);
-      next.delete('model_revision');
-      return next;
-    }, {replace:true, preventScrollReset:true});
+    navigate(withoutOpeningRevision(location), {replace:true, preventScrollReset:true});
   };
   const [state, setState] = useState(null);
   const [history] = useState(() => new ProjectHistory());

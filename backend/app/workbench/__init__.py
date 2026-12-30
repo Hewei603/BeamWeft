@@ -1,1 +1,1 @@
-"""Task-led laboratory Agent. Physics engines are interchangeable tools."""
+"""Optical projects, scientific studies, measurement and system chains."""

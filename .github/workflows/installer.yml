@@ -44,7 +44,7 @@ jobs:
             & "$dest/BeamWeft-MCP.exe" --offline example --output "$dest/test files"
             if ($LASTEXITCODE) { throw 'Batch example failed' }
             Set-Location backend
-            python -m pytest tests/test_mcp_stdio.py -q -rs
+            python -m pytest tests/mcp/test_mcp_stdio.py -q -rs
             if ($LASTEXITCODE) { throw 'Installed MCP verification failed' }
           } finally {
             Start-Process -FilePath "$dest/Uninstall.exe" -ArgumentList /S -WindowStyle Hidden -Wait

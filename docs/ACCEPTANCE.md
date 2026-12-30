@@ -2,7 +2,9 @@
 
 This file tracks the concrete evidence required before BeamWeft can be called enterprise-ready.
 
-## Verified Locally
+## Local evidence by date
+
+Use the [current test map](../backend/tests/README.md) for commands. Counts and browser captures below describe individual runs on their recorded dates. Paths under `output/` refer to local evidence outside version control.
 
 | Gate | Command / Evidence | Current Status |
 |---|---|---|
@@ -66,7 +68,7 @@ This file tracks the concrete evidence required before BeamWeft can be called en
 | SQLite migration from empty DB | `DATABASE_URL=sqlite:///./_tmp_migration_check.db py -m alembic upgrade head` | Passed: chain reaches `20260730_0009` |
 | Upgrade of an existing `create_all` database | `tests/test_schema_upgrade.py` | Passed: every model column and index restored on an aged DB, pre-existing rows preserved; NOT NULL columns reported rather than faked |
 | Script syntax | `py -m py_compile backend/scripts/*.py` for eval/import scripts | Passed |
-| API auth dependency audit | `cd backend; py scripts\audit_endpoint_acl.py --fail-on-findings` | Passed: all `/api/*` routes require a principal dependency |
+| API auth dependency audit | `cd backend; py scripts\audit_endpoint_acl.py --fail-on-findings` | Verify the current principal on ordinary API routes and the local transport guard, workspace and case selection on MCP routes. See [route tests](../backend/tests/test_audit_endpoint_acl.py). |
 | Synthetic retrieval backend benchmark | `cd backend; py scripts\benchmark_retrieval_backends.py --backends sql_json,chroma --repeats 10 --top-k 5` | Available; produces `docs/benchmarks/latest_retrieval_backends.json` |
 | Synthetic generation latency benchmark | `cd backend; py scripts\benchmark_generation_latency.py --repeats 3` | Available; produces `docs/benchmarks/latest_generation_latency.json` |
 | Chroma dense retrieval path | `tests/test_vector_store_chroma.py::test_chroma_backend_retrieves_dense_embeddings` | Passed with deterministic dense embedding |
@@ -76,7 +78,7 @@ This file tracks the concrete evidence required before BeamWeft can be called en
 | Eval JSONL schema and private path guard | `tests/test_rag_eval_metrics.py` | Passed |
 | Authorized eval threshold gate | `tests/test_rag_eval_metrics.py::test_eval_acceptance_thresholds_report_failures` and `scripts/eval_authorized_rag.py --min-*` | Passed |
 | Final acceptance audit wiring | `tests/test_final_acceptance.py`, `scripts/final_acceptance_audit.py` syntax check, and `--skip-local` external-gate failure mode | Passed |
-| Score/margin abstention policy | `tests/test_knowledge_agent.py::test_confidence_rejects_ambiguous_low_margin_results` | Passed |
+| Score/margin abstention policy | `tests/agent/test_knowledge_agent.py::test_confidence_rejects_ambiguous_low_margin_results` | Passed |
 | Public eval dataset format | `load_jsonl_dataset("../docs/evals/examples/rag_eval_synthetic.jsonl")` | Passed by local acceptance script |
 | Docker Compose startup | `docker compose up -d`, `/health`, frontend HTTP 200, `docker compose ps` | Passed after Docker Desktop was started |
 | PostgreSQL/pgvector integration | `RUN_PGVECTOR_TESTS=1 py -m pytest tests/integration -q` against live pgvector DB | Passed: `2 passed` |
