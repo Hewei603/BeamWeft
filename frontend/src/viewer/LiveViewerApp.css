@@ -200,6 +200,79 @@
   border-color: var(--ui-accent);
 }
 
+.lv-shell .chain-receiver-chart .oa-plot-host,
+.lv-shell .chain-receiver-chart .oa-plot {
+  width: 100%;
+  min-height: 368px;
+}
+
+/* Match desktop dark optomechanical toolbar styling inside standalone Viewer */
+.lv-shell .chain-lab-bar,
+.lv-shell .lab-fold {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 6px 12px;
+  background: #10161f;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.lv-shell .lab-view-switch,
+.lv-shell .lab-fold-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--ui-inset);
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 8px;
+}
+
+.lv-shell .lab-view-switch button,
+.lv-shell .lab-fold-switch button {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  border-radius: 6px;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lv-shell .lab-view-switch button:hover:not(:disabled),
+.lv-shell .lab-fold-switch button:hover:not(:disabled) {
+  background: var(--ui-control);
+  color: var(--ui-text);
+}
+
+.lv-shell .lab-view-switch button[aria-pressed="true"],
+.lv-shell .lab-fold-switch button[aria-pressed="true"] {
+  background: var(--ui-control-hover);
+  color: var(--ui-text);
+  border-color: var(--ui-border-strong);
+}
+
+.lv-shell .chain-lab-bar select,
+.lv-shell .lab-fold select,
+.lv-shell .lab-meter select {
+  background: var(--ui-control);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
 .lv-body {
   display: grid;
   grid-template-columns: 1fr;
