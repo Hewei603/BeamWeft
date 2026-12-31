@@ -4,7 +4,7 @@
 
 开源的通用激光与光学仿真平台——把谐振腔 ABCD 光束传播、端泵热透镜（含键合复合晶体端帽热机械边界）、连续/主动与被动调 Q/MOPA 速率方程、非线性晶体相位匹配与倍频/和频/差频/拉曼级联（含二维空间走离光斑）以及高精度多层薄膜 TMM 校核，统一在同一套纯物理内核与 **3D/2D 光学实验台** 上。
 
-[下载 Windows x64 安装包](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [下载 Python Wheel（Headless + 实时 3D/2D Viewer）](https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl) · [发行说明与 SHA-256](https://github.com/Tundracally/BeamWeft/releases/latest) · [官网](https://beamweft.com/?lang=zh) · [在线文档](https://beamweft.com/docs/?lang=zh)
+[下载 Windows x64 安装包](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [PyPI（`pip install beamweft`）](https://pypi.org/project/beamweft/) · [发行说明与 SHA-256](https://github.com/Tundracally/BeamWeft/releases/latest) · [官网](https://beamweft.com/?lang=zh) · [在线文档](https://beamweft.com/docs/?lang=zh)
 
 **一套纯物理内核（`beamweft-core`），两种最顺手的运行方式：**
 1. **Headless CLI + 15 工具 MCP + 实时 3D/2D 画布**（Windows / macOS / Linux，Python 3.11+，2.39 MB 自包含 Wheel，仅 5 个核心依赖 `numpy / scipy / pydantic / mpmath / mcp`）。专为 **Claude Code / Antigravity / Cursor / Windsurf** 与 Python 科研/自动化脚本设计。
@@ -17,8 +17,10 @@
 仅需 Python 3.11+（无需 Node.js、无需数据库、无需装完整桌面端）：
 
 ```bash
-# 安装自包含 2.0.0 Wheel（已内置 3D/2D Live Viewer 前端与 355 nm 演示激光器）
-pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+# 从 PyPI 一键安装（2.39 MB 自包含包，已内置 3D/2D Live Viewer 前端与 355 nm 演示激光器）
+pip install beamweft
+# 或免全局安装直接体验：
+# uvx beamweft viewer --demo
 
 # 1) 检查安装环境
 beamweft --version

@@ -91,7 +91,7 @@ export default {
   'agent.weftDesc': '実際の操作画面から、Weft Agent が制約条件を整理し、基準設計を計算して 4f リレーレンズの焦点距離を再最適化する様子を紹介します。変更は 3D・2D の光路に即座に反映されます。各案を同じ指標で順位付けし、物理的な妥当性と設計要件への適合性を個別に検証します。',
   'agent.weftLink': 'Weft Agent の権限とワークスペース ↗',
   'agent.mcp': '内蔵 MCP で外部アシスタントと連携',
-  'agent.mcpDesc': '同梱の <code>BeamWeft-MCP.exe</code> を Codex、Claude Code、Antigravity のいずれかに登録するだけで接続できます。追加のツールキットは不要です。デモでは、外部アシスタントがレンズの焦点距離を 102 mm から 100 mm に変更し、3D 光学ベンチに変更箇所が表示されます。',
+  'agent.mcpDesc': 'Windows では同梱の <code>BeamWeft-MCP.exe</code> を、全 OS では <code>pip install beamweft</code> と <code>beamweft mcp install --viewer</code> を使って Claude Code、Antigravity、Cursor に接続できます。デモでは外部アシスタントがレンズの焦点距離を 102 mm から 100 mm に変更し、3D 光学ベンチに変更箇所が表示されます。',
   'agent.mcpLink': '外部アシスタントを接続 ↗',
 
   'physics.title': 'すべての数値に<span>計算の根拠を。</span>',
@@ -108,7 +108,8 @@ export default {
   'physics.hene': 'HeNe の検証用測定面での接線方向半径の RMS 誤差 ↗',
 
   'dl.title': '<span>BeamWeft 2.0.0</span> をダウンロード',
-  'dl.desc': 'Windows 10 / 11 x64 対応。インストール後はオフラインで設計・シミュレーションができます。Weft Agent とローカル MCP ブリッジを同梱。AI を使う際はモデルの提供元を選べます。',
+  'dl.desc': 'Windows 10 / 11 x64 向けのオフラインデスクトップ版（Weft Agent とローカル MCP 同梱）に加え、macOS・Linux・Windows では <code>pip install beamweft</code> で Headless CLI、15 ツール MCP、リアルタイム 3D/2D Viewer を利用できます。',
+  'dl.pypi': 'PyPI · <code>pip install beamweft</code> ↗',
   'dl.desktopDocs': 'インストールと使い方',
   'dl.desktopFoot': 'リリースノートと SHA-256 チェックサム ↗',
 

@@ -32,8 +32,8 @@
       <li><span data-lang="zh">核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。</span><span data-lang="en">When the hashes match, run the installer and open BeamWeft from the Start menu. Manual simulation works offline.</span></li>
       </ol>
       <h3><span data-lang="zh">方式 B · 跨平台 Headless CLI + 15 工具 MCP + 实时 3D/2D Viewer（Windows / macOS / Linux）</span><span data-lang="en">Option B · Cross-Platform Headless CLI, 15-Tool MCP &amp; Live 3D/2D Viewer</span></h3>
-      <p><span data-lang="zh">仅需 Python 3.11+（2.39 MB 自包含 Wheel，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）：</span><span data-lang="en">Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed):</span></p>
-      <pre><code>pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+      <p><span data-lang="zh">已发布至 <a href="https://pypi.org/project/beamweft/">PyPI</a>，仅需 Python 3.11+（2.39 MB 自包含包，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）：</span><span data-lang="en">Available on <a href="https://pypi.org/project/beamweft/">PyPI</a>. Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed):</span></p>
+      <pre><code>pip install beamweft             # PyPI 官方包（也可免全局安装运行：uvx beamweft viewer --demo）
 beamweft viewer --demo           # 启动内置 355 nm 激光器 3D/2D 实时实验台
 beamweft mcp install --viewer    # 一键安全接入 Claude Code / Antigravity / Cursor</code></pre>
       <div class="admon"><p><span data-lang="zh">想了解全部 MCP 工具、离线命令行求解与 Docker 团队部署？查看<a href="/docs/agent-toolkit/#headless-mcp">Headless MCP 接入指南</a>或 <a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/DEPLOYMENT.md">完整部署手册</a>。</span><span data-lang="en">Need all 15 MCP tools, CLI batch solving, or Docker Compose deployment? See the <a href="/docs/agent-toolkit/#headless-mcp">Headless MCP Guide</a> or <a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/DEPLOYMENT.md">Deployment Guide</a>.</span></p></div>

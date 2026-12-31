@@ -17,14 +17,16 @@
 
 ## 二、方式 1：Headless CLI + MCP + Live 3D/2D Viewer（跨平台）
 
-### 从发行 Wheel 直接安装（推荐）
+### 从 PyPI 安装（推荐）
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
-
-pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+pip install beamweft
+# 或使用 uv：
+# uv tool install beamweft
+# uvx beamweft viewer --demo
 ```
+
+离线 / 内网机器也可从 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `beamweft-2.0.0-py3-none-any.whl` 后本地 `pip install ./beamweft-2.0.0-py3-none-any.whl`。
 
 ### 从源码可编辑安装
 

@@ -1,7 +1,8 @@
 # BeamWeft 2.0.0 — Laser and optical simulation reference
 
-> BeamWeft is an open-source workbench. One installation supports manual modeling, Weft Agent and external MCP clients. The graphical interface and both Agent paths share the saved project model, version history and local computation service.
+> BeamWeft is an open-source laser and optical simulation platform powered by one deterministic physics core (`beamweft-core`), available cross-platform via PyPI (`pip install beamweft` — Headless CLI, 15-tool MCP & Live 3D/2D Viewer) and as a Windows x64 Desktop Workbench.
 
+- [PyPI package (`pip install beamweft`)](https://pypi.org/project/beamweft/) — cross-platform Python 3.11+ (`beamweft viewer --demo`, `beamweft mcp install --viewer`, `beamweft solve`)
 - [Windows 10/11 x64 installer](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe)
 - [Release notes and checksums](https://github.com/Tundracally/BeamWeft/releases/latest)
 - [Release manifest](https://beamweft.com/release.json)

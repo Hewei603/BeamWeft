@@ -142,7 +142,7 @@ export const DICT = {
   'agent.weftDesc': "Cropped live from the simulation workspace: Weft Agent plans constraints, runs the baseline, re-optimizes the 4f relay lens live on the 3D/2D bench, ranks variants deterministically, and passes independent physics & requirements review.",
   'agent.weftLink': "Weft Agent permissions & workspace ↗",
   'agent.mcp': "Connect external assistants via built-in MCP",
-  'agent.mcpDesc': "No separate toolkit required—register the included <code>BeamWeft-MCP.exe</code> in Codex, Claude Code, or Antigravity. Here the external assistant adjusts the lens focal length from 102 mm to 100 mm while the 3D table live-tracks the change.",
+  'agent.mcpDesc': "Use the bundled <code>BeamWeft-MCP.exe</code> on Windows, or run <code>pip install beamweft</code> and <code>beamweft mcp install --viewer</code> on any OS to connect Claude Code, Antigravity, or Cursor. Here the external assistant adjusts the lens focal length from 102 mm to 100 mm while the 3D table live-tracks the change.",
   'agent.mcpLink': "Connect an external assistant ↗",
 
   'physics.title': "Every number <span>has a source.</span>",
@@ -159,7 +159,8 @@ export const DICT = {
   'physics.hene': "Tangential radius RMS error on held-out HeNe planes ↗",
 
   'dl.title': "Download <span>BeamWeft 2.0.0</span>",
-  'dl.desc': "Windows 10 / 11 x64. Install once to build and simulate offline. Weft Agent and the local MCP bridge are included. Choose a model provider when you want AI assistance.",
+  'dl.desc': "Windows 10 / 11 x64 includes the offline desktop installer with Weft Agent and local MCP; macOS, Linux, and Windows users can also run <code>pip install beamweft</code> for the Headless CLI, 15-tool MCP, and Live 3D/2D Viewer.",
+  'dl.pypi': "PyPI · <code>pip install beamweft</code> ↗",
   'dl.desktopDocs': "Installation and quickstart",
   'dl.desktopFoot': "Release notes and SHA-256 checksums ↗",
 

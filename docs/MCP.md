@@ -16,8 +16,9 @@ BeamWeft 2.0 提供两种互补的 MCP 接入方式，均基于同一套纯物�
 ### 1. 安装（Windows / macOS / Linux）
 
 ```bash
-pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
-# 或从源码仓库根目录：pip install -e .
+pip install beamweft
+# 或使用 uv：uv tool install beamweft
+# 从源码仓库开发安装：pip install -e .
 ```
 
 验证安装与内置资源路径：

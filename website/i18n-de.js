@@ -88,7 +88,7 @@ export default {
   'agent.weftDesc': 'In der Bildschirmaufnahme legt Weft Agent die Ziele fest, berechnet den Ausgangszustand und optimiert die Brennweite der 4f-Relaislinse. Die 3D- und 2D-Ansichten folgen den Änderungen. Der Agent ordnet die Varianten nach festen Kennzahlen und prüft Physik und Anforderungen getrennt.',
   'agent.weftLink': 'Rechte und Arbeitsbereich von Weft Agent ↗',
   'agent.mcp': 'Externe Assistenten per MCP anbinden',
-  'agent.mcpDesc': 'Registrieren Sie die mitgelieferte <code>BeamWeft-MCP.exe</code> in Codex, Claude Code oder Antigravity. Eine Zusatzinstallation entfällt. Im Beispiel ändert der Assistent die Brennweite von 102 mm auf 100 mm. Die 3D-Ansicht hebt die geänderte Linse sofort hervor.',
+  'agent.mcpDesc': 'Nutzen Sie unter Windows die mitgelieferte <code>BeamWeft-MCP.exe</code> oder auf jedem Betriebssystem <code>pip install beamweft</code> und <code>beamweft mcp install --viewer</code> für Claude Code, Antigravity oder Cursor. Im Beispiel ändert der Assistent die Brennweite von 102 mm auf 100 mm; die 3D-Ansicht hebt die geänderte Linse sofort hervor.',
   'agent.mcpLink': 'Externen Assistenten anbinden ↗',
 
   'physics.title': 'Jede Zahl <span>ist nachvollziehbar.</span>',
@@ -105,7 +105,8 @@ export default {
   'physics.hene': 'RMS-Fehler des tangentialen Strahlradius an unabhängigen HeNe-Messebenen ↗',
 
   'dl.title': 'Download <span>BeamWeft 2.0.0</span>',
-  'dl.desc': 'Windows 10 / 11 x64. Nach der Installation können Sie offline modellieren und simulieren. Weft Agent und die lokale MCP-Brücke sind enthalten. Für KI-Unterstützung wählen Sie den Modellanbieter selbst.',
+  'dl.desc': 'Für Windows 10 / 11 x64 steht der Offline-Desktop-Installer mit Weft Agent und lokalem MCP bereit; unter macOS, Linux und Windows liefert <code>pip install beamweft</code> zudem Headless-CLI, 15-Tool-MCP und Live-3D/2D-Viewer.',
+  'dl.pypi': 'PyPI · <code>pip install beamweft</code> ↗',
   'dl.desktopDocs': 'Installation und Einstieg',
   'dl.desktopFoot': 'Versionshinweise und SHA-256-Prüfsummen ↗',
 
