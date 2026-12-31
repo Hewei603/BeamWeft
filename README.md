@@ -1,4 +1,4 @@
-# BeamWeft 2.0.0
+# BeamWeft 2.0.1
 
 **English** · [简体中文](READMEcn.md)
 
@@ -33,11 +33,13 @@ beamweft viewer --demo
 beamweft mcp status
 beamweft mcp install --viewer
 
-# 4) Solve any saved .beamweft.json headlessly in CLI / CI
+# 4) Solve any saved .beamweft.json headlessly in CLI / CI and export deliverables
 beamweft solve my_laser.beamweft.json --out summary.json
+beamweft export my_laser.beamweft.json --profile wz.csv --bom bom.csv --report report.html
+beamweft mcp config                  # Universal JSON / Codex TOML snippet for any MCP agent
 ```
 
-When an AI client calls `bench_create`, `bench_add_stage`, or `bench_solve` over MCP, the local **Live 3D/2D Viewer** (`http://127.0.0.1:8765`) updates live over SSE — showing the dark threaded optical breadboard, optomechanical mounts, glowing wavelength-colored Gaussian beams, 2D beam envelopes (with independent / shared Y-scale toggle), and 2D spatial receiver intensity heatmaps.
+When any external AI agent (Claude Code, Antigravity, Codex, WorkBuddy, DeepSeek Harness, Cursor) calls `bench_create`, `bench_add_stage`, `bench_solve`, `probe_bench`, or `scan_parameter` over MCP, the frameless dark-field **Live 3D/2D Viewer** (`http://127.0.0.1:8765`) updates in real time over SSE — showing a floating anodized black optical bench over a procedural deep-space Milky Way starfield, cascaded 3D beam ignition waves, glowing 2D spots projected directly onto 3D receiver glass plates, bottom-left live activity subtitles, a goal-convergence sparkline, a 2D stability atlas oscilloscope, and 1-click publication exports (`White SVG`, `2× PNG`, `w(z) CSV`, `BOM CSV`, `HTML/PDF Report`).
 
 See [MCP & Headless Guide](docs/MCP.md) for all 15 atomic MCP tools, `--dry-run`, and Python API examples.
 

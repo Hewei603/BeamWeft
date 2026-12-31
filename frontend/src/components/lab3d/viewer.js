@@ -1,7 +1,8 @@
 import {
-  Box3, BoxGeometry, DirectionalLight, EdgesGeometry, HemisphereLight,
-  LineBasicMaterial, LineSegments, MathUtils, Matrix4, Ray, Raycaster,
-  Scene, Vector2, Vector3, WebGLRenderer,
+  AdditiveBlending, Box3, BoxGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide,
+  EdgesGeometry, Group, HemisphereLight, LineBasicMaterial, LineSegments, MathUtils, Matrix4,
+  Mesh, MeshBasicMaterial, PlaneGeometry, Ray, Raycaster, Scene, ShaderMaterial,
+  Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import {axisHeight, boardSize, gridPitch, buildBeams, buildHardware, disposeTree} from './optomechanics.js';
 import {mountSpacingFactor, routeLeg, splitTrace, station, tableFrame} from './benchFrame.js';
@@ -23,7 +24,7 @@ function sameTraces(a,b) {
 
 // Moving a terminal optic can change the total length. Retain the same
 // millimetre transform and mount sizes until the path itself changes.
-export function spatialLayout(model,previous) {
+export function spatialLayout(model,previous,darkroom=false) {
   const routes=model.routes3d||{};
   const orientation=JSON.stringify(Object.entries(routes).map(([key,path])=>[key,path.map(l=>l.angle)]));
   const prior=new Map(previous?.items.map(i=>[i.key,i]));
@@ -67,12 +68,12 @@ export function spatialLayout(model,previous) {
       i.stretch=keep&&before?.kind===i.kind?before.stretch:clamp(gap*scale/18,.22,1);
     }
   }
-  const board={...boardSize};
-  // Grow the slab in whole grid pitches if a user drags an end beyond the
-  // original footprint. This keeps the tapped holes and all other mounts put.
+  const board=darkroom?{width:gridPitch*28,depth:gridPitch*16}:{...boardSize};
+  const margin=darkroom?54:23;
+  // Grow the slab in whole grid pitches if optics extend beyond the footprint.
   const expand=(x,y)=>{
-    board.width=Math.max(board.width,2*gridPitch*Math.ceil((Math.abs(x)+23)/gridPitch));
-    board.depth=Math.max(board.depth,2*gridPitch*Math.ceil((Math.abs(y)+23)/gridPitch));
+    board.width=Math.max(board.width,2*gridPitch*Math.ceil((Math.abs(x)+margin)/gridPitch));
+    board.depth=Math.max(board.depth,2*gridPitch*Math.ceil((Math.abs(y)+margin)/gridPitch));
   };
   for(const i of items){
     i.stretch??=1;
@@ -122,15 +123,212 @@ const light=(colour,power,...pos)=>{
   return lamp;
 };
 
-export function createViewer(parent,tooltip,lightMode,callbacks) {
+function buildDeepSpace() {
+  // Camera-ray driven fullscreen Milky Way & pinpoint starfield (zero OrthographicCamera far-clipping!)
+  const uniforms = {
+    uRight: { value: new Vector3(1, 0, 0) },
+    uUp: { value: new Vector3(0, 1, 0) },
+    uForward: { value: new Vector3(0, 0, -1) },
+    uAspect: { value: 1.6 },
+    uTime: { value: 0 },
+  };
+  const sky = new Mesh(
+    new PlaneGeometry(2, 2),
+    new ShaderMaterial({
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vNdc;
+        void main() {
+          vNdc = position.xy;
+          gl_Position = vec4(position.xy, 0.9999, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uRight;
+        uniform vec3 uUp;
+        uniform vec3 uForward;
+        uniform float uAspect;
+        uniform float uTime;
+        varying vec2 vNdc;
+
+        float hash13(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.zyx + 31.32);
+          return fract((p.x + p.y) * p.z);
+        }
+        vec3 hash33(vec3 p) {
+          p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+          p += dot(p, p.yxz + 33.33);
+          return fract((p.xxy + p.yxx) * p.zyx);
+        }
+        float noise(vec3 x) {
+          vec3 i = floor(x);
+          vec3 f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(hash13(i + vec3(0,0,0)), hash13(i + vec3(1,0,0)), f.x),
+                mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x),
+                mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        float fbm(vec3 p) {
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 5; i++) {
+            v += a * noise(p);
+            p = p * 2.03 + vec3(11.3, 7.1, 5.9);
+            a *= 0.5;
+          }
+          return v;
+        }
+        vec3 starLayer(vec3 d, float scale, float density, float sharp, float twinkle) {
+          vec3 p = d * scale;
+          vec3 id = floor(p);
+          vec3 f = fract(p) - 0.5;
+          vec3 h = hash33(id);
+          if (h.z < density) return vec3(0.0);
+          vec3 offset = (h - 0.5) * 0.68;
+          float dist = length(f - offset);
+          float star = exp(-dist * dist * sharp);
+          float tw = 0.86 + 0.14 * sin(uTime * (0.9 + h.x * 2.2) + h.y * 40.0) * twinkle;
+          vec3 col = mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.94, 0.85), smoothstep(0.35, 0.88, h.x));
+          col = mix(col, vec3(0.68, 0.95, 0.93), smoothstep(0.82, 0.98, h.y) * 0.55);
+          float mag = pow(fract(h.x * 17.3 + h.y * 9.1), 1.6);
+          return col * star * (0.32 + 0.95 * mag) * tw;
+        }
+
+        void main() {
+          // 3D observatory view ray rotating smoothly with the camera orbit
+          vec3 d = normalize(uForward + uRight * (vNdc.x * uAspect * 0.54) + uUp * (vNdc.y * 0.54));
+
+          // Graceful diagonal Milky Way band across the upper sky behind the floating optical bench
+          vec3 gN = normalize(vec3(0.32, 0.80, -0.50));
+          float lat = dot(d, gN);
+          float band = exp(-lat * lat * 16.0);
+          float fineBand = exp(-lat * lat * 54.0);
+          vec3 coreDir = normalize(vec3(0.38, 0.18, -0.91));
+          float core = exp(-dot(d - coreDir, d - coreDir) * 2.6);
+
+          float cloud = fbm(d * 4.8 + vec3(1.7, -0.8, 2.3));
+          float cloud2 = fbm(d * 10.2 + vec3(-3.1, 4.4, 1.2));
+          float rift = smoothstep(0.38, 0.66, fbm(d * 8.4 + vec3(4.2, 2.1, -1.5)));
+          float milk = band * smoothstep(0.24, 0.82, cloud) * (1.0 - 0.72 * rift * fineBand);
+          float dustGlow = fineBand * smoothstep(0.42, 0.84, cloud2);
+
+          // Bottom natural fade to pure obsidian pitch black so UI stays frameless
+          float bottomFade = smoothstep(-0.92, 0.05, vNdc.y);
+
+          // True linear-space colors (so <colorspace_fragment> gamma keeps deep velvet space, never gray haze!)
+          vec3 space = mix(vec3(0.0008, 0.0011, 0.0018), vec3(0.0018, 0.0032, 0.0068), smoothstep(-0.25, 0.88, vNdc.y));
+          vec3 silverMilk = vec3(0.022, 0.036, 0.068) * milk * 1.15;
+          vec3 cyanVeil = vec3(0.009, 0.040, 0.058) * (milk * 0.55 + dustGlow * 0.75) * (0.45 + 0.55 * core);
+          vec3 warmCore = vec3(0.055, 0.042, 0.034) * core * band * cloud * 0.85;
+
+          // 3 crisp multi-scale star layers in linear space (razor-sharp pinpoint stars concentrated in Milky Way)
+          float galBoost = 1.0 - 0.14 * band;
+          vec3 stars = vec3(0.0);
+          stars += starLayer(d, 56.0, 0.905 * galBoost, 760.0, 1.0) * 1.45;
+          stars += starLayer(d, 114.0, 0.922 * galBoost, 960.0, 0.7) * 0.72;
+          stars += starLayer(d, 205.0, 0.942 - 0.10 * band, 1120.0, 0.35) * 0.32;
+
+          vec3 col = space + (silverMilk + cyanVeil + warmCore + stars) * (0.12 + 0.88 * bottomFade);
+          col = mix(vec3(0.0007, 0.0009, 0.0014), col, smoothstep(-1.0, -0.32, vNdc.y));
+          gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+    })
+  );
+  sky.frustumCulled = false;
+  sky.renderOrder = -1000;
+  sky.userData.spaceUniforms = uniforms;
+  return sky;
+}
+
+function renderSpotTexture(measurement, hexColor) {
+  const grid = measurement?.intensity?.density_w_per_mm2;
+  if (!Array.isArray(grid) || !grid.length || !Array.isArray(grid[0])) return null;
+  const rows = grid.length, cols = grid[0].length;
+  let peak = 0, peakR = Math.floor(rows / 2), peakC = Math.floor(cols / 2);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v = Number(grid[r][c]);
+      if (Number.isFinite(v) && v > peak) {
+        peak = v;
+        peakR = r;
+        peakC = c;
+      }
+    }
+  }
+  if (peak <= 0) return null;
+  // Auto-crop tightly around the peak so thin 200-300 um beams glow vividly on the 3D receiver glass
+  let minR = peakR, maxR = peakR, minC = peakC, maxC = peakC;
+  const thresh = peak * 0.02;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (Number(grid[r][c]) >= thresh) {
+        if (r < minR) minR = r;
+        if (r > maxR) maxR = r;
+        if (c < minC) minC = c;
+        if (c > maxC) maxC = c;
+      }
+    }
+  }
+  const halfSpan = Math.max(4, Math.ceil(Math.max(maxR - minR, maxC - minC) * 1.15));
+  const r0 = Math.max(0, peakR - halfSpan), r1 = Math.min(rows - 1, peakR + halfSpan);
+  const c0 = Math.max(0, peakC - halfSpan), c1 = Math.min(cols - 1, peakC + halfSpan);
+  const spanR = Math.max(1, r1 - r0), spanC = Math.max(1, c1 - c0);
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const tint = new Color(hexColor || '#a855f7');
+  const tr = Math.round(tint.r * 255), tg = Math.round(tint.g * 255), tb = Math.round(tint.b * 255);
+  for (let y = 0; y < size; y++) {
+    const gr = Math.min(rows - 1, r0 + Math.floor((y / size) * spanR));
+    for (let x = 0; x < size; x++) {
+      const gc = Math.min(cols - 1, c0 + Math.floor((x / size) * spanC));
+      const norm = Math.max(0, Math.min(1, Number(grid[gr][gc] || 0) / peak));
+      // Soft radial mask near edges of the receiver glass
+      const dx = (x / size - 0.5) * 2, dy = (y / size - 0.5) * 2;
+      const edgeFade = Math.max(0, 1 - Math.pow(dx * dx + dy * dy, 2));
+      const glow = Math.pow(norm, 0.42) * edgeFade;
+      const core = Math.pow(norm, 1.8);
+      const idx = (y * size + x) * 4;
+      img.data[idx] = Math.min(255, Math.round(tr * (1 - core * 0.82) + 255 * core * 0.82));
+      img.data[idx + 1] = Math.min(255, Math.round(tg * (1 - core * 0.82) + 255 * core * 0.82));
+      img.data[idx + 2] = Math.min(255, Math.round(tb * (1 - core * 0.82) + 255 * core * 0.82));
+      img.data[idx + 3] = Math.min(255, Math.round(glow * 255));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createViewer(parent,tooltip,lightMode,callbacks,options={}) {
+  const darkroom = Boolean(options?.darkroom) && !lightMode;
   const renderer=new WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
   const canvas=renderer.domElement;
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label',callbacks.current.description);
   parent.appendChild(canvas);
   const scene=new Scene();
-  scene.add(new HemisphereLight(0xffffff,0xc6b899,1.28),
-    light(0xfff7ea,2.25,-3,6,2), light(0xcbe6ff,1.8,4,2,-3), light(0xe9efff,.74,-2,-1,3));
+  let deepSpace=null;
+  if (darkroom) {
+    deepSpace = buildDeepSpace();
+    scene.add(deepSpace);
+    scene.add(new HemisphereLight(0xcfe8f5, 0x151a22, 0.72),
+      light(0xfff4e4, 1.45, -3, 6, 2), light(0x9bd7ff, 1.35, 4, 2.6, -3), light(0xc5d8f0, 0.52, -2, -1, 3));
+  } else {
+    scene.add(new HemisphereLight(0xffffff,0xc6b899,1.28),
+      light(0xfff7ea,2.25,-3,6,2), light(0xcbe6ff,1.8,4,2,-3), light(0xe9efff,.74,-2,-1,3));
+  }
   const geometry=new BoxGeometry();
   const outline=new LineSegments(new EdgesGeometry(geometry),new LineBasicMaterial({
     color:lightMode?0x03625b:0x88f5d9,transparent:true,opacity:.86,depthTest:false,
@@ -191,8 +389,8 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
   function projectActivity(){
     const {key,box,move}=activity;
     const optic=layout.items.find(i=>i.key===key);
-    box.hidden=!optic||!!gesture;
-    if(box.hidden)return;
+    if(box)box.hidden=!optic||!!gesture;
+    if(!optic||!!gesture)return;
     const position=()=>vec(optic.x,axisHeight,optic.depth).project(camera);
     if(move){
       const now=performance.now();
@@ -207,16 +405,83 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
       const p=position();
       view.pan(-p.x*w/2*step,p.y*h/2*step);
       view.magnify((activity.px/view.px)**step);
-      if(t===1)activity.move=false;
+      if(t===1){
+        activity.move=false;
+        if(!box)activity=null;
+      }
       else schedule();
     }
-    const p=position();
-    box.style.left=(1+p.x)*w/2+'px';
-    box.style.top=(1-p.y)*h/2+'px';
-    box.style.width=clamp(view.px*(optic.width+27),42,w*.68)+'px';
-    box.style.height=clamp(view.px*44,54,h*.72)+'px';
+    if(box){
+      const p=position();
+      box.style.left=(1+p.x)*w/2+'px';
+      box.style.top=(1-p.y)*h/2+'px';
+      box.style.width=clamp(view.px*(optic.width+27),42,w*.68)+'px';
+      box.style.height=clamp(view.px*44,54,h*.72)+'px';
+    }
   }
   let probe=null;
+  let remoteProbe=null;
+  let spotGroup=null;
+  let spotPayload=null;
+  let ignitionStart=null;
+  let ambientFlow=false;
+  let flowStart=performance.now();
+  let inspectActive=false;
+  let inspectTarget=null;
+  const spotCurrent=new Vector2(0,0);
+  let spotGainCurrent=0;
+  function rebuildReceiverSpots() {
+    if (spotGroup) {
+      spotGroup.traverse((obj) => {
+        if (obj.material?.map) obj.material.map.dispose();
+      });
+      disposeTree(spotGroup);
+      spotGroup = null;
+    }
+    if (!darkroom || !layout || !spotPayload?.length) return;
+    const probes = layout.items.filter((i) => i.kind === 'probe');
+    if (!probes.length) return;
+    const group = new Group();
+    const used = new Set();
+    for (const spot of spotPayload) {
+      const target =
+        (spot.planeUid && probes.find((p) => !used.has(p.key) && String(p.key).includes('probe:' + spot.planeUid))) ||
+        probes.find((p) => !used.has(p.key) && String(p.key).includes(spot.uid)) ||
+        (spot.stageUid && [...probes].reverse().find((p) => !used.has(p.key) && String(p.key).includes(spot.stageUid))) ||
+        probes.find((p) => !used.has(p.key) && p.terminal) ||
+        [...probes].reverse().find((p) => !used.has(p.key));
+      if (!target) continue;
+      used.add(target.key);
+      const tex = renderSpotTexture(spot.measurement, spot.color);
+      if (!tex) continue;
+      const mat = new MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
+      });
+      const quad = new Mesh(new PlaneGeometry(22, 22), mat);
+      const local = new Matrix4().makeTranslation(0.28, axisHeight, 0).multiply(new Matrix4().makeRotationY(Math.PI / 2));
+      quad.applyMatrix4(local.premultiply(target.pose));
+      quad.renderOrder = 6;
+      group.add(quad);
+    }
+    if (group.children.length) {
+      spotGroup = group;
+      scene.add(spotGroup);
+    }
+  }
+  function setReceiverSpots(spots) {
+    spotPayload = Array.isArray(spots) && spots.length ? spots : null;
+    rebuildReceiverSpots();
+    schedule();
+  }
+  function setInspectionLight(active, stageUid = null) {
+    inspectActive = Boolean(active);
+    inspectTarget = stageUid || null;
+    schedule();
+  }
   function atStation(leg,z){
     const {x,y}=station(leg,z);
     return vec((x-layout.frame.x)*layout.scale,axisHeight,(y-layout.frame.y)*layout.scale);
@@ -230,9 +495,29 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
     view.focusTrain(target.x,target.z,leg.angle,Math.abs(end-channel.start)*layout.scale);
     schedule();
   }
-  function projectProbe(){
-    const {channel,z,marker}=probe;
-    const legs=model.routes3d[channel.pathUid]||[];
+  function focusOptic(key){
+    if(!layout)return;
+    const optic=layout.items.find(i=>i.key===key)||layout.items.find(i=>String(i.key).startsWith(key+':'));
+    if(!optic)return;
+    cancel();
+    activity={key:optic.key,box:null,move:true};
+    schedule();
+  }
+  function triggerIgnition(){
+    if(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
+    ignitionStart=performance.now();
+    schedule();
+  }
+  function setAmbientFlow(enabled){
+    const next=Boolean(enabled)&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if(ambientFlow===next)return;
+    ambientFlow=next;
+    flowStart=performance.now();
+    schedule();
+  }
+  function projectPlaneTarget(target){
+    const {channel,z,marker}=target;
+    const legs=model?.routes3d?.[channel.pathUid]||[];
     const leg=routeLeg(legs,z);
     marker.hidden=!leg||hidden||z<leg.start||z>leg.end;
     if(marker.hidden)return;
@@ -248,30 +533,96 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
     marker.style.top=p.y+'px';
     marker.style.setProperty('--probe-size',size+'px');
     marker.style.setProperty('--probe-orientation','matrix('+[across.dot(a),-across.dot(b),-a.y,b.y,0,0].join(',')+')');
-    probe.segments=legs.filter(row=>row.end>=channel.start&&row.start<=channel.end)
+    target.segments=legs.filter(row=>row.end>=channel.start&&row.start<=channel.end)
       .map(row=>[project(row,Math.max(channel.start,row.start)),project(row,Math.min(channel.end,row.end))]);
+  }
+  function projectProbe(){
+    projectPlaneTarget(probe);
   }
   function setProbe(channel,z,marker){
     probe=channel?{channel,z,marker}:null;
     // Updating the readout does not need a WebGL draw.
     if(probe&&layout&&w&&h)projectProbe();
   }
+  function setRemoteProbe(channel,z,marker){
+    remoteProbe=channel&&marker?{channel,z,marker}:null;
+    if(remoteProbe&&layout&&w&&h)projectPlaneTarget(remoteProbe);
+    schedule();
+  }
   function render(){
     frame=null;
     if(!w||!h||closed||failed||!layout)return;
     try{
+      const now=performance.now();
       const dragging=gesture?.dragged&&gesture.kind==='slide';
       const item=dragging||gesture?.kind==='select'?gesture.item:hover||layout.items.find(i=>i.key===selected);
       show(item,dragging?gesture.dx:0);
       if(activity)projectActivity();
       if(probe)projectProbe();
+      if(remoteProbe)projectPlaneTarget(remoteProbe);
       beams.visible=!hidden;
       guide.visible=beams.visible&&model.showGuide;
       const reference=model.stale||(dragging&&Math.abs(slideOffset(layout,gesture))>1e-8);
+      let igniteVal=2.0;
+      let keepAnimating=false;
+      if(ignitionStart!==null){
+        const u=Math.min(1,(now-ignitionStart)/880);
+        const eased=1-Math.pow(1-u,2.4);
+        igniteVal=-0.08+eased*1.54;
+        if(u>=1){
+          ignitionStart=null;
+          igniteVal=2.0;
+        }else{
+          keepAnimating=true;
+        }
+      }
+      const flowActive=ambientFlow&&!hidden&&!document.hidden&&beams.children.length>0;
+      const flowSec=(now-flowStart)/1000;
+      // Update overhead non-humanoid darkroom inspection light-field on the breadboard
+      const worktopU = hardware?.root?.userData?.worktopUniforms;
+      let spotMoving = false;
+      if (worktopU) {
+        let tx = 0, tz = 0;
+        const targetGain = inspectActive ? 1.0 : (darkroom && ambientFlow ? 0.32 : 0.0);
+        if (inspectTarget && layout.items.length) {
+          const hit = layout.items.find((i) => String(i.key).startsWith(inspectTarget + ':') && i.kind !== 'source')
+            || layout.items.find((i) => String(i.key).startsWith(inspectTarget + ':'));
+          if (hit) { tx = hit.x; tz = hit.depth; }
+        } else if (inspectActive && layout.items.length) {
+          const sweep = 0.5 + 0.5 * Math.sin(flowSec * 0.85);
+          const first = layout.items[0], last = layout.items[layout.items.length - 1];
+          tx = first.x + (last.x - first.x) * sweep;
+          tz = first.depth + (last.depth - first.depth) * sweep;
+          spotMoving = true;
+        }
+        spotCurrent.lerp(new Vector2(tx, tz), inspectActive ? 0.08 : 0.04);
+        spotGainCurrent += (targetGain - spotGainCurrent) * 0.08;
+        worktopU.spotXZ.value.copy(spotCurrent);
+        worktopU.spotGain.value = spotGainCurrent;
+        if (Math.abs(targetGain - spotGainCurrent) > 0.01) spotMoving = true;
+      }
       for(const group of [beams,guide]){
-        for(const mesh of group.children)mesh.material.uniforms.visibility.value=reference ? .42 : 1;
+        for(const mesh of group.children){
+          const u=mesh.material.uniforms;
+          u.visibility.value=reference ? .42 : 1;
+          if(u.ignite)u.ignite.value=igniteVal;
+          if(u.flowTime)u.flowTime.value=flowSec;
+          if(u.flowGain)u.flowGain.value=flowActive ? (inspectActive ? .36 : .24) : 0;
+        }
+      }
+      if (deepSpace) {
+        const su = deepSpace.userData.spaceUniforms;
+        if (su) {
+          su.uRight.value.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+          su.uUp.value.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+          su.uForward.value.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-1).normalize();
+          su.uAspect.value = w && h ? w / h : 1.6;
+          su.uTime.value = flowActive ? flowSec : 0;
+        }
+        deepSpace.visible = ambientFlow || darkroom;
       }
       renderer.render(scene,camera);
+      if(keepAnimating||flowActive||spotMoving)schedule();
     }catch{ fail(); }
   }
   function schedule(){
@@ -317,26 +668,27 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
         return i.label===item.label&&i.readout===item.readout&&i.locked===item.locked&&i.lockReason===item.lockReason&&
           i.min===item.min&&i.max===item.max;
       });
-      if(!unchanged)layout=spatialLayout(next,previous);
+      if(!unchanged)layout=spatialLayout(next,previous,darkroom);
       hover=layout.items.find(i=>i.key===hover?.key);
       if(!isSame&&!hardware?.reposition(layout.items,layout.board)){
-        const prepared=buildHardware(layout.items,lightMode,layout.board);
+        const prepared=buildHardware(layout.items,lightMode,layout.board,darkroom);
         disposeTree(hardware?.root);
         hardware=prepared;
         scene.add(hardware.root);
+        rebuildReceiverSpots();
       }
       if(gesture?.slide)hardware.shift(gesture.item.key,slideOffset(layout,gesture));
       const remap=reset||previous.frame!==layout.frame;
       const widthsChanged=remap||!sameTraces(next.widths,model.widths);
       const guideChanged=remap||next.magnification!==model.magnification||!sameTraces(next.beams,model.beams);
       if(widthsChanged){
-        const prepared=buildBeams(next.widths,layout.axis,lightMode,layout.scale,false,layout.mapTrace);
+        const prepared=buildBeams(next.widths,layout.axis,lightMode,layout.scale,false,layout.mapTrace,darkroom);
         disposeTree(beams);
         beams=prepared;
         scene.add(beams);
       }
       if(guideChanged){
-        const prepared=buildBeams(next.beams,layout.axis,lightMode,layout.scale*next.magnification,true,layout.mapTrace);
+        const prepared=buildBeams(next.beams,layout.axis,lightMode,layout.scale*next.magnification,true,layout.mapTrace,darkroom);
         disposeTree(guide);
         guide=prepared;
         scene.add(guide);
@@ -527,6 +879,17 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
       outline.visible=false;
       beams.visible=!hidden;
       guide.visible=!hidden&&model.showGuide;
+      if (deepSpace) {
+        const su = deepSpace.userData.spaceUniforms;
+        if (su) {
+          su.uRight.value.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+          su.uUp.value.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+          su.uForward.value.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-1).normalize();
+          su.uAspect.value = w && h ? w / h : 1.6;
+          su.uTime.value = 0;
+        }
+        deepSpace.visible = ambientFlow || darkroom;
+      }
       renderer.render(scene,camera);
       ctx.drawImage(canvas,0,0);
     }finally{
@@ -548,6 +911,10 @@ export function createViewer(parent,tooltip,lightMode,callbacks) {
   }
   try{resize();}
   catch(error){dispose();throw error;}
-  return {update,command,dispose,snapshot,trackActivity,focusChannel,setProbe,probeSegments:()=>probe?.segments||[]};
+  return {
+    update,command,dispose,snapshot,trackActivity,focusChannel,focusOptic,
+    triggerIgnition,setAmbientFlow,setProbe,setRemoteProbe,setReceiverSpots,setInspectionLight,
+    probeSegments:()=>probe?.segments||[],
+  };
 }
 

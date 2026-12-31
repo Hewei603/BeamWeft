@@ -11,9 +11,9 @@ export function useAgentSolve(){
   return Boolean(useContext(Scope).solving);
 }
 
-export function AgentFeed({task,stream,external,label,children}) {
+export function AgentFeed({task,stream,external,label,defaultFollow=false,children}) {
   const [now,tick]=useState(()=>Date.now());
-  const [follow,setFollow]=useState(false);
+  const [follow,setFollow]=useState(defaultFollow);
   const events=useMemo(()=>inletEvents(task,stream,external,now),[task,stream,external,now]);
   const nextExpiry=events.findLast(e=>!e.running)?.at;
   useEffect(()=>{

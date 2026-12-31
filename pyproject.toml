@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "beamweft"
-version = "2.0.0"
+version = "2.0.1"
 description = "Deterministic laser & optical resonator physics core, 15-tool headless MCP workbench, and live 3D/2D optical bench."
 readme = "README.md"
 license = { text = "Apache-2.0" }

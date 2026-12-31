@@ -15,33 +15,46 @@ export const boardSize={width:gridPitch*640,depth:gridPitch*400};
 
 const vertexShader = `
   varying vec2 xy;
+  varying vec3 worldPos;
   void main(){
     xy = uv - 0.5;
     vec4 p = vec4(position, 1.);
     #ifdef USE_INSTANCING
       p = instanceMatrix * p;
     #endif
-    gl_Position = projectionMatrix * modelViewMatrix * p;
+    vec4 wp = modelMatrix * p;
+    worldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
-function worktop(light,{width,depth}) {
+function worktop(light,{width,depth},darkroom=false) {
   const group = new Group();
   const body = new Mesh(
     new BoxGeometry(width-.1,8,depth-.1),
-    new MeshPhongMaterial({color:light ? 0x858380 : 0x313337, specular:0x666667})
+    new MeshPhongMaterial({color:light ? 0x858380 : (darkroom ? 0x0b0e12 : 0x313337), specular:darkroom ? 0x2a3542 : 0x666667})
   );
   body.position.y = -4.15;
   group.add(body);
   // All tapped holes, the bevel and directional brushed finish share a single
   // surface. Fade subpixel holes as the board rotates towards edge-on.
-  const top = new Mesh(new PlaneGeometry(width,depth), new ShaderMaterial({
+  const topMat = new ShaderMaterial({
     vertexShader,
-    uniforms:{light:{value:light ? 1 : 0},grid:{value:new Vector2(width/gridPitch,depth/gridPitch)}},
+    uniforms:{
+      light:{value:light ? 1 : 0},
+      darkroom:{value:darkroom && !light ? 1 : 0},
+      grid:{value:new Vector2(width/gridPitch,depth/gridPitch)},
+      spotXZ:{value:new Vector2(0,0)},
+      spotGain:{value:0},
+    },
     fragmentShader:`
       uniform float light;
+      uniform float darkroom;
       uniform vec2 grid;
+      uniform vec2 spotXZ;
+      uniform float spotGain;
       varying vec2 xy;
+      varying vec3 worldPos;
       void main() {
         vec2 t = xy * grid;
         vec2 cell = fract(t) - .5;
@@ -49,7 +62,8 @@ function worktop(light,{width,depth}) {
         vec2 footprint = max(fwidth(t),vec2(.0001));
         float pitch = max(footprint.x,footprint.y);
         float grain = fract(sin(dot(floor(t*vec2(6.,310.)),vec2(9.21,65.26))) * 732.5);
-        vec3 base = mix(vec3(.088,.098,.112),vec3(.50,.489,.46),light);
+        vec3 stdBase = mix(vec3(.088,.098,.112),vec3(.50,.489,.46),light);
+        vec3 base = mix(stdBase, vec3(.024,.029,.036), darkroom);
         vec2 local = t*vec2(.036,.06);
         float radialFade = mix(.82 + .24/(1.+dot(xy*2.4,xy*2.4)), 1., light);
         base *= radialFade * (.91 + .26*xy.y - .12*xy.x + .09/(1.+dot(local,local))
@@ -67,19 +81,31 @@ function worktop(light,{width,depth}) {
         float lip = 1. - smoothstep(.168-aa, .168+aa, r);
         float fill = 1. - smoothstep(.127-aa, .127+aa, r);
         float glint = clamp(.48 - cell.y*2.5 + cell.x,0.,1.);
-        vec3 bevel = mix(.12 * base, mix(2.15,2.65,light) * base, glint);
+        vec3 bevel = mix(.12 * base, mix(mix(2.15, 2.85, darkroom), 2.65, light) * base, glint);
         vec3 result = mix(base, bevel, lip*fade);
-        result = mix(result, vec3(.009,.012,.013)+.046*light, fill*fade);
+        result = mix(result, mix(vec3(.009,.012,.013), vec3(.004,.006,.008), darkroom)+.046*light, fill*fade);
+        // Subtle overhead darkroom inspection light-field tracking AI attention (zero geometry overhead)
+        if (spotGain > 0.001) {
+          float d2 = dot(worldPos.xz - spotXZ, worldPos.xz - spotXZ);
+          float pool = exp(-d2 / (115.0 * 115.0));
+          float ring = exp(-pow((sqrt(d2) - 56.0) / 14.0, 2.0)) * 0.22;
+          result += (vec3(.042, .088, .086) * pool + vec3(.055, .145, .135) * lip * fade * pool + vec3(.05, .12, .11) * ring) * spotGain;
+        }
         gl_FragColor = vec4(result,1.);
         #include <colorspace_fragment>
       }
     `
-  }));
+  });
+  const top = new Mesh(new PlaneGeometry(width,depth), topMat);
   top.rotation.x = -halfTurn;
   group.add(top);
-  const rim = new Mesh(new BoxGeometry(width,.54,depth),new MeshPhongMaterial({color:0x899097}));
-  rim.position.y = -.31;
+  const rim = new Mesh(
+    new BoxGeometry(width + (darkroom ? 1.4 : 0), darkroom ? 1.1 : .54, depth + (darkroom ? 1.4 : 0)),
+    new MeshPhongMaterial({color:darkroom ? 0x455669 : 0x899097, specular:darkroom ? 0x9fc4dc : 0x222222, shininess:darkroom ? 60 : 12})
+  );
+  rim.position.y = darkroom ? -.58 : -.31;
   group.add(rim);
+  group.userData.worktopUniforms = topMat.uniforms;
   return group;
 }
 
@@ -106,8 +132,8 @@ const black=0x272b30, edge=0x474d55, steel=0xc1c6cb, dark=0x15191c, copper=0xce8
 
 // Collect instances by shared shape and finish. Each piece knows its batch
 // index, so one drag only translates the affected matrices.
-export function buildHardware(items,light,board=boardSize) {
-  const root = worktop(light,board);
+export function buildHardware(items,light,board=boardSize,darkroom=false) {
+  const root = worktop(light,board,darkroom);
   const dense = items.length>64;
   const n = dense ? 16 : 40;
   const opaque = new MeshPhongMaterial({specular:0x515760, shininess:35});
@@ -312,16 +338,28 @@ export function buildHardware(items,light,board=boardSize) {
 
 // Physical layer: T is in the tabletop plane, S is vertical. The optional
 // translucent T guide has a separate scale and never widens this mesh.
-export function buildBeams(beams,axis,light,scale=1,guide=false,mapTrace) {
+export function buildBeams(beams,axis,light,scale=1,guide=false,mapTrace,darkroom=false) {
   const group=new Group();
   group.position.y=axisHeight;
-  const xyz=[], rgb=[], radial=[], tangent=[], indices=[];
+  const xyz=[], rgb=[], radial=[], tangent=[], progress=[], indices=[];
   const n=16;
+  let minZ=Infinity, maxZ=-Infinity;
+  for(const beam of beams){
+    for(const pt of beam.points||[]){
+      if(Number.isFinite(pt[0])){
+        if(pt[0]<minZ)minZ=pt[0];
+        if(pt[0]>maxZ)maxZ=pt[0];
+      }
+    }
+  }
+  const spanZ=Math.max(1e-6, Number.isFinite(maxZ-minZ)?maxZ-minZ:1);
+  const normZ=z=>Math.max(0,Math.min(1,(z-minZ)/spanZ));
   function addSegment({points,angle=0,at},tint){
     const cos=Math.cos(angle),sin=Math.sin(angle);
     let lastStart;
     for(let i=0;i<points.length;i++){
       const [z,t,s=t]=points[i];
+      const prog=normZ(z);
       const {x,y:depth}=at?at(z):{x:axis(z),y:0};
       const start=xyz.length/3;
       const endpoint=i===0||i===points.length-1;
@@ -333,6 +371,7 @@ export function buildBeams(beams,axis,light,scale=1,guide=false,mapTrace) {
           xyz.push(x-sin*d*t*scale,y*s*scale,depth+cos*d*t*scale);
           radial.push(cap?1:0,y,d);
           tangent.push(cos,sin);
+          progress.push(prog);
           rgb.push(...tint);
           if(i&&!cap){
             const a=start+j,b=start+(j+1)%n;
@@ -347,6 +386,7 @@ export function buildBeams(beams,axis,light,scale=1,guide=false,mapTrace) {
         xyz.push(x,0,depth);
         radial.push(1,0,0);
         tangent.push(cos,sin);
+        progress.push(prog);
         rgb.push(...tint);
         for(let j=0;j<n;j++)indices.push(centre,centre-n+j,centre-n+(j+1)%n);
       }
@@ -361,36 +401,60 @@ export function buildBeams(beams,axis,light,scale=1,guide=false,mapTrace) {
   geometry.setAttribute('position', new Float32BufferAttribute(xyz,3));
   geometry.setAttribute('radial',new Float32BufferAttribute(radial,3));
   geometry.setAttribute('tangentXZ',new Float32BufferAttribute(tangent,2));
+  geometry.setAttribute('progress',new Float32BufferAttribute(progress,1));
   geometry.setAttribute('tint',new Float32BufferAttribute(rgb,3));
   geometry.setIndex(indices);
   const shell=new Mesh(geometry,new ShaderMaterial({
-    uniforms:{light:{value:light?1:0},guide:{value:guide},visibility:{value:1}},
+    uniforms:{
+      light:{value:light?1:0},
+      darkroom:{value:darkroom&&!light?1:0},
+      guide:{value:guide},
+      visibility:{value:1},
+      ignite:{value:2.0},
+      flowTime:{value:0.0},
+      flowGain:{value:0.0},
+    },
     vertexShader:`
       attribute vec3 radial, tint;
       attribute vec2 tangentXZ;
+      attribute float progress;
       varying vec3 colour;
       varying vec2 offset;
+      varying float vProgress;
       void main(){
         vec3 v = (modelViewMatrix * vec4(-radial.z*tangentXZ.y,radial.y,radial.z*tangentXZ.x,0.)).xyz;
         vec3 a = (modelViewMatrix * vec4(tangentXZ.x,0.,tangentXZ.y,0.)).xyz;
         vec2 b = normalize(vec2(-a.y,a.x) + vec2(1e-7));
         offset = radial.x>.5 ? radial.yz : vec2(dot(v.xy,b),0.);
         colour = tint;
+        vProgress = progress;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }
     `,
     fragmentShader:`
       varying vec3 colour;
       varying vec2 offset;
+      varying float vProgress;
       uniform float light;
+      uniform float darkroom;
       uniform bool guide;
       uniform float visibility;
+      uniform float ignite;
+      uniform float flowTime;
+      uniform float flowGain;
       void main(){
         float k = dot(offset,offset);
         float fringe = smoothstep(.72,.98,k);
         float alpha = guide ? .10 + .36*exp(-k*3.8) + .22*fringe : .91;
+        alpha = mix(alpha, guide ? (.18 + .54*exp(-k*2.8) + .26*fringe) : .98, darkroom);
         float highlight = guide ? (.18-.16*light)*exp(-k*6.) : (.56-.50*light)*exp(-k*2.1);
-        gl_FragColor = vec4(mix(colour,vec3(.96,1.,.99),highlight),alpha*visibility);
+        highlight += darkroom * (guide ? .32*exp(-k*4.5) : .28*exp(-k*1.8));
+        float head = smoothstep(ignite + .06, ignite - .09, vProgress);
+        float wave = exp(-pow((vProgress - ignite) / .055, 2.0)) * step(ignite, 1.45);
+        float drift = 1.0 + flowGain * (.55 * sin(vProgress * 34.0 - flowTime * 4.4) + .45 * cos(vProgress * 19.0 - flowTime * 2.6));
+        float vis = visibility * mix(.14, 1.0, head) * drift;
+        vec3 lit = mix(colour, vec3(.98,1.,.99), clamp(highlight + wave * .85, 0.0, 1.0));
+        gl_FragColor = vec4(lit, clamp(alpha * vis + wave * .38, 0.0, 1.0));
         #include <colorspace_fragment>
       }
     `,

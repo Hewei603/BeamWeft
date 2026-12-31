@@ -165,7 +165,7 @@ function TableFolds({scene,picked,preferences,update,select}){
   </div></>;
 }
 
-export default function LabViewport({project,analysis,stale,previewNote,selectedKey,onSelect,beginSlide,getBounds,pathUid,suppressSource,onReturn,placement,blank=false,buildScene,foldScope}){
+export default function LabViewport({project,analysis,stale,previewNote,selectedKey,onSelect,beginSlide,getBounds,pathUid,suppressSource,onReturn,placement,blank=false,buildScene,foldScope,missionFx}){
   const ui=useUiText();
   const [failed,setFailed]=useState(false);
   const [showGuide,setShowGuide]=useState(true);
@@ -213,7 +213,8 @@ export default function LabViewport({project,analysis,stale,previewNote,selected
       {failed?fallback:<TableBoundary fallback={fallback} onFailure={()=>setFailed(true)}>
         <Suspense fallback={<div className="lab-offline" role="status">{ui('正在载入实验台…','Loading lab…')}</div>}>
           <LabTable scene={scene} previewNote={previewNote} selectedKey={selectedKey} onSelect={select}
-            beginSlide={beginSlide&&((key,z,item)=>beginSlide(item.slideKey||key,z,item,scene))} onFailure={()=>setFailed(true)}/>
+            beginSlide={beginSlide&&((key,z,item)=>beginSlide(item.slideKey||key,z,item,scene))}
+            missionFx={missionFx} onFailure={()=>setFailed(true)}/>
         </Suspense>
       </TableBoundary>}
     </div>

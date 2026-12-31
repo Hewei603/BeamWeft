@@ -278,6 +278,13 @@ test('spatial samples retain gaps and local coordinates and reject an ambiguous 
   const mixed=sectionProfiles(section([beam,{...beam,wavelength_nm:515}]),local);
   assert.ok(mixed.omitted.has('primary'));
   assert.deepEqual(mixed.analysis.planes.tangential.profile,result.analysis.planes.tangential.profile);
+  const polPair=sectionProfiles(section([
+    {...beam,channel_uid:'shg_ktp-x'},
+    {...beam,channel_uid:'shg_ktp-y'},
+  ]),local,true);
+  assert.ok(!polPair.omitted.has('primary'));
+  assert.deepEqual(polPair.analysis.planes.tangential.profile,result.analysis.planes.tangential.profile);
+  assert.equal(polPair.additional.length,0);
 });
 
 test('a hot cavity profile keeps its solver basis without reusing a cold radius',()=>{

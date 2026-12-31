@@ -1,4 +1,4 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useUiText} from '../../LanguageContext';
 import {useTheme} from '../../ThemeContext';
 import {createViewer} from './viewer';
@@ -17,10 +17,12 @@ const icons = {
   beams:'M2 12Q12 -3 22 12 12 27 2 12zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 };
 
-export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSlide,onFailure}){
+export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSlide,onFailure,missionFx}){
   const ui=useUiText();
   const {theme}=useTheme();
-  const host=useRef(null), tooltip=useRef(null), viewer=useRef(null), callbacks=useRef(null);
+  const host=useRef(null), tooltip=useRef(null), viewer=useRef(null), callbacks=useRef(null), remoteProbeRef=useRef(null);
+  const lastIgnitionRef=useRef(0);
+  const lastFocusRef=useRef(0);
   const [hidden,setHidden]=useState(false);
   const [view,setView]=useState('fit');
   const [failedExport,setFailedExport]=useState(false);
@@ -35,16 +37,65 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
   });
   useLayoutEffect(()=>{
     try{
-      const app=createViewer(host.current,tooltip.current,theme==='light',callbacks);
+      const app=createViewer(host.current,tooltip.current,theme==='light',callbacks,{darkroom:Boolean(missionFx?.darkroom)});
       viewer.current=app;
       if(hidden)app.command('beams');
       return ()=>{viewer.current=null;app.dispose();};
     }catch{callbacks.current.onFailure?.();}
-  },[theme]);
+  },[theme,missionFx?.darkroom]);
   useLayoutEffect(()=>{
     try{viewer.current?.update(scene,selectedKey);}
     catch{callbacks.current.onFailure?.();}
   },[scene,selectedKey,theme,description]);
+  useEffect(()=>{
+    if(!missionFx||!viewer.current)return;
+    viewer.current.setAmbientFlow(Boolean(missionFx.ambientFlow));
+  },[missionFx?.ambientFlow,theme]);
+  useEffect(()=>{
+    if(!missionFx||!viewer.current)return;
+    viewer.current.setReceiverSpots(missionFx.receiverSpots);
+  },[missionFx?.receiverSpots,theme]);
+  useEffect(()=>{
+    if(!missionFx||!viewer.current)return;
+    viewer.current.setInspectionLight(Boolean(missionFx.inspectActive),missionFx.inspectStage||null);
+  },[missionFx?.inspectActive,missionFx?.inspectStage,theme]);
+  useEffect(()=>{
+    if(!missionFx?.ignitionSeq||!viewer.current)return;
+    if(missionFx.ignitionSeq===lastIgnitionRef.current)return;
+    lastIgnitionRef.current=missionFx.ignitionSeq;
+    if(missionFx.ambientFlow)viewer.current.triggerIgnition();
+  },[missionFx?.ignitionSeq,missionFx?.ambientFlow]);
+  useEffect(()=>{
+    const req=missionFx?.focusRequest;
+    if(!req||!viewer.current||req.seq===lastFocusRef.current)return;
+    lastFocusRef.current=req.seq;
+    if(req.key)viewer.current.focusOptic(req.key);
+    else if(req.stageUid){
+      const targetItem=scene.items?.find(i=>String(i.key).startsWith(req.stageUid+':')&&i.kind!=='source')
+        ||scene.items?.find(i=>String(i.key).startsWith(req.stageUid+':'));
+      if(targetItem)viewer.current.focusOptic(targetItem.key);
+    }
+  },[missionFx?.focusRequest,scene.items]);
+  useEffect(()=>{
+    const table=viewer.current;
+    const rp=missionFx?.remoteProbe;
+    if(!table)return;
+    if(!rp||!remoteProbeRef.current||!scene.channels?.length){
+      table.setRemoteProbe(null);
+      return;
+    }
+    const ch=(rp.stageUid&&scene.channels.find(c=>String(c.key).startsWith(rp.stageUid+':')&&!c.pump))
+      ||scene.channels.find(c=>!c.pump)||scene.channels[0];
+    if(!ch){table.setRemoteProbe(null);return;}
+    const zVal=Number.isFinite(rp.z)?Math.min(Math.max(ch.start,rp.z+(ch.offset||0)),ch.end):(ch.start+ch.end)/2;
+    table.setRemoteProbe(ch,zVal,remoteProbeRef.current);
+    return ()=>table.setRemoteProbe(null);
+  },[missionFx?.remoteProbe,scene.channels,theme]);
+  useEffect(()=>{
+    if(!missionFx?.registerSnapshot)return;
+    missionFx.registerSnapshot(()=>exportTable());
+    return ()=>missionFx.registerSnapshot(null);
+  });
 
   const controls=[
     ['fit',ui('查看完整光路 · Home','Fit optical path · Home'),ui('全光路','Fit path')],
@@ -83,6 +134,14 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
   return <div className="bw-table" data-light={theme==='light'}>
     <div className="bw-table-canvas" ref={host}/>
     <CanvasActivity viewer={viewer} view={theme}/>
+    {missionFx?.remoteProbe&&<div ref={remoteProbeRef} className="bw-remote-probe-plane" hidden aria-hidden="true">
+      <span className="bw-rp-ring"/>
+      <i className="bw-rp-axis"/>
+      <div className="bw-rp-tag">
+        <strong>AI PROBE · z={Number(missionFx.remoteProbe.z ?? 0).toFixed(1)} mm</strong>
+        {missionFx.remoteProbe.summary&&<span>{missionFx.remoteProbe.summary}</span>}
+      </div>
+    </div>}
     {!hidden&&<ProbeMeter scene={scene} viewer={viewer} view={theme} selectedKey={selectedKey}/>}
     <div className="bw-table-label" hidden ref={tooltip} aria-hidden="true"><span/><b/></div>
     <div className="bw-table-camera" role="group" aria-label={ui('实验台视角','Table camera')}>

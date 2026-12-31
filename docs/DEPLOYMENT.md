@@ -26,7 +26,7 @@ pip install beamweft
 # uvx beamweft viewer --demo
 ```
 
-离线 / 内网机器也可从 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `beamweft-2.0.0-py3-none-any.whl` 后本地 `pip install ./beamweft-2.0.0-py3-none-any.whl`。
+离线 / 内网机器也可从 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `beamweft-2.0.1-py3-none-any.whl` 后本地 `pip install ./beamweft-2.0.1-py3-none-any.whl`。
 
 ### 从源码可编辑安装
 
@@ -44,7 +44,9 @@ beamweft info                      # 检查 core 状态与内置 viewer_assets �
 beamweft viewer --demo             # 启动内置 355 nm 激光器实时 3D/2D 画布
 beamweft mcp status                # 探测本机 AI 客户端
 beamweft mcp install --viewer      # 一键安全写入 MCP 配置（自动生成 .bak 备份）
+beamweft mcp config                # 打印通用 JSON / Codex TOML 配置片段
 beamweft solve bench.beamweft.json --out summary.json
+beamweft export bench.beamweft.json --profile wz.csv --bom bom.csv --report report.html
 ```
 
 > Headless 运行时零依赖 FastAPI、SQLAlchemy、Pillow、OpenPyXL 或 Node.js，可在无图形界面的 Linux 计算节点上直接跑 `beamweft solve` 或通过 Python `import beamweft.core` / `from beamweft.bench import OpticalBench` 批量计算。

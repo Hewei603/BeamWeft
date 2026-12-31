@@ -124,12 +124,42 @@ export function sectionProfiles(section,analysis,allWavelengths=false) {
       new Set(solved.map(t=>t.time_ns)).size===1;
     let axes={};
     for(const [nm,traces] of groups){
-      const channels=new Set(traces.map(t=>JSON.stringify([t.name,t.time_ns,t.solution_basis])));
-      if(channels.size!==1||(!multi&&nm!==wavelength)){omitted.add(path);continue;}
+      const byChannel=new Map();
+      for(const t of traces){
+        const ck=JSON.stringify([t.name,t.time_ns,t.solution_basis]);
+        if(!byChannel.has(ck))byChannel.set(ck,[]);
+        byChannel.get(ck).push(t);
+      }
+      // Type-II frequency conversion splits one beam into orthogonal -x / -y
+      // polarization components at the exact same wavelength, time, and basis.
+      // Pick the full-span representative envelope without double-drawing overlapping cones.
+      let entries=[...byChannel.values()];
+      if(entries.length===2){
+        const [a,b]=entries;
+        const na=String(a[0]?.name||''), nb=String(b[0]?.name||'');
+        const sameBasis=a[0]?.time_ns===b[0]?.time_ns&&a[0]?.solution_basis===b[0]?.solution_basis;
+        const isPolPair=sameBasis&&(
+          (na.endsWith('-x')&&nb===na.slice(0,-2)+'-y')||
+          (nb.endsWith('-x')&&na===nb.slice(0,-2)+'-y')
+        );
+        if(!isPolPair){omitted.add(path);continue;}
+        const span=list=>{
+          let lo=Infinity,hi=-Infinity;
+          for(const tr of list)for(const seg of tr.segments)for(const [z] of seg){
+            if(z<lo)lo=z;if(z>hi)hi=z;
+          }
+          return hi-lo;
+        };
+        const sa=span(a), sb=span(b);
+        entries=[sb>sa+1e-6||(Math.abs(sb-sa)<=1e-6&&nb.endsWith('-x'))?b:a];
+      }else if(entries.length!==1){
+        omitted.add(path);continue;
+      }
+      if(!multi&&nm!==wavelength){omitted.add(path);continue;}
       sampled.add(path);
-      const fields=localAxes(traces,section.offset_mm);
-      if(nm===wavelength)axes=fields;
-      else additional.push({pathUid:path,wavelength:nm,axes:fields,label:traces[0].name});
+      const primaryFields=localAxes(entries[0],section.offset_mm);
+      if(nm===wavelength)axes=primaryFields;
+      else additional.push({pathUid:path,wavelength:nm,axes:primaryFields,label:entries[0][0].name});
     }
     return axes;
   }

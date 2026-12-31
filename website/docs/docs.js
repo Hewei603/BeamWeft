@@ -38,7 +38,7 @@
       zh: '架构与版本 · Platform', en: 'Platform',
       items: [
         { href: '/docs/architecture/', zh: '系统架构与源码结构', en: 'Architecture & Source Map' },
-        { href: '/docs/changelog/', zh: '版本更新日志', en: 'Release Notes (v2.0.0)' },
+        { href: '/docs/changelog/', zh: '版本更新日志', en: 'Release Notes (v2.0.1)' },
       ],
     },
   ];
@@ -108,7 +108,7 @@
           <div class="docs-header-in">
             <button type="button" class="docs-ctrl-btn docs-menu-btn" id="docs-menu-btn" aria-label="Toggle navigation">☰</button>
             <a class="docs-brand" href="/"><img src="/assets/icon-192.png" alt="BeamWeft" width="26" height="26"><span>BeamWeft</span></a>
-            <a class="docs-ver-badge" href="/docs/changelog/">v2.0.0</a>
+            <a class="docs-ver-badge" href="/docs/changelog/">v2.0.1</a>
             <nav class="docs-topnav" aria-label="Site navigation">
               <a href="/" data-t="navHome"></a>
               <a href="/docs/" aria-current="page" data-t="navDocs"></a>

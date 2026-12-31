@@ -77,14 +77,21 @@ def _fallback_html() -> bytes:
 
 
 class ViewerHub:
-    """Thread-safe state store and SSE broadcaster."""
+    """Thread-safe state store, 20-step snapshot ring, and SSE broadcaster."""
+
+    MAX_SNAPSHOTS = 20
 
     def __init__(self, initial_state: dict[str, Any] | None = None):
         self._lock = threading.Lock()
-        self._state: dict[str, Any] = initial_state or {
+        self._snapshots: dict[str, dict[str, Any]] = {}
+        self._snapshot_order: list[str] = []
+        base: dict[str, Any] = {
             "title": "BeamWeft 2.0 · Unified Optical Bench",
             "version": 0,
+            "revision": 0,
+            "solveSeq": 0,
             "updated_at": time.time(),
+            "clientName": "BeamWeft",
             "graph": None,
             "analysesByNode": {},
             "spatial": None,
@@ -92,30 +99,107 @@ class ViewerHub:
             "summary": None,
             "receiverIntensity": {},
             "events": [],
+            "activeOp": None,
+            "operations": [],
+            "canvasEvents": [],
+            "studies": [],
+            "activeProbe": None,
+            "stageProgress": {},
+            "historyIndex": [],
+            "exportBench": None,
         }
+        if initial_state:
+            seed = dict(initial_state)
+            seed_snaps = seed.pop("_snapshots", None)
+            base.update(seed)
+            if isinstance(seed_snaps, list):
+                for snap in seed_snaps[-self.MAX_SNAPSHOTS:]:
+                    sid = str(snap.get("snapshot_id") or "")
+                    if sid:
+                        self._snapshots[sid] = snap
+                        self._snapshot_order.append(sid)
+        self._state = base
         self._subscribers: set[queue.Queue[str]] = set()
+
+    def _broadcast_locked(self) -> None:
+        payload = json.dumps(self._state, ensure_ascii=False, default=str)
+        dead = []
+        for q in self._subscribers:
+            try:
+                q.put_nowait(payload)
+            except queue.Full:
+                dead.append(q)
+        for q in dead:
+            self._subscribers.discard(q)
+
+    def _store_snapshot_locked(self, snap: dict[str, Any]) -> None:
+        sid = str(snap.get("snapshot_id") or "")
+        if not sid:
+            return
+        if sid not in self._snapshots:
+            self._snapshot_order.append(sid)
+        self._snapshots[sid] = snap
+        while len(self._snapshot_order) > self.MAX_SNAPSHOTS:
+            oldest = self._snapshot_order.pop(0)
+            self._snapshots.pop(oldest, None)
 
     def get_state(self) -> dict[str, Any]:
         with self._lock:
             return dict(self._state)
 
+    def get_snapshot(self, snapshot_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            snap = self._snapshots.get(snapshot_id)
+            return dict(snap) if snap is not None else None
+
     def publish(self, state: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             version = int(self._state.get("version", 0)) + 1
-            self._state = {**state, "version": version, "updated_at": time.time()}
-            payload = json.dumps(self._state, ensure_ascii=False, default=str)
-            dead = []
-            for q in self._subscribers:
-                try:
-                    q.put_nowait(payload)
-                except queue.Full:
-                    dead.append(q)
-            for q in dead:
-                self._subscribers.discard(q)
+            incoming = dict(state)
+            seed_snaps = incoming.pop("_snapshots", None)
+            snap_payload = incoming.pop("_captureSnapshot", None)
+            if isinstance(seed_snaps, list):
+                for snap in seed_snaps[-self.MAX_SNAPSHOTS:]:
+                    self._store_snapshot_locked(snap)
+            if isinstance(snap_payload, dict):
+                self._store_snapshot_locked(snap_payload)
+            self._state = {**self._state, **incoming, "version": version, "updated_at": time.time()}
+            self._broadcast_locked()
+            return dict(self._state)
+
+    def patch(self, event: dict[str, Any]) -> dict[str, Any]:
+        """Apply a lightweight telemetry update (op_start, stage_progress, probe, study) and push SSE immediately."""
+        with self._lock:
+            version = int(self._state.get("version", 0)) + 1
+            next_state = dict(self._state)
+            if "clientName" in event and event["clientName"]:
+                next_state["clientName"] = event["clientName"]
+            if "activeOp" in event:
+                next_state["activeOp"] = event["activeOp"]
+            if "operations" in event:
+                next_state["operations"] = event["operations"]
+            if "canvasEvents" in event:
+                next_state["canvasEvents"] = event["canvasEvents"]
+            if "stageProgress" in event:
+                next_state["stageProgress"] = event["stageProgress"]
+            if "activeProbe" in event:
+                next_state["activeProbe"] = event["activeProbe"]
+            if "studies" in event:
+                next_state["studies"] = event["studies"]
+            if "events" in event:
+                next_state["events"] = event["events"]
+            if "historyIndex" in event:
+                next_state["historyIndex"] = event["historyIndex"]
+            if isinstance(event.get("_captureSnapshot"), dict):
+                self._store_snapshot_locked(event["_captureSnapshot"])
+            next_state["version"] = version
+            next_state["updated_at"] = time.time()
+            self._state = next_state
+            self._broadcast_locked()
             return dict(self._state)
 
     def subscribe(self) -> queue.Queue[str]:
-        q: queue.Queue[str] = queue.Queue(maxsize=32)
+        q: queue.Queue[str] = queue.Queue(maxsize=64)
         with self._lock:
             self._subscribers.add(q)
         return q
@@ -180,6 +264,33 @@ class LiveViewerServer:
                 if path == "/api/state":
                     self._send_json(hub.get_state())
                     return
+                if path.startswith("/api/snapshot/"):
+                    sid = path.removeprefix("/api/snapshot/").strip("/")
+                    snap = hub.get_snapshot(sid)
+                    if snap is None:
+                        self._send_json({"error": "snapshot_not_found", "snapshot_id": sid}, status=HTTPStatus.NOT_FOUND)
+                    else:
+                        self._send_json(snap)
+                    return
+                if path == "/api/export.json":
+                    st = hub.get_state()
+                    doc = st.get("exportBench") or {
+                        "format": st.get("format") or "beamweft.bench.v1",
+                        "title": st.get("title") or "BeamWeft Bench",
+                        "wavelength_nm": st.get("wavelength_nm") or 1064.0,
+                        "compiled_graph": st.get("graph"),
+                        "summary": st.get("summary"),
+                    }
+                    raw = (json.dumps(doc, indent=2, ensure_ascii=False, default=str) + "\n").encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="beamweft-bench.beamweft.json"')
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
                 if path == "/api/events":
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -224,7 +335,7 @@ class LiveViewerServer:
 
             def do_POST(self) -> None:
                 path = self.path.split("?", 1)[0]
-                if path != "/api/state":
+                if path not in ("/api/state", "/api/event"):
                     self._send_json({"error": "not_found"}, status=HTTPStatus.NOT_FOUND)
                     return
                 length = int(self.headers.get("Content-Length", "0") or "0")
@@ -237,7 +348,7 @@ class LiveViewerServer:
                 if not isinstance(data, dict):
                     self._send_json({"error": "expected_object"}, status=HTTPStatus.BAD_REQUEST)
                     return
-                updated = hub.publish(data)
+                updated = hub.publish(data) if path == "/api/state" else hub.patch(data)
                 self._send_json({"ok": True, "version": updated["version"]})
 
         server = ThreadingHTTPServer((host, port), Handler)
@@ -315,6 +426,25 @@ def push_to_viewer(state: dict[str, Any], *, url: str | None = None, timeout: fl
     body = json.dumps(state, ensure_ascii=False, default=str).encode("utf-8")
     req = urllib.request.Request(
         target.rstrip("/") + "/api/state",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with _LOCAL_OPENER.open(req, timeout=timeout) as resp:
+            return resp.status == 200
+    except (OSError, urllib.error.URLError, socket.timeout):
+        return False
+
+
+def push_viewer_event(event: dict[str, Any], *, url: str | None = None, timeout: float = 2.0) -> bool:
+    """Push a lightweight incremental telemetry patch (op_start, stage_progress, probe, study) to the live viewer."""
+    target = url or discover_live_viewer()
+    if not target:
+        return False
+    body = json.dumps(event, ensure_ascii=False, default=str).encode("utf-8")
+    req = urllib.request.Request(
+        target.rstrip("/") + "/api/event",
         data=body,
         headers={"Content-Type": "application/json"},
         method="POST",

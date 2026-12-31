@@ -1,6 +1,6 @@
 import {t} from './i18n.js';
 
-// BeamWeft v2.0.0 opens a ZIP containing a versioned manifest and verified history.
+// BeamWeft v2.0.1 opens a ZIP containing a versioned manifest and verified history.
 // Export the editable geometry. On opening it, the desktop computes a fresh preview.
 const encoder = new TextEncoder();
 
@@ -116,7 +116,7 @@ export async function createCavityPackage(settings) {
   const now = new Date().toISOString();
   const content = {project, parent_revision_id: null, change_note: changeNote, summary: project.title};
   const manifest = {
-    package_format: {name: 'beamweft-case', version: 1, app_version: '2.0.0'},
+    package_format: {name: 'beamweft-case', version: 1, app_version: '2.0.1'},
     case: {
       id: 1, title: project.title, description: project.notes, cavity_type: 'linear', goal: '',
       created_at: now, updated_at: now,

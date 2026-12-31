@@ -1,4 +1,4 @@
-# BeamWeft 2.0.0
+# BeamWeft 2.0.1
 
 > BeamWeft is an open-source laser and optics simulation platform available both as a cross-platform Python package (`pip install beamweft`, Headless CLI + 15-tool MCP + Live 3D/2D Viewer) and as a Windows x64 Desktop Workbench.
 

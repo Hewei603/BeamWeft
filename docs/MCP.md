@@ -83,11 +83,11 @@ beamweft viewer --port 8765
 | | `bench_add_stage` | 追加完整物理级（振荡器、放大器、倍频/和频/差频/拉曼转换、准直接收） |
 | | `bench_remove_stage` | 按 `stage_uid` 移除指定级 |
 | | `bench_solve` | 耦合求解全链路（热腔、调 Q、非线性转换与可选 2D 空间走离）并同步至 Viewer |
-| | `bench_save_load` | 读写 `.beamweft.json` 便携文件（与桌面端数据结构互通） |
+| | `bench_save_load` | 读写 `.beamweft.json` 便携文件，或导出 `w(z)` 原始数据 CSV (`export_profile`)、BOM CSV (`export_bom`) 与可打印工程报告 (`export_report`) |
 | **物理专项与诊断** | `solve_thermal_cavity` | 端泵热腔扫描（支持 `front_endcap_mm` / `rear_endcap_mm` 键合复合晶体端帽边界） |
 | | `solve_nonlinear_crystal` | 非线性晶体相位匹配角 $(\theta,\phi)$、$d_{\text{eff}}$、走离角与接收带宽 |
 | | `probe_bench` | 探针读取指定 $z$ 处光斑（$w_T, w_S, d_{1/e^2}, d_{\text{FWHM}}, d_{90}$）、泵浦模式重叠与峰值光强 |
-| | `scan_parameter` | 对任意元件参数执行快速 1D 扫描并输出稳区区间 |
+| | `scan_parameter` | 对任意元件参数执行快速 1D 扫描或双参数 2D 稳定区图扫描（同步写入 Live Viewer 示波器） |
 | | `analyze_misalignment` | 腔镜倾斜（µrad）与透镜偏心（µm）闭光线失调灵敏度分析 |
 | | `analyze_coating` | 80 位精度多层薄膜 TMM（`exact_stack` / `vendor_curve` / `archetype`） |
 | | `lookup_material` | 多词 OR 检索光学材料 Sellmeier 折射率 $n(\lambda, T)$、增益介质卡片与非线性晶体 |

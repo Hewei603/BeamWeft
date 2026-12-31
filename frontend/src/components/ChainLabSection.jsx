@@ -13,7 +13,7 @@ function modeNote(mode,ui){
     mode==='no-field'?ui('未得到热腔光场 · 冷腔模见 2D','No hot cavity field · See 2D for cold modes'):null;
 }
 
-export default function ChainLabSection({graph,scene,section,analyses,requests,changed,reference,currentRun,selection,onSelect,onDragSelect,beginMove,laneOffsets,disabled,onSources,onReceivers,onReturn}) {
+export default function ChainLabSection({graph,scene,section,analyses,requests,changed,reference,currentRun,selection,onSelect,onDragSelect,beginMove,laneOffsets,disabled,onSources,onReceivers,onReturn,missionFx}) {
   const ui=useUiText();
   const [singleArm,setSingleArm]=useState(false);
   const manyArms=scene.sections.length===1&&section?.routes.length>1;
@@ -62,6 +62,7 @@ export default function ChainLabSection({graph,scene,section,analyses,requests,c
       buildScene={overview?buildScene:undefined} foldScope={scene.sections.map(s=>s.uid)}
       selectedKey={overview?systemLabKey(selection):labKey(section.uid,selection)} suppressSource={!overview&&profiles[0].suppressSource}
       getBounds={disabled?undefined:tools.bounds} beginSlide={disabled?undefined:beginSlide}
+      missionFx={missionFx}
       onSelect={key=>{const target=tools.target(key);if(target)onSelect(target);}}/>
     </ActivitySection.Provider>
     <footer className="chain-section-notes">

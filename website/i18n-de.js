@@ -14,7 +14,7 @@ export default {
   'nav.skip': 'Zum Hauptinhalt',
   'nav.menu': 'Menü',
 
-  'home.eyebrow': '<span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.0 · APACHE-2.0 · 65 DETERMINISTISCHE VERFAHREN',
+  'home.eyebrow': '<span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.1 · APACHE-2.0 · 65 DETERMINISTISCHE VERFAHREN',
   'home.lede': 'Die optische Bank für Laser.',
   'home.desc': 'Optiken in 3D platzieren, Strahlprofile in 2D auswerten und am selben Projekt arbeiten – allein, mit Weft Agent oder mit einem externen MCP-Client.',
   'home.ctaDesktop': '<svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>Windows-Download',
@@ -64,7 +64,7 @@ export default {
   'lab.desc': 'Ändern Sie Spiegelkrümmung, Resonatorlänge und Kristallposition. Der Browser berechnet die Eigenmode aus der Umlaufmatrix und zeigt direkt, wie sich der Stabilitätsbereich verändert.',
 
   'bench.title': 'Vom Resonator <br><span>zum Lasersystem</span>',
-  'bench.desc': 'Wechseln Sie im selben Projekt zwischen 3D-Aufbau, 2D-Strahlverlauf und Strahlprofil auf dem Detektor. Alle Aufnahmen stammen direkt aus BeamWeft 2.0.0.',
+  'bench.desc': 'Wechseln Sie im selben Projekt zwischen 3D-Aufbau, 2D-Strahlverlauf und Strahlprofil auf dem Detektor. Alle Aufnahmen stammen direkt aus BeamWeft 2.0.1.',
   'bench.viewReel': 'Ablauf<span lang="en">01 / LIVE REEL</span>',
   'bench.view3D': '3D-Aufbau<span lang="en">02 / 3D TABLE</span>',
   'bench.view2D': '2D-Strahlengang<span lang="en">03 / 2D BEAM</span>',
@@ -104,7 +104,7 @@ export default {
   'physics.matrix': 'Prüffelder in 22 Kategorien der Kreuzvalidierung ↗',
   'physics.hene': 'RMS-Fehler des tangentialen Strahlradius an unabhängigen HeNe-Messebenen ↗',
 
-  'dl.title': 'Download <span>BeamWeft 2.0.0</span>',
+  'dl.title': 'Download <span>BeamWeft 2.0.1</span>',
   'dl.desc': 'Für Windows 10 / 11 x64 steht der Offline-Desktop-Installer mit Weft Agent und lokalem MCP bereit; unter macOS, Linux und Windows liefert <code>pip install beamweft</code> zudem Headless-CLI, 15-Tool-MCP und Live-3D/2D-Viewer.',
   'dl.pypi': 'PyPI · <code>pip install beamweft</code> ↗',
   'dl.desktopDocs': 'Installation und Einstieg',
@@ -190,7 +190,7 @@ export default {
 
   'bench.crumb': 'Benchmarks',
   'bench.h1': 'Unabhängige Verifikation der Physik &amp; Genauigkeit',
-  'bench.sub': 'BeamWeft 2.0.0 umfasst 65 Löser mit doppelter Genauigkeit und 42 native Module. Die Prüfungen zeigen die Grenzen der Modelle anhand von Erhaltungssätzen, unabhängigen Implementierungen und zurückgehaltenen Messdaten.',
+  'bench.sub': 'BeamWeft 2.0.1 umfasst 65 Löser mit doppelter Genauigkeit und 42 native Module. Die Prüfungen zeigen die Grenzen der Modelle anhand von Erhaltungssätzen, unabhängigen Implementierungen und zurückgehaltenen Messdaten.',
   'bench.k1': 'Übereinstimmung mit reZonator2 bei paraxialen Resonatoren',
   'bench.k2': 'Manley–Rowe-Residuum bei DFG/OPA',
   'bench.k3': 'Energieresiduum pro Zyklus bei passiver Güteschaltung',
@@ -198,7 +198,7 @@ export default {
   'bench.k5val': '41 Werte',
   'bench.k5': 'Physikalische Größen im Vergleich mehrerer Python-Versionen',
   'bench.s1': '1. Erhaltungssätze &amp; unabhängige Vergleichsrechnungen',
-  'bench.s1p': 'Alle Residuen wurden mit BeamWeft 2.0.0 unter CPython 3.11–3.14 auf Windows x64 gemessen. Verglichen wurden native <code>.pyd</code>-Module und reiner Python-Code ohne Anpassung an einzelne Wellenlängen oder Kristalle.',
+  'bench.s1p': 'Alle Residuen wurden mit BeamWeft 2.0.1 unter CPython 3.11–3.14 auf Windows x64 gemessen. Verglichen wurden native <code>.pyd</code>-Module und reiner Python-Code ohne Anpassung an einzelne Wellenlängen oder Kristalle.',
   'bench.th1': 'Physik / Benchmark',
   'bench.th2': 'Unabhängige Referenz / Erhaltungssatz',
   'bench.th3': 'Größtes gemessenes Residuum',

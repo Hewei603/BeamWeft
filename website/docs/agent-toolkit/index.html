@@ -25,7 +25,9 @@
       <pre><code>pip install beamweft                # 或使用 uv tool install beamweft
 beamweft mcp status                 # 探测本机 AI 客户端
 beamweft mcp install --viewer       # 自动备份 .bak 并安全写入配置（支持 Antigravity / Claude Code / Cursor / Windsurf）
-beamweft viewer --demo              # 立即在浏览器体验内置 355 nm 3D/2D 实时实验台</code></pre>
+beamweft mcp config                 # 打印通用 JSON / Codex TOML 配置片段（适配任意 Agent）
+beamweft viewer --demo              # 立即在浏览器体验无边框深空暗房 355 nm 3D/2D 实时实验台
+beamweft export bench.json --profile wz.csv --bom bom.csv --report report.html</code></pre>
 
       <h2 id="shared"><span data-lang="zh">方式 B · Windows 桌面安装版共享 MCP（1. 找到本机入口）</span><span data-lang="en">Option B · Windows Desktop Shared MCP (1. Find the local launcher)</span></h2>
       <p><span data-lang="zh">先<a href="/docs/quickstart/#installation">安装 BeamWeft</a>。打开工程，在模型设置的「外部 Agent · MCP」中复制本机配置，或在 PowerShell 中运行下面的命令查看配置。自选安装目录时，请把引号内的路径换成实际路径。</span><span data-lang="en"><a href="/docs/quickstart/#installation">Install BeamWeft</a>. In an open project, copy the local configuration from Model settings → External Agent · MCP. You can also print it in PowerShell. Replace the quoted path if you chose a different installation folder.</span></p>

@@ -63,7 +63,7 @@ export const DICT = {
   'nav.menu': 'Menu',
 
   // ── Homepage: Hero & 6-Chapter One Beam Narrative ───────────────────────────
-  'home.eyebrow': '<span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.0 · APACHE-2.0 · 65 DETERMINISTIC STUDIES',
+  'home.eyebrow': '<span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.1 · APACHE-2.0 · 65 DETERMINISTIC STUDIES',
   'home.lede': 'The optical bench, rebuilt for lasers.',
   'home.desc': 'Light, computed. Place optics in 3D, measure beam profiles in 2D, and work alongside Weft Agent or any external MCP client on the exact same saved project.',
   'home.ctaDesktop': '<svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>Download for Windows',
@@ -117,7 +117,7 @@ export const DICT = {
 
   // ── Homepage: Workbench Section ─────────────────────────────────────────────
   'bench.title': "A single cavity <br><span>or a full system</span>",
-  'bench.desc': "Switch seamlessly between 3D layout, 2D beam readouts, and receiver spot maps in one project. Every clip is recorded directly from BeamWeft 2.0.0's live workspace.",
+  'bench.desc': "Switch seamlessly between 3D layout, 2D beam readouts, and receiver spot maps in one project. Every clip is recorded directly from BeamWeft 2.0.1's live workspace.",
   'bench.viewReel': 'Live workflow<span lang="en">01 / LIVE REEL</span>',
   'bench.view3D': '3D table<span lang="en">02 / 3D TABLE</span>',
   'bench.view2D': '2D beam path<span lang="en">03 / 2D BEAM</span>',
@@ -158,7 +158,7 @@ export const DICT = {
   'physics.matrix': "22-category scientific verification matrix cells ↗",
   'physics.hene': "Tangential radius RMS error on held-out HeNe planes ↗",
 
-  'dl.title': "Download <span>BeamWeft 2.0.0</span>",
+  'dl.title': "Download <span>BeamWeft 2.0.1</span>",
   'dl.desc': "Windows 10 / 11 x64 includes the offline desktop installer with Weft Agent and local MCP; macOS, Linux, and Windows users can also run <code>pip install beamweft</code> for the Headless CLI, 15-tool MCP, and Live 3D/2D Viewer.",
   'dl.pypi': "PyPI · <code>pip install beamweft</code> ↗",
   'dl.desktopDocs': "Installation and quickstart",
@@ -247,7 +247,7 @@ export const DICT = {
   // ── Verification Benchmarks (/benchmarks/) ──────────────────────────────────
   'bench.crumb': 'Verification Benchmarks',
   'bench.h1': 'Independent Physics Verification &amp; Accuracy Benchmarks',
-  'bench.sub': 'BeamWeft 2.0.0 includes 65 double-precision solvers and 42 native modules. These benchmarks compare conservation laws, independent implementations and held-out measurements, with limits stated for each method.',
+  'bench.sub': 'BeamWeft 2.0.1 includes 65 double-precision solvers and 42 native modules. These benchmarks compare conservation laws, independent implementations and held-out measurements, with limits stated for each method.',
   'bench.k1': 'reZonator2 paraxial cavity agreement',
   'bench.k2': 'DFG/OPA Manley–Rowe residual',
   'bench.k3': 'Passive Q-switch cycle energy residual',
@@ -255,7 +255,7 @@ export const DICT = {
   'bench.k5val': '41 values',
   'bench.k5': 'Physical scalars checked across Python versions',
   'bench.s1': '1. Core Physics Conservation &amp; Independent Cross-Check Summary',
-  'bench.s1p': 'All residuals below were measured on BeamWeft 2.0.0 across CPython 3.11–3.14 (Windows x64 native <code>.pyd</code> vs pure source), with zero wavelength- or crystal-specific curve fitting:',
+  'bench.s1p': 'All residuals below were measured on BeamWeft 2.0.1 across CPython 3.11–3.14 (Windows x64 native <code>.pyd</code> vs pure source), with zero wavelength- or crystal-specific curve fitting:',
   'bench.th1': 'Physics Domain / Benchmark',
   'bench.th2': 'Independent Reference / Conservation Law',
   'bench.th3': 'Measured Max Residual',
@@ -395,10 +395,10 @@ export const DICT = {
 
 const PAGE_TITLES = {
   home: {
-    zh: 'BeamWeft 2.0.0 · 开源激光与光学仿真工作台',
-    en: 'BeamWeft 2.0.0 · Open-source laser and optical simulation',
-    ja: 'BeamWeft 2.0.0 · オープンソースのレーザー・光学シミュレーション',
-    de: 'BeamWeft 2.0.0 · Open-Source-Simulation für Laser und Optik',
+    zh: 'BeamWeft 2.0.1 · 开源激光与光学仿真工作台',
+    en: 'BeamWeft 2.0.1 · Open-source laser and optical simulation',
+    ja: 'BeamWeft 2.0.1 · オープンソースのレーザー・光学シミュレーション',
+    de: 'BeamWeft 2.0.1 · Open-Source-Simulation für Laser und Optik',
   },
   tools: {
     zh: '免费在线光学与激光计算器（高斯光束 / 谐振腔稳区 / 光栅色散 / 非线性波长）· BeamWeft Tools',

@@ -1,4 +1,4 @@
-# BeamWeft 2.0.0
+# BeamWeft 2.0.1
 
 [English](README.md) · **简体中文**
 
@@ -34,11 +34,13 @@ beamweft viewer --demo
 beamweft mcp status
 beamweft mcp install --viewer
 
-# 4) 纯命令行 / 服务器离线批量求解
+# 4) 纯命令行 / 服务器离线求解并一键导出工程交付物（w(z) CSV / BOM / 报告）
 beamweft solve my_laser.beamweft.json --out summary.json
+beamweft export my_laser.beamweft.json --profile wz.csv --bom bom.csv --report report.html
+beamweft mcp config                  # 输出通用 JSON / Codex TOML 配置片段（适配任意 Agent）
 ```
 
-接通后，您在 Claude Code / Antigravity / Cursor 里直接用自然语言让 AI 建腔、加折镜/晶体或扫参，浏览器中的 **Live 3D/2D Viewer**（默认 `http://127.0.0.1:8765`）会通过 SSE **免刷新实时更新**——同步呈现暗色螺纹光学面包板、真实镜架与铜热沉、四色发光高斯光束、2D 光路（含独立/同比例纵轴一键切换）以及接收面 2D 光强热图。
+接通后，您在 Claude Code / Antigravity / Codex / WorkBuddy / DeepSeek Harness / Cursor 里直接用自然语言让 AI 建腔、加折镜/晶体或扫参，无边框暗房 **Live 3D/2D Viewer**（默认 `http://127.0.0.1:8765`）会通过 SSE **免刷新实时更新**——呈现悬浮在深空银河背景上的阳极氧化黑铝光学台、AI 操作时的 3D 级联激光点火波与顶部相干扫光线、终端玻璃接收板上的实时发光 2D 光斑、左下角逐行操作字幕、右下角多轮寻优收敛折线、2D 稳定区图示波器，以及一键论文白底矢量图 `SVG`、`2× PNG`、`w(z) CSV`、`BOM CSV` 与可打印 `HTML/PDF` 报告导出。
 
 详细工具说明、Python API 与 `--dry-run` 演练见 **[MCP 与 Headless 指南](docs/MCP.md)**。
 

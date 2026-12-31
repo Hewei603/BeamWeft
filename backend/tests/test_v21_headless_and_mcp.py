@@ -271,13 +271,121 @@ def test_headless_core_imports_zero_web_orm_imaging_deps():
 
 
 def test_builtin_demo_355nm_loads_cleanly():
-    from beamweft.cli import _builtin_demo_path
+    from beamweft.cli import _build_demo_with_flow, _builtin_demo_path
 
     demo = _builtin_demo_path("355nm")
     assert demo.is_file()
     bench = OpticalBench.load_json(demo)
     assert len(bench.stages) == 4
     assert "355" in bench.title
+
+    # Demo Mission Control flow populates operations, Time-Travel snapshots, active probe, and scan oscilloscope study
+    flow_bench = _build_demo_with_flow(demo)
+    snap = flow_bench.viewer_snapshot(include_snapshots=True)
+    assert len(snap["operations"]) >= 7
+    assert len(snap["historyIndex"]) >= 5
+    assert len(snap["_snapshots"]) >= 5
+    assert snap["activeProbe"] is not None
+    assert any(s["kind"] == "scan_parameter" for s in snap["studies"])
+    assert any(s["kind"] == "lookup_material" for s in snap["studies"])
+
+
+def test_mission_control_viewer_event_snapshot_and_export_endpoints():
+    from beamweft.cli import _build_demo_with_flow, _builtin_demo_path
+    from beamweft.viewer import push_viewer_event
+
+    bench = _build_demo_with_flow(_builtin_demo_path("355nm"))
+    viewer = LiveViewerServer(port=0, register=False, initial_state=bench.viewer_snapshot(include_snapshots=True))
+    url = viewer.start(open_browser=False)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        # 1) Incremental POST /api/event patches activeOp without dropping heavy state
+        ok = push_viewer_event({
+            "clientName": "Codex CLI",
+            "activeOp": {"op_id": "op_live", "tool": "probe_bench", "category": "PROBE", "status": "running"},
+        }, url=url)
+        assert ok
+        with opener.open(url + "/api/state", timeout=3) as resp:
+            st = json.loads(resp.read().decode("utf-8"))
+        assert st["clientName"] == "Codex CLI"
+        assert st["activeOp"]["op_id"] == "op_live"
+        assert st["summary"]["status"] == "completed"
+
+        # 2) GET /api/snapshot/<id> serves historical Time-Travel snapshot
+        first_sid = st["historyIndex"][0]["snapshot_id"]
+        with opener.open(url + f"/api/snapshot/{first_sid}", timeout=3) as resp:
+            hist = json.loads(resp.read().decode("utf-8"))
+        assert hist["snapshot_id"] == first_sid
+        assert hist["graph"] is not None
+
+        # 3) GET /api/export.json serves valid portable bench JSON
+        with opener.open(url + "/api/export.json", timeout=3) as resp:
+            exported = json.loads(resp.read().decode("utf-8"))
+        assert exported["format"] == "beamweft.bench.v1"
+        assert len(exported["stages"]) == 4
+    finally:
+        viewer.stop()
+
+
+def test_mcp_tracked_telemetry_records_diffs_and_studies():
+    from beamweft.mcp_server import build_study_telemetry, compute_stage_diff
+
+    before = [{"uid": "osc", "type": "oscillator", "elements": [{"uid": "l1", "kind": "lens", "name": "L1", "focal_mm": 100.0}]}]
+    after = [
+        {"uid": "osc", "type": "oscillator", "elements": [{"uid": "l1", "kind": "lens", "name": "L1", "focal_mm": 125.0}]},
+        {"uid": "shg", "type": "conversion", "label": "KTP SHG", "elements": []},
+    ]
+    diffs = compute_stage_diff(before, after)
+    assert any(d["kind"] == "changed" and d["before"] == "100.0 mm" and d["after"] == "125.0 mm" for d in diffs)
+    assert any(d["kind"] == "added" and d["stage"] == "shg" for d in diffs)
+
+    pm = run_nonlinear_crystal_atomic({"crystal": "lbo", "lambda1_nm": 1064.0, "lambda2_nm": 532.0, "pm_type": "II"})
+    study = build_study_telemetry("solve_nonlinear_crystal", {"crystal": "lbo"}, pm)
+    assert study is not None and study["kind"] == "solve_nonlinear_crystal" and len(study["table"]) >= 1
+
+
+def test_headless_2d_stability_atlas_and_deliverable_exports(tmp_path):
+    from beamweft.cli import _builtin_demo_path
+    from beamweft.mcp_server import build_study_telemetry
+
+    bench = OpticalBench.load_json(_builtin_demo_path("355nm"))
+    oc_idx = next(i for i, e in enumerate(bench.stages[0]["elements"]) if e.get("kind") == "mirror" and e.get("radius_mm") is not None)
+    scan2d = run_parameter_scan_atomic(
+        bench,
+        stage_uid="osc_1064",
+        element_index=5,
+        parameter="length_mm",
+        start=40.0,
+        stop=120.0,
+        count=5,
+        element_index2=oc_idx,
+        parameter2="radius_mm",
+        start2=150.0,
+        stop2=400.0,
+        count2=5,
+    )
+    assert scan2d["mode"] == "2d"
+    assert scan2d["grid_points"] == 25
+    assert scan2d["stable_count"] > 0
+
+    study2d = build_study_telemetry("scan_parameter", {"parameter": "length_mm", "parameter2": "radius_mm"}, scan2d)
+    assert study2d is not None and study2d["kind"] == "stability_2d"
+    assert len(study2d["heatmap"]["z"]) == 5
+
+    bench.solve(include_spatial=True)
+    bom_path = tmp_path / "demo-bom.csv"
+    profile_path = tmp_path / "demo-profile.csv"
+    rep_path = tmp_path / "demo-report.html"
+    bench.export_bom_csv(bom_path)
+    bench.export_beam_profile_csv(profile_path)
+    bench.export_report_html(rep_path)
+    bom_raw = bom_path.read_text(encoding="utf-8-sig")
+    assert "Nd:YAG" in bom_raw and "\n\n" not in bom_raw
+    prof_lines = [ln for ln in profile_path.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+    assert prof_lines[0] == "Stage,Channel,Wavelength (nm),Axis,z (mm),Radius w (um),Diameter 2w (um),Basis"
+    assert len(prof_lines) > 200 and any("1064" in ln for ln in prof_lines[1:]) and any("532" in ln for ln in prof_lines[1:])
+    html_text = rep_path.read_text(encoding="utf-8")
+    assert "Optical Bill of Materials" in html_text and "window.print()" in html_text and "uv_out-receiver" in html_text
 
 
 def test_desktop_runtime_manifest_has_no_missing_files():

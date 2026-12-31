@@ -16,7 +16,7 @@ export default {
   'nav.menu': 'メニュー',
 
   // ホーム
-  'home.eyebrow': '<span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.0 · APACHE-2.0 · 65 種の決定論的な物理解析',
+  'home.eyebrow': '<span class="pulse-mark" aria-hidden="true"></span>BEAMWEFT 2.0.1 · APACHE-2.0 · 65 種の決定論的な物理解析',
   'home.lede': 'レーザーのための光学ベンチ。',
   'home.desc': '3D の光学ベンチに素子を配置し、2D 断面でビームを測定。保存したプロジェクトを Weft Agent や外部の MCP クライアントと共有し、一緒に設計を進められます。',
   'home.ctaDesktop': '<svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>Windows 版を無料で入手',
@@ -66,7 +66,7 @@ export default {
   'lab.desc': 'ミラーの曲率、共振器長、結晶の位置を変えてみてください。ブラウザー上で光の往復を計算し、固有モードと安定領域の変化を表示します。',
 
   'bench.title': '単一の共振器から<br><span>多段システムまで</span>',
-  'bench.desc': '同じプロジェクト内で、3D の光学配置、2D のビーム包絡線、受光面のスポット分布を切り替えて確認できます。すべての映像は BeamWeft 2.0.0 の実際の操作画面を収録したものです。',
+  'bench.desc': '同じプロジェクト内で、3D の光学配置、2D のビーム包絡線、受光面のスポット分布を切り替えて確認できます。すべての映像は BeamWeft 2.0.1 の実際の操作画面を収録したものです。',
   'bench.viewReel': '操作デモ<span lang="en">01 / LIVE REEL</span>',
   'bench.view3D': '3D 光学ベンチ<span lang="en">02 / 3D TABLE</span>',
   'bench.view2D': '2D 光路図<span lang="en">03 / 2D BEAM</span>',
@@ -107,7 +107,7 @@ export default {
   'physics.matrix': '22 分野の相互検証マトリクスの項目数 ↗',
   'physics.hene': 'HeNe の検証用測定面での接線方向半径の RMS 誤差 ↗',
 
-  'dl.title': '<span>BeamWeft 2.0.0</span> をダウンロード',
+  'dl.title': '<span>BeamWeft 2.0.1</span> をダウンロード',
   'dl.desc': 'Windows 10 / 11 x64 向けのオフラインデスクトップ版（Weft Agent とローカル MCP 同梱）に加え、macOS・Linux・Windows では <code>pip install beamweft</code> で Headless CLI、15 ツール MCP、リアルタイム 3D/2D Viewer を利用できます。',
   'dl.pypi': 'PyPI · <code>pip install beamweft</code> ↗',
   'dl.desktopDocs': 'インストールと使い方',
@@ -195,7 +195,7 @@ export default {
   // 精度検証
   'bench.crumb': '精度検証',
   'bench.h1': '物理モデルの独立検証と精度ベンチマーク',
-  'bench.sub': 'BeamWeft 2.0.0 には 65 種の倍精度ソルバーと 42 個のネイティブモジュールがあります。保存則、独立実装との照合、検証用に取り分けた実測データを用いた評価方法と適用範囲を示します。',
+  'bench.sub': 'BeamWeft 2.0.1 には 65 種の倍精度ソルバーと 42 個のネイティブモジュールがあります。保存則、独立実装との照合、検証用に取り分けた実測データを用いた評価方法と適用範囲を示します。',
   'bench.k1': '近軸共振器の計算と reZonator2 の差',
   'bench.k2': 'DFG/OPA の Manley–Rowe 残差',
   'bench.k3': '受動 Q スイッチの周期あたりのエネルギー残差',
@@ -203,7 +203,7 @@ export default {
   'bench.k5val': '41 項目',
   'bench.k5': '複数の Python バージョンで再計算した物理量',
   'bench.s1': '1. 保存則の検証と独立した参照値との比較',
-  'bench.s1p': '以下の残差はすべて BeamWeft 2.0.0 と CPython 3.11–3.14 で測定しました。Windows x64 のネイティブ拡張 <code>.pyd</code> と純粋な Python 実装を比較し、特定の波長や結晶に合わせた経験的な補正は加えていません。',
+  'bench.s1p': '以下の残差はすべて BeamWeft 2.0.1 と CPython 3.11–3.14 で測定しました。Windows x64 のネイティブ拡張 <code>.pyd</code> と純粋な Python 実装を比較し、特定の波長や結晶に合わせた経験的な補正は加えていません。',
   'bench.th1': '物理分野・検証項目',
   'bench.th2': '独立した参照値・保存則',
   'bench.th3': '実測最大残差',
