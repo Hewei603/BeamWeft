@@ -5,17 +5,28 @@
     "heading": "Weft Agent 与外部 MCP Weft Agent and MCP",
     "heading_zh": "Weft Agent 与外部 MCP",
     "heading_en": "Weft Agent and MCP",
-    "snippet": "使用 Codex 或 Claude Code 时，接入随 BeamWeft 安装的 MCP 服务即可。想直接在工作台里提问，跳到 设置 Weft Agent 。两种方式都能读取同一份已保存工程。 Connect Codex or Claude Code using the MCP server included with BeamWeft. To work in the side panel, go to Set up Weft Agent . Both paths use ",
-    "text": "使用 Codex 或 Claude Code 时，接入随 BeamWeft 安装的 MCP 服务即可。想直接在工作台里提问，跳到 设置 Weft Agent 。两种方式都能读取同一份已保存工程。 Connect Codex or Claude Code using the MCP server included with BeamWeft. To work in the side panel, go to Set up Weft Agent . Both paths use the same saved project.",
-    "snippet_zh": "使用 Codex 或 Claude Code 时，接入随 BeamWeft 安装的 MCP 服务即可。想直接在工作台里提问，跳到 设置 Weft Agent 。两种方式都能读取同一份已保存工程。",
-    "snippet_en": "Connect Codex or Claude Code using the MCP server included with BeamWeft. To work in the side panel, go to Set up Weft Agent . Both paths use the same saved project."
+    "snippet": "提供两条外部 MCP 接入路径：跨平台轻量 Headless 15 工具 MCP + 实时 3D/2D Viewer （Windows / macOS / Linux），以及 Windows 桌面安装版自带的 共享工作台 MCP 。想直接在桌面右侧对话，跳到 设置 Weft Agent 。 Two external MCP paths are available: the cross-platform Headless 15-tool MCP + Live 3D/2D Vie",
+    "text": "提供两条外部 MCP 接入路径：跨平台轻量 Headless 15 工具 MCP + 实时 3D/2D Viewer （Windows / macOS / Linux），以及 Windows 桌面安装版自带的 共享工作台 MCP 。想直接在桌面右侧对话，跳到 设置 Weft Agent 。 Two external MCP paths are available: the cross-platform Headless 15-tool MCP + Live 3D/2D Viewer (Windows / macOS / Linux), or the bundled Desktop Shared Workbench MCP . To work in the side panel, jump to Set up Weft Agent .",
+    "snippet_zh": "提供两条外部 MCP 接入路径：跨平台轻量 Headless 15 工具 MCP + 实时 3D/2D Viewer （Windows / macOS / Linux），以及 Windows 桌面安装版自带的 共享工作台 MCP 。想直接在桌面右侧对话，跳到 设置 Weft Agent 。",
+    "snippet_en": "Two external MCP paths are available: the cross-platform Headless 15-tool MCP + Live 3D/2D Viewer (Windows / macOS / Linux), or the bundled Desktop Shared Workbench MCP . To work in the side panel, jump to Set up Weft Ag"
+  },
+  {
+    "url": "/docs/agent-toolkit/#headless-mcp",
+    "page": "Weft Agent 与外部 MCP",
+    "heading": "方式 A · 跨平台 Headless 15 工具 MCP + 实时 3D/2D Viewer（推荐） Option A · Cross-Platform Headless 15-Tool MCP + Live 3D/2D Viewer",
+    "heading_zh": "方式 A · 跨平台 Headless 15 工具 MCP + 实时 3D/2D Viewer（推荐）",
+    "heading_en": "Option A · Cross-Platform Headless 15-Tool MCP + Live 3D/2D Viewer",
+    "snippet": "仅需 Python 3.11+（支持 mcp 1.x 与 2.x），通过 15 个紧凑物理原子工具（ bench_create / bench_add_stage / bench_solve / probe_bench / scan_parameter / solve_thermal_cavity / solve_nonlinear_crystal / analyze_coating / lookup_material / viewer_open 等）构建并求解整机光路，并通",
+    "text": "仅需 Python 3.11+（支持 mcp 1.x 与 2.x），通过 15 个紧凑物理原子工具（ bench_create / bench_add_stage / bench_solve / probe_bench / scan_parameter / solve_thermal_cavity / solve_nonlinear_crystal / analyze_coating / lookup_material / viewer_open 等）构建并求解整机光路，并通过本地 SSE 实时驱动 3D/2D 光学实验台画布： Requires Python 3.11+ (compatible with mcp 1.x and 2.x). Exposes 15 compact laser-physics atomic tools ( bench_create , bench_add_stage , bench_solve , probe_bench , scan_parameter , solve_thermal_cavity , solve_nonlinear_crystal , analyze_coating , lookup_material , viewer_open , etc.) with real-time SSE sync to the local 3D/2D Live Viewer: pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl beamweft mcp status # 探测本机 AI 客户端 beamweft mcp install --viewer # 自动备份 .bak 并安全写入配置（支持 Antigravity / Claude Code / Cursor / Windsurf） beamweft viewer --demo # 立即在浏览器体验内置 355 nm 3D/2D 实时实验台",
+    "snippet_zh": "仅需 Python 3.11+（支持 mcp 1.x 与 2.x），通过 15 个紧凑物理原子工具（ bench_create / bench_add_stage / bench_solve / probe_bench / scan_parameter / solve_thermal_cavity / solve_nonlinear_crystal / analyze_coating / lookup_material / viewer",
+    "snippet_en": "Requires Python 3.11+ (compatible with mcp 1.x and 2.x). Exposes 15 compact laser-physics atomic tools ( bench_create , bench_add_stage , bench_solve , probe_bench , scan_parameter , solve_thermal_cavity , solve_nonlinea"
   },
   {
     "url": "/docs/agent-toolkit/#shared",
     "page": "Weft Agent 与外部 MCP",
-    "heading": "1. 找到本机入口 1. Find the local launcher",
-    "heading_zh": "1. 找到本机入口",
-    "heading_en": "1. Find the local launcher",
+    "heading": "方式 B · Windows 桌面安装版共享 MCP（1. 找到本机入口） Option B · Windows Desktop Shared MCP (1. Find the local launcher)",
+    "heading_zh": "方式 B · Windows 桌面安装版共享 MCP（1. 找到本机入口）",
+    "heading_en": "Option B · Windows Desktop Shared MCP (1. Find the local launcher)",
     "snippet": "先 安装 BeamWeft 。打开工程，在模型设置的「外部 Agent · MCP」中复制本机配置，或在 PowerShell 中运行下面的命令查看配置。自选安装目录时，请把引号内的路径换成实际路径。 Install BeamWeft . In an open project, copy the local configuration from Model settings → External Agent · MCP. You can also print it in Po",
     "text": "先 安装 BeamWeft 。打开工程，在模型设置的「外部 Agent · MCP」中复制本机配置，或在 PowerShell 中运行下面的命令查看配置。自选安装目录时，请把引号内的路径换成实际路径。 Install BeamWeft . In an open project, copy the local configuration from Model settings → External Agent · MCP. You can also print it in PowerShell. Replace the quoted path if you chose a different installation folder. & \"$env:LOCALAPPDATA\\Programs\\BeamWeft\\BeamWeft-MCP.exe\" --config 这条命令只显示配置。外部助手使用自己的模型，可能把读到的工程数据发送给模型服务商。请选择可信的宿主。 This command only prints the configuration. Choose a trusted host. It uses its own model and may send project data to that provider.",
     "snippet_zh": "先 安装 BeamWeft 。打开工程，在模型设置的「外部 Agent · MCP」中复制本机配置，或在 PowerShell 中运行下面的命令查看配置。自选安装目录时，请把引号内的路径换成实际路径。 & \"$env:LOCALAPPDATA\\Programs\\BeamWeft\\BeamWeft-MCP.exe\" --config 这条命令只显示配置。外部助手使用自己的模型，可能把读到的工程数据发送给模型服务商。请选择可信的宿主。",
@@ -149,7 +160,7 @@
     "heading_zh": "源码导读",
     "heading_en": "Source map",
     "snippet": "主仓路径 Repository path 模块 Module 职责 Purpose frontend/src/components/ 实验台 Workbench 2D、3D、观察面、右侧会话和变更提示。 2D and 3D views, observation planes, conversation and edit feedback. backend/app/agent/service.py Weft Agent Weft Agent 组织任务、调用工具、核对证据与完成状",
-    "text": "主仓路径 Repository path 模块 Module 职责 Purpose frontend/src/components/ 实验台 Workbench 2D、3D、观察面、右侧会话和变更提示。 2D and 3D views, observation planes, conversation and edit feedback. backend/app/agent/service.py Weft Agent Weft Agent 组织任务、调用工具、核对证据与完成状态。 Runs tasks, invokes tools and checks evidence and completion. backend/app/providers/ 模型 API Model APIs 与配置的模型服务通信，按任务统计用量。 Communicates with model providers and tracks task usage. desktop/windows/BeamWeftMcp.cs 本机启动器 Local launcher 让宿主通过安装目录中的稳定路径启动服务。 Exposes a stable launcher path for external hosts. backend/scripts/beamweft_mcp.py MCP 接入 MCP bridge 发现资料库与独立文档，将工具调用交给选定工作区。 Discovers libraries and documents and routes calls to the chosen workspace. backend/app/mcp/external.py 外部操作 External operations 检查操作权限和版本，复用工作台校验规则。 Checks permissions and revisions using workbench validation rules. backend/app/workbench/studies.py 计算方法 Studies 登记方法、参数、输入输出端口及适用范围。 Registers methods, input parameters, ports and scope. backend/app/physics/ 物理计算 Physics 提供谐振腔、增益、衍射和非线性等数值模型。 Provides numerical models for cavities, gain, diffraction and nonlinear effects. desktop/windows/ 桌面与安装包 Desktop and installer 启动本机服务，在 Windows 上显示工作台。 Starts the local service and hosts the Windows UI. 接入外部助手 · 求解器目录 · 数值验证 Connect an external assistant · Solver catalog · Benchmarks",
+    "text": "主仓路径 Repository path 模块 Module 职责 Purpose frontend/src/components/ 实验台 Workbench 2D、3D、观察面、右侧会话和变更提示。 2D and 3D views, observation planes, conversation and edit feedback. backend/app/agent/service.py Weft Agent Weft Agent 组织任务、调用工具、核对证据与完成状态。 Runs tasks, invokes tools and checks evidence and completion. backend/app/providers/ 模型 API Model APIs 与配置的模型服务通信，按任务统计用量。 Communicates with model providers and tracks task usage. desktop/windows/BeamWeftMcp.cs 本机启动器 Local launcher 让宿主通过安装目录中的稳定路径启动服务。 Exposes a stable launcher path for external hosts. backend/scripts/beamweft_mcp.py MCP 接入 MCP bridge 发现资料库与独立文档，将工具调用交给选定工作区。 Discovers libraries and documents and routes calls to the chosen workspace. backend/app/mcp/external.py 外部操作 External operations 检查操作权限和版本，复用工作台校验规则。 Checks permissions and revisions using workbench validation rules. backend/app/workbench/studies.py 计算方法 Studies 登记方法、参数、输入输出端口及适用范围。 Registers methods, input parameters, ports and scope. backend/beamweft/ Headless 运行时与 Live Viewer Headless CLI, MCP & Live Viewer 零数据库依赖的统一光路台、15 工具 stdio MCP、安全客户端注册与 stdlib SSE 3D/2D 画布。 Database-free optical bench, 15-tool stdio MCP, safe client registration and stdlib SSE 3D/2D Live Viewer. backend/app/physics/ 纯物理内核 Pure physics core 提供谐振腔、端泵键合复合晶体热边界、调 Q、非线性与薄膜 TMM 数值模型（零 Web/ORM 依赖）。 Provides cavity, bonded-endcap thermal, Q-switch, nonlinear and TMM coating solvers with zero web/ORM dependencies. desktop/windows/ 桌面与安装包 Desktop and installer 启动本机服务，在 Windows 上显示工作台。 Starts the local service and hosts the Windows UI. 接入外部助手 · 求解器目录 · 数值验证 Connect an external assistant · Solver catalog · Benchmarks",
     "snippet_zh": "主仓路径 模块 职责 frontend/src/components/ 实验台 2D、3D、观察面、右侧会话和变更提示。 backend/app/agent/service.py Weft Agent 组织任务、调用工具、核对证据与完成状态。 backend/app/providers/ 模型 API 与配置的模型服务通信，按任务统计用量。 desktop/windows/BeamWeftMcp.cs 本机启动器 让宿主通过安装目录中的",
     "snippet_en": "Repository path Module Purpose frontend/src/components/ Workbench 2D and 3D views, observation planes, conversation and edit feedback. backend/app/agent/service.py Weft Agent Runs tasks, invokes tools and checks evidence"
   },
@@ -244,13 +255,13 @@
   {
     "url": "/docs/changelog/#v2-0-0",
     "page": "版本更新日志",
-    "heading": "2.0.0 · 共享工作台 2.0.0 · Shared workbench",
-    "heading_zh": "2.0.0 · 共享工作台",
-    "heading_en": "2.0.0 · Shared workbench",
-    "snippet": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · 发行说明与 SHA-256 校验清单 Windows 10/11 x64 · BeamWeft-Setup-x64.exe · Release and SHA-256 checksums 安装一次。 桌面程序内含物理计算运行时和本机 MCP 入口。 连接外部助手 后，可以观察它在同一工程上的修改和计算。 Install once. The desktop installer includ",
-    "text": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · 发行说明与 SHA-256 校验清单 Windows 10/11 x64 · BeamWeft-Setup-x64.exe · Release and SHA-256 checksums 安装一次。 桌面程序内含物理计算运行时和本机 MCP 入口。 连接外部助手 后，可以观察它在同一工程上的修改和计算。 Install once. The desktop installer includes the physics runtime and local MCP launcher. Connect an external assistant to follow its edits and calculations in the same project. 自由实验台。 可单独放置泵浦和光学元件，按实际规格调参。在 3D 中检查空间布局，在 2D 中观察光束包络。 Optical bench. Place pumps and optics individually and enter their specifications. Inspect the layout in 3D and the beam envelope in 2D. 整机与区段。 沿同一套系统定位区段、移动取样面。下游修改可以复用未受影响的计算，并支持全量复算。 Systems and sections. Focus on a section or move a sampling plane. Reuse unaffected results after downstream edits or run a full recomputation. Weft Agent。 通过模型 API 使用内置助手，引用项目工作区资料，在执行中补充要求，查看用量和工具记录。 Weft Agent. Connect a model API, cite project files, steer a running task and inspect usage and tool records.",
-    "snippet_zh": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · 发行说明与 SHA-256 校验清单 安装一次。 桌面程序内含物理计算运行时和本机 MCP 入口。 连接外部助手 后，可以观察它在同一工程上的修改和计算。 自由实验台。 可单独放置泵浦和光学元件，按实际规格调参。在 3D 中检查空间布局，在 2D 中观察光束包络。 整机与区段。 沿同一套系统定位区段、移动取样面。下游修改可以复用未受影响的计算，并支",
-    "snippet_en": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · Release and SHA-256 checksums Install once. The desktop installer includes the physics runtime and local MCP launcher. Connect an external assistant to follow its edits and ca"
+    "heading": "2.0.0 · Build 5（统一物理内核 + Headless 实时画布 + 桌面精简版） 2.0.0 · Build 5 (Unified Core + Headless Live Viewer + Desktop)",
+    "heading_zh": "2.0.0 · Build 5（统一物理内核 + Headless 实时画布 + 桌面精简版）",
+    "heading_en": "2.0.0 · Build 5 (Unified Core + Headless Live Viewer + Desktop)",
+    "snippet": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · 跨平台 Python Wheel · beamweft-2.0.0-py3-none-any.whl · 发行说明与 SHA-256 校验清单 Windows 10/11 x64 · BeamWeft-Setup-x64.exe · Cross-Platform Wheel · beamweft-2.0.0-py3-none-any.whl · Release and SHA-256 c",
+    "text": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · 跨平台 Python Wheel · beamweft-2.0.0-py3-none-any.whl · 发行说明与 SHA-256 校验清单 Windows 10/11 x64 · BeamWeft-Setup-x64.exe · Cross-Platform Wheel · beamweft-2.0.0-py3-none-any.whl · Release and SHA-256 checksums 零依赖纯物理内核与 2.39 MB 自包含 Wheel。 剥离 beamweft-core ，仅依赖 numpy / scipy / pydantic / mpmath / mcp ，内置 3D/2D Live Viewer 与 355 nm 演示激光器；跨平台一条命令 beamweft viewer --demo 与 beamweft mcp install --viewer 。 Zero-dependency physics core & 2.39 MB self-contained wheel. Clean beamweft-core with only 5 runtime deps, bundling the 3D/2D Live Viewer and 355 nm demo ( beamweft viewer --demo & beamweft mcp install --viewer ). 15 个原子 MCP 工具 + SSE 实时 3D/2D 画布。 将百余条扁平操作收拢为 15 个紧凑激光物理工具，兼容 mcp 1.x 与 2.x，外部 AI 客户端操作时本地 3D 面包板、2D 光路与接收面热图免刷新同步更新。 15 atomic MCP tools + live SSE 3D/2D canvas. Compact physics-first tools supporting both mcp 1.x and 2.x with real-time SSE updates to the 3D optical table, 2D envelopes and 2D spot heatmaps. 键合复合晶体端帽热边界与编译器修复。 thermo_resonator.py 正确建模无掺杂端帽对自由端面热鼓包的约束效应；修复多级频率转换间隙/命名/泵浦共轴入口与 3D 端泵共轴渲染、2D 独立与同比例纵轴自由切换。 Bonded composite crystal endcap thermal model & compiler fixes. First-principles end-face bulge suppression for undoped endcaps, coaxial 3D end-pump rendering, single copper heatsink mount for composite crystals, and persistent independent / shared 2D Y-axis scaling. 桌面工作台架构瘦身。 清理历史死代码与旧路由，合并为唯一「光学实验台」与极简顶栏，内嵌常驻一键 MCP 接入面板。 Streamlined Desktop Workbench. Retired legacy unused routes and duplicate runtimes, unifying into one Optical Bench with a compact header and built-in 1-click MCP setup.",
+    "snippet_zh": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · 跨平台 Python Wheel · beamweft-2.0.0-py3-none-any.whl · 发行说明与 SHA-256 校验清单 零依赖纯物理内核与 2.39 MB 自包含 Wheel。 剥离 beamweft-core ，仅依赖 numpy / scipy / pydantic / mpmath / mcp ，内置 3D/2D Li",
+    "snippet_en": "Windows 10/11 x64 · BeamWeft-Setup-x64.exe · Cross-Platform Wheel · beamweft-2.0.0-py3-none-any.whl · Release and SHA-256 checksums Zero-dependency physics core & 2.39 MB self-contained wheel. Clean beamweft-core with on"
   },
   {
     "url": "/docs/changelog/#v1-9-9",
@@ -651,13 +662,35 @@
   {
     "url": "/docs/quickstart/#installation",
     "page": "快速开始（安装与首次建模）",
-    "heading": "1. 安装与运行环境 1. Installation & Requirements",
-    "heading_zh": "1. 安装与运行环境",
-    "heading_en": "1. Installation & Requirements",
+    "heading": "1. 安装与部署方式 1. Installation & Deployment",
+    "heading_zh": "1. 安装与部署方式",
+    "heading_en": "1. Installation & Deployment",
+    "snippet": "",
+    "text": "",
+    "snippet_zh": "",
+    "snippet_en": ""
+  },
+  {
+    "url": "/docs/quickstart/",
+    "page": "快速开始（安装与首次建模）",
+    "heading": "方式 A · Windows 桌面安装版（离线开箱即用） Option A · Windows Desktop Installer (Offline)",
+    "heading_zh": "方式 A · Windows 桌面安装版（离线开箱即用）",
+    "heading_en": "Option A · Windows Desktop Installer (Offline)",
     "snippet": "下载 BeamWeft-Setup-x64.exe ，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。 Download BeamWeft-Setup-x64.exe for Windows 10/11 x64. It includes the local runtime and MCP launcher. 在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与 同一发行版的校验清单 核对。 Open PowerShe",
-    "text": "下载 BeamWeft-Setup-x64.exe ，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。 Download BeamWeft-Setup-x64.exe for Windows 10/11 x64. It includes the local runtime and MCP launcher. 在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与 同一发行版的校验清单 核对。 Open PowerShell in your download folder and compare the SHA-256 returned below with the checksums for this release . Get-FileHash -Algorithm SHA256 .\\BeamWeft-Setup-x64.exe 核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。 When the hashes match, run the installer and open BeamWeft from the Start menu. Manual simulation works offline. 已经用 Codex 或 Claude Code？ 注册安装目录里的 MCP 服务 即可。使用右侧 Weft Agent 时，再 设置模型 API 。 Already using Codex or Claude Code? Register the bundled MCP server . To use the Weft Agent side panel, configure a model API . 开发者 · 从源码启动 Developers · Run from source 在 Windows 上按 主仓说明 准备开发环境，再运行启动脚本。 On Windows, prepare the development environment using the repository instructions , then run the launcher. git clone https://github.com/Tundracally/BeamWeft.git cd BeamWeft .\\Launch-BeamWeft.bat",
-    "snippet_zh": "下载 BeamWeft-Setup-x64.exe ，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。 在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与 同一发行版的校验清单 核对。 Get-FileHash -Algorithm SHA256 .\\BeamWeft-Setup-x64.exe 核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。 已",
+    "text": "下载 BeamWeft-Setup-x64.exe ，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。 Download BeamWeft-Setup-x64.exe for Windows 10/11 x64. It includes the local runtime and MCP launcher. 在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与 同一发行版的校验清单 核对。 Open PowerShell in your download folder and compare the SHA-256 returned below with the checksums for this release . Get-FileHash -Algorithm SHA256 .\\BeamWeft-Setup-x64.exe 核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。 When the hashes match, run the installer and open BeamWeft from the Start menu. Manual simulation works offline.",
+    "snippet_zh": "下载 BeamWeft-Setup-x64.exe ，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。 在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与 同一发行版的校验清单 核对。 Get-FileHash -Algorithm SHA256 .\\BeamWeft-Setup-x64.exe 核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。",
     "snippet_en": "Download BeamWeft-Setup-x64.exe for Windows 10/11 x64. It includes the local runtime and MCP launcher. Open PowerShell in your download folder and compare the SHA-256 returned below with the checksums for this release . "
+  },
+  {
+    "url": "/docs/quickstart/",
+    "page": "快速开始（安装与首次建模）",
+    "heading": "方式 B · 跨平台 Headless CLI + 15 工具 MCP + 实时 3D/2D Viewer（Windows / macOS / Linux） Option B · Cross-Platform Headless CLI, 15-Tool MCP & Live 3D/2D Viewer",
+    "heading_zh": "方式 B · 跨平台 Headless CLI + 15 工具 MCP + 实时 3D/2D Viewer（Windows / macOS / Linux）",
+    "heading_en": "Option B · Cross-Platform Headless CLI, 15-Tool MCP & Live 3D/2D Viewer",
+    "snippet": "仅需 Python 3.11+（2.39 MB 自包含 Wheel，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）： Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed): pip install https:/",
+    "text": "仅需 Python 3.11+（2.39 MB 自包含 Wheel，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）： Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed): pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl beamweft viewer --demo # 启动内置 355 nm 激光器 3D/2D 实时实验台 beamweft mcp install --viewer # 一键安全接入 Claude Code / Antigravity / Cursor 想了解全部 MCP 工具、离线命令行求解与 Docker 团队部署？查看 Headless MCP 接入指南 或 完整部署手册 。 Need all 15 MCP tools, CLI batch solving, or Docker Compose deployment? See the Headless MCP Guide or Deployment Guide . 开发者 · 从源码或 Docker 启动 Developers · Run from source or Docker 在 Windows 上按 主仓说明 运行启动脚本，或在任意平台使用 pip install -e . / docker compose up -d --build 。 On Windows, run the launcher script from the repository , or deploy via pip install -e . / docker compose up -d --build . git clone https://github.com/Tundracally/BeamWeft.git cd BeamWeft .\\Launch-BeamWeft.bat",
+    "snippet_zh": "仅需 Python 3.11+（2.39 MB 自包含 Wheel，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）： pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl beamweft viewer --demo # 启动",
+    "snippet_en": "Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed): pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamwe"
   },
   {
     "url": "/docs/quickstart/#workspace-anatomy",

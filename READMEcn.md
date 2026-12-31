@@ -2,89 +2,113 @@
 
 [English](README.md) · **简体中文**
 
-一套开源的光学仿真工作台。可以只算一个谐振腔，也可以从泵浦一路搭到接收面。在 3D 实验台上布置元件，切到 2D 检查光束半径，或让 Weft Agent 根据项目资料调用同一套物理引擎。手工建模和物理计算可离线完成，无需配置 AI。
+开源的通用激光与光学仿真平台——把谐振腔 ABCD 光束传播、端泵热透镜（含键合复合晶体端帽热机械边界）、连续/主动与被动调 Q/MOPA 速率方程、非线性晶体相位匹配与倍频/和频/差频/拉曼级联（含二维空间走离光斑）以及高精度多层薄膜 TMM 校核，统一在同一套纯物理内核与 **3D/2D 光学实验台** 上。
 
-[下载 Windows x64 安装包](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [发行说明与校验值](https://github.com/Tundracally/BeamWeft/releases/latest) · [官网](https://beamweft.com/?lang=zh) · [快速上手](docs/GUIDE_V2.md) · [在线手册](https://beamweft.com/docs/?lang=zh) · [外部 Agent 接入](docs/MCP.md)
+[下载 Windows x64 安装包](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [下载 Python Wheel（Headless + 实时 3D/2D Viewer）](https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl) · [发行说明与 SHA-256](https://github.com/Tundracally/BeamWeft/releases/latest) · [官网](https://beamweft.com/?lang=zh) · [在线文档](https://beamweft.com/docs/?lang=zh)
 
-**安装一次，三种操作方式**　打开示例即可手动仿真。右侧 Weft Agent 使用你配置的模型 API。Codex 和 Claude Code 通过随附的 MCP 入口访问同一份已保存工程。三种方式共用本地光学引擎。
+**一套纯物理内核（`beamweft-core`），两种最顺手的运行方式：**
+1. **Headless CLI + 15 工具 MCP + 实时 3D/2D 画布**（Windows / macOS / Linux，Python 3.11+，2.39 MB 自包含 Wheel，仅 5 个核心依赖 `numpy / scipy / pydantic / mpmath / mcp`）。专为 **Claude Code / Antigravity / Cursor / Windsurf** 与 Python 科研/自动化脚本设计。
+2. **桌面端工作台**（Windows x64 `BeamWeft-Setup-x64.exe`、Docker 或源码启动）。提供完整的离线 3D/2D 交互式实验台、内置 Weft Agent、元件库存管理、`.beamweft` 便携工程与随附的 `BeamWeft-MCP.exe`。
 
-## 一套整机，两种观察方式
+---
 
-在 **3D 实验台**上核对光源、镜片、增益介质和观察面的空间关系。下面的例子用 940 nm 光源泵浦 Yb:YAG，沿着折叠光路追踪 1030 nm 输出。
+## 方式 A · Headless 命令行、15 工具 MCP 与实时 3D/2D 画布（跨平台推荐）
+
+仅需 Python 3.11+（无需 Node.js、无需数据库、无需装完整桌面端）：
+
+```bash
+# 安装自包含 2.0.0 Wheel（已内置 3D/2D Live Viewer 前端与 355 nm 演示激光器）
+pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+
+# 1) 检查安装环境
+beamweft --version
+beamweft info
+
+# 2) 一键体验：自动求解内置 355 nm 复合晶体主动调Q三倍频激光器，并弹出实时 3D/2D 光学实验台
+beamweft viewer --demo
+
+# 3) 一键安全接入本机 AI 客户端（Antigravity / Claude Code / Cursor / Windsurf）
+#    自动检测客户端并先生成 .bak 备份，遇到语法损坏的 JSON 拒绝覆盖
+beamweft mcp status
+beamweft mcp install --viewer
+
+# 4) 纯命令行 / 服务器离线批量求解
+beamweft solve my_laser.beamweft.json --out summary.json
+```
+
+接通后，您在 Claude Code / Antigravity / Cursor 里直接用自然语言让 AI 建腔、加折镜/晶体或扫参，浏览器中的 **Live 3D/2D Viewer**（默认 `http://127.0.0.1:8765`）会通过 SSE **免刷新实时更新**——同步呈现暗色螺纹光学面包板、真实镜架与铜热沉、四色发光高斯光束、2D 光路（含独立/同比例纵轴一键切换）以及接收面 2D 光强热图。
+
+详细工具说明、Python API 与 `--dry-run` 演练见 **[MCP 与 Headless 指南](docs/MCP.md)**。
+
+---
+
+## 方式 B · 桌面端工作台（Windows x64 / 源码 / Docker）
+
+### Windows x64 原生安装版
+
+1. 下载 [`BeamWeft-Setup-x64.exe`](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe)，并对照 [`SHA256SUMS.txt`](https://github.com/Tundracally/BeamWeft/releases/latest) 核验哈希：
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\BeamWeft-Setup-x64.exe
+   ```
+2. 运行安装程序，从开始菜单启动 **BeamWeft**。所有手动建模和物理引擎均可完全离线运行，无需配置任何模型 API。
+3. 如需将外部 AI 客户端连到桌面端共享工程库，可在工作台 **设置 → 外部 Agent · MCP** 一键配置，或在 PowerShell 运行：
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --config
+   & "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --register claude   # 或 --register codex
+   ```
+
+### 唯一「光学实验台」：3D 布局 + 2D 包络 + 实时物理读数
+
+在 **3D 实验台** 上核对端泵耦合、镜架、键合复合晶体、折叠臂和观察面空间关系：
 
 ![3D 实验台上的 Yb:YAG 激光系统与输出光路](docs/images/2.0/system-3d.png)
 
-切到 **2D 光路**，沿同一套系统逐段检查光束包络。选中元件查看参数，把观察面放到关心的位置读取数值。多级整机会记录下一级计算采用了上游的哪一项输出。
+切到 **2D 光路**，沿同一套系统逐段检查切向/弧矢光束包络、在独立比例与同比例纵轴之间自由切换，并查看接收面二维走离光斑：
 
 ![同一套多级整机的 2D 光路与计算结果](docs/images/2.0/system-2d.png)
 
-[下载这套 Yb:YAG 整机工程](examples/v2/Yb-YAG-1030.beamweft) · 示例用 35 W 光源和双透镜耦合，模拟连续输出约 3.58 W。图中顶部的 3.58 nJ 为 1 ns 窗内积分能量，不能当作单脉冲能量。
+[下载 Yb:YAG 整机工程](examples/v2/Yb-YAG-1030.beamweft) · [下载 800 nm 钛宝石四镜 Z 形腔](examples/v2/Ti-Sapphire-800.beamweft)
 
-比较近场与 4f 中继像面，两处的切向与弧矢二阶矩半径（D4σ/2）分别约为 417 µm 和 444 µm。
+### 内置 Weft Agent（可选）
 
-2D 和 3D 都可在整机与区段间切换，光路连接保持不变。拖动观察探针只改变取样位置，拖动传播终点会改动模型。修改末段时，求解器会尽量复用未受影响的上游结果。需要独立核对时，选择 **全量复算**。
-
-## 只研究一个谐振腔
-
-用腔镜、镜间距和工作波长就能检查冷腔稳定性与本征模尺寸。改变曲率半径，或扫描镜间距，查看稳定区和调节余量。此时可以不建泵浦段。要进一步判断起振阈值或输出功率，还需给出增益和损耗等条件。
-
-![独立谐振腔及其计算得到的腔模包络](docs/images/2.0/cavity.png)
-
-[下载 800 nm 钛宝石四镜 Z 形腔](examples/v2/Ti-Sapphire-800.beamweft) · 在该冷腔模型中，切向与弧矢方向的最小束腰半径分别约为 31.87 µm 和 31.44 µm，两处束腰的轴向位置略有差别。
-
-## 让 Weft Agent 参与同一个实验
-
-直接说想做什么。点 **＋** 上传附件或引用归档资料，点旁边的 **本轮设置** 可以限制操作权限或单独设定本轮的 token 预算。默认按需读取历史记录并统计用量。展开任务可查看执行过程和用量。
-
-在本机桌面版打开右侧的 **Weft Agent → ＋ → 工作区**。将测量数据、实验笔记或元件库快照放进项目文件夹，交代实验目标。Agent 可以查找资料、运行计算、保存报告，答复中的链接可以打开计算记录和已归档的成果。
-
-> 帮我跑一下，看看光过了后面这两片镜子，光斑变大了还是变小了？
+打开右侧 **Weft Agent**，配置 [模型 API](docs/MODEL_API.md) 并挂载本地实验文件夹（`＋ → 工作区`），即可让助手基于实测数据与同一套物理求解器协同完成建模、对比与复算。
 
 ![Weft Agent 右侧对话与光学工程](docs/images/2.0/weft-agent.png)
 
-在这个示例中，可以对照中继入口和第二片透镜后 100 mm 处的观察面核验答复。两处的切向半径都是 0.4171 mm，弧矢半径都是 0.4438 mm，光斑大小基本不变。
+---
 
-- **途中补充要求**　任务执行时选择“补充本轮”，Agent 会在原有权限内根据新信息继续决策。
-- **复核计算依据**　展开记录核对输入、单位和未满足的条件，必要时手动接管光路或另存设计方案。
-- **带走实验工程**　先把需要带走的文件归档，再导出 `.beamweft`。工作区目录与本机的绑定保留在原电脑。
+## 物理能力覆盖与诚实边界
 
-使用 Weft Agent 前请配置 [模型 API](docs/MODEL_API.md)。模型服务方可能收到任务内容与引用的材料。
-
-## 通过 MCP 接入外部 Agent
-
-![MCP 修改第二片透镜的焦距，3D 实验台定位了变更的元件](docs/images/2.0/shared-mcp.png)
-
-画布标出元件、改动前后的参数和本次求解状态。打开「跟拍」自动定位改动，手动移动视角即可接管。MCP 操作已保存的版本，本地草稿仍由你决定是否切换。外部 Agent 的模型用量由宿主管理。
-
-Windows 安装包已包含本机 MCP 入口。外部助手使用宿主自己的模型，能与桌面共用同一份已保存工程。宿主可能把工程内容发给模型，请只连接可信的宿主。
-
-1. 在宿主的 MCP 设置中添加 `stdio` 服务，选择安装目录下的 `BeamWeft-MCP.exe`，参数留空。默认目录为 `%LOCALAPPDATA%\Programs\BeamWeft`。运行该文件时可用 `--config` 查看配置，也可用 `--register codex` 或 `--register claude` 通过对应宿主的命令行工具注册。
-2. 请助手调用 `beamweft_workspaces`，确认返回 `mode=live`，再用 `beamweft_cases` 列出工程。资料库和独立文档中的工程可能同号，选择时要同时核对工作区和工程。
-3. 用 `beamweft_case` 读取已保存版本，再用 `beamweft_tools` 查看可用操作。计算和独立试算用 `beamweft_try`，获准修改主工程后用 `beamweft_call`。画布上尚未保存的草稿留在编辑器里。资料库会自动保存变更，写回已打开的 `.beamweft` 文件需要单独调用 `beamweft_save_document`。
-
-从源码接入时，先在 PowerShell 中设置 `$env:BEAMWEFT_MCP_ENABLED = '1'` 再启动工作台。在宿主中选择 `backend\.venv\Scripts\python.exe` 的完整路径作为命令，唯一参数为 `backend\scripts\beamweft_mcp.py` 的完整路径。确保两边使用同一数据目录。
-
-[配置示例与冲突恢复](docs/MCP.md) · [批处理、参数扫描与出图](docs/MCP.md#batch)
-
-## 物理计算与验证
-
-工作台提供 65 项已注册的物理研究方法。[求解器手册](https://beamweft.com/docs/solvers/?lang=zh) 列出了输入字段、默认值与单位。
-
-| 想回答的问题 | 可用模型与计算 |
+| 领域 | BeamWeft 2.0 内置物理模型 |
 | --- | --- |
-| 光束怎样传播？ | 高斯光束 ABCD 传播、驻波腔与环形腔、像差及失调分析 |
-| 泵浦怎样影响腔模？ | 泵浦成像、热透镜、热腔自洽求解 |
-| 模型能预测怎样的输出？ | 连续波增益饱和、主动与被动调 Q、Frantz–Nodvik 脉冲放大 |
-| 光谱和光斑怎样变化？ | 晶体相位匹配、非线性频率转换、色散、薄膜与菲涅耳衍射 |
-| 计算和实测相差多少？ | 焦散拟合、相机二阶矩、功率曲线和留出测点验证 |
+| **谐振腔与光束传播** | 驻波腔 / 环形腔 / 单程 ABCD 传播、斜入射 T/S 像散、1D/2D 稳区扫描、腔镜倾斜与偏心失调灵敏度 |
+| **端泵热腔自洽耦合** | 光纤芯径/NA 等效 $M^2$ 泵浦耦合、径向与轴向热传导、**键合复合晶体无掺杂端帽热机械边界（自动抑制自由端面热鼓包）**、热透镜自洽迭代、模式重叠与输出 $M^2$ 估计 |
+| **激光动力学与超快** | 连续波（四能级/准三能级）、主动调 Q、被动调 Q（可饱和吸收体）、Frantz–Nodvik 脉冲放大、光栅/棱镜/啁啾镜 GDD/TOD 色散压缩 |
+| **非线性光学与二维空间场** | Sellmeier 温变色散库（KTP / LBO / BBO / BiBO / KDP / DKDP / MgO:PPLN / KGW / ZGP 等）、SHG/SFG/THG/4HG/DFG/OPA/OPO/拉曼相位匹配与多级串联、**2D 分步走离场与接收面光强热图** |
+| **薄膜镀膜与实验拟合** | 80 位精度 `mpmath` 多层膜 TMM（任意入射角与 `s/p/avg` 偏振、`R/T/A/GD/GDD/TOD`）、实测曲线插值、ISO 11146 $M^2$ 焦散拟合、相机光斑二阶矩与光纤注入耦合 |
 
-[模型假设与适用范围](docs/WORKBENCH.md) · [可复现的数值基准](https://github.com/Tundracally/beamweft-benchmarks) · [验收记录](docs/ACCEPTANCE.md)
+*能力边界*：BeamWeft 专注激光谐振腔、非线性频率转换与近轴/标量场整机设计；**不是**宽视场多片成像镜头像差优化软件（Zemax/CODE V）、通用三维异形有限元应力软件（COMSOL/ANSYS）、多层膜自动逆向配方软件（TFCalc/OptiLayer）或微纳光子 FDTD 仿真软件。
 
-## 从源码运行
+[模型假设与适用范围](docs/WORKBENCH.md) · [在线求解器手册](https://beamweft.com/docs/solvers/?lang=zh) · [独立数值基准](https://github.com/Tundracally/beamweft-benchmarks)
 
-[源码地图与执行流程](docs/ARCHITECTURE.md) · [测试入口](backend/tests/README.md)
+---
 
-Windows 下安装 Python 3.11+ 与 Node.js 22.12+，在有写入权限的目录中运行启动器。首次启动需要联网安装依赖。
+## 部署指南（源码 / Headless / Docker）
+
+完整的部署、鉴权、数据迁移、备份与发布门禁见 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**。
+
+### 1. 跨平台源码安装 Headless 核心（Windows / macOS / Linux）
+
+```bash
+git clone https://github.com/Tundracally/BeamWeft.git
+cd BeamWeft
+pip install -e .
+beamweft viewer --demo
+```
+
+### 2. Windows 源码一键启动完整桌面工作台
+
+安装 Python 3.11+ 与 Node.js 22.12+ 后运行：
 
 ```powershell
 git clone https://github.com/Tundracally/BeamWeft.git
@@ -92,20 +116,35 @@ cd BeamWeft
 .\Launch-BeamWeft.bat
 ```
 
-在仓库根目录打开 PowerShell，用独立的 Python 环境运行测试。
+### 3. Docker Compose 团队/服务器部署
+
+```bash
+docker compose up -d --build
+# 前端页面：http://127.0.0.1:5173  |  后端 API：http://127.0.0.1:8000/docs
+```
+
+### 4. 本地测试与自包含 Wheel 构建
 
 ```powershell
+# 后端代码检查与测试
 cd backend
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m pytest tests -q
+
+# 前端代码检查、单元测试与双入口构建（index.html + viewer.html）
 cd ..\frontend
 npm ci
-npm test
 npm run lint
+npm test
 npm run build
+
+# 构建自包含 Headless Wheel（自动打包 viewer.html + 静态资源 + 物理数据库）
+cd ..
+.\backend\.venv\Scripts\python.exe scripts\build_wheel.py --out dist
 ```
 
-[系统架构](docs/ARCHITECTURE.md) · [部署与 Docker](docs/DEPLOYMENT.md) · [检索与索引](docs/RAG_OPERATIONS.md) · [参与贡献](CONTRIBUTING.md) · [安全问题](SECURITY.md) · [更新日志](CHANGELOG.md)
+[工程架构与源码地图](docs/ARCHITECTURE.md) · [完整部署手册](docs/DEPLOYMENT.md) · [MCP 与 Headless 指南](docs/MCP.md) · [桌面使用指南](docs/GUIDE_V2.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 本项目采用 [Apache License 2.0](LICENSE)，署名信息见 [NOTICE](NOTICE)。

@@ -41,8 +41,8 @@ jobs:
             $env:BEAMWEFT_TEST_INSTALL = $dest
             & "$dest/BeamWeft-MCP.exe" --config
             if ($LASTEXITCODE) { throw 'Host configuration failed' }
-            & "$dest/BeamWeft-MCP.exe" --offline example --output "$dest/test files"
-            if ($LASTEXITCODE) { throw 'Batch example failed' }
+            & "$dest/BeamWeft-MCP.exe" --offline info
+            if ($LASTEXITCODE) { throw 'Offline headless info failed' }
             Set-Location backend
             python -m pytest tests/mcp/test_mcp_stdio.py -q -rs
             if ($LASTEXITCODE) { throw 'Installed MCP verification failed' }

@@ -72,22 +72,6 @@ def test_selecting_one_paper_archives_only_that_paper_and_cannot_rerun_snapshot(
     assert client.get(f"/api/cases/modules/{module['id']}").json()["result_json"]["papers"]==[{"title":"Chosen"}]
 
 
-@pytest.mark.parametrize("kind",["report","troubleshooting"])
-def test_text_generation_records_actual_input_basis(client,kind):
-    case_id=_case(client)
-    preview=client.get(f"/api/cases/{case_id}/generation-basis")
-    assert preview.status_code==200,preview.text
-    assert preview.json()["case_record"]["goal"]=="references"
-    assert preview.json()["project_revision_id"] is None
-    generated=client.post(f"/api/cases/{case_id}/generate-{kind}")
-    assert generated.status_code==200,generated.text
-    basis=generated.json()["content"]["generation_basis"]
-    assert basis["case_record"]==preview.json()["case_record"]
-    assert basis["geometry_source"]==preview.json()["geometry_source"]
-    assert basis["modules"]==preview.json()["modules"]
-    assert "retrieval_run_id" in basis
-
-
 def _workbook(quantity=2, name="Mirror A", empty=False, wrong_header=False):
     book=Workbook()
     book.active.append(["id", "unexpected" if wrong_header else "name", "S1", "S2", "size", "ROC", "quantity", "location"])

@@ -2,14 +2,11 @@
 import asyncio
 import json
 import math
-from hashlib import sha256
-from io import BytesIO
 from types import SimpleNamespace
 
 import httpx
 import numpy as np
 import pytest
-from PIL import Image
 from pydantic import ValidationError
 
 from app.models import AgentTask, Attachment, GeneratedContent

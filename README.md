@@ -2,89 +2,114 @@
 
 **English** · [简体中文](READMEcn.md)
 
-An open-source optical workbench for designing laser systems, checking resonators and fitting measurements. Place components on a 3D table, inspect beam radii in 2D, or ask Weft Agent to run a study in the same project. You can use the optical bench and the physics engine offline without an AI model.
+An open-source, deterministic laser & optical system simulation toolkit — combining resonator ABCD propagation, end-pumped thermal cavities (with diffusion-bonded composite crystal endcaps), CW/Q-switch/MOPA rate equations, nonlinear crystal phase matching (SHG/SFG/THG/DFG/OPA/OPO/Raman + 2D spatial walkoff), and thin-film TMM coatings on **one unified 3D/2D Optical Bench**.
 
-[Download for Windows x64](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [Release notes & checksums](https://github.com/Tundracally/BeamWeft/releases/latest) · [Website](https://beamweft.com/?lang=en) · [Documentation](https://beamweft.com/docs/?lang=en) · [External agents over MCP](#connect-an-external-agent-over-mcp)
+[Download Windows x64 Installer](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [Download Python Wheel (Headless + Live Viewer)](https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl) · [Release Notes & SHA-256](https://github.com/Tundracally/BeamWeft/releases/latest) · [Website](https://beamweft.com/?lang=en) · [Documentation](https://beamweft.com/docs/?lang=en)
 
-**One installation, three ways to work.** Open an example and simulate offline, configure a model API for Weft Agent, or connect Codex or Claude Code over MCP. All three use the same saved projects and local optics engine.
+**One unified physics core (`beamweft-core`), two streamlined ways to run:**
+1. **Headless CLI + 15-Tool MCP + Live 3D/2D Viewer** (Windows / macOS / Linux, Python 3.11+, 2.39 MB wheel, only 5 runtime deps: `numpy`, `scipy`, `pydantic`, `mpmath`, `mcp`). Ideal for **Claude Code / Antigravity / Cursor / Windsurf** and automated Python/CI workflows.
+2. **Desktop Workbench** (Windows x64 `BeamWeft-Setup-x64.exe`, Docker, or local source). Full offline interactive workbench with Weft Agent, inventory management, `.beamweft` portable projects, and bundled `BeamWeft-MCP.exe`.
 
-## One system, two views
+---
 
-Use **3D** to see where the source, mirrors, gain medium and observation plane sit relative to one another. The example follows a 940 nm pump into a Yb:YAG laser operating at 1030 nm.
+## Quickstart A · Headless CLI, 15-Tool MCP & Live 3D/2D Viewer (Cross-Platform)
+
+Requires Python 3.11+ (no Node.js, no SQLite, no FastAPI required):
+
+```bash
+# Install the self-contained 2.0.0 wheel (bundles the 3D/2D Live Viewer & built-in 355 nm demo)
+pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+
+# 1) Verify installation
+beamweft --version
+beamweft info
+
+# 2) Launch the built-in 355 nm composite-crystal active Q-switch THG demo in 3D/2D Live Viewer
+beamweft viewer --demo
+
+# 3) Connect Claude Code / Antigravity / Cursor / Windsurf in one command (creates .bak backup, never corrupts broken JSON)
+beamweft mcp status
+beamweft mcp install --viewer
+
+# 4) Solve any saved .beamweft.json headlessly in CLI / CI
+beamweft solve my_laser.beamweft.json --out summary.json
+```
+
+When an AI client calls `bench_create`, `bench_add_stage`, or `bench_solve` over MCP, the local **Live 3D/2D Viewer** (`http://127.0.0.1:8765`) updates live over SSE — showing the dark threaded optical breadboard, optomechanical mounts, glowing wavelength-colored Gaussian beams, 2D beam envelopes (with independent / shared Y-scale toggle), and 2D spatial receiver intensity heatmaps.
+
+See [MCP & Headless Guide](docs/MCP.md) for all 15 atomic MCP tools, `--dry-run`, and Python API examples.
+
+---
+
+## Quickstart B · Desktop Workbench (Windows x64 / Source / Docker)
+
+### Windows x64 Native Installer
+
+1. Download [`BeamWeft-Setup-x64.exe`](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) and verify its SHA-256 against [`SHA256SUMS.txt`](https://github.com/Tundracally/BeamWeft/releases/latest):
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\BeamWeft-Setup-x64.exe
+   ```
+2. Run the installer and launch **BeamWeft** from the Start menu. Manual modeling and all physics solvers work completely offline without any API key.
+3. To connect external MCP hosts to the shared live Desktop database, open **Model Settings → External Agent · MCP** in the app or run:
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --config
+   & "$env:LOCALAPPDATA\Programs\BeamWeft\BeamWeft-MCP.exe" --register claude   # or: --register codex
+   ```
+
+### One system, two views
+
+Use **3D** to verify source, mirrors, bonded composite crystals, folding geometry, and observation planes on a dark optical breadboard.
 
 ![BeamWeft 3D optical table showing a pumped Yb:YAG laser and its output path](docs/images/2.0/system-3d.png)
 
-Switch to **2D** to follow the same system stage by stage. Check the beam envelope, select an optic and inspect the numerical results at a specific plane. A multi-stage project records which output feeds each subsequent calculation.
+Switch to **2D** to inspect beam radii stage by stage, toggle between independent and shared Y-axis scaling, select optics, and inspect receiver spot heatmaps.
 
 ![The same multi-stage system in the 2D optical view](docs/images/2.0/system-2d.png)
 
-[Open the Yb:YAG project](examples/v2/Yb-YAG-1030.beamweft) · With a 35 W source and two pump lenses, the simulated continuous-wave output is 3.58 W. The header shows 3.58 nJ integrated over a 1 ns sampling window. This model has no pulse train.
+[Open the Yb:YAG project](examples/v2/Yb-YAG-1030.beamweft) · [Open the 800 nm Ti:sapphire Z cavity](examples/v2/Ti-Sapphire-800.beamweft)
 
-Check the 1∶1 relay by comparing tangential and sagittal second-moment radii (D4σ/2) at the near field and image plane. Both planes give approximately 417 µm and 444 µm respectively.
+### Work with Weft Agent (Optional)
 
-Switch between the full system and individual sections in 2D or 3D. The model stays connected. Moving a probe samples a different plane. Dragging a propagation endpoint changes the model. The solver reuses unchanged upstream work where possible. Use **Recompute all** to check the entire system independently.
-
-## Just the resonator
-
-Start with mirrors and the distances between them. Choose a wavelength and check the cold-cavity stability and mode size. Change a radius of curvature or scan a separation to see how much room you have for adjustment. A pump model is optional for this calculation. Predicting threshold or output power requires gain and loss data.
-
-![Standalone resonator analysis with its computed mode envelope](docs/images/2.0/cavity.png)
-
-[Open the 800 nm Ti:sapphire Z cavity](examples/v2/Ti-Sapphire-800.beamweft) · The smallest tangential and sagittal waist radii in this four-mirror cold cavity are 31.87 µm and 31.44 µm. The two waists occur at slightly different positions.
-
-## Work with Weft Agent
-
-Use **+** to attach files or reference archived results. Task settings are optional. The workbench tracks usage and loads older records on demand. You can set a token budget for a single task, including reviews and retries. Open the task history to inspect usage and saved steps.
-
-Open the right-hand conversation and select **+ → Workspace** to enable a project folder on the local desktop. Add measurements, notes or a component library snapshot. Ask the Agent to use the files, run a calculation and save a report. The conversation links back to the tool calls and archived results.
-
-> Can you run this and see if the spot gets bigger or smaller after those last two lenses?
+Open the right-hand **Weft Agent** panel, configure [a model API](docs/MODEL_API.md), attach lab spreadsheets or notes (`+ → Workspace`), and ask the Agent to run coupled studies or inspect calculations directly against your saved revisions.
 
 ![Weft Agent conversation beside the working optical model](docs/images/2.0/weft-agent.png)
 
-Check the answer by comparing the relay entrance with the observation plane 100 mm beyond the second lens. The spot size is essentially unchanged. Both planes give a tangential radius of 0.4171 mm and a sagittal radius of 0.4438 mm.
+---
 
-- **Direct a running task.** Send a correction during the run. The next decision uses the update within the original task permissions.
-- **Check the evidence.** Open a calculation to review inputs, units and any missing conditions. Edit the model yourself or save a separate design.
-- **Keep a reproducible project.** Archive the files you need before exporting a `.beamweft` bundle. The local folder binding stays on your computer.
+## Physics Scope & Honest Boundaries
 
-Configure [a model API](docs/MODEL_API.md) to use Weft Agent. The configured model provider can receive the task and referenced material.
+BeamWeft 2.0 unifies the core workflows typically split across resonator ABCD tools, thermal-cavity tools, nonlinear crystal calculators, rate-equation scripts, and thin-film TMM evaluators:
 
-## Connect an external agent over MCP
-
-![MCP updates the focal length of L2 and the 3D workbench highlights the change](docs/images/2.0/shared-mcp.png)
-
-Watch parameter changes and solver status on the canvas. Turn on Follow to frame the changed optic, then move the camera to take control. MCP works on saved revisions. You decide when to switch away from an unsaved draft. External model usage is controlled by the host.
-
-The Windows installer includes the local MCP bridge. Your external assistant supplies the model and can work on the same saved projects as the desktop. Connect only a trusted host, as its model may receive project data.
-
-1. In your host's MCP settings, add a `stdio` server. Select `BeamWeft-MCP.exe` from the installation directory (default `%LOCALAPPDATA%\Programs\BeamWeft`) and leave arguments empty. Run the executable with `--config` to print its settings or with `--register codex` or `--register claude` to register it using the selected host's CLI.
-2. Ask the assistant to call `beamweft_workspaces`, check for `mode=live`, and list projects with `beamweft_cases`. Select the workspace and case together. The library and an open file may use the same case number.
-3. Read the saved version with `beamweft_case` and inspect operations with `beamweft_tools`. Use `beamweft_try` for calculations and separate trials. Use `beamweft_call` for authorized edits to the main model. Unsaved canvas edits stay in the editor. Library changes persist automatically. Writing back to an open `.beamweft` file is a separate `beamweft_save_document` action.
-
-For source builds, set `$env:BEAMWEFT_MCP_ENABLED = '1'` before starting the Windows launcher. Configure the host to run the absolute path to `backend\.venv\Scripts\python.exe` with the absolute path to `backend\scripts\beamweft_mcp.py` as its only argument. Both processes must use the same data directory.
-
-[Configuration and examples (Chinese)](docs/MCP.md) · [Batch calculations, scans and plots](docs/MCP.md#batch)
-
-## Physics and validation
-
-The engine provides 65 registered studies alongside the optical bench. The [solver reference](https://beamweft.com/docs/solvers/?lang=en) lists inputs, defaults and units.
-
-| Question | Model or calculation |
+| Domain | Models & Solvers |
 | --- | --- |
-| How does the beam propagate? | Gaussian ABCD propagation, standing-wave and ring cavities, aberration and alignment studies |
-| How does the pump affect the resonator? | Pump imaging, thermal lensing, self-consistent hot-cavity calculations |
-| What pulse or output can the model support? | CW gain saturation, active and passive Q-switching, Frantz–Nodvik amplification |
-| How do the spectrum and spatial profile change? | Crystal phase matching, nonlinear conversion, dispersion, thin films and Fresnel diffraction |
-| How does a prediction compare with a measurement? | Beam caustics, camera second moments, power curves and held-out measurements |
+| **Beam & Resonators** | Gaussian ABCD propagation (standing-wave, ring, single-pass), oblique T/S astigmatism, 1D/2D stability scans, mirror tilt/decenter misalignment |
+| **End-Pumped Thermal Cavities** | Fiber NA / $M^2$ pump coupling, radial & axial conduction, **diffusion-bonded composite crystal endcap boundary (`(n-1)α_T` bulge suppression)**, self-consistent hot-cavity eigenmode, mode overlap & $M^2$ estimate |
+| **Laser Dynamics & Ultrafast** | CW gain saturation (4-level & quasi-3-level), active Q-switching, passive Q-switching (saturable absorber), Frantz–Nodvik pulse amplification, grating/prism/chirped-mirror GDD/TOD compression |
+| **Nonlinear Optics & Spatial Fields** | Sellmeier dispersion (`KTP`, `LBO`, `BBO`, `BiBO`, `KDP`, `DKDP`, `MgO:PPLN`, `KGW`, `ZGP`, etc.), SHG/SFG/THG/4HG/DFG/OPA/OPO/Raman phase matching, cascade efficiency, **2D split-step spatial walkoff & receiver intensity heatmaps** |
+| **Thin-Film Coatings & Measurements** | 80-digit `mpmath` TMM characteristic matrix (`s`/`p`/`avg`, arbitrary AOI, R/T/A/GD/GDD/TOD), measured curve interpolation, ISO 11146 $M^2$ caustic fitting, camera D4σ moments & fiber injection |
 
-[Model assumptions and limits](docs/WORKBENCH.md) · [Numerical benchmarks](https://github.com/Tundracally/beamweft-benchmarks) · [Acceptance checks](docs/ACCEPTANCE.md)
+*Boundaries*: BeamWeft focuses on laser resonators, coupled nonlinear systems, and paraxial/scalar fields — it is not a wide-field imaging lens optimizer (Zemax/CODE V), general 3D FEA stress solver (COMSOL/ANSYS), inverse coating synthesizer (TFCalc/OptiLayer), or nanophotonic FDTD solver.
 
-## Run from source
+[Model assumptions and limits](docs/WORKBENCH.md) · [Solver Reference](https://beamweft.com/docs/solvers/?lang=en) · [Numerical Benchmarks](https://github.com/Tundracally/beamweft-benchmarks)
 
-[Source map and execution flow](docs/ARCHITECTURE.md) · [Test guide](backend/tests/README.md)
+---
 
-On Windows, install Python 3.11+ and Node.js 22.12+ and run the launcher from a writable checkout. The first start needs a network connection for dependencies.
+## Deploy from Source or Docker
+
+Full deployment, authentication, backup, and CI acceptance instructions are in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+
+### 1. Editable Headless / Core Install (Windows / macOS / Linux)
+
+```bash
+git clone https://github.com/Tundracally/BeamWeft.git
+cd BeamWeft
+pip install -e .
+beamweft viewer --demo
+```
+
+### 2. Full Desktop Workbench from Source (Windows)
+
+Install Python 3.11+ and Node.js 22.12+, then run:
 
 ```powershell
 git clone https://github.com/Tundracally/BeamWeft.git
@@ -92,20 +117,35 @@ cd BeamWeft
 .\Launch-BeamWeft.bat
 ```
 
-To run the checks from the repository root in PowerShell, use a dedicated Python environment.
+### 3. Docker Compose (Production Web Deployment)
+
+```bash
+docker compose up -d --build
+# Frontend: http://127.0.0.1:5173  |  Backend API: http://127.0.0.1:8000/docs
+```
+
+### 4. Local Verification & Wheel Packaging
 
 ```powershell
+# Backend lint & tests
 cd backend
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m pytest tests -q
+
+# Frontend lint, tests & dual-entry build (index.html + viewer.html)
 cd ..\frontend
 npm ci
-npm test
 npm run lint
+npm test
 npm run build
+
+# Build self-contained Headless wheel (bundles viewer.html + assets + physics datasets)
+cd ..
+.\backend\.venv\Scripts\python.exe scripts\build_wheel.py --out dist
 ```
 
-[Architecture](docs/ARCHITECTURE.md) · [Deployment and Docker](docs/DEPLOYMENT.md) · [Retrieval and indexing](docs/RAG_OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Architecture & Source Map](docs/ARCHITECTURE.md) · [Deployment Guide](docs/DEPLOYMENT.md) · [MCP & Headless Guide](docs/MCP.md) · [User Guide (ZH)](docs/GUIDE_V2.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 Released under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.

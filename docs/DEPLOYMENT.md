@@ -1,150 +1,176 @@
-# BeamWeft Deployment and Acceptance Guide
+# BeamWeft 2.0 部署与验收指南
 
-This guide defines the operational checks for a production-oriented BeamWeft deployment.
+本文档面向个人研究者、实验室团队与运维人员，覆盖 BeamWeft 2.0 的 **4 种官方部署方式**、鉴权配置、数据备份与发布前验收流程。
 
-## Local Smoke Test
+---
 
-```powershell
-cd backend
-py -m pip install -r requirements-dev.txt
-cd ..
-py -m ruff check backend
-cd backend
-py -m pytest tests -q
-py scripts\audit_endpoint_acl.py --fail-on-findings
-py scripts\benchmark_retrieval_backends.py --backends sql_json,chroma --repeats 10 --top-k 5
-py scripts\benchmark_generation_latency.py --repeats 3
+## 一、部署方式总览（按场景选择）
 
-cd ..\frontend
-npm ci
-npm run lint
-npm run build
+| 部署方式 | 适合人群 | 平台支持 | 所需环境 | 启动耗时 |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Headless CLI + MCP + Live Viewer** | AI Agent 用户（Claude Code / Antigravity / Cursor）、Python 科研脚本、CI 服务器 | Windows / macOS / Linux | Python 3.11+（仅 5 个轻量依赖） | ~30 秒 |
+| **2. Windows 原生桌面安装包** | 实验室单机交互式建模、离线使用、双击打开 `.beamweft` | Windows 10/11 x64 | 零额外依赖（内置 Python + WebView2） | ~1 分钟 |
+| **3. 本地源码部署** | 二次开发、定制物理研究插件、调试前后端 | Windows / macOS / Linux | Python 3.11+、Node.js 22.12+ | ~3 分钟 |
+| **4. Docker Compose 服务部署** | 课题组共享服务器、PostgreSQL + pgvector 文献检索与团队协作 | Linux / macOS / Windows | Docker Desktop / Docker Engine | ~5 分钟 |
+
+---
+
+## 二、方式 1：Headless CLI + MCP + Live 3D/2D Viewer（跨平台）
+
+### 从发行 Wheel 直接安装（推荐）
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
+
+pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
 ```
 
-Acceptance:
+### 从源码可编辑安装
 
-- Backend tests pass.
-- API auth dependency audit reports zero findings.
-- Synthetic retrieval and generation benchmark reports are produced.
-- Frontend build completes.
-- No real API keys or private documents are required.
+```bash
+git clone https://github.com/Tundracally/BeamWeft.git
+cd BeamWeft
+pip install -e .
+```
 
-## Docker Compose
+### 验证与接入
 
-Docker Desktop or another Docker daemon must be running before this check.
-The default Compose file is production-oriented: the backend runs without hot reload, and the frontend is built as static assets served by nginx.
-The frontend build stage uses Node 22 because the current Vite version requires Node 20.19+ or 22.12+.
-The backend base image installs `requirements.txt`; install `requirements-ml.txt` only for deployments that need local sentence-transformers models.
-Compose uses `DOCKER_VECTOR_STORE_DIR` for the container path and defaults it to `/app/vector_store`, so local `VECTOR_STORE_DIR` values do not leak into the container filesystem layout.
+```bash
+beamweft --version
+beamweft info                      # 检查 core 状态与内置 viewer_assets 路径
+beamweft viewer --demo             # 启动内置 355 nm 激光器实时 3D/2D 画布
+beamweft mcp status                # 探测本机 AI 客户端
+beamweft mcp install --viewer      # 一键安全写入 MCP 配置（自动生成 .bak 备份）
+beamweft solve bench.beamweft.json --out summary.json
+```
 
-```powershell
+> Headless 运行时零依赖 FastAPI、SQLAlchemy、Pillow、OpenPyXL 或 Node.js，可在无图形界面的 Linux 计算节点上直接跑 `beamweft solve` 或通过 Python `import beamweft.core` / `from beamweft.bench import OpticalBench` 批量计算。
+
+---
+
+## 三、方式 2：Windows x64 桌面安装包部署
+
+1. 从 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `BeamWeft-Setup-x64.exe` 与 `SHA256SUMS.txt`。
+2. 在 PowerShell 核对 SHA-256：
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\BeamWeft-Setup-x64.exe
+   ```
+3. 运行安装器（按当前用户安装至 `%LOCALAPPDATA%\Programs\BeamWeft`，卸载保留用户工程库）。
+4. **静默隔离验收安装**（不写开始菜单、不改注册表文件关联，适合自动化测试）：
+   ```powershell
+   Start-Process -FilePath .\BeamWeft-Setup-x64.exe -ArgumentList "/S /ISOLATED /D=C:\Temp\BeamWeft-Test" -Wait
+   # 卸载隔离副本：
+   Start-Process -FilePath "C:\Temp\BeamWeft-Test\Uninstall.exe" -ArgumentList "/S" -Wait
+   ```
+5. 桌面安装目录内同时提供 `BeamWeft-MCP.exe`：
+   - 无参数运行：作为桌面共享 MCP stdio 服务；
+   - `--register claude` / `--register codex` / `--config`：注册或查看宿主配置；
+   - `--offline info|viewer|solve|mcp`：直接调用随包 Headless CLI。
+
+---
+
+## 四、方式 3：本地源码部署与更新
+
+### Windows 一键启动与更新（写给实验室同学）
+
+1. 安装 Python 3.11+ 与 Node.js 22.12+。
+2. 克隆仓库并双击 **`Launch-BeamWeft.bat`**（首次启动会自动创建 `.venv`、安装依赖、构建前端并打开浏览器）。
+3. 日常升级只需双击 **`Update-BeamWeft.bat`**（自动停旧进程 → `git pull` → 重启）。
+4. 实验数据默认保存在源码目录外的 `%USERPROFILE%\BeamWeft-Data`（含 `beamweft.db`、`uploads\`、`vector_store\`），重装或切换源码目录不会覆盖个人资料库。
+
+### macOS / Linux / 手动双进程启动
+
+```bash
+# 终端 1：启动后端 API
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 终端 2：启动前端工作台
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+---
+
+## 五、方式 4：Docker Compose 生产部署
+
+确保 Docker Engine / Docker Desktop 已运行。默认 `docker-compose.yml` 面向生产：后端关闭热重载、前端由 Nginx 托管静态资源、数据库使用 PostgreSQL + pgvector。
+
+```bash
 docker compose up -d --build
 docker compose ps
 ```
 
-Expected services:
+预期启动 3 个服务：`db`、`backend`、`frontend`。健康检查：
 
-- `db`
-- `backend`
-- `frontend`
-
-When updating an existing Compose deployment, keep its Compose project name so Docker locates the same named volumes. Set `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` in your local `.env` to the values used when the existing database was created. A new installation uses the BeamWeft defaults.
-
-Smoke endpoints:
-
-```powershell
+```bash
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/docs
 ```
 
-Stop:
+停止服务：`docker compose down`；开发热重载模式：`docker compose -f docker-compose.dev.yml up -d --build`。
 
-```powershell
-docker compose down
-```
+> 升级已有 Compose 部署时，请保留原 Compose 项目名以及 `.env` 中建库时的 `POSTGRES_USER`、`POSTGRES_PASSWORD`、`POSTGRES_DB`，避免创建出新的空白卷。
 
-For bind-mounted development with hot reload:
+### 鉴权与项目级权限（共享服务器必配）
 
-```powershell
-docker compose -f docker-compose.dev.yml up -d --build
-docker compose -f docker-compose.dev.yml down
-```
-
-## Authentication
-
-Local demos may run with:
-
-```env
-REQUIRE_AUTH=false
-```
-
-Shared or production-like deployments should use:
+本机单人演示可设 `REQUIRE_AUTH=false`；共享服务器请启用：
 
 ```env
 REQUIRE_AUTH=true
-API_KEY=replace-with-a-secret
+API_KEY=replace-with-a-strong-secret
 ```
 
-Clients must send:
+客户端请求需携带：
 
 ```text
-X-BeamWeft-API-Key: replace-with-a-secret
+X-BeamWeft-API-Key: replace-with-a-strong-secret
 X-User-Id: <user id>
 X-User-Role: user|reviewer|admin
 ```
 
-Project-level ACL is enforced for cases, knowledge search, attachments, generated content, Agent tasks, case modules, and bundle export.
+共享生产环境建议置于反向代理（Nginx / Caddy / Cloudflare Access）与统一身份认证之后。
 
-The built-in API-key mode is suitable for local and small trusted deployments. For shared production deployments, put BeamWeft behind a proper identity provider or reverse proxy that issues trusted user context server-side.
+### 数据备份
 
-## Data Locations
+- **本机 SQLite**：备份资料库目录下的 `beamweft.db` 与 `uploads/`。
+- **Docker PostgreSQL**：
+  ```bash
+  docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > beamweft-backup.sql
+  ```
+  同时备份 Docker 卷 `backend_uploads` 与 `backend_vector_store`。
 
-- Database: SQLite locally or PostgreSQL in Docker.
-- Launcher (`Launch-BeamWeft.bat`) runs: all data lives OUTSIDE the code tree in
-  `%USERPROFILE%\BeamWeft-Data` for a fresh installation (`beamweft.db`, `uploads\`, `vector_store\`).
-  Upgrades discover the existing library and show its path at startup.
-  On first start after upgrading from a pre-2.1 layout, the backend copies the
-  legacy in-tree data there automatically (`backend/app/data_migration.py`); the
-  in-tree originals are left behind as a backup.
-- Manual `uvicorn` runs and Docker respect their configured paths (`backend/beamweft.db`,
-  `/app/uploads`, `VECTOR_STORE_DIR`).
-- Private eval datasets: `docs/evals/private`, ignored by Git except `.gitkeep`.
-- Authorized lab documents: `uploads/authorized_lab_docs` under the active upload dir, ignored by Git.
+---
 
-## 更新方法（写给实验室同学）
-
-1. 双击代码文件夹里的 **`Update-BeamWeft.bat`**。它会自动:关闭正在运行的
-   BeamWeft → 从 GitHub 拉取最新代码 → 重新启动。
-2. 如果这台电脑没装 Git(更新器会用中文提示),就找维护者要一份新版压缩包,
-   解压到一个**新文件夹**,双击其中的 `Launch-BeamWeft.bat` 即可。
-3. 实验数据集中保存在启动窗口显示的资料库目录。升级时使用同一个资料库，新装默认使用 `%USERPROFILE%\BeamWeft-Data`。
-4. 更新后如果页面顶部出现红色横幅"后端程序是旧版本",按横幅提示关闭两个黑色
-   窗口再重新双击 `Launch-BeamWeft.bat`(启动器也会自动尝试接管旧进程)。
-
-## Backup Guidance
-
-For SQLite, back up the `.db` file and `backend/uploads`.
-
-For Docker/PostgreSQL:
+## 六、发布前本地验收与自包含打包门禁
 
 ```powershell
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > beamweft-backup.sql
-```
-
-Also back up upload and vector-store volumes:
-
-- `backend_uploads`
-- `backend_vector_store`
-
-## Release Gate
-
-A release candidate should pass:
-
-```powershell
+# 1) 后端检查、全量测试、迁移与 ACL 路由审计
 cd backend
-py scripts\acceptance_check.py
-py scripts\benchmark_retrieval_backends.py --backends sql_json,chroma --repeats 10 --top-k 5
-py scripts\benchmark_generation_latency.py --repeats 3
-```
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest tests -q
+.\.venv\Scripts\python.exe scripts\acceptance_check.py --skip-tests --skip-frontend --skip-lint
 
-For production retrieval claims, also run the relevant vector backend checks in `docs/RAG_OPERATIONS.md`.
+# 2) 前端检查、单元测试与双入口构建（index.html + viewer.html）
+cd ..\frontend
+npm ci
+npm run lint
+npm test
+npm run build
+
+# 3) 构建并自动审计 Headless 自包含 Wheel（2.39 MB）
+cd ..
+.\backend\.venv\Scripts\python.exe scripts\build_wheel.py --out dist
+
+# 4) 构建 Windows x64 原生安装器（详见 desktop/windows/README.md）
+.\backend\.venv\Scripts\python.exe desktop\windows\build.py `
+  --webview-sdk <path-to-Microsoft.Web.WebView2.1.0.3537.50.nupkg> `
+  --webview-offline <path-to-MicrosoftEdgeWebView2RuntimeInstallerX64.exe> `
+  --makensis <path-to-makensis.exe> `
+  --output <fresh-output-dir>
+```

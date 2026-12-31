@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0 · Build 5 (Unified Core, Headless CLI/MCP + Live 3D/2D Viewer & Desktop Overhaul)
+
+- **Zero-Dependency Pure Physics Core (`beamweft-core`) & Self-Contained Wheel**: Decoupled `app/physics` and pure Pydantic schemas (`project_schema.py`, `chain_schema.py`) from FastAPI, SQLAlchemy, Pillow, and OpenPyXL. Ships a 2.39 MB cross-platform `beamweft-2.0.0-py3-none-any.whl` bundling `materials.json`, `laser_media.json`, built-in 355 nm demo, and compiled 3D/2D Live Viewer static assets (`scripts/build_wheel.py`), verified in a blank Python 3.14 clean-room venv.
+- **Headless 15-Tool Atomic MCP + Real-Time 3D/2D SSE Live Viewer**: Consolidated 110 flat operations into 15 physics-intuitive atomic MCP tools with compact responses (no 100 KB context dumps), relevance-ranked multi-word OR search, dual `mcp` 1.x (`FastMCP`) / 2.x (`MCPServer`) support, one-command `beamweft mcp install --viewer` (with automatic `.bak` backups and malformed-JSON refusal), and zero-dependency stdlib HTTP+SSE `beamweft viewer --demo`.
+- **Composite Crystal Thermal Boundary & Multi-Stage Compiler Fixes**: Added first-principles diffusion-bonded undoped endcap thermo-mechanical boundary modeling in `thermo_resonator.py` (quantifying `(n-1)α_T` end-face bulge suppression and axial heat-spreading length while preserving exact bare-rod compatibility). Fixed `chain_builder.py` bare `StopIteration`, `CONVERT` `relay_focal_mm` / 0 mm crystal collision / crystal labeling, coaxial `StagePump` entry through front mirrors and endcaps, and `stage_spatial.py` spectator polarization preservation.
+- **Desktop Workbench Slimming & Visual Polish**: Retired unused Gen-1 SaaS routes (`admin`/`collaboration`/`evals`/`versioning`/`generation`), `commercial_license` middleware, legacy Gen-2 `app/design` / `DesignWorkspace`, duplicate `backend/batch/`, and regex-lock agent harness traps. Unified the UI into one Optical Bench with a 1–2 row top bar, single copper heatsink pedestal for bonded composite crystals, coaxial 3D end-pump rendering, independent vs. persistent `Shared Y scale` toggle in 2D, and always-visible 1-click MCP setup.
+
+## 2.0.0 · Build 4
+
+- Restored neutral charcoal dark theme and warm off-white Ceramic Light palette across desktop, launcher, and Docker builds.
+
 ## 2.0.0 · Build 2
 
 - One Windows installer includes the desktop, the local workbench service, shared MCP access and a file-only batch interface. No separate Python environment is needed.

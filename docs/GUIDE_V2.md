@@ -1,6 +1,10 @@
 # BeamWeft 2.0 使用指南
 
-本指南适用于 BeamWeft 2.0.0。[下载与更新记录](../CHANGELOG.md) · [本机启动与工程文件](WINDOWS_TRIAL.md) · [在线手册](https://beamweft.com/docs/?lang=zh)
+本指南适用于 BeamWeft 2.0.0（Build 5 统一内核版）。[部署与安装指南](DEPLOYMENT.md) · [Headless CLI 与 MCP 接入](MCP.md) · [更新记录](../CHANGELOG.md) · [在线手册](https://beamweft.com/docs/?lang=zh)
+
+> **两种方式共用同一套物理引擎**：
+> - **桌面端工作台**（Windows x64 安装包 / 源码 / Docker）：离线可视化交互、内置 Weft Agent、元件库存与 `.beamweft` 工程；
+> - **Headless CLI + 15 工具 MCP + 实时 3D/2D Viewer**（跨平台 Python 3.11+）：安装 2.39 MB 自包含 Wheel 后直接 `beamweft viewer --demo` 或 `beamweft mcp install --viewer`，详见 [MCP 与 Headless 指南](MCP.md)。
 
 ## 从一个元件、一个腔或一套整机开始
 

@@ -1,24 +1,127 @@
-# 用外部 Agent 操作 BeamWeft 工程
+# BeamWeft 2.0 MCP 与 Headless 使用指南
 
-Windows 安装包内含本机 MCP 服务入口。外部 Agent 可以读取已保存的工程、运行工作台计算并保存结果。模型由所选宿主提供，无需先配置工作台内置的模型服务。宿主可能把读取到的工程内容发给它所使用的模型，请仅连接可信的宿主。
+BeamWeft 2.0 提供两种互补的 MCP 接入方式，均基于同一套纯物理引擎（`beamweft-core`），同时支持 `mcp` SDK 1.x 与 2.x：
 
-## 连接桌面安装版
+| 模式 | 适用场景 | 入口命令 | 依赖要求 |
+| :--- | :--- | :--- | :--- |
+| **模式 A · Headless 15 工具 MCP + Live 3D/2D Viewer**（跨平台推荐） | Claude Code / Antigravity / Cursor / Windsurf、macOS/Linux/Windows、快速对话搭腔与实时看 3D/2D | `beamweft mcp install --viewer` / `beamweft mcp serve` | 仅 Python 3.11+（5 个纯数值依赖，零数据库/Web 框架） |
+| **模式 B · 桌面端共享工作台 MCP** | 与正在运行的 Windows 桌面工作台共享 SQLite 资料库、元件库存与 `.beamweft` 文档 | `BeamWeft-MCP.exe`（或 `backend/scripts/beamweft_mcp.py`） | Windows 安装包或完整源码环境 |
 
-在 PowerShell 中查找安装版入口并查看配置。`--config` 只打印配置片段。若安装时换了目录，请用实际安装路径。
+> 安全提示：外部 AI 宿主会将其调用 MCP 获取到的工程数据发往您在该宿主中配置的模型服务，请仅连接您信任的宿主。
+
+---
+
+## 一、模式 A：Headless 15 工具 MCP + 实时 3D/2D 画布（推荐）
+
+### 1. 安装（Windows / macOS / Linux）
+
+```bash
+pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+# 或从源码仓库根目录：pip install -e .
+```
+
+验证安装与内置资源路径：
+
+```bash
+beamweft --version
+beamweft info
+```
+
+### 2. 一键接入本机 AI 客户端
+
+先查看本机已检测到的宿主（只读）：
+
+```bash
+beamweft mcp status
+```
+
+演练写入（`--dry-run` 不修改任何文件）或正式写入（加 `--viewer` 可在 MCP 启动时自动弹出实时 3D/2D 画布）：
+
+```bash
+# 仅预览变更
+beamweft mcp install --viewer --dry-run
+
+# 自动写入所有已检测到的客户端（Antigravity / Claude Code / Cursor / Windsurf）
+beamweft mcp install --viewer
+
+# 或只接入指定客户端
+beamweft mcp install --client claude-code --viewer
+beamweft mcp install --client cursor --viewer
+beamweft mcp install --client antigravity --viewer
+```
+
+安全保护机制：
+- 写入前自动在原配置文件旁创建 `.bak` 备份；
+- 严格保留您原有的其他 `mcpServers` 条目；
+- 如果目标 JSON 文件本身存在语法错误，直接报错并**拒绝覆盖**；
+- 随时可用 `beamweft mcp uninstall` 干净卸载 `beamweft` 条目。
+
+### 3. 弹出实时 3D/2D 光学实验台（SSE 自动同步）
+
+您可以先手动打开实时画布，也可以让 MCP 的 `viewer_open` / `--viewer` 自动唤起：
+
+```bash
+# 秒开内置 355 nm 复合晶体主动调Q三倍频演示
+beamweft viewer --demo
+
+# 或打开空白实时画布，等待 AI 客户端推送
+beamweft viewer --port 8765
+```
+
+当外部 AI 客户端调用 `bench_create` / `bench_add_stage` / `bench_solve` 时，MCP 会自动发现本地 `~/.beamweft/viewer.json` 中正在运行的 Viewer，并通过 SSE **免刷新推送** 3D 面包板、2D 光路包络与 2D 接收面光斑热图。
+
+### 4. Headless 15 个物理原子工具一览
+
+所有工具均返回紧凑摘要（避免向大模型上下文倾倒数十 KB 原始数组），并支持相关性排序的多词 OR 检索：
+
+| 分类 | 工具名 | 功能说明 |
+| :--- | :--- | :--- |
+| **统一光路台** | `bench_create` | 创建/重置连续光学实验台（标题、主波长、可选直接打开 Viewer） |
+| | `bench_inspect` | 查看当前所有分级、元件坐标、波长与最新求解摘要 |
+| | `bench_set_elements` | 自由放置/替换任意一级上的光学元件（镜片、透镜、晶体、空气段、光阑等） |
+| | `bench_add_stage` | 追加完整物理级（振荡器、放大器、倍频/和频/差频/拉曼转换、准直接收） |
+| | `bench_remove_stage` | 按 `stage_uid` 移除指定级 |
+| | `bench_solve` | 耦合求解全链路（热腔、调 Q、非线性转换与可选 2D 空间走离）并同步至 Viewer |
+| | `bench_save_load` | 读写 `.beamweft.json` 便携文件（与桌面端数据结构互通） |
+| **物理专项与诊断** | `solve_thermal_cavity` | 端泵热腔扫描（支持 `front_endcap_mm` / `rear_endcap_mm` 键合复合晶体端帽边界） |
+| | `solve_nonlinear_crystal` | 非线性晶体相位匹配角 $(\theta,\phi)$、$d_{\text{eff}}$、走离角与接收带宽 |
+| | `probe_bench` | 探针读取指定 $z$ 处光斑（$w_T, w_S, d_{1/e^2}, d_{\text{FWHM}}, d_{90}$）、泵浦模式重叠与峰值光强 |
+| | `scan_parameter` | 对任意元件参数执行快速 1D 扫描并输出稳区区间 |
+| | `analyze_misalignment` | 腔镜倾斜（µrad）与透镜偏心（µm）闭光线失调灵敏度分析 |
+| | `analyze_coating` | 80 位精度多层薄膜 TMM（`exact_stack` / `vendor_curve` / `archetype`） |
+| | `lookup_material` | 多词 OR 检索光学材料 Sellmeier 折射率 $n(\lambda, T)$、增益介质卡片与非线性晶体 |
+| **可视化联动** | `viewer_open` | 启动或连接本地实时 3D/2D 光学实验台画布并立即同步状态 |
+
+### 5. 离线命令行求解（无界面 / CI）
+
+```bash
+# 求解保存的 .beamweft.json 并输出结构化指标
+beamweft solve my_laser.beamweft.json --out summary.json
+
+# 仅跑快速 1D 物理求解（跳过 2D 空间走离网格）
+beamweft solve my_laser.beamweft.json --no-spatial
+```
+
+---
+
+## 二、模式 B：连接 Windows 桌面安装版（共享资料库与独立文档）
+
+Windows 桌面安装包（`BeamWeft-Setup-x64.exe`）随附原生启动器 `BeamWeft-MCP.exe`，默认位于 `%LOCALAPPDATA%\Programs\BeamWeft\BeamWeft-MCP.exe`。外部助手可与桌面界面实时共享同一个已保存工程。
+
+### 1. 查看配置或一键注册
 
 ```powershell
 $bridge = Join-Path $env:LOCALAPPDATA 'Programs\BeamWeft\BeamWeft-MCP.exe'
+
+# 打印 mcpServers 配置片段（只读）
 & $bridge --config
-```
 
-**使用 Codex CLI 或 Claude Code** 时，确认宿主命令行工具可用，按需运行下面的其中一条命令注册服务。注册会修改所选宿主的用户配置。服务名为 `beamweft-workbench`。若同名服务已配置，请先核对宿主中的现有设置。
-
-```powershell
+# 自动注册到 Codex CLI 或 Claude Code
 & $bridge --register codex
 & $bridge --register claude
 ```
 
-**手动接入** 时，在宿主的 MCP 设置中添加本机 `stdio` 服务，选择上述 `BeamWeft-MCP.exe`，参数留空。若宿主支持 `mcpServers`，可将 `--config` 输出的服务条目合并到现有配置。示例如下。
+手动添加 `stdio` 服务示例：
 
 ```json
 {
@@ -31,62 +134,38 @@ $bridge = Join-Path $env:LOCALAPPDATA 'Programs\BeamWeft\BeamWeft-MCP.exe'
 }
 ```
 
-重新加载宿主，确认可以调用 `beamweft_workspaces` 且返回 `mode=live`。首次查找可能需要数秒来启动本机工程库。仅列出 MCP 工具不会打开工程。
+> 也可直接在桌面端界面 **设置 → 外部 Agent · MCP** 一键查看状态与复制配置。
 
-可以先请 Agent 做一次只读核对。
-
-> 列出 BeamWeft 已打开的工作区和其中的工程标题。告诉我每个工程属于资料库还是独立文档。先不要运行仿真、创建工程或写入文件。
-
-## 操作顺序
+### 2. 桌面共享 MCP 操作顺序
 
 | 步骤 | 工具 | 关键行为 |
 | --- | --- | --- |
-| 选择工作区 | `beamweft_workspaces` | `library` 为资料库，`document` 为已打开的独立工程。若只列出了文档，传 `open_library=true` 打开资料库。`headless=true` 表示由后台进程提供服务。 |
-| 定位工程 | `beamweft_cases`、`beamweft_case` | 先用 `workspace_id` 列表，再用同一工作区的 `case_id` 读取工程。不同工作区可以有同号工程。记录返回的 `version`、光路 `revision_id`、整机 `chain_id` 和最近操作。 |
-| 创建工程 | `beamweft_create_case` | 仅在资料库中使用，传入 `workspace_id` 和 `title`。创建后即持久保存。 |
-| 查找操作 | `beamweft_tools` | 不带筛选参数时按 `read`、`compute`、`write` 分组。用 `query` 搜索描述，或用 `name` 查看参数。嵌套类型可加 `definition`，例如 `EditableElement`。完整 JSON Schema 用 `full=true`。 |
-| 读取、计算或保存候选方案 | `beamweft_try` | 允许 `read`、`compute`、`save_optical_variant` 和 `begin_optical_study`，会按操作追加结果与记录，保留主光路和整机版本。 |
-| 修改主光路或整机 | `beamweft_call` | 可执行有写入权限的工作台操作。涉及正式修改时，按宿主的权限提示核对目标和参数。 |
-| 继续读取 | `beamweft_page` | 大结果按页返回。传 `page_id` 和 `offset=next_offset`，依次拼接 `text`，直到 `next_offset` 为 `null`。也可直接传 `path` 读取字段，如 `["result","revision_id"]`。 |
-| 写回独立文件 | `beamweft_save_document` | 仅在用户明确要求写回已打开的独立文档时调用。资料库已自动持久化。 |
+| 选择工作区 | `beamweft_workspaces` | `library` 为资料库，`document` 为已打开的独立 `.beamweft` 文档。首次无窗口调用可按需后台拉起资料库。 |
+| 定位工程 | `beamweft_cases`、`beamweft_case` | 同一 `workspace_id` 下查找 `case_id`，读取 `version`、光路 `revision_id` 与整机 `chain_id`。 |
+| 创建工程 | `beamweft_create_case` | 仅在 `library` 中创建持久工程。 |
+| 查找操作 | `beamweft_tools` | 支持多词相关性 `query` 搜索与 `name` 参数 Schema 查验。 |
+| 试算与方案对比 | `beamweft_try` | 运行只读查询、物理计算或保存候选方案，不改正式主版本。 |
+| 正式写入 | `beamweft_call` | 提交正式修改（带 `version` / `base_revision_id` 乐观锁防覆盖）。 |
+| 翻页读取 | `beamweft_page` | 按 `page_id` + `offset` 或 `path` 分段读取大结果。 |
+| 写回独立文件 | `beamweft_save_document` | 仅在用户明确要求时将变更写回已打开的 `.beamweft` 文件。 |
 
-`beamweft_try` 和 `beamweft_call` 都要传 `workspace_id`、`case_id`、上次读取的 `version`、操作 `name` 和 `arguments`。`beamweft_tools` 返回的 `preferred_tool` 指明推荐入口。宿主可以为不同入口设置审批。试算仍会追加记录，服务端会拒绝通过试算入口修改正式工程或写回文档。若宿主没有授权正式写入，可先保存候选方案，等用户在工作台核对。
+### 3. 冲突恢复与源码接入
 
-工作台与外部 Agent 共享已保存版本。画布里尚未保存的改动只存在于当前编辑器。希望 Agent 接着编辑草稿时，先在工作台保存该版本。只想探索替代方案时，可用 `save_optical_variant` 保存候选方案。正式修改用 `save_optical_project` 并传准确的 `base_revision_id`。修改已有整机要传 `parent_id`，计算整机使用 `run_system_chain` 和明确的 `chain_id`。
-
-### 在新工程里验证计算
-
-> 在资料库新建名为「单程验证」的工程。用 beamweft_tools 查询 save_optical_project，把它的 example_arguments 原样用于这个空工程。回读工程并报告使用的波长、传播长度和新版本编号。再查询 save_system_chain，在同一工程保存其示例整机，按返回的整机编号调用 run_system_chain，报告各节点的实际计算状态。不要改动别的工程。
-
-示例参数仅用于验证接入。处理用户已有工程时，应从保存的工程读取参数、元件身份和连接关系。
-
-## 冲突与恢复
-
-- 收到 `409` 时重新读取工程，核对用户刚保存的版本和操作记录。保留双方修改，避免给旧输入直接换上最新版本号。
-- `beamweft_try` 与 `beamweft_call` 自动生成 `request_id`。预计操作较长时，可预先提供 UUID。若宿主超时，先读取工程记录，完全相同的请求才可复用原 UUID。成功的写入请求重放返回已保存的操作回执。新建工程与文件写回没有这个重放机制，重试前先核对状态。
-- 分页内容仅保留在当前会话的内存中。过期后应重新读取已保存的记录，避免为翻页而重复执行写入。
-- 独立文档关闭后，先重新打开原文件再定位其工作区。没有桌面窗口时，资料库可按需在后台启动，默认空闲 10 分钟退出。再次调用会重连。
-
-## 源码开发与隔离计算
-
-源码模式使用安装了 `backend/requirements-desktop.txt` 的 Python 运行 `backend/scripts/beamweft_mcp.py`，无参数启动共享工作台的 stdio 服务。`Launch-BeamWeft.bat` 默认启用本机连接。可在模型设置的「外部 Agent · MCP」复制适合本机路径的配置。确保桌面与宿主给服务传入相同的 `BEAMWEFT_DATA_DIR`。如显式设置 `BEAMWEFT_MCP_DIR`，两边应指向同一本机用户私有目录。此目录含临时连接凭据，避免放入同步目录、共享目录或提交到版本库。
-
-如需关闭本机接入，请为桌面与宿主进程设置 `BEAMWEFT_MCP_ENABLED=0` 并重启。直接托管的 Web API 默认不注册本机连接。启用身份验证的多人服务器不支持本机 MCP 接入。
+- **遇到 `409` 冲突**：重新调用 `beamweft_case` 读取最新 `version`，合并双方改动后再提交，不要盲目覆盖版本号。
+- **源码模式接入桌面 MCP**：设置 `$env:BEAMWEFT_MCP_ENABLED = '1'` 启动桌面工作台，宿主命令填 `backend\.venv\Scripts\python.exe`，参数填 `backend\scripts\beamweft_mcp.py`，并保证两侧使用相同的 `BEAMWEFT_DATA_DIR`。
+- **停用本机 MCP**：设置环境变量 `BEAMWEFT_MCP_ENABLED=0` 后重启即可。
 
 <a id="batch"></a>
 
-## 文件批处理与绘图 / File-only batch processing
+### 4. 通过桌面安装包直接调用 Headless CLI（无需另装 Python）
 
-同一安装包支持不接触工程库的本地文件计算。需要在工作台看到修改时，使用上面的默认连接。需要用脚本导出多套独立结果时，在可写目录打开 PowerShell，运行以下命令。
+Windows 桌面安装包内已捆绑完整 Headless 运行时，可直接通过 `--offline` 转发到 `beamweft` CLI：
 
 ```powershell
 $bridge = Join-Path $env:LOCALAPPDATA 'Programs\BeamWeft\BeamWeft-MCP.exe'
-& $bridge --offline capabilities
-& $bridge --offline example --output .\results
-& $bridge --offline schema optical_scan_1d
-& $bridge --offline schema study_matrix
+
+& $bridge --offline info
+& $bridge --offline viewer --demo
+& $bridge --offline solve .\my_laser.beamweft.json --out .\summary.json
+& $bridge --offline mcp serve
 ```
-
-使用 `run`、`scan`、`study`、`matrix`、`chain` 和 `render` 处理设计、扫描、复合计算和制图。命令后加 `--help` 查看输入格式。`--offline mcp` 提供仅处理文件的 stdio 接口。源码入口是 `python backend/scripts/beamweft_mcp.py --offline`，与桌面共用引擎版本。导出的 `project.beamweft` 可以由桌面打开。批处理不会将修改推送到正在打开的实验台。
-
-For scripts, use `BeamWeft-MCP.exe --offline` with one of the commands above. This interface reads and exports files. For a live project, start the same executable without arguments and select a workspace and case. No Python installation is required on Windows.

@@ -134,7 +134,6 @@ export default function SystemChainWorkbench({caseId,draftScope,active,requested
   const selectedComparison=comparisonPlaces.find(place=>place.node.uid===selection?.node&&selection.kind==='plane'&&place.plane.uid===selection.uid);
   const selectedReceiver=!dirty&&!hasPending&&selection?.kind==='plane'&&run?.chain_id===head&&
     run?.spatial?.receivers?.some(row=>row.node_uid===selection.node&&row.field?.plane?.plane_uid===selection.uid);
-  const nextComparison=selectedComparison||comparisonPlaces.find(place=>place.node.uid===selected?.uid)||comparisonPlaces[0];
   const comparisonRevision=selectedComparison&&run?.chain_id===head&&
     equalValues(selected.project,baseline?.nodes.find(node=>node.uid===selected.uid)?.project)
     ?run.nodes.find(node=>node.uid===selected.uid)?.revision_id:null;

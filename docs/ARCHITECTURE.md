@@ -11,9 +11,9 @@
 | 手动保存与运行 | [工程 API](../backend/app/api/workbench.py) | [光路与版本](../backend/app/workbench/projects.py) · [光学传播](../backend/app/workbench/optics.py) |
 | 新建任务、追加指令、停止和事件流 | [任务 API](../backend/app/api/workbench_runs.py) | [前端请求](../frontend/src/api/workbench.js) · [任务归属](../backend/app/run_ownership.py) |
 | 模型循环和最终答复 | [Harness 主循环](../backend/app/agent/service.py) | [工具分发](../backend/app/agent/tools.py) · [设计会话](../backend/app/agent/design_harness.py) · [模型协议](../backend/app/providers/tool_calling.py) |
-| 实时 MCP | [stdio 桥接](../backend/scripts/beamweft_mcp.py) | [连接](../backend/app/mcp/local.py) · [本机 API](../backend/app/api/mcp_workbench.py) · [允许的操作](../backend/app/mcp/external.py) |
-| 离线计算 | [批处理](../backend/batch/beamweft.py) | [CLI 与 MCP 用法](MCP.md) |
-| 物理公式、输入、单位及输出端口 | [科学接口](../backend/app/study_api.py) | [研究目录与执行](../backend/app/workbench/studies.py) · [物理内核](../backend/app/physics/) |
+| 实时 MCP（桌面共享） | [stdio 桥接](../backend/scripts/beamweft_mcp.py) | [连接](../backend/app/mcp/local.py) · [本机 API](../backend/app/api/mcp_workbench.py) · [允许的操作](../backend/app/mcp/external.py) |
+| Headless CLI、15 工具 MCP 与实时 Viewer | [统一 CLI](../backend/beamweft/cli.py) | [无数据库光路台](../backend/beamweft/bench.py) · [15 工具 MCP](../backend/beamweft/mcp_server.py) · [SSE 3D/2D Viewer](../backend/beamweft/viewer.py) · [安全注册](../backend/beamweft/mcp_install.py) |
+| 物理公式、输入、单位及输出端口 | [纯物理内核](../backend/beamweft/core.py) | [科学接口](../backend/app/study_api.py) · [研究目录与执行](../backend/app/workbench/studies.py) · [物理模块](../backend/app/physics/) |
 | 整机节点、依赖和传播 | [图执行](../backend/app/workbench/chain_graph.py) | [端口](../backend/app/workbench/chain_ports.py) · [空间场](../backend/app/workbench/chain_spatial.py) |
 | 计算记录与工程文件 | [计算回执](../backend/app/solver_receipt.py) | [导出](../backend/app/case_package.py) · [恢复](../backend/app/open_case.py) · [原生文件](../backend/app/native_document.py) |
 | 维护与验证 | [工作台手册](WORKBENCH.md) | [测试导航](../backend/tests/README.md) · [扩展实例](../examples/) · [验收](ACCEPTANCE.md) |

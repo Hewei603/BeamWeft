@@ -1,19 +1,18 @@
 """Pure paraxial optical element transfer matrices and lightweight cavity analysis.
 
-Zero dependencies outside Python stdlib, numpy, pydantic, and ``app.physics``.
+Zero dependencies outside Python stdlib, numpy, and ``app.physics``.
 Shared by both ``app.physics`` (thermal resonator, transverse modes, cavity
 misalignment, case physics) and ``app.workbench.optics`` so there is only one
 source of truth for element ABCD matrices.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field, fields
 from fractions import Fraction
 import math
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from . import beam as B
 from .materials import MaterialError, index_info
@@ -125,34 +124,76 @@ def element_matrix(element: Any, plane: str, wavelength_nm: float | None = None)
 _matrix = element_matrix
 
 
-class ParaxialAperture(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+def _pick_fields(cls: type, data: dict[str, Any]) -> dict[str, Any]:
+    allowed = {f.name for f in fields(cls) if f.init}
+    return {k: v for k, v in data.items() if k in allowed}
+
+
+@dataclass
+class ParaxialAperture:
+    width_mm: float
     shape: Literal["ellipse", "rectangle"] = "ellipse"
-    width_mm: float = Field(gt=0)
-    height_mm: float | None = Field(default=None, gt=0)
+    height_mm: float | None = None
     center_t_mm: float = 0.0
     center_s_mm: float = 0.0
     angle_deg: float = 0.0
 
+    def __post_init__(self) -> None:
+        if self.shape not in ("ellipse", "rectangle"):
+            raise ValueError(f"Unsupported aperture shape: {self.shape!r}")
+        self.width_mm = float(self.width_mm)
+        if self.width_mm <= 0:
+            raise ValueError("width_mm must be > 0")
+        if self.height_mm is not None:
+            self.height_mm = float(self.height_mm)
+            if self.height_mm <= 0:
+                raise ValueError("height_mm must be > 0")
 
-class ParaxialIndexReference(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    @classmethod
+    def model_validate(cls, value: Any) -> ParaxialAperture:
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, dict):
+            raise ValueError("Expected mapping for ParaxialAperture")
+        return cls(**_pick_fields(cls, value))
+
+    def model_dump(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class ParaxialIndexReference:
     wavelength_nm: float | None = None
     model: str | None = None
 
+    @classmethod
+    def model_validate(cls, value: Any) -> ParaxialIndexReference:
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, dict):
+            raise ValueError("Expected mapping for ParaxialIndexReference")
+        return cls(**_pick_fields(cls, value))
 
-class ParaxialElement(BaseModel):
+    def model_dump(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+_VALID_KINDS = frozenset({"space", "lens", "mirror", "thick_lens", "grin", "matrix", "registered"})
+_VALID_MODES = frozenset({"single_pass", "standing_wave", "ring"})
+
+
+@dataclass
+class ParaxialElement:
     """Lightweight, zero-workbench-dependency paraxial element model."""
 
-    model_config = ConfigDict(extra="ignore")
+    kind: Literal["space", "lens", "mirror", "thick_lens", "grin", "matrix", "registered"]
     uid: str = ""
     name: str = "element"
-    kind: Literal["space", "lens", "mirror", "thick_lens", "grin", "matrix", "registered"]
-    length_mm: float = Field(default=0.0, ge=0.0)
-    n: float | None = Field(default=1.0, ge=1.0, le=5.0)
+    length_mm: float = 0.0
+    n: float | None = 1.0
     focal_mm: float | None = None
     radius_mm: float | None = None
-    aoi_deg: float = Field(default=0.0, ge=0.0, lt=85.0)
+    aoi_deg: float = 0.0
     brewster: bool = False
     front_radius_mm: float | None = None
     back_radius_mm: float | None = None
@@ -163,22 +204,66 @@ class ParaxialElement(BaseModel):
     clear_aperture: ParaxialAperture | None = None
     index_reference: ParaxialIndexReference | None = None
     prescription: Any = None
-    _previous_index: float = PrivateAttr(default=1.0)
-    _next_index: float = PrivateAttr(default=1.0)
+    _previous_index: float = field(default=1.0, init=False, repr=False)
+    _next_index: float = field(default=1.0, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.kind not in _VALID_KINDS:
+            raise ValueError(f"Unsupported element kind: {self.kind!r}")
+        self.length_mm = float(self.length_mm or 0.0)
+        if self.length_mm < 0:
+            raise ValueError("length_mm must be >= 0")
+        if self.n is not None:
+            self.n = float(self.n)
+            if not (1.0 <= self.n <= 5.0):
+                raise ValueError("n must be within [1, 5]")
+        self.aoi_deg = float(self.aoi_deg or 0.0)
+        if not (0.0 <= self.aoi_deg < 85.0):
+            raise ValueError("aoi_deg must be within [0, 85)")
+        if isinstance(self.clear_aperture, dict):
+            self.clear_aperture = ParaxialAperture.model_validate(self.clear_aperture)
+        if isinstance(self.index_reference, dict):
+            self.index_reference = ParaxialIndexReference.model_validate(self.index_reference)
+
+    @classmethod
+    def model_validate(cls, value: Any) -> ParaxialElement:
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, dict):
+            raise ValueError("Expected mapping for ParaxialElement")
+        return cls(**_pick_fields(cls, value))
+
+    def model_dump(self) -> dict[str, Any]:
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.init}
 
 
-class ParaxialSystem(BaseModel):
+@dataclass
+class ParaxialSystem:
     """Lightweight paraxial system model for pure-core analysis."""
 
-    model_config = ConfigDict(extra="ignore")
-    mode: Literal["single_pass", "standing_wave", "ring"]
-    wavelength_nm: float = Field(gt=0.0, le=1e6)
-    elements: list[ParaxialElement] = Field(min_length=1)
-    input_radius_mm: float | None = Field(default=None, gt=0.0)
+    mode: Literal["single_pass", "standing_wave", "ring"] = "standing_wave"
+    wavelength_nm: float = 1064.0
+    elements: list[ParaxialElement] = field(default_factory=list)
+    input_radius_mm: float | None = None
     input_curvature_mm: float | None = None
-    beam_quality_m2: float = Field(default=1.0, ge=1.0, le=10000.0)
+    beam_quality_m2: float = 1.0
 
-    def model_post_init(self, __context: Any) -> None:
+    def __post_init__(self) -> None:
+        if self.mode not in _VALID_MODES:
+            raise ValueError(f"Unsupported mode: {self.mode!r}")
+        self.wavelength_nm = float(self.wavelength_nm)
+        if not (0.0 < self.wavelength_nm <= 1e6):
+            raise ValueError("wavelength_nm must be within (0, 1e6]")
+        if not self.elements:
+            raise ValueError("elements must contain at least one element")
+        self.elements = [ParaxialElement.model_validate(el) for el in self.elements]
+        if self.input_radius_mm is not None:
+            self.input_radius_mm = float(self.input_radius_mm)
+            if self.input_radius_mm <= 0:
+                raise ValueError("input_radius_mm must be > 0")
+        self.beam_quality_m2 = float(self.beam_quality_m2)
+        if not (1.0 <= self.beam_quality_m2 <= 10000.0):
+            raise ValueError("beam_quality_m2 must be within [1, 10000]")
         for i, el in enumerate(self.elements):
             if el.index_reference and el.index_reference.model and el.kind == "space":
                 try:
@@ -198,9 +283,33 @@ class ParaxialSystem(BaseModel):
         if self.mode != "single_pass" and not any(e.length_mm > 0 for e in self.elements):
             raise ValueError("腔的往返光路需要正的传播长度。")
 
+    @classmethod
+    def model_validate(cls, value: Any) -> ParaxialSystem:
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, dict):
+            raise ValueError("Expected mapping for ParaxialSystem")
+        return cls(**_pick_fields(cls, value))
 
+    def model_dump(self) -> dict[str, Any]:
+        return {
+            "mode": self.mode,
+            "wavelength_nm": self.wavelength_nm,
+            "elements": [el.model_dump() for el in self.elements],
+            "input_radius_mm": self.input_radius_mm,
+            "input_curvature_mm": self.input_curvature_mm,
+            "beam_quality_m2": self.beam_quality_m2,
+        }
+
+
+@dataclass
 class ParaxialCavity(ParaxialSystem):
     mode: Literal["standing_wave", "ring"] = "standing_wave"
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("standing_wave", "ring"):
+            raise ValueError("ParaxialCavity mode must be standing_wave or ring")
+        super().__post_init__()
 
 
 def _reduced_drift(paths: list[Any], plane: str) -> Fraction | None:

@@ -24,15 +24,21 @@
         <span data-lang="en">Install BeamWeft 2.0.0 and work through a four-mirror Z cavity, from parameter adjustments to project export.</span>
       </p>
 
-      <h2 id="installation"><span data-lang="zh">1. 安装与运行环境</span><span data-lang="en">1. Installation &amp; Requirements</span></h2>
+      <h2 id="installation"><span data-lang="zh">1. 安装与部署方式</span><span data-lang="en">1. Installation &amp; Deployment</span></h2>
+      <h3><span data-lang="zh">方式 A · Windows 桌面安装版（离线开箱即用）</span><span data-lang="en">Option A · Windows Desktop Installer (Offline)</span></h3>
       <ol>
       <li><span data-lang="zh">下载 <a href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe" data-download="desktop"><code>BeamWeft-Setup-x64.exe</code></a>，适用于 Windows 10/11 x64，内含本机计算运行时和 MCP 入口。</span><span data-lang="en">Download <a href="https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe" data-download="desktop"><code>BeamWeft-Setup-x64.exe</code></a> for Windows 10/11 x64. It includes the local runtime and MCP launcher.</span></li>
       <li><span data-lang="zh">在下载目录打开 PowerShell，执行下方命令，将得到的 SHA-256 与<a href="https://github.com/Tundracally/BeamWeft/releases/latest">同一发行版的校验清单</a>核对。</span><span data-lang="en">Open PowerShell in your download folder and compare the SHA-256 returned below with the <a href="https://github.com/Tundracally/BeamWeft/releases/latest">checksums for this release</a>.</span><pre><code>Get-FileHash -Algorithm SHA256 .\BeamWeft-Setup-x64.exe</code></pre></li>
       <li><span data-lang="zh">核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。</span><span data-lang="en">When the hashes match, run the installer and open BeamWeft from the Start menu. Manual simulation works offline.</span></li>
       </ol>
-      <div class="admon"><p><span data-lang="zh">已经用 Codex 或 Claude Code？<a href="/docs/agent-toolkit/#shared">注册安装目录里的 MCP 服务</a>即可。使用右侧 Weft Agent 时，再<a href="/docs/agent-toolkit/#desktop-agent">设置模型 API</a>。</span><span data-lang="en">Already using Codex or Claude Code? <a href="/docs/agent-toolkit/#shared">Register the bundled MCP server</a>. To use the Weft Agent side panel, <a href="/docs/agent-toolkit/#desktop-agent">configure a model API</a>.</span></p></div>
-      <details><summary><span data-lang="zh">开发者 · 从源码启动</span><span data-lang="en">Developers · Run from source</span></summary>
-      <p><span data-lang="zh">在 Windows 上按<a href="https://github.com/Tundracally/BeamWeft#readme">主仓说明</a>准备开发环境，再运行启动脚本。</span><span data-lang="en">On Windows, prepare the development environment using the <a href="https://github.com/Tundracally/BeamWeft#readme">repository instructions</a>, then run the launcher.</span></p>
+      <h3><span data-lang="zh">方式 B · 跨平台 Headless CLI + 15 工具 MCP + 实时 3D/2D Viewer（Windows / macOS / Linux）</span><span data-lang="en">Option B · Cross-Platform Headless CLI, 15-Tool MCP &amp; Live 3D/2D Viewer</span></h3>
+      <p><span data-lang="zh">仅需 Python 3.11+（2.39 MB 自包含 Wheel，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）：</span><span data-lang="en">Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed):</span></p>
+      <pre><code>pip install https://github.com/Tundracally/BeamWeft/releases/latest/download/beamweft-2.0.0-py3-none-any.whl
+beamweft viewer --demo           # 启动内置 355 nm 激光器 3D/2D 实时实验台
+beamweft mcp install --viewer    # 一键安全接入 Claude Code / Antigravity / Cursor</code></pre>
+      <div class="admon"><p><span data-lang="zh">想了解全部 MCP 工具、离线命令行求解与 Docker 团队部署？查看<a href="/docs/agent-toolkit/#headless-mcp">Headless MCP 接入指南</a>或 <a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/DEPLOYMENT.md">完整部署手册</a>。</span><span data-lang="en">Need all 15 MCP tools, CLI batch solving, or Docker Compose deployment? See the <a href="/docs/agent-toolkit/#headless-mcp">Headless MCP Guide</a> or <a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/DEPLOYMENT.md">Deployment Guide</a>.</span></p></div>
+      <details><summary><span data-lang="zh">开发者 · 从源码或 Docker 启动</span><span data-lang="en">Developers · Run from source or Docker</span></summary>
+      <p><span data-lang="zh">在 Windows 上按<a href="https://github.com/Tundracally/BeamWeft#readme">主仓说明</a>运行启动脚本，或在任意平台使用 <code>pip install -e .</code> / <code>docker compose up -d --build</code>。</span><span data-lang="en">On Windows, run the launcher script from the <a href="https://github.com/Tundracally/BeamWeft#readme">repository</a>, or deploy via <code>pip install -e .</code> / <code>docker compose up -d --build</code>.</span></p>
       <pre><code>git clone https://github.com/Tundracally/BeamWeft.git
 cd BeamWeft
 .\Launch-BeamWeft.bat</code></pre>
