@@ -307,14 +307,15 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
   const laneScaleFor=traces=>{
     const primaryTraces=traces.filter(t=>!t.path_uid||t.path_uid==='primary');
     const incidentTraces=traces.filter(t=>t.path_uid&&t.path_uid!=='primary');
-    if(!sharedScale&&primaryTraces.length&&incidentTraces.length){
-      const pRange=rangeForTraces(primaryTraces),iRange=rangeForTraces(incidentTraces);
-      if(iRange>pRange*2.2)return {primary:pRange,incident:iRange,dual:true};
-    }
+    const hasMixed=primaryTraces.length>0&&incidentTraces.length>0;
+    const pRange=hasMixed?rangeForTraces(primaryTraces):0;
+    const iRange=hasMixed?rangeForTraces(incidentTraces):0;
+    const dualEligible=hasMixed&&iRange>pRange*2.2;
+    if(!sharedScale&&dualEligible)return {primary:pRange,incident:iRange,dual:true,dualEligible:true};
     const r=sharedScale?globalRadiusRange:rangeForTraces(traces);
-    return {primary:r,incident:r,dual:false};
+    return {primary:r,incident:r,dual:false,dualEligible};
   };
-  const anyDualScale=lanes.some(lane=>laneScaleFor(traceList(lane)).dual);
+  const anyDualScale=lanes.some(lane=>laneScaleFor(traceList(lane)).dualEligible);
   const laneFor=(node,path='primary')=>lanes.find(lane=>lane.branch?lane.section.uid===node&&lane.route.path.uid===path:
     path==='primary'&&lane.sections.some(section=>section.uid===node)||lane.inline.some(item=>item.section.uid===node&&item.route.path.uid===path));
   const rowsFor=(section,lane,path='primary')=>lane.branch?lane.route.rows:path==='primary'?section.positions:section.routes.find(route=>route.path.uid===path)?.rows||[];
@@ -440,7 +441,7 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
         <input type="checkbox" checked={showCavityModes} onChange={event=>onShowCavityModes(event.target.checked)}/>
         {ui('腔模预览','Cavity mode preview')}
       </label>}
-      {(lanes.length>1||anyDualScale)&&<label className="chain-optical-mode-toggle" title={ui('默认主光束与宽泵浦独立纵轴缩放，避免泵浦锥压扁主激光包络','Default scales narrow main beams independently from wide pump cones')}>
+      {(lanes.length>1||anyDualScale||sharedScale)&&<label className="chain-optical-mode-toggle" title={ui('默认主光束与宽泵浦独立纵轴缩放，避免泵浦锥压扁主激光包络','Default scales narrow main beams independently from wide pump cones')}>
         <input type="checkbox" checked={sharedScale} onChange={event=>setSharedScale(event.target.checked)}/>
         {ui('同比例纵轴','Shared Y scale')}
       </label>}
@@ -474,7 +475,8 @@ export default function SystemChainOpticalPlot({scene,wavelengths,spatial,run,se
           const wholePath=!lane.branch&&lane.sections.length>1&&lane.sections.every(section=>section.registered);
           return <g key={lane.key} data-optical-lane={lane.key} className={lane.branch?'chain-optical-lane branch':'chain-optical-lane'}>
             <text className="chain-optical-lane-title" x="18" y={center-106}>{wholePath?ui('整机光路','Full optical path'):short(title)}{lane.local?' · '+ui('支路局部坐标，接入位置待确认','Local branch coordinates; join unknown'):lane.branch?' · '+ui('入射支路','incident branch'):''}{independentLane?' · '+ui('独立参考系','Independent reference frame'):''}<title>{title}</title></text>
-            <text className="chain-optical-scale-label" x="18" y={center-84}>{traces.length?ui('主光半径 / μm','Main radius / μm')+(scaleInfo.dual?ui(`（泵浦 ±${number(incidentRadiusRange*1000)} μm）`,` (pump ±${number(incidentRadiusRange*1000)} μm)`):lanes.length>1&&!sharedScale?ui(' · 独立纵轴',' · independent Y'):''):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
+            <text className="chain-optical-scale-label" x="18" y={center-84}>{traces.length?ui(scaleInfo.dual?'主光半径 / μm':'光束半径 / μm',scaleInfo.dual?'Main radius / μm':'Beam radius / μm')+(lanes.length>1&&!sharedScale?ui(' · 独立纵轴',' · independent Y'):''):busy?ui('正在计算光束包络…','Calculating beam envelopes…'):ui('尚无匹配的包络计算','No matching envelope calculation')}</text>
+            {scaleInfo.dual&&<text className="chain-optical-tick" x="18" y={center+80} style={{fill:'#e39bbb'}}>{ui(`泵浦 ±${number(incidentRadiusRange*1000)} μm`,`Pump ±${number(incidentRadiusRange*1000)} μm`)}</text>}
             {laneTicks.map(tick=><g key={tick.z}><path className="chain-optical-grid" d={`M${laneX(tick.z)} ${center-62}V${center+56}`}/><text className="chain-optical-tick" x={laneX(tick.z)} y={center+94} textAnchor="middle">{tick.label}</text></g>)}
             {[-1,0,1].map(sign=><g key={sign}><path className={sign?'chain-optical-grid':'chain-optical-axis'} d={`M${laneX(laneZMin)} ${center-sign*beamHeight}H${laneX(laneZMax)}`}/>
               <text className="chain-optical-tick" x="92" y={center-sign*beamHeight+4} textAnchor="end">{traces.length?number(sign*laneRadiusRange*1000):sign?'—':'0'}</text></g>)}
