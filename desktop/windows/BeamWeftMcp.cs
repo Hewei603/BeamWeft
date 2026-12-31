@@ -28,10 +28,11 @@ internal static class BeamWeftMcp {
             string home = Path.Combine(root, "versions", version);
             string pythonArgs;
             if (batch) {
+                string script = Path.Combine(home, "backend", "beamweft", "__main__.py");
                 string rest = args.Length == 1
                     ? "mcp serve"
                     : String.Join(" ", Array.ConvertAll(args, Quote), 1, args.Length - 1);
-                pythonArgs = "-I -X utf8 -u -m beamweft " + rest;
+                pythonArgs = "-I -X utf8 -u " + Quote(script) + " " + rest;
             } else {
                 string script = Path.Combine(home, "backend", "scripts",
                     args.Length == 0 ? "beamweft_mcp.py" : "connect_mcp.py");
