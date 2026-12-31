@@ -88,7 +88,7 @@ export default {
   'agent.weftDesc': 'In der Bildschirmaufnahme legt Weft Agent die Ziele fest, berechnet den Ausgangszustand und optimiert die Brennweite der 4f-Relaislinse. Die 3D- und 2D-Ansichten folgen den Änderungen. Der Agent ordnet die Varianten nach festen Kennzahlen und prüft Physik und Anforderungen getrennt.',
   'agent.weftLink': 'Rechte und Arbeitsbereich von Weft Agent ↗',
   'agent.mcp': 'Externe Assistenten per MCP anbinden',
-  'agent.mcpDesc': 'Nutzen Sie unter Windows die mitgelieferte <code>BeamWeft-MCP.exe</code> oder auf jedem Betriebssystem <code>pip install beamweft</code> und <code>beamweft mcp install --viewer</code> für Claude Code, Antigravity oder Cursor. Im Beispiel ändert der Assistent die Brennweite von 102 mm auf 100 mm; die 3D-Ansicht hebt die geänderte Linse sofort hervor.',
+  'agent.mcpDesc': 'Nutzen Sie unter Windows die mitgelieferte <code>BeamWeft-MCP.exe</code> oder auf jedem Betriebssystem <code>pip install beamweft</code> und <code>beamweft mcp install --viewer</code> für Claude Code, Antigravity oder Cursor. Die Live-Aufnahme zeigt den rahmenlosen Dark-Field-Live-Viewer: Ein externer KI-Agent baut einen 355-nm-Verbundkristall-Laser auf, zündet die 3D-Kaskade, optimiert Pumpe und Auskoppelspiegel (UV-Leistung 0,746 → 1,71 W) und erzeugt 2D-Stabilitätskarten.',
   'agent.mcpLink': 'Externen Assistenten anbinden ↗',
 
   'physics.title': 'Jede Zahl <span>ist nachvollziehbar.</span>',

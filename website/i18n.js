@@ -142,7 +142,7 @@ export const DICT = {
   'agent.weftDesc': "Cropped live from the simulation workspace: Weft Agent plans constraints, runs the baseline, re-optimizes the 4f relay lens live on the 3D/2D bench, ranks variants deterministically, and passes independent physics & requirements review.",
   'agent.weftLink': "Weft Agent permissions & workspace ↗",
   'agent.mcp': "Connect external assistants via built-in MCP",
-  'agent.mcpDesc': "Use the bundled <code>BeamWeft-MCP.exe</code> on Windows, or run <code>pip install beamweft</code> and <code>beamweft mcp install --viewer</code> on any OS to connect Claude Code, Antigravity, or Cursor. Here the external assistant adjusts the lens focal length from 102 mm to 100 mm while the 3D table live-tracks the change.",
+  'agent.mcpDesc': "Use the bundled <code>BeamWeft-MCP.exe</code> on Windows, or run <code>pip install beamweft</code> and <code>beamweft mcp install --viewer</code> on any OS to connect Claude Code, Antigravity, or Cursor. Recorded live from the frameless dark-field Live Viewer: an external AI agent assembles a 355 nm composite-crystal Q-switched THG laser, ignites the 3D four-wavelength cascade, optimizes pump &amp; OC curvature (UV output 0.746 → 1.71 W), and streams 2D stability maps and publication exports.",
   'agent.mcpLink': "Connect an external assistant ↗",
 
   'physics.title': "Every number <span>has a source.</span>",

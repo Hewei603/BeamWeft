@@ -91,7 +91,7 @@ export default {
   'agent.weftDesc': '実際の操作画面から、Weft Agent が制約条件を整理し、基準設計を計算して 4f リレーレンズの焦点距離を再最適化する様子を紹介します。変更は 3D・2D の光路に即座に反映されます。各案を同じ指標で順位付けし、物理的な妥当性と設計要件への適合性を個別に検証します。',
   'agent.weftLink': 'Weft Agent の権限とワークスペース ↗',
   'agent.mcp': '内蔵 MCP で外部アシスタントと連携',
-  'agent.mcpDesc': 'Windows では同梱の <code>BeamWeft-MCP.exe</code> を、全 OS では <code>pip install beamweft</code> と <code>beamweft mcp install --viewer</code> を使って Claude Code、Antigravity、Cursor に接続できます。デモでは外部アシスタントがレンズの焦点距離を 102 mm から 100 mm に変更し、3D 光学ベンチに変更箇所が表示されます。',
+  'agent.mcpDesc': 'Windows では同梱の <code>BeamWeft-MCP.exe</code> を、全 OS では <code>pip install beamweft</code> と <code>beamweft mcp install --viewer</code> を使って Claude Code、Antigravity、Cursor に接続できます。実機収録では外部 AI エージェントがダークフィールド Live Viewer 上で 355 nm 複合結晶 Q スイッチレーザーを自動構築・3D 点火し、25 W から 34 W へ最適化（UV 出力 0.746 → 1.71 W）して 2D 安定領域マップを出力します。',
   'agent.mcpLink': '外部アシスタントを接続 ↗',
 
   'physics.title': 'すべての数値に<span>計算の根拠を。</span>',
