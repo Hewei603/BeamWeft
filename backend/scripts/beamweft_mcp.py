@@ -176,11 +176,14 @@ def request(workspace_id, path, *, params=None, body=None):
 
 
 def serve():
-    from mcp.server.fastmcp import FastMCP
+    try:
+        from mcp.server.mcpserver import MCPServer
+    except ImportError:
+        from mcp.server.fastmcp import FastMCP as MCPServer
     from mcp.types import ToolAnnotations
     from pydantic import PositiveInt
 
-    server = FastMCP(
+    server = MCPServer(
         "BeamWeft",
         instructions=(
             "Live BeamWeft workbench. Start with beamweft_workspaces, then beamweft_cases and beamweft_case. "

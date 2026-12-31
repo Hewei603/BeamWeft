@@ -1,4 +1,4 @@
-"""BeamWeft 2.1 Headless MCP Server — 15 laser-physics-intuitive atomic tools.
+"""BeamWeft 2.0 Headless MCP Server — 15 laser-physics-intuitive atomic tools.
 
 Replaces 110 flat operations and 100 KB raw array dumps with 15 crisp, compact,
 context-friendly tools operating on the single Unified Optical Bench JSON model,
@@ -77,15 +77,18 @@ class HeadlessMCPEngine:
 
 
 def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: bool = False, viewer_port: int = 0):
-    """Build the FastMCP stdio server exposing the 15 unified laser-physics tools."""
-    from mcp.server.fastmcp import FastMCP
+    """Build the MCP stdio server exposing the 15 unified laser-physics tools (supports mcp 1.x and 2.x)."""
+    try:
+        from mcp.server.mcpserver import MCPServer
+    except ImportError:
+        from mcp.server.fastmcp import FastMCP as MCPServer
     from mcp.types import ToolAnnotations
 
     engine = HeadlessMCPEngine(bench_file=bench_file, auto_viewer=auto_viewer, viewer_port=viewer_port)
-    server = FastMCP(
+    server = MCPServer(
         "BeamWeft",
         instructions=(
-            "BeamWeft 2.1 unified headless laser & optical bench MCP (15 atomic tools). "
+            "BeamWeft 2.0 unified headless laser & optical bench MCP (15 atomic tools). "
             "Build any laser on ONE continuous optical bench: start with bench_create, "
             "place elements with bench_set_elements or grow stages with bench_add_stage "
             "(oscillator -> fold/relay -> KTP SHG -> LBO SFG -> UV delivery), "
@@ -241,7 +244,7 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="beamweft-mcp", description="BeamWeft 2.1 Headless MCP stdio server")
+    parser = argparse.ArgumentParser(prog="beamweft-mcp", description="BeamWeft 2.0 Headless MCP stdio server")
     parser.add_argument("--bench", type=str, default=None, help="Optional bench JSON file to preload")
     parser.add_argument("--viewer", action="store_true", help="Automatically open the live 3D/2D viewer")
     parser.add_argument("--port", type=int, default=0, help="Port for live viewer (0 = auto)")

@@ -26,14 +26,25 @@ internal static class BeamWeftMcp {
             if (!Regex.IsMatch(version, @"^[A-Za-z0-9][A-Za-z0-9.+_-]*$"))
                 throw new InvalidDataException("Unknown BeamWeft installation.");
             string home = Path.Combine(root, "versions", version);
-            string script = batch ? Path.Combine(home, "backend", "batch", "beamweft.py") : Path.Combine(home, "backend", "scripts",
-                args.Length == 0 ? "beamweft_mcp.py" : "connect_mcp.py");
-            string parameters = batch ? (args.Length == 1 ? "mcp" :
-                String.Join(" ", Array.ConvertAll(args, Quote), 1, args.Length - 1)) : String.Join(" ", args);
-            var start = new ProcessStartInfo(Path.Combine(home, "runtime", "python.exe"),
-                "-I -X utf8 -u " + Quote(script) + " " + parameters);
+            string pythonArgs;
+            if (batch) {
+                string rest = args.Length == 1
+                    ? "mcp serve"
+                    : String.Join(" ", Array.ConvertAll(args, Quote), 1, args.Length - 1);
+                pythonArgs = "-I -X utf8 -u -m beamweft " + rest;
+            } else {
+                string script = Path.Combine(home, "backend", "scripts",
+                    args.Length == 0 ? "beamweft_mcp.py" : "connect_mcp.py");
+                pythonArgs = "-I -X utf8 -u " + Quote(script) + " " + String.Join(" ", args);
+            }
+            var start = new ProcessStartInfo(Path.Combine(home, "runtime", "python.exe"), pythonArgs);
             start.UseShellExecute = false;
             start.WorkingDirectory = batch ? Environment.CurrentDirectory : home;
+            if (batch) {
+                string backendPath = Path.Combine(home, "backend");
+                start.EnvironmentVariables["PYTHONPATH"] = backendPath;
+                start.EnvironmentVariables["BEAMWEFT_VIEWER_DIST"] = Path.Combine(home, "frontend", "dist");
+            }
             start.EnvironmentVariables["BEAMWEFT_NO_DOTENV"] = "1";
             if (String.IsNullOrEmpty(start.EnvironmentVariables["BEAMWEFT_DATA_DIR"]))
                 start.EnvironmentVariables["BEAMWEFT_DATA_DIR"] = Path.Combine(

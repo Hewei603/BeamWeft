@@ -6,7 +6,6 @@ from pydantic import Field
 from ..study_compat import MODEL_REVISION
 from ..study_api import Condition, Port, PublishedPort, StrictInput
 from .beam_source import MEDIUM_BEAM, PARAXIAL_BEAM, medium_beam_output
-from .projects import read_project
 from .station_outputs import station_beams
 from .centroid_state import STATION_CENTROID, station_centers
 from .layout_prefix import saved_prefixes
@@ -90,6 +89,8 @@ class ProjectOutputQuery(StrictInput):
 
 
 def project_outputs(db, case_id, revision_id, quantity=None, *, compact=False, only_port=None):
+    from .projects import read_project
+
     return published_project_outputs(read_project(db, case_id, revision_id), quantity, compact=compact, only_port=only_port)
 
 
@@ -202,6 +203,8 @@ class FrozenProjectOutputs:
     """Resolve just the consumed ports, sharing one immutable row within a request."""
 
     def __init__(self, db, case_id, revision_id):
+        from .projects import read_project
+
         self.row = read_project(db, case_id, revision_id)
         self._ports = {}
 

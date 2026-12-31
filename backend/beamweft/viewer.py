@@ -63,10 +63,10 @@ def find_dist_dir() -> Path | None:
 def _fallback_html() -> bytes:
     return (
         "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'/>"
-        "<title>BeamWeft 2.1 Live Viewer</title>"
+        "<title>BeamWeft 2.0 Live Viewer</title>"
         "<style>body{margin:0;font-family:system-ui,sans-serif;background:#0f1318;color:#e6edf3;padding:24px}"
         "pre{background:#161b22;border:1px solid #2b323b;border-radius:8px;padding:16px;overflow:auto}</style></head>"
-        "<body><h2>BeamWeft 2.1 Headless Live Viewer</h2>"
+        "<body><h2>BeamWeft 2.0 Headless Live Viewer</h2>"
         "<p>Frontend bundle not built yet. Run <code>npm run build</code> in <code>frontend/</code> for the 3D/2D canvas.</p>"
         "<pre id='out'>Waiting for state...</pre>"
         "<script>const out=document.getElementById('out');"
@@ -82,7 +82,7 @@ class ViewerHub:
     def __init__(self, initial_state: dict[str, Any] | None = None):
         self._lock = threading.Lock()
         self._state: dict[str, Any] = initial_state or {
-            "title": "BeamWeft 2.1 · Unified Optical Bench",
+            "title": "BeamWeft 2.0 · Unified Optical Bench",
             "version": 0,
             "updated_at": time.time(),
             "graph": None,

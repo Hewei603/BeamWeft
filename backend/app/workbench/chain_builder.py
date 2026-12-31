@@ -8,7 +8,7 @@ from ..physics.crystal_orientation import crystal_temperature_evidence
 from ..physics.gain_medium import resolve_medium_preset
 from ..physics.materials import MaterialError, index_info, n_real
 from ..study_api import StrictInput
-from .chain_graph import SystemChain
+from .chain_schema import SystemChain
 from .nonlinear_power import CascadeStage
 
 OSC = "cw_or_q_oscillator"

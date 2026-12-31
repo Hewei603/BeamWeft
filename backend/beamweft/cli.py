@@ -1,4 +1,4 @@
-"""BeamWeft 2.1 unified CLI (``beamweft info | mcp | viewer | solve``)."""
+"""BeamWeft 2.0 unified CLI (``beamweft info | mcp | viewer | solve``)."""
 from __future__ import annotations
 
 import argparse
@@ -61,20 +61,41 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     raise SystemExit(2)
 
 
+def _builtin_demo_path(name: str) -> Path:
+    examples_dir = Path(__file__).resolve().parent / "examples"
+    aliases = {
+        "default": "demo_355nm.beamweft.json",
+        "355nm": "demo_355nm.beamweft.json",
+        "355": "demo_355nm.beamweft.json",
+    }
+    filename = aliases.get(name.strip().lower(), name)
+    path = examples_dir / filename
+    if not path.is_file():
+        available = sorted(p.stem.replace(".beamweft", "") for p in examples_dir.glob("*.json"))
+        raise FileNotFoundError(f"Unknown demo '{name}'. Available demos: {', '.join(available) or 'none'}")
+    return path
+
+
 def _cmd_viewer(args: argparse.Namespace) -> int:
     from .bench import OpticalBench
     from .viewer import LiveViewerServer
 
     initial = None
-    if args.bench:
-        bench = OpticalBench.load_json(args.bench)
-        if args.solve:
+    bench_path = args.bench
+    auto_solve = args.solve
+    if args.demo is not None:
+        bench_path = str(_builtin_demo_path(args.demo))
+        auto_solve = True
+    if bench_path:
+        bench = OpticalBench.load_json(bench_path)
+        if auto_solve:
+            print(f"Solving optical bench '{bench.title}' (including 2D spatial walkoff)...", flush=True)
             bench.solve()
         initial = bench.viewer_snapshot()
 
     server = LiveViewerServer(host=args.host, port=args.port, initial_state=initial)
     url = server.start(open_browser=not args.no_browser)
-    print(f"BeamWeft 2.1 Live 3D/2D Viewer running at {url}", flush=True)
+    print(f"BeamWeft {__version__} Live 3D/2D Viewer running at {url}", flush=True)
     print("Press Ctrl+C to stop.", flush=True)
     try:
         while True:
@@ -98,7 +119,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="beamweft", description="BeamWeft 2.1 laser optics simulation CLI")
+    parser = argparse.ArgumentParser(prog="beamweft", description="BeamWeft 2.0 laser optics simulation CLI")
     parser.add_argument("--version", action="version", version=f"beamweft {__version__}")
     sub = parser.add_subparsers(dest="command")
 
@@ -130,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
 
     v_p = sub.add_parser("viewer", help="Launch the live local 3D/2D optical bench viewer")
     v_p.add_argument("--bench", default=None, help="Optional bench JSON file to load")
+    v_p.add_argument("--demo", nargs="?", const="355nm", default=None,
+                     help="Load and solve a built-in demo laser (default: 355nm composite Q-switch THG)")
     v_p.add_argument("--solve", action="store_true", help="Solve loaded bench immediately")
     v_p.add_argument("--host", default="127.0.0.1")
     v_p.add_argument("--port", type=int, default=8765)

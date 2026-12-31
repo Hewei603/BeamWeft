@@ -1,6 +1,9 @@
 """Milestone 2 verification: unified headless runtime, 15-tool MCP, safe mcp install, and live SSE viewer."""
 import json
 import math
+from pathlib import Path
+import subprocess
+import sys
 import urllib.request
 
 import pytest
@@ -252,3 +255,43 @@ def test_mcp_install_and_uninstall_safe_backup_and_malformed_guard(tmp_path):
     after = json.loads(ag_cfg.read_text(encoding="utf-8"))
     assert "existing-tool" in after["mcpServers"]
     assert "beamweft" not in after["mcpServers"]
+
+
+def test_headless_core_imports_zero_web_orm_imaging_deps():
+    """Guarantee Headless runtime never pulls Desktop-only deps (sqlalchemy, fastapi, PIL, openpyxl, etc.)."""
+    code = (
+        "import sys; "
+        "import beamweft.core, beamweft.bench, beamweft.viewer, beamweft.mcp_install, beamweft.cli; "
+        "bad = ['sqlalchemy', 'fastapi', 'PIL', 'openpyxl', 'pydantic_settings', 'dotenv', 'matplotlib', 'alembic', 'pypdf']; "
+        "leaked = [b for b in bad if any(m == b or m.startswith(b + '.') for m in sys.modules)]; "
+        "assert not leaked, f'Leaked non-core imports: {leaked}'"
+    )
+    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert res.returncode == 0, f"Subprocess failed:\nSTDOUT:{res.stdout}\nSTDERR:{res.stderr}"
+
+
+def test_builtin_demo_355nm_loads_cleanly():
+    from beamweft.cli import _builtin_demo_path
+
+    demo = _builtin_demo_path("355nm")
+    assert demo.is_file()
+    bench = OpticalBench.load_json(demo)
+    assert len(bench.stages) == 4
+    assert "355" in bench.title
+
+
+def test_desktop_runtime_manifest_has_no_missing_files():
+    scripts_dir = Path(__file__).resolve().parents[1] / "scripts"
+    sys.path.insert(0, str(scripts_dir))
+    try:
+        import build_desktop_trial as bdt
+
+        sources = list(bdt.runtime_sources())
+        missing = [str(p) for p in sources if not p.is_file()]
+        assert not missing, f"Desktop runtime manifest references missing files: {missing}"
+        names = {p.name for p in sources}
+        assert "demo_355nm.beamweft.json" in names
+        assert "chain_schema.py" in names
+        assert "project_schema.py" in names
+    finally:
+        sys.path.remove(str(scripts_dir))

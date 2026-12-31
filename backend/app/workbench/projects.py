@@ -3,7 +3,7 @@ from copy import deepcopy
 from contextlib import nullcontext
 from threading import RLock
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import Field, model_validator
@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 from ..models import AgentChatMessage, AgentChatSession, AgentTask, ExperimentCase, GeneratedContent, InventoryItem, InventoryLoan
 from ..inventory.crystals import CrystalSpec, crystal_geometry
 from .optics import StrictInput, air_gap
-from .authoring import EditableLayout, analyze_editable
+from .authoring import analyze_editable
 from .station_outputs import with_station_links
 from .component_selection import assess_stock, coating_note, locate_mount, read_medium_projection, stock_at_wavelength, stock_medium_spec, stock_token, validate_mounted_medium
 from .stock_references import reconcile_stock_references, station_changes
@@ -22,9 +22,9 @@ from .shared_media import archived_interactions, reconcile_shared_interactions
 from .stock_spacing import mount_spacing
 from .crystal_indices import restore_crystal_indices
 from .mounted_snapshots import forget_mount_warnings, installation_note, reconcile_legacy_assumptions, reconcile_removed_mounts
-from .component_selection import restore_sample_index_basis
+from .project_schema import OpticalProject, restore_sample_index_basis  # noqa: F401
 from .network import PortNetwork
-from .assemblies import Assembly, Part, legacy_assemblies, object_keys, part_groups, validate_assemblies, validate_parts
+from .assemblies import Assembly, Part, legacy_assemblies, object_keys, part_groups, validate_assemblies
 
 _lock = RLock()
 
@@ -32,50 +32,6 @@ _lock = RLock()
 class ProjectRevisionConflict(ValueError):
     def __init__(self, message="Project changed since it was read. Reload the latest revision before saving."):
         super().__init__(message)
-
-
-
-class OpticalProject(EditableLayout):
-    title: str = Field(min_length=1, max_length=200)
-    parts: list[Part] = Field(default_factory=list)
-    assemblies: list[Assembly] = Field(default_factory=list, description="Declare consecutive primitives of each physical component on its path. Supply [] for independent pieces, including adjacent copies of the same stock item.")
-    assumptions: list[str] = Field(default_factory=list)
-    notes: str = ""
-    component_context: dict[str, Any] = Field(default_factory=dict)
-
-    @model_validator(mode="before")
-    @classmethod
-    def previous_sample_evidence(cls, data):
-        if not isinstance(data, dict) or not isinstance(data.get("component_context"), dict):
-            return data
-        context = data["component_context"]
-        system = restore_sample_index_basis(data.get("system"), context)
-        paths = data.get("incident_paths", [])
-        by_path = context.get("path_contexts", {})
-        if not isinstance(paths, list) or not isinstance(by_path, dict):
-            return {**data, "system": system} if system is not data.get("system") else data
-        recovered = [restore_sample_index_basis(p, by_path.get(p["uid"])) if isinstance(p, dict)
-                     and isinstance(p.get("uid"), str) else p for p in paths]
-        if system is not data.get("system") or any(a is not b for a, b in zip(paths, recovered)):
-            return {**data, "system": system, "incident_paths": recovered}
-        return data
-
-    @model_validator(mode="after")
-    def indices(self):
-        uids = set()
-        for element in self.system.elements:
-            if not element.uid:
-                element.uid = str(uuid4())
-            if element.uid in uids:
-                raise ValueError("Element identities must be unique")
-            uids.add(element.uid)
-        for path in self.incident_paths:
-            for element in path.elements:
-                if not element.uid:
-                    element.uid = str(uuid4())
-        validate_parts(self.system.elements, self.parts)
-        validate_assemblies(self)
-        return self
 
 
 class SaveProject(StrictInput):

@@ -72,6 +72,7 @@ rezonator2/
 /tmp/
 /output/
 /release/
+backend/beamweft/viewer_assets/
 # A previously initialized submodule can remain on a developer's disk.
 /toolkit/
 *.beamlicense

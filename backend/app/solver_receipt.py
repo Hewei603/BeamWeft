@@ -11,7 +11,10 @@ from types import CodeType, FunctionType, ModuleType
 from typing import get_args
 from uuid import uuid4
 
-import mpmath
+try:
+    import mpmath
+except ImportError:  # Optional in minimal headless beamweft wheel
+    mpmath = None
 import numpy
 import scipy
 from pydantic import BaseModel
@@ -50,7 +53,7 @@ _THREAD_ENV = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "BL
                "VECLIB_MAXIMUM_THREADS", "OPENBLAS_DEFAULT_NUM_THREADS")
 _RUNTIME = {"python": f"{platform.python_implementation()} {platform.python_version()}",
             "thread_env": {k: v for k in _THREAD_ENV if (v := os.getenv(k)) and v.isdecimal() and len(v) <= 8},
-            "mpmath": mpmath.__version__, "numpy": numpy.__version__,
+            "mpmath": getattr(mpmath, "__version__", None), "numpy": numpy.__version__,
              "scipy": scipy.__version__, "platform": sys.platform, "machine": platform.machine()}
 
 

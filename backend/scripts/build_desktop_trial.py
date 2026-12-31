@@ -62,7 +62,7 @@ def runtime_sources():
                  "docs/WORKBENCH.md", "docs/AGENT_FAILURES.md", "docs/WINDOWS_TRIAL.md", "docs/MCP.md"):
         yield REPO / name
     yield from source_files(REPO / "backend/app", {".py"})
-    yield from source_files(REPO / "backend/beamweft", {".py"})
+    yield from source_files(REPO / "backend/beamweft", {".py", ".json"})
     yield from source_files(REPO / "skills/beamweft", {".md"})
     yield from source_files(REPO / "examples/v2", {".beamweft"})
     yield from (REPO / "backend/app" / name for name in RUNTIME_DATA)

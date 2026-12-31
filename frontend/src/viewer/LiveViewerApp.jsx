@@ -103,7 +103,7 @@ export default function LiveViewerApp() {
         <div className="lv-brand">
           <img src="/beamweft.png" alt="BeamWeft" className="lv-logo" />
           <div className="lv-title-block">
-            <strong>{state?.title || 'BeamWeft 2.1 · Unified Optical Bench'}</strong>
+            <strong>{state?.title || 'BeamWeft 2.0 · Unified Optical Bench'}</strong>
             <span className={`lv-pill ${connected ? 'lv-live' : 'lv-offline'}`}>
               <i />
               {connected ? 'SSE Live' : 'Reconnecting'}
@@ -160,7 +160,8 @@ export default function LiveViewerApp() {
               <h2>等待 Headless MCP 或 CLI 推送光学实验台…</h2>
               <p>
                 在 Claude Code / Antigravity / Cursor 中调用 <code>bench_create</code>、<code>bench_add_stage</code>、
-                <code>bench_solve</code>，3D 光学面包板与彩色高斯光束会在此实时亮灯更新。
+                <code>bench_solve</code>，3D 光学面包板与彩色高斯光束会在此实时亮灯更新；也可直接运行{' '}
+                <code>beamweft viewer --demo</code> 体验内置 355 nm 复合晶体主动调 Q 三倍频示例。
               </p>
             </div>
           ) : view === '3d' ? (

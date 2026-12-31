@@ -4,41 +4,13 @@ import math
 import zipfile
 from contextlib import closing
 from pathlib import Path
-from typing import Literal
 from xml.etree.ElementTree import ParseError
 
 from openpyxl.utils.exceptions import InvalidFileException
-from pydantic import Field
 
-from ..study_api import StrictInput
+from .chain_schema import Calibration, FileColumnReference, SelectedTable  # noqa: F401
 from .measurement_sources import case_original, numeric_cell, text_cell
-from .measurement_view import InspectMeasurement, window_rows
-
-
-class SelectedTable(InspectMeasurement):
-    delimiter: Literal["comma", "tab", "semicolon", "whitespace", "single"]
-    decimal_mark: Literal[".", ","]
-    first_row: int = Field(ge=1, le=100_000_000)
-    x_column: int | None
-    y_column: int | None = Field(default=None, ge=1, le=16384)
-
-
-class Calibration(StrictInput):
-    gain: float
-    offset: float = 0
-    note: str = Field(default="", max_length=500)
-
-
-class FileColumnReference(StrictInput):
-    table: SelectedTable
-    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-    column: int = Field(ge=1, le=16384)
-    unit: str | None = Field(default=None, min_length=1, description="Required original unit for a physical series. Omit for a declared sequence of text labels.")
-    omit_incomplete_rows: bool = False
-    calibration: Calibration | None = Field(default=None, description="Values in the source unit become gain * raw + offset before unit conversion.")
-    registration: str = Field(default="", max_length=500, description="When combining measurements from different sources, explain how rows correspond.")
-    condition_values: dict[str, float | str] = Field(default_factory=dict, description="Documented conditions of this measurement, keyed and expressed as declared by the input port.")
-    condition_note: str = Field(default="", max_length=500, description="Location or source of the documented conditions.")
+from .measurement_view import window_rows
 
 
 def table_group(ref):

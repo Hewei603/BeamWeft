@@ -8,48 +8,17 @@ from collections import Counter
 from contextlib import closing
 from itertools import islice
 from pathlib import Path
-from typing import Literal
 from xml.etree.ElementTree import ParseError
 
 from openpyxl.utils.exceptions import InvalidFileException
-from pydantic import Field, model_validator
 from sqlalchemy.orm import Session
 
 from ..attachment_files import WORKBOOK_EXTENSIONS, text_sample
+from .chain_schema import InspectMeasurement  # noqa: F401
 from .measurement_sources import case_original, numeric_cell, open_table_book, table_rows
-from .optics import StrictInput
 
 SEPARATORS = {"comma": ",", "tab": "\t", "semicolon": ";", "single": "\x1f"}
 ROW_LIMIT = 1_000_000
-
-
-class InspectMeasurement(StrictInput):
-    attachment_id: int = Field(gt=0)
-    sheet: str = Field(default="", max_length=160)
-    delimiter: Literal["auto", "comma", "tab", "semicolon", "whitespace", "single"] = "auto"
-    decimal_mark: Literal["auto", ".", ","] = "auto"
-    first_row: int | None = Field(default=None, ge=1, le=100_000_000)
-    last_row: int | None = Field(default=None, ge=1, le=100_000_000)
-    x_lower: float | None = Field(default=None, description="Inclusive lower bound in the original x column's units.")
-    x_upper: float | None = Field(
-        default=None, description="Inclusive upper bound, applied to every record in acquisition order."
-    )
-    x_column: int | Literal["auto"] | None = Field(
-        default="auto", description="1-based column, null for source record number."
-    )
-    y_column: int | None = Field(
-        default=None, ge=1, le=16384, description="1-based column. Omit for a suggested numerical column."
-    )
-
-    @model_validator(mode="after")
-    def check_selection(self):
-        if isinstance(self.x_column, int) and not 1 <= self.x_column <= 16384:
-            raise ValueError("横轴列号须在 1 至 16384 之间。")
-        if self.last_row and self.first_row and self.last_row < self.first_row:
-            raise ValueError("末行不能早于首行。")
-        if self.x_lower is not None and self.x_upper is not None and self.x_upper < self.x_lower:
-            raise ValueError("横轴上限不能小于下限。")
-        return self
 
 
 def _number(raw, decimal):
