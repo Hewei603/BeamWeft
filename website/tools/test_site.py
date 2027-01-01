@@ -78,6 +78,16 @@ class ReleaseTests(unittest.TestCase):
                 "sha256": self.sha, "filename": self.installer.name, "url": URL,
             })
 
+    def test_downloads_and_exported_project_use_the_installer_version(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("cavity-export.js", "i18n.js", "i18n-de.js", "i18n-ja.js", "llms.txt"):
+            (self.source / name).write_bytes((root / name).read_bytes())
+        with self.public(installer=self.installer) as bundle:
+            version = json.loads(bundle.read("release.json"))["version"]
+            self.assertIn(f"app_version: '{version}'", bundle.read("cavity-export.js").decode())
+            for name in ("i18n.js", "i18n-de.js", "i18n-ja.js", "llms.txt"):
+                self.assertIn(f"BeamWeft {version}", bundle.read(name).decode(), name)
+
     def test_invalid_manifest_or_private_link_is_rejected(self):
         release = json.loads(self.manifest.read_bytes())
         for changes in ({"tag": "beamweft-v2.0.1"}, {"commit": "short"}, {"sha256": "z" * 64},

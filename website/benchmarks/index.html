@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>独立物理验证与精度基准白皮书 · BeamWeft Verification Benchmarks</title>
-  <meta name="description" content="BeamWeft 独立物理验证与软件横向对比报告：与 reZonator2 对拍偏差 <= 8e-16，DFG/OPA Manley-Rowe 守恒残差 5.06e-16，被动调 Q 单周期能量残差 1.44e-9，孤子误差 7.27e-7，HeNe 实测光斑留出 RMS 7.12 µm。">
+  <meta name="description" content="BeamWeft 2.0.2 的 12 类复算涵盖独立实现对照、守恒律、数值收敛和实测留出检验。表中数值对应指定算例，不代表仪器精度。">
   <link rel="canonical" href="https://beamweft.com/benchmarks/">
   <link rel="alternate" hreflang="zh-CN" href="https://beamweft.com/benchmarks/">
   <link rel="alternate" hreflang="en" href="https://beamweft.com/benchmarks/?lang=en">
@@ -29,10 +29,10 @@
         "headline": "BeamWeft Independent Physics Verification & Accuracy Benchmarks",
         "url": "https://beamweft.com/benchmarks/",
         "datePublished": "2026-12-11",
-        "dateModified": "2026-12-26",
+        "dateModified": "2027-01-01",
         "author": {"@type": "Organization", "name": "Tundrak · BeamWeft"},
         "publisher": {"@type": "Organization", "name": "Tundrak", "url": "https://beamweft.com/"},
-        "inLanguage": ["zh-CN", "en"],
+        "inLanguage": ["zh-CN", "en", "ja", "de"],
         "about": ["Laser Resonator Simulation", "ABCD Matrix", "Manley-Rowe Conservation", "Thermal Lensing", "Passive Q-Switching", "GNLSE Soliton"]
       },
       {
@@ -41,7 +41,7 @@
           {
             "@type": "Question",
             "name": "BeamWeft 与 reZonator2 的近轴谐振腔计算结果一致吗？",
-            "acceptedAnswer": {"@type": "Answer", "text": "在驻波腔、环形腔、厚透镜、GRIN 透镜及布儒斯特/斜入射像散分轴基准上，BeamWeft 与独立 reZonator2 参考实现的最大归一化偏差 <= 8e-16（双精度机器精度量级）。"}
+            "acceptedAnswer": {"@type": "Answer", "text": "在驻波腔、环形腔、厚透镜、GRIN 透镜及布儒斯特/斜入射像散分轴基准上，BeamWeft 与独立 reZonator2 参考实现的最大归一化偏差约为 4.62×10⁻¹⁶。"}
           },
           {
             "@type": "Question",
@@ -82,85 +82,110 @@
   <section class="kb-hero">
     <p class="kb-eyebrow">INDEPENDENT NUMERICAL &amp; EXPERIMENTAL VERIFICATION</p>
     <h1 data-i18n-html="bench.h1">独立物理验证与精度基准白皮书</h1>
-    <p class="kb-subtitle" data-i18n="bench.sub">本页列出 BeamWeft 2.0.1 的数值验证方法和适用边界，涵盖守恒律、独立实现对照及实测数据留出检验。工作台提供 65 项双精度求解器和 42 个原生编译模块。</p>
+    <p class="kb-subtitle" data-i18n="bench.sub">BeamWeft 2.0.2 的 12 类复算涵盖独立实现对照、守恒律、数值收敛和实测留出检验。表中数值对应指定算例，不代表仪器精度。</p>
     <div class="kpi-row">
-      <div class="kpi-box"><strong>≤ 8×10⁻¹⁶</strong><span data-i18n="bench.k1">reZonator2 近轴腔对拍偏差</span></div>
+      <div class="kpi-box"><strong>4.62×10⁻¹⁶</strong><span data-i18n="bench.k1">近轴 ABCD 最大归一化偏差</span></div>
       <div class="kpi-box"><strong>5.06×10⁻¹⁶</strong><span data-i18n="bench.k2">DFG/OPA Manley–Rowe 残差</span></div>
       <div class="kpi-box"><strong>1.44×10⁻⁹</strong><span data-i18n="bench.k3">被动调 Q 单周期能量残差</span></div>
       <div class="kpi-box"><strong>7.27×10⁻⁷</strong><span data-i18n="bench.k4">一阶孤子 1 L_D 脉形误差</span></div>
-      <div class="kpi-box"><strong data-i18n="bench.k5val">41 项</strong><span data-i18n="bench.k5">跨 Python 版本复算的物理标量</span></div>
+      <div class="kpi-box"><strong data-i18n="bench.k5val">12 类</strong><span data-i18n="bench.k5">公开复算的基准</span></div>
     </div>
   </section>
 
   <div class="kb-layout">
     <article class="kb-article">
-      <h2 id="summary-table" data-i18n-html="bench.s1">一、核心物理守恒与独立对拍基准总表</h2>
-      <p data-i18n-html="bench.s1p">下表所有残差均为 BeamWeft 2.0.1 在 CPython 3.11–3.14（Windows x64 原生编译 <code>.pyd</code> 与源码双对照）下的实测验收结果，未采用任何针对特定波长或晶体的经验修补：</p>
+      <h2 id="summary-table" data-i18n-html="bench.s1">一、基准复算结果</h2>
+      <p data-i18n-html="bench.s1p">本表采用 Windows x64、CPython 3.14.3 下的 2.0.2 源码复算结果，表中数值已四舍五入。2.0.1 文件记录含未提交修复的本地审验，不代表当时的发行包。</p>
+      <p><a href="https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/benchmarks/summary.json">2.0.2 · summary.json</a> · <a href="https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/benchmarks/2.0.1.json">2.0.1 · JSON</a> · <a href="https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/scripts/replay.py">replay.py</a> · <a href="https://github.com/Tundracally/beamweft-benchmarks/tree/b85968a1c33dba5993e2b1e0db87d543a676a6f6#readme">README</a></p>
       <div class="table-wrap">
         <table class="spec-table">
           <thead>
             <tr>
               <th data-i18n="bench.th1">物理域 / 基准项</th>
               <th data-i18n="bench.th2">独立参考或守恒律</th>
-              <th data-i18n="bench.th3">实测最大偏差 / 残差</th>
-              <th data-i18n-html="bench.th4">验收判据与说明</th>
+              <th data-i18n="bench.th3">复算结果</th>
+              <th data-i18n-html="bench.th4">指标定义与范围</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
+            <tr id="abcd_vs_rezonator2">
               <td data-i18n="bench.r1c1">近轴 ABCD 谐振腔（驻波 / 环形 / 厚透镜 / GRIN / 布儒斯特）</td>
               <td data-i18n="bench.r1c2">开源 reZonator2 独立参考实现 + 解析解</td>
-              <td><strong>≤ 8.0×10⁻¹⁶</strong></td>
-              <td data-i18n="bench.r1c4">半迹 (A+D)/2、束腰半径 w(z)、波前曲率 R(z) 及 T/S 分轴像散达双精度极限</td>
+              <td><strong>4.62×10⁻¹⁶</strong></td>
+              <td data-i18n="bench.r1c4">往返矩阵、半迹、腔模半径与分轴复光束参数 q 的最大归一化偏差</td>
             </tr>
-            <tr>
+            <tr id="dfg_opa_manley_rowe">
               <td data-i18n="bench.r2c1">三波混频 DFG / OPA 非线性耦合方程</td>
               <td data-i18n="bench.r2c2">Manley–Rowe 光子通量守恒定律</td>
               <td><strong>5.06×10⁻¹⁶</strong></td>
-              <td data-i18n="bench.r2c4">无损介质下泵浦、信号、闲频光子通量差精确守恒，步长加密自检通过</td>
+              <td data-i18n="bench.r2c4">泵浦耗尽条件下两项光子通量不变量的最大相对残差</td>
             </tr>
-            <tr>
+            <tr id="passive_q_switch_cryag">
               <td data-i18n="bench.r3c1">Cr:YAG 被动调 Q 激光动力学</td>
               <td data-i18n="bench.r3c2">单周期能量收支与极限环闭合</td>
               <td><strong>1.44×10⁻⁹</strong></td>
-              <td data-i18n="bench.r3c4">反转粒子数、饱和吸收体漂白与输出脉冲能量周期间自洽闭合</td>
+              <td data-i18n="bench.r3c4">单周期能量收支的相对残差</td>
             </tr>
-            <tr>
+            <tr id="gnlse_first_order_soliton">
               <td data-i18n="bench.r4c1">GNLSE 超短脉冲一阶光学孤子传播</td>
-              <td data-i18n="bench.r4c2">解析双曲正割孤子 sech(t/T₀)（传播 1 个色散长度 L_D）</td>
+              <td data-i18n="bench.r4c2">传播一个色散长度后的解析强度 sech²(t/T₀)</td>
               <td><strong>7.27×10⁻⁷</strong></td>
-              <td data-i18n="bench.r4c4">分步傅里叶（SSFM）同时检验色散算符与自相位调制非线性步长精度</td>
+              <td data-i18n="bench.r4c4">以峰值归一化的最大脉形误差</td>
             </tr>
-            <tr>
+            <tr id="thermal_resonator_38w_m2">
               <td data-i18n="bench.r5c1">38 W 端泵热腔（平凹 / 凹平 / V 形折叠）</td>
               <td data-i18n="bench.r5c2">光-热固定点迭代 + LG 横模基阶加密</td>
-              <td><strong>0.183% – 0.482%</strong></td>
-              <td data-i18n-html="bench.r5c4">三种腔型均达光热固定点，基阶加密后 M² 相对变化均 &lt; 0.5% 判据</td>
+              <td><strong>0.482% / 0.394% / 0.183%</strong></td>
+              <td data-i18n-html="bench.r5c4">按腔型依次列出基组加密后的 M² 相对变化</td>
             </tr>
-            <tr>
-              <td data-i18n-html="bench.r6c1">多层介质膜传递矩阵（TMM）反射率 / 相位 / GDD</td>
-              <td data-i18n-html="bench.r6c2">独立开源 <code>tmm</code> 库 + 能量守恒 R + T = 1</td>
-              <td><strong>&lt; 10⁻¹³</strong></td>
-              <td data-i18n="bench.r6c4">支持斜入射 s/p 偏振、吸收膜系与群延迟色散（GDD / TOD）高精度求导</td>
+            <tr id="tmm_dielectric_coating">
+              <td data-i18n-html="bench.r6c1">多层介质膜传递矩阵（TMM）</td>
+              <td data-i18n-html="bench.r6c2">独立开源 <code>tmm</code> 实现</td>
+              <td><strong>2.03×10⁻¹⁵</strong></td>
+              <td data-i18n="bench.r6c4">反射率 R 与透射率 T 的最大绝对偏差，色散另测</td>
             </tr>
-            <tr>
+            <tr id="measured_hene_caustic_holdout">
               <td data-i18n="bench.r7c1">实测 HeNe 焦散光束留出验证（12 训练 / 4 留出站位）</td>
               <td data-i18n="bench.r7c2">实验室实测二维相机光斑二阶矩（D4σ/2）</td>
-              <td><strong>7.12 µm (T) / 8.51 µm (S)</strong></td>
-              <td data-i18n="bench.r7c4">仅用训练站位拟合 ABCD 传播并在未见留出站位验证 RMS 预测误差</td>
+              <td><strong>7.12&nbsp;µm&nbsp;(X) / 8.51&nbsp;µm&nbsp;(Y)</strong></td>
+              <td data-i18n="bench.r7c4">相机 X、Y 轴留出站位的半径均方根误差</td>
             </tr>
-            <tr>
-              <td data-i18n="bench.r8c1">42 个原生编译模块跨 Python 版本一致性</td>
-              <td data-i18n="bench.r8c2">CPython 3.11 / 3.12 / 3.13 / 3.14 复算 41 项物理标量</td>
-              <td><strong>≤ 7.55×10⁻¹⁵</strong></td>
-              <td data-i18n-html="bench.r8c4">原生二进制模块与纯源码参考计算归一化偏差 &lt; 10⁻¹⁴</td>
+            <tr id="measured_cambridge_diffraction_holdout">
+              <td data-i18n="bench.r8c1">剑桥傅里叶面衍射留出检验</td>
+              <td data-i18n="bench.r8c2">留出相机图像</td>
+              <td><strong>0.9407</strong></td>
+              <td data-i18n-html="bench.r8c4">光强图样的 Pearson 相关系数</td>
+            </tr>
+            <tr id="treacy_parallel_grating_gdd">
+              <td data-i18n="bench.r9c1">平行光栅对 GDD</td>
+              <td data-i18n="bench.r9c2">Treacy 解析解</td>
+              <td><strong>7.77×10⁻¹⁶</strong></td>
+              <td data-i18n="bench.r9c4">单程群延迟色散的相对误差</td>
+            </tr>
+            <tr id="intracavity_cw_shg">
+              <td data-i18n="bench.r10c1">连续波腔内倍频</td>
+              <td data-i18n="bench.r10c2">饱和增益与损耗平衡</td>
+              <td><strong>2.78×10⁻¹⁶&nbsp;W</strong></td>
+              <td data-i18n="bench.r10c4">最佳耦合点的功率平衡残差</td>
+            </tr>
+            <tr id="singly_resonant_opo">
+              <td data-i18n="bench.r11c1">单谐振光参量振荡器（OPO）</td>
+              <td data-i18n="bench.r11c2">泵浦、信号、闲频的能量收支</td>
+              <td><strong>5.20×10⁻¹⁵</strong></td>
+              <td data-i18n="bench.r11c4">外部能量相对残差，泵浦低于起振阈值</td>
+            </tr>
+            <tr id="gt_etalon_gdd">
+              <td data-i18n="bench.r12c1">Gires–Tournois 标准具 GDD</td>
+              <td data-i18n="bench.r12c2">反射相位的解析二阶导数</td>
+              <td><strong>9.59×10⁻¹⁰</strong></td>
+              <td data-i18n="bench.r12c4">反射群延迟色散的相对误差</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <h2 id="honest-refusal" data-i18n-html="bench.s2">二、诚实物理边界与“未收敛拒报”原则</h2>
-      <p data-i18n-html="bench.s2p">大多数通用 AI 聊天工具在面对光学设计问题时会编造参数或强行给出看似合理的错误数字。BeamWeft 遵循严格的<strong>“确定性物理契约”</strong>：</p>
+      <p data-i18n-html="bench.s2p">以下三类计算需要同时核对模型假设、采样范围或收敛状态。</p>
       <ul>
         <li data-i18n-html="bench.l1"><strong>硬边孔径强截断不伪造 M²</strong>：理想硬边光阑在有限振幅处截断时，全平面角向二阶矩在数学上发散。求解器保留未收敛状态与各阶加密历史（<code>basis_edge_fraction</code>），明确提示需采用有限过渡边宽度或改用直接 2D 衍射传播，绝不截断硬报假 M²。</li>
         <li data-i18n-html="bench.l2"><strong>非线性网格高频越界拦截</strong>：在 2D+1D 空间走离与强泵浦耗尽计算中，若光束抵达网格边界或空间频谱超出近轴采样上限，引擎自动标记 <code>partial</code> 并指明具体阶段与扩网格建议。</li>
@@ -220,8 +245,8 @@
         </table>
       </div>
 
-      <h2 id="end-to-end-blind" data-i18n="bench.s4">四、8 套大型复杂激光系统全链路盲测记录</h2>
-      <p data-i18n-html="bench.s4p">以下多级系统按隔离测试中的模型、输入与计算记录展示，复核时请核对各段条件和指标定义。</p>
+      <h2 id="end-to-end-blind" data-i18n="bench.s4">四、历史整机算例</h2>
+      <p data-i18n-html="bench.s4p">以下为早期整机项目的计算记录，独立于上方的 12 类基准。</p>
       <div class="table-wrap">
         <table class="spec-table">
           <thead>
@@ -277,10 +302,10 @@
     <aside class="kb-toc" aria-label="On This Page">
       <h2>ON THIS PAGE</h2>
       <ul>
-        <li><a href="#summary-table" data-i18n="bench.toc1">一、核心物理守恒与对拍基准</a></li>
+        <li><a href="#summary-table" data-i18n="bench.toc1">一、基准复算结果</a></li>
         <li><a href="#honest-refusal" data-i18n="bench.toc2">二、诚实物理边界与拒报原则</a></li>
         <li><a href="#software-comparison" data-i18n="bench.toc3">三、主流激光软件横向对比</a></li>
-        <li><a href="#end-to-end-blind" data-i18n="bench.toc4">四、8 套大型复杂系统盲测</a></li>
+        <li><a href="#end-to-end-blind" data-i18n="bench.toc4">四、历史整机算例</a></li>
       </ul>
       <hr style="border:0;border-top:1px solid var(--hair);margin:14px 0;">
       <h2>RELATED NOTES</h2>
@@ -299,7 +324,7 @@
       <p data-i18n-html="bench.ctaDesc">BeamWeft 按 Apache-2.0 协议完全免费开源，免登录免激活即可直接下载预编译桌面端或审阅 GitHub 基准脚本；也欢迎致信 <code>contact@beamweft.com</code> 交流实测光路对拍与科研合作。</p>
       <div class="kb-actions">
         <a class="kb-btn primary" href="/#downloads" data-i18n="bench.ctaBtn1">免费下载桌面版</a>
-        <a class="kb-btn" href="https://github.com/Tundracally/BeamWeft" target="_blank" rel="noreferrer" data-i18n="bench.ctaBtn2">GitHub 开源源码 ↗</a>
+        <a class="kb-btn" href="https://github.com/Tundracally/beamweft-benchmarks/tree/b85968a1c33dba5993e2b1e0db87d543a676a6f6" target="_blank" rel="noreferrer" data-i18n="bench.ctaBtn2">GitHub 基准与脚本 ↗</a>
         <a class="kb-btn" href="/kb/" data-i18n="bench.ctaBtn3">浏览全部知识库算例</a>
         <a class="kb-btn" href="/tools/" data-i18n="bench.ctaBtn4">打开在线计算器</a>
       </div>

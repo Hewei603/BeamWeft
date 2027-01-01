@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>快速开始（安装与首次建模） · BeamWeft 文档</title>
-  <meta name="description" content="BeamWeft v2.0.1 快速开始：Windows 安装、PyPI Headless CLI / 实时画布部署、界面布局说明，以及独立谐振腔建模与工程导出的分步操作。">
+  <meta name="description" content="BeamWeft v{{release.version}} 快速开始：Windows 安装、PyPI Headless CLI / 实时画布部署、界面布局说明，以及独立谐振腔建模与工程导出的分步操作。">
   <link rel="canonical" href="https://beamweft.com/docs/quickstart/">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="stylesheet" href="/docs/docs.css">
@@ -20,8 +20,8 @@
 
       <h1><span data-lang="zh">快速开始</span><span data-lang="en">Quickstart</span></h1>
       <p class="docs-lead">
-        <span data-lang="zh">安装 BeamWeft v2.0.1，认识工作台主要区域，并用独立四镜 Z 形腔熟悉参数调整与工程导出。</span>
-        <span data-lang="en">Install BeamWeft 2.0.1 and work through a four-mirror Z cavity, from parameter adjustments to project export.</span>
+        <span data-lang="zh">安装 BeamWeft v{{release.version}}，认识工作台主要区域，并用独立四镜 Z 形腔熟悉参数调整与工程导出。</span>
+        <span data-lang="en">Install BeamWeft {{release.version}} and work through a four-mirror Z cavity, from parameter adjustments to project export.</span>
       </p>
 
       <h2 id="installation"><span data-lang="zh">1. 安装与部署方式</span><span data-lang="en">1. Installation &amp; Deployment</span></h2>
@@ -32,8 +32,8 @@
       <li><span data-lang="zh">核对一致后运行安装程序，从开始菜单打开 BeamWeft，即可离线手动仿真。</span><span data-lang="en">When the hashes match, run the installer and open BeamWeft from the Start menu. Manual simulation works offline.</span></li>
       </ol>
       <h3><span data-lang="zh">方式 B · 跨平台 Headless CLI + 15 工具 MCP + 实时 3D/2D Viewer（Windows / macOS / Linux）</span><span data-lang="en">Option B · Cross-Platform Headless CLI, 15-Tool MCP &amp; Live 3D/2D Viewer</span></h3>
-      <p><span data-lang="zh">已发布至 <a href="https://pypi.org/project/beamweft/">PyPI</a>，仅需 Python 3.11+（2.39 MB 自包含包，内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）：</span><span data-lang="en">Available on <a href="https://pypi.org/project/beamweft/">PyPI</a>. Requires Python 3.11+ only (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed):</span></p>
-      <pre><code>pip install beamweft             # PyPI 官方包（也可免全局安装运行：uvx beamweft viewer --demo）
+      <p><span data-lang="zh">已发布至 <a href="https://pypi.org/project/beamweft/{{release.version}}/">PyPI</a>，仅需 Python 3.11+（内置 3D/2D Viewer 静态资源与 355 nm 示例，无需 Node.js 或数据库）：</span><span data-lang="en">Available on <a href="https://pypi.org/project/beamweft/{{release.version}}/">PyPI</a>. Requires Python 3.11+ only (wheel bundles the 3D/2D Live Viewer and 355 nm demo; no Node.js or database needed):</span></p>
+      <pre><code>pip install beamweft=={{release.version}}      # PyPI 官方包（也可免全局安装运行：uvx beamweft viewer --demo）
 beamweft viewer --demo           # 启动内置 355 nm 激光器 3D/2D 实时实验台
 beamweft mcp install --viewer    # 一键安全接入 Claude Code / Antigravity / Cursor</code></pre>
       <div class="admon"><p><span data-lang="zh">想了解全部 MCP 工具、离线命令行求解与 Docker 团队部署？查看<a href="/docs/agent-toolkit/#headless-mcp">Headless MCP 接入指南</a>或 <a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/DEPLOYMENT.md">完整部署手册</a>。</span><span data-lang="en">Need all 15 MCP tools, CLI batch solving, or Docker Compose deployment? See the <a href="/docs/agent-toolkit/#headless-mcp">Headless MCP Guide</a> or <a href="https://github.com/Tundracally/BeamWeft/blob/main/docs/DEPLOYMENT.md">Deployment Guide</a>.</span></p></div>

@@ -1,4 +1,4 @@
-# BeamWeft 2.0.1 — Laser and optical simulation reference
+# BeamWeft {{release.version}} — Laser and optical simulation reference
 
 > BeamWeft is an open-source laser and optical simulation platform powered by one deterministic physics core (`beamweft-core`), available cross-platform via PyPI (`pip install beamweft` — Headless CLI, 15-tool MCP & Live 3D/2D Viewer) and as a Windows x64 Desktop Workbench.
 
@@ -19,17 +19,16 @@ Manual simulation runs locally without an API key. [Weft Agent](https://beamweft
 
 ## 2. Numerical and experimental reference tests
 
-The values below describe selected reference cases. See the [benchmark page](https://beamweft.com/benchmarks/) for the tested versions and conditions.
+The [12 benchmarks](https://beamweft.com/benchmarks/) were run from BeamWeft 2.0.2 source on Windows x64 with CPython 3.14.3. See [full precision results](https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/benchmarks/summary.json), [replay.py](https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/scripts/replay.py) and [instructions](https://github.com/Tundracally/beamweft-benchmarks/tree/b85968a1c33dba5993e2b1e0db87d543a676a6f6#readme). The [2.0.1 audit](https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/benchmarks/2.0.1.json) included uncommitted fixes.
 
-
-
-- **Paraxial ABCD Resonators (Standing-Wave, Ring, Single-Pass, Brewster Plates, Oblique Lenses, Thick Lenses, GRIN)**: Verified against reZonator2 reference oracle to `<= 8×10⁻¹⁶` relative accuracy.
+- **Paraxial ABCD Resonators (Standing-Wave, Ring, Brewster Plates, Oblique Lenses, Thick Lenses, GRIN)**: Maximum normalized deviation against reZonator2 and analytic matrices was `4.62×10⁻¹⁶`.
 - **DFG / OPA Nonlinear Three-Wave Mixing**: Manley–Rowe photon-flux conservation max relative residual `5.06×10⁻¹⁶`. Supports BBO, LBO, KTP, BiBO (monoclinic point group 2 tensor), KTA, MgO:PPLN (QPM temperature tuning), KGW Raman, and arbitrary crystal orientations.
+- **CW intracavity doubling and singly resonant OPO**: Power balance residual `2.78×10⁻¹⁶ W` and relative external energy residual `5.20×10⁻¹⁵` for the below-threshold OPO case.
 - **Passive & Active Q-Switching**: Single-cycle energy balance relative residual `1.44×10⁻⁹` for passive Q-switched limit cycles. Full four-level & quasi-three-level temperature-dependent kinetics.
-- **Ultrafast Nonlinear & Dispersion Optics (GNLSE + Treacy Grating CPA)**: 1st-order soliton propagation over 1 dispersion length max normalized pulse-shape error `7.27×10⁻⁷`. Verified 800 nm 120 fs seed → chirped-mirror stretcher → Ti:Sapphire Frantz–Nodvik amplifier (`sapphire_e`) → 1200 line/mm grating compressor full chain.
+- **Ultrafast Nonlinear & Dispersion Optics (GNLSE + Treacy Grating CPA)**: 1st-order soliton propagation over 1 dispersion length max normalized pulse-shape error `7.27×10⁻⁷`. The Treacy grating pair GDD relative error was `7.77×10⁻¹⁶`.
 - **Thermo-Optical Resonator Fixed Point**: 38 W end-pumped plano-concave, concave-plano, and V-folded resonators achieve thermo-optical self-consistency with `< 0.5%` M² basis-refinement variation (`0.482%`, `0.394%`, `0.183%`).
-- **Thin-Film Transfer-Matrix Method (TMM)**: Independently cross-checked against external `tmm` reference for s/p reflectance, transmittance, phase, group delay (GD), GDD, and TOD across multi-layer dielectric coatings (e.g., 21-layer Ta2O5/SiO2).
-- **Measured Lab Benchmarks**: Public 12-station HeNe caustic fit / 4-station holdout achieves `7.12 µm` / `8.51 µm` RMS radius error. Public Cambridge Fourier-plane diffraction holdout achieves `0.9407` relative pattern correlation.
+- **Thin-Film Transfer-Matrix Method (TMM)**: Maximum absolute R/T deviation against `tmm` was `2.03×10⁻¹⁵`. The Gires–Tournois reflection GDD relative error was `9.59×10⁻¹⁰` against the analytical derivative.
+- **Measured Lab Benchmarks**: Public 12-station HeNe caustic fit / 4-station holdout achieves `7.12 µm` / `8.51 µm` RMS radius error along camera X and Y. Public Cambridge Fourier-plane diffraction holdout achieves `0.9407` Pearson pattern correlation.
 
 ## 3. External MCP clients
 

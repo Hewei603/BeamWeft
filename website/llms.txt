@@ -1,4 +1,4 @@
-# BeamWeft 2.0.1
+# BeamWeft {{release.version}}
 
 > BeamWeft is an open-source laser and optics simulation platform available both as a cross-platform Python package (`pip install beamweft`, Headless CLI + 15-tool MCP + Live 3D/2D Viewer) and as a Windows x64 Desktop Workbench.
 
@@ -23,6 +23,6 @@
 - [Homepage](https://beamweft.com/) features real application screenshots, simulation videos and a browser-based resonator.
 - [Manual](https://beamweft.com/docs/), [model conventions](https://beamweft.com/docs/physics-conventions/), [65 optical studies](https://beamweft.com/docs/solvers/) and [architecture](https://beamweft.com/docs/architecture/).
 - [Knowledge base](https://beamweft.com/kb/) and [online calculators](https://beamweft.com/tools/) for Gaussian focusing, cavity stability, grating dispersion and wavelength conversion.
-- [Benchmark results](https://beamweft.com/benchmarks/) and [independent scripts](https://github.com/Tundracally/beamweft-benchmarks) cover cavity propagation, three-wave mixing, Q-switch energy balance, soliton propagation and measured HeNe beam profiles.
+- [Benchmark results](https://beamweft.com/benchmarks/) and [replay script](https://github.com/Tundracally/beamweft-benchmarks/blob/b85968a1c33dba5993e2b1e0db87d543a676a6f6/scripts/replay.py) cover cavity propagation, three-wave mixing, Q-switch energy balance, soliton propagation and measured HeNe beam profiles.
 - [Detailed reference](https://beamweft.com/llms-full.txt) lists studies, model limits and external MCP operations.
 - [Apache-2.0 source](https://github.com/Tundracally/BeamWeft), [report an issue](https://github.com/Tundracally/BeamWeft/issues) or [contact the project](https://beamweft.com/#community).
