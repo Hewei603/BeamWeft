@@ -2,6 +2,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useUiText} from '../../LanguageContext';
 import {useTheme} from '../../ThemeContext';
 import {createViewer} from './viewer';
+import {scopedKey} from '../chainLab.js';
 import {downloadBlob} from '../downloadFile';
 import {CanvasActivity} from '../CanvasActivity';
 import ProbeMeter from './ProbeMeter';
@@ -84,10 +85,10 @@ export default function LabTable({scene,previewNote,selectedKey,onSelect,beginSl
       table.setRemoteProbe(null);
       return;
     }
-    const ch=(rp.stageUid&&scene.channels.find(c=>String(c.key).startsWith(rp.stageUid+':')&&!c.pump))
-      ||scene.channels.find(c=>!c.pump)||scene.channels[0];
-    if(!ch){table.setRemoteProbe(null);return;}
-    const zVal=Number.isFinite(rp.z)?Math.min(Math.max(ch.start,rp.z+(ch.offset||0)),ch.end):(ch.start+ch.end)/2;
+    const key=scopedKey(rp.stageUid,'source');
+    const ch=scene.channels.find(c=>c.key===key);
+    const zVal=ch && rp.z+ch.offset;
+    if(!Number.isFinite(zVal)||zVal<ch.start||zVal>ch.end){table.setRemoteProbe(null);return;}
     table.setRemoteProbe(ch,zVal,remoteProbeRef.current);
     return ()=>table.setRemoteProbe(null);
   },[missionFx?.remoteProbe,scene.channels,theme]);

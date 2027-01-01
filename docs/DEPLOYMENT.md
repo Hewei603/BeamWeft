@@ -26,7 +26,7 @@ pip install beamweft
 # uvx beamweft viewer --demo
 ```
 
-离线 / 内网机器也可从 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `beamweft-2.0.1-py3-none-any.whl` 后本地 `pip install ./beamweft-2.0.1-py3-none-any.whl`。
+离线 / 内网机器也可从 [GitHub Releases](https://github.com/Tundracally/BeamWeft/releases/latest) 下载 `beamweft-2.0.2-py3-none-any.whl` 后本地 `pip install ./beamweft-2.0.2-py3-none-any.whl`。
 
 ### 从源码可编辑安装
 
@@ -167,7 +167,7 @@ npm run lint
 npm test
 npm run build
 
-# 3) 构建并自动审计 Headless 自包含 Wheel（2.39 MB）
+# 3) 构建并自动审计 Headless 自包含 Wheel
 cd ..
 .\backend\.venv\Scripts\python.exe scripts\build_wheel.py --out dist
 

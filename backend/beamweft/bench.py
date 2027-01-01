@@ -33,13 +33,13 @@ from app.workbench.chain_builder import (
     CONVERT,
     DETECT,
     OSC,
-    compile_laser_chain,
+    LaserChainSpec,
 )
-from app.workbench.chain_spatial import run_spatial_snapshot, supports_spatial_snapshot
+from app.workbench.chain_spatial import THERMAL_METHODS, run_spatial_snapshot, supports_spatial_snapshot
 from app.workbench.crystal_drive import CRYSTAL_DRIVE
 from app.workbench.laser_dynamics_studies import LASER_DYNAMICS_STUDIES
 from app.workbench.nonlinear_power import NONLINEAR_POWER_STUDIES, _integral
-from app.workbench.observation import analyze_layout
+from app.workbench.observation import OpticalLayout, analyze_layout, analyze_sections
 from app.workbench.optics import scan_system, scan_system_2d
 from app.workbench.passive_q import PASSIVE_Q
 from app.workbench.project_outputs import published_project_outputs
@@ -47,7 +47,7 @@ from app.workbench.pulse_amplifier import AMPLIFIER_STUDY
 from app.workbench.pulse_surface_load import SURFACE_LOAD
 from app.workbench.resonant_conversion import RESONANT_CONVERSION
 from app.workbench.sampled_field import SampledField
-from app.workbench.saved_thermal_cavity import SAVED_THERMAL_CAVITY, SavedCavityStudy, resolve_cavity
+from app.workbench.saved_thermal_cavity import SAVED_THERMAL_CAVITY, RodLaserConditions, SavedCavityStudy, resolve_cavity
 from app.workbench.chain_adapters import CHAIN_ADAPTER_STUDIES
 from app.workbench.stage_waveforms import STAGE_WAVEFORMS
 from app.workbench.thermo_laser_study import COUPLED_LASER, CRYSTAL_HEATING, CoupledLaserScan, run_coupled_scan
@@ -57,6 +57,7 @@ from .compact import compact_payload, score_search_match
 from .viewer import push_to_viewer, push_viewer_event
 
 BENCH_FORMAT = "beamweft.bench.v1"
+DEFAULT_SCAN_COUNT2 = 17
 
 # Friendly stage-type aliases so external AI agents and humans don't have to memorize internal strings.
 STAGE_TYPE_ALIASES = {
@@ -180,6 +181,37 @@ def _build_stage_outputs(study: Any, output: dict[str, Any]) -> dict[str, Any]:
     return published
 
 
+def _validate_thermal_rows(graph) -> dict[str, int]:
+    """Use the published stage port (pulsed) or the power adapter edge (CW), even without a receiver."""
+    selected = {}
+    for node in graph.nodes:
+        if node.kind != "study" or node.method not in THERMAL_METHODS:
+            continue
+        ports = {n.stage_output.port for n in graph.nodes
+                 if n.kind == "layout" and n.stage_output and n.stage_output.node == node.uid}
+        ports.update(e.from_port for e in graph.edges if e.from_node == node.uid)
+        if len(ports) != 1:
+            raise ValueError(f"{node.uid}: expected one routed pump_row")
+        table, index, column = ports.pop().split(".")
+        if table != "rows" or not index.isdecimal() or column not in {"cw_output_w", "power_waveform"}:
+            raise ValueError(f"{node.uid}: invalid pump_row output port")
+        row = int(index)
+        if node.method == SAVED_THERMAL_CAVITY.name:
+            powers = RodLaserConditions.model_validate(node.inputs["conditions"]).pump_powers_w
+            if row >= len(powers):
+                raise ValueError(f"{node.uid}: pump_row {row} outside {len(powers)} operating points")
+        selected[node.uid] = row
+    return selected
+
+
+def _waveform_mean_w(energy_j, time_ns, continuous, rate_hz):
+    if energy_j is None:
+        return None
+    if continuous:
+        return energy_j / ((time_ns[-1] - time_ns[0]) * 1e-9)
+    return energy_j * rate_hz if rate_hz is not None else None
+
+
 def _pulse_fwhm_ns(time_ns: list[float], power_w: list[float]) -> float | None:
     if not time_ns or not power_w or len(time_ns) != len(power_w):
         return None
@@ -188,7 +220,7 @@ def _pulse_fwhm_ns(time_ns: list[float], power_w: list[float]) -> float | None:
         return None
     half = 0.5 * peak
     above = [i for i, p in enumerate(power_w) if p >= half]
-    if len(above) < 2:
+    if not above or power_w[0] > half or power_w[-1] > half:
         return None
     i0, i1 = above[0], above[-1]
     t0 = time_ns[i0]
@@ -202,17 +234,29 @@ def _pulse_fwhm_ns(time_ns: list[float], power_w: list[float]) -> float | None:
     return float(max(0.0, t1 - t0))
 
 
+def _wavelength_nm(value):
+    wl = float(value)
+    if not math.isfinite(wl) or wl <= 0:
+        raise ValueError("wavelength_nm must be positive and finite.")
+    return wl
+
+
+def _max_items(model, field):
+    return next(m.max_length for m in model.model_fields[field].metadata if hasattr(m, "max_length"))
+
+
 class OpticalBench:
     """Single unified Headless optical bench session (pure JSON + in-memory physics solver)."""
 
     def __init__(self, title: str = "Untitled Laser Bench", wavelength_nm: float = 1064.0,
                  viewer_url: str | None = None):
         self.title = title
-        self.wavelength_nm = float(wavelength_nm)
+        self.wavelength_nm = _wavelength_nm(wavelength_nm)
         self.stages: list[dict[str, Any]] = []
         self.viewer_url = viewer_url
         self.auto_discover_viewer = True
         self.compiled_graph: dict[str, Any] | None = None
+        self._thermal_rows: dict[str, int] = {}
         self.analyses_by_node: dict[str, Any] = {}
         self.run_result: dict[str, Any] | None = None
         self.spatial_result: dict[str, Any] | None = None
@@ -424,6 +468,8 @@ class OpticalBench:
             self.active_op = None
         if study is not None:
             study_entry = {**study, "op_id": op_id, "ts": round(time.time(), 3)}
+            if stage_uid is not None:
+                study_entry["stage_uid"] = stage_uid
             self.studies.append(study_entry)
             if len(self.studies) > 12:
                 self.studies = self.studies[-12:]
@@ -458,20 +504,11 @@ class OpticalBench:
         return target
 
     def reset(self, *, title: str | None = None, wavelength_nm: float | None = None) -> dict[str, Any]:
+        wl = self.wavelength_nm if wavelength_nm is None else _wavelength_nm(wavelength_nm)
+        self._compile_preview([], wavelength_nm=wl)
+        self.studies.clear()
         if title is not None:
             self.title = title
-        if wavelength_nm is not None:
-            self.wavelength_nm = float(wavelength_nm)
-        self.stages = []
-        self.compiled_graph = None
-        self.analyses_by_node = {}
-        self.run_result = None
-        self.spatial_result = None
-        self.receiver_intensity = {}
-        self.records = {}
-        self.summary = None
-        self.active_probe = None
-        self.stage_progress = {}
         self._bump_revision()
         self._record_event("bench_create", f"Created bench '{self.title}' ({self.wavelength_nm:g} nm)")
         self.sync_viewer()
@@ -493,8 +530,7 @@ class OpticalBench:
         thermal: bool | None = None,
     ) -> dict[str, Any]:
         """Set or replace elements on the bench (works identically for single-stage or stage 1 of a laser)."""
-        wl = float(wavelength_nm or self.wavelength_nm)
-        self.wavelength_nm = wl
+        wl = self.wavelength_nm if wavelength_nm is None else _wavelength_nm(wavelength_nm)
         stage: dict[str, Any] = {
             "type": OSC,
             "uid": stage_uid,
@@ -533,13 +569,7 @@ class OpticalBench:
         elif input_radius_mm is not None:
             stage["input_radius_mm"] = float(input_radius_mm)
 
-        # Update existing stage with same uid, or replace stage 0 if bench was single-stage.
-        idx = next((i for i, s in enumerate(self.stages) if s.get("uid") == stage_uid), None)
-        if idx is not None:
-            self.stages[idx] = stage
-        else:
-            self.stages.insert(0, stage)
-        self._compile_preview()
+        self._put_stage(stage, replace=True, index=0, wavelength_nm=wl)
         self._bump_revision()
         self._record_event("bench_set_elements", f"Updated '{stage_uid}' ({len(elements)} elements, {mode})")
         self.sync_viewer()
@@ -548,60 +578,58 @@ class OpticalBench:
     def add_stage(self, stage: dict[str, Any], *, replace: bool = True) -> dict[str, Any]:
         """Append (or update by uid) a physical stage on the unified bench."""
         normalized = _normalize_stage(stage)
-        uid = normalized.get("uid")
-        if uid and replace:
-            idx = next((i for i, s in enumerate(self.stages) if s.get("uid") == uid), None)
-            if idx is not None:
-                self.stages[idx] = normalized
-            else:
-                self.stages.append(normalized)
-        else:
-            self.stages.append(normalized)
-        self._compile_preview()
+        uid = self._put_stage(normalized, replace=replace, index=len(self.stages))
         self._bump_revision()
-        self._record_event("bench_add_stage", f"Stage '{normalized.get('uid') or normalized['type']}' ({normalized.get('label') or normalized['type']})")
+        self._record_event("bench_add_stage", f"Stage '{uid}' ({normalized.get('label') or normalized['type']})")
         self.sync_viewer()
         return self.inspect()
 
-    def remove_stage(self, uid: str) -> dict[str, Any]:
-        before = len(self.stages)
-        self.stages = [s for s in self.stages if s.get("uid") != uid]
-        if len(self.stages) == before:
-            raise ValueError(f"Stage '{uid}' not found on bench. Available: {[s.get('uid') for s in self.stages]}")
-        if self.stages:
-            self._compile_preview()
+    def _put_stage(self, stage, *, replace, index, wavelength_nm=None):
+        stages = self.stages.copy()
+        uid = stage.get("uid")
+        current = next((i for i, s in enumerate(stages) if s["uid"] == uid), None)
+        if current is None:
+            stages.insert(index, stage)
+        elif replace:
+            stages[current] = stage
         else:
-            self.compiled_graph = None
-            self.analyses_by_node = {}
-        self.run_result = None
-        self.spatial_result = None
-        self.receiver_intensity = {}
+            raise ValueError(f"Stage '{uid}' already exists.")
+        self._compile_preview(stages, wavelength_nm=wavelength_nm)
+        return self.stages[index if current is None else current]["uid"]
+
+    def remove_stage(self, uid: str) -> dict[str, Any]:
+        stages = [s for s in self.stages if s["uid"] != uid]
+        if len(stages) == len(self.stages):
+            raise ValueError(f"Stage '{uid}' not found on bench. Available: {[s.get('uid') for s in self.stages]}")
+        self._compile_preview(stages)
         self._bump_revision()
         self._record_event("bench_remove_stage", f"Removed stage '{uid}'")
         self.sync_viewer()
         return self.inspect()
 
-    def _compile_preview(self) -> Any:
-        if not self.stages:
-            self.compiled_graph = None
-            self.analyses_by_node = {}
-            return None
-        spec = {"title": self.title, "wavelength_nm": self.wavelength_nm, "stages": self.stages}
-        graph = compile_laser_chain(spec)
-        self.compiled_graph = graph.model_dump(mode="json", by_alias=True)
-        # Fast cold paraxial preview for every layout section so the 3D/2D viewer updates live on every edit!
-        analyses: dict[str, Any] = {}
-        for node in graph.nodes:
-            if node.kind == "layout":
-                analyses[node.uid] = analyze_layout(node.project)
-        self.analyses_by_node = analyses
+    def _compile_preview(self, stages, *, wavelength_nm=None):
+        """Commit the prescription and its cold preview only after all validation succeeds."""
+        wl = self.wavelength_nm if wavelength_nm is None else wavelength_nm
+        spec = {"title": self.title, "wavelength_nm": wl, "stages": stages}
+        graph, uids = LaserChainSpec.model_validate(spec).compile() if stages else (None, [])
+        stages = [{**stage, "uid": uid} for stage, uid in zip(stages, uids, strict=True)]
+        thermal_rows = _validate_thermal_rows(graph) if graph else {}
+        analyses = {n.uid: analyze_layout(n.project) for n in graph.nodes if n.kind == "layout"} if graph else {}
+        compiled = graph.model_dump(mode="json", by_alias=True) if graph else None
+        if compiled != self.compiled_graph:
+            self.studies = [s for s in self.studies if "stage_uid" not in s]
+        self.compiled_graph = compiled
+        self.stages, self.wavelength_nm = stages, wl
+        self.analyses_by_node, self._thermal_rows = analyses, thermal_rows
+        self.run_result = self.spatial_result = self.summary = self.active_probe = None
+        self.receiver_intensity, self.records, self.stage_progress = {}, {}, {}
         return graph
 
     def solve(self, *, include_spatial: bool = True) -> dict[str, Any]:
         """Run the complete coupled physics DAG in memory (zero DB) and push to live 3D/2D viewer."""
         if not self.stages:
             raise ValueError("Optical bench is empty. Add elements or stages first.")
-        graph = self._compile_preview()
+        graph = self._compile_preview(self.stages)
         nodes = {n.uid: n for n in graph.nodes}
         deps: dict[str, list[Any]] = defaultdict(list)
         for edge in graph.edges:
@@ -739,38 +767,48 @@ class OpticalBench:
         oscillator: dict[str, Any] = {}
         conversions: list[dict[str, Any]] = []
         receivers: list[dict[str, Any]] = []
-        rep_rate_hz: float | None = None
+        continuous = {n.uid for n in graph.nodes if n.kind == "layout" and n.stage_output and n.stage_output.continuous}
+        upstream = {e.to_node: e.from_node for e in graph.edges if e.to_input == "waveform"}
+        rates: dict[str, float] = {}
 
         for node in graph.nodes:
             if node.kind != "study" or node.uid not in records:
                 continue
             out = records[node.uid]["output"]
             inp = records[node.uid]["inputs"]
-            if node.method in ("scan_bound_thermal_cavity", "scan_saved_thermal_cavity", "coupled_laser_scan"):
-                rows = out.get("rows") or []
-                row0 = rows[0] if rows else {}
-                cond = out.get("resolved_conditions") or inp.get("conditions") or {}
-                rep_rate_hz = cond.get("repetition_rate_hz")
+            cw = node.section in continuous
+            rep_rate_hz = rates.get(upstream.get(node.uid))
+            if node.method == "active_q_switch":
+                rep_rate_hz = inp["repetition_rate_hz"]
+            elif node.method == "passive_q_switch":
+                rep_rate_hz = out.get("repetition_rate_hz")
+            elif node.method in THERMAL_METHODS:
+                row = out["rows"][self._thermal_rows[node.uid]]
+                cond = out.get("resolved_conditions", inp["conditions"])
+                if cond["operation"] == "active_q":
+                    rep_rate_hz = cond["repetition_rate_hz"]
+                elif cond["operation"] == "passive_q" and row.get("pulse_energy_mj"):
+                    rep_rate_hz = row["output_w"] * 1000 / row["pulse_energy_mj"]
                 oscillator = {
                     "node_uid": node.uid,
                     "operation": cond.get("operation"),
                     "wavelength_nm": out.get("wavelength_nm"),
-                    "status": row0.get("status"),
-                    "pump_w": row0.get("pump_w"),
-                    "absorbed_w": row0.get("absorbed_w"),
-                    "heat_w": row0.get("heat_w"),
-                    "average_power_w": row0.get("output_w"),
-                    "pulse_energy_uj": (row0.get("pulse_energy_mj") * 1000.0) if row0.get("pulse_energy_mj") is not None else None,
-                    "pulse_fwhm_ns": row0.get("pulse_fwhm_ns"),
-                    "peak_power_kw": (row0.get("peak_power_w") / 1000.0) if row0.get("peak_power_w") is not None else None,
+                    "status": row.get("status"),
+                    "pump_w": row.get("pump_w"),
+                    "absorbed_w": row.get("absorbed_w"),
+                    "heat_w": row.get("heat_w"),
+                    "average_power_w": row.get("output_w"),
+                    "pulse_energy_uj": (row.get("pulse_energy_mj") * 1000.0) if row.get("pulse_energy_mj") is not None else None,
+                    "pulse_fwhm_ns": row.get("pulse_fwhm_ns"),
+                    "peak_power_kw": (row.get("peak_power_w") / 1000.0) if row.get("peak_power_w") is not None else None,
                     "repetition_rate_khz": (rep_rate_hz / 1000.0) if rep_rate_hz else None,
-                    "thermal_power_dioptres": row0.get("thermal_power_dioptres"),
-                    "thermal_focal_mm": row0.get("thermal_focal_mm"),
-                    "mode_radius_mm": row0.get("mode_radius_mm"),
+                    "thermal_power_dioptres": row.get("thermal_power_dioptres"),
+                    "thermal_focal_mm": row.get("thermal_focal_mm"),
+                    "mode_radius_mm": row.get("mode_radius_mm"),
                     "pump_radius_mm": cond.get("pump_radius_mm"),
-                    "output_m2": row0.get("output_m2"),
-                    "axis_temperature_k": (row0.get("profile") or {}).get("axis_k"),
-                    "surface_temperature_k": (row0.get("profile") or {}).get("surface_k"),
+                    "output_m2": row.get("output_m2"),
+                    "axis_temperature_k": (row.get("profile") or {}).get("axis_k"),
+                    "surface_temperature_k": (row.get("profile") or {}).get("surface_k"),
                     "thermal_boundary_model": out.get("thermal_boundary_model"),
                 }
             elif node.method == "nonlinear_waveform_cascade":
@@ -784,9 +822,9 @@ class OpticalBench:
                         "channel": ch.get("uid"),
                         "wavelength_nm": ch.get("wavelength_nm"),
                         "energy_uj": (e_j * 1e6) if e_j is not None else None,
-                        "average_power_w": (e_j * rep_rate_hz) if (e_j is not None and rep_rate_hz) else None,
+                        "average_power_w": _waveform_mean_w(e_j, times, cw, rep_rate_hz),
                         "peak_power_kw": (max(pw) / 1000.0) if pw else None,
-                        "fwhm_ns": _pulse_fwhm_ns(times, pw),
+                        "fwhm_ns": None if cw else _pulse_fwhm_ns(times, pw),
                     })
                 stages_out = out.get("stages") or []
                 s0 = stages_out[-1] if stages_out else {}
@@ -802,17 +840,20 @@ class OpticalBench:
                 e_j = out.get("energy_j")
                 t_ns = out.get("time_ns") or []
                 pw = out.get("power_w") or []
+                average = out["window_mean_power_w"] if cw else out["average_power_w"]
                 receivers.append({
                     "node_uid": node.uid,
                     "section": node.section,
                     "channel": out.get("channel_uid"),
                     "wavelength_nm": out.get("wavelength_nm"),
                     "energy_uj": (e_j * 1e6) if e_j is not None else None,
-                    "average_power_w": out.get("average_power_w") or ((e_j * rep_rate_hz) if (e_j is not None and rep_rate_hz) else None),
+                    "average_power_w": average if average is not None else _waveform_mean_w(e_j, t_ns, cw, rep_rate_hz),
                     "peak_power_kw": (out.get("peak_power_w") / 1000.0) if out.get("peak_power_w") is not None else None,
-                    "fwhm_ns": _pulse_fwhm_ns(t_ns, pw),
+                    "fwhm_ns": None if cw else _pulse_fwhm_ns(t_ns, pw),
                     "repetition_rate_khz": (rep_rate_hz / 1000.0) if rep_rate_hz else None,
                 })
+            if rep_rate_hz is not None:
+                rates[node.uid] = rep_rate_hz
 
         spatial_summary = None
         if spatial is not None:
@@ -855,6 +896,25 @@ class OpticalBench:
             ],
         }
 
+    @staticmethod
+    def _elements(path):
+        z = 0.0
+        for e in path["elements"]:
+            length = float(e.get("length_mm") or 0.0)
+            yield {
+                "uid": e.get("uid"),
+                "name": e.get("name"),
+                "kind": e.get("kind"),
+                "z_start_mm": round(z, 3),
+                "length_mm": length,
+                **({"n": e["n"]} if e.get("n") not in (None, 1, 1.0) else {}),
+                **({"focal_mm": e["focal_mm"]} if e.get("focal_mm") is not None else {}),
+                **({"radius_mm": e["radius_mm"]} if e.get("radius_mm") is not None else {}),
+                **({"aoi_deg": e["aoi_deg"]} if e.get("aoi_deg") else {}),
+                **({"medium_role": e["medium_role"]} if e.get("medium_role") else {}),
+            }
+            z += length
+
     def inspect(self) -> dict[str, Any]:
         """Return a compact, context-friendly inspection of the unified bench."""
         sections = []
@@ -863,32 +923,14 @@ class OpticalBench:
                 if node.get("kind") != "layout":
                     continue
                 sys_doc = node["project"]["system"]
-                els = sys_doc.get("elements", [])
-                z = 0.0
-                el_rows = []
-                for e in els:
-                    length = float(e.get("length_mm") or 0.0)
-                    el_rows.append({
-                        "uid": e.get("uid"),
-                        "name": e.get("name"),
-                        "kind": e.get("kind"),
-                        "z_start_mm": round(z, 3),
-                        "length_mm": length,
-                        **({"n": e["n"]} if e.get("n") not in (None, 1, 1.0) else {}),
-                        **({"focal_mm": e["focal_mm"]} if e.get("focal_mm") is not None else {}),
-                        **({"radius_mm": e["radius_mm"]} if e.get("radius_mm") is not None else {}),
-                        **({"aoi_deg": e["aoi_deg"]} if e.get("aoi_deg") else {}),
-                        **({"medium_role": e["medium_role"]} if e.get("medium_role") else {}),
-                    })
-                    z += length
                 sections.append({
                     "uid": node["uid"],
                     "label": node.get("label"),
                     "stage_type": node.get("stage_type"),
                     "mode": sys_doc.get("mode"),
                     "wavelength_nm": sys_doc.get("wavelength_nm"),
-                    "total_length_mm": round(z, 3),
-                    "elements": el_rows,
+                    "total_length_mm": round(sum(e.get("length_mm") or 0 for e in sys_doc["elements"]), 3),
+                    "elements": list(self._elements(sys_doc)),
                     "incident_paths": [
                         {
                             "uid": p.get("uid"),
@@ -905,48 +947,59 @@ class OpticalBench:
             "title": self.title,
             "wavelength_nm": self.wavelength_nm,
             "stage_count": len(self.stages),
+            "stage_uids": [s["uid"] for s in self.stages],
             "sections": sections,
             "solved": self.run_result is not None,
             "summary": self.summary,
         }
 
-    def probe(self, *, z_mm: float | list[float] | None = None, stage_uid: str | None = None) -> dict[str, Any]:
-        """Probe spot sizes, pump-to-cavity mode overlap, circulating power, and irradiance."""
+    def _layout(self, stage_uid: str | None):
+        """An omitted target selects the first layout. An explicit target must exist."""
         if not self.compiled_graph:
             raise ValueError("Optical bench is empty.")
-        layouts = [n for n in self.compiled_graph["nodes"] if n["kind"] == "layout"]
-        target = next((n for n in layouts if n["uid"] == stage_uid), layouts[0]) if stage_uid else layouts[0]
+        for node in self.compiled_graph["nodes"]:
+            if node["kind"] == "layout" and (stage_uid is None or node["uid"] == stage_uid):
+                return node
+        raise ValueError(f"No optical layout for stage_uid={stage_uid!r}.")
+
+    def probe(self, *, z_mm: float | list[float] | None = None, stage_uid: str | None = None) -> dict[str, Any]:
+        """Sample the requested stations in the selected layout's local coordinate system."""
+        target = self._layout(stage_uid)
         uid = target["uid"]
-        analysis = self.analyses_by_node.get(uid) or {}
+        analysis = self.analyses_by_node[uid]
         sys_doc = target["project"]["system"]
         total_len = sum(float(e.get("length_mm") or 0.0) for e in sys_doc["elements"])
 
-        positions = [z_mm] if isinstance(z_mm, (int, float)) else (list(z_mm) if z_mm else [0.0, total_len / 2.0, total_len])
+        positions = [0.0, total_len / 2, total_len] if z_mm is None else (z_mm if isinstance(z_mm, list) else [z_mm])
+        limit = _max_items(RodLaserConditions, "probe_positions_mm")
+        if not 1 <= len(positions) <= limit:
+            raise ValueError(f"Specify between 1 and {limit} probe positions.")
+        if any(not 0 <= z <= total_len + 1e-9 for z in positions):
+            raise ValueError(f"Specify probe positions within the layout [0, {total_len:g}] mm.")
 
         # If a hot thermal cavity solution exists for this stage, evaluate exact converged hot-cavity probes!
         thermal_uid = next(
             (n["uid"] for n in self.compiled_graph["nodes"]
              if n["kind"] == "study" and n.get("section") == uid
-             and n.get("method") in ("scan_bound_thermal_cavity", "scan_saved_thermal_cavity")),
+             and n.get("method") in THERMAL_METHODS),
             None,
         )
         hot_probes = None
         mode_matching = None
         if thermal_uid and thermal_uid in self.records:
             rec = self.records[thermal_uid]
-            rows = rec["output"].get("rows") or []
-            row0 = rows[0] if rows else {}
-            if row0.get("status") == "ok":
-                cond = rec["output"].get("resolved_conditions") or rec["inputs"].get("conditions") or {}
+            row = rec["output"]["rows"][self._thermal_rows[thermal_uid]]
+            if row.get("status") == "ok":
+                cond = rec["output"].get("resolved_conditions", rec["inputs"]["conditions"])
                 gain_uid = rec["inputs"]["gain_uid"]
                 resolved = resolve_cavity(SavedCavityStudy(
                     layout=rec["inputs"]["layout"],
                     gain_uid=gain_uid,
-                    conditions={**cond, "probe_positions_mm": [min(max(0.0, float(z)), total_len) for z in positions]},
+                    conditions={**cond, "probe_positions_mm": positions},
                 ))
-                hot_probes = intracavity_probes(resolved, row0["thermal_power_dioptres"], row0.get("output_w"))
+                hot_probes = intracavity_probes(resolved, row["thermal_power_dioptres"], row.get("output_w"))
                 w_pump = cond.get("pump_radius_mm")
-                w_cav = row0.get("mode_radius_mm")
+                w_cav = row.get("mode_radius_mm")
                 if w_pump and w_cav:
                     ratio = float(w_pump) / float(w_cav)
                     mode_matching = {
@@ -954,7 +1007,7 @@ class OpticalBench:
                         "pump_radius_um": round(float(w_pump) * 1000.0, 2),
                         "cavity_mode_radius_um": round(float(w_cav) * 1000.0, 2),
                         "pump_to_mode_ratio": round(ratio, 4),
-                        "pump_mode_overlap_fraction": row0.get("pump_mode_fraction"),
+                        "pump_mode_overlap_fraction": row.get("pump_mode_fraction"),
                         "assessment": (
                             "optimal_tem00_overlap (0.7-1.0)"
                             if 0.7 <= ratio <= 1.05
@@ -974,6 +1027,26 @@ class OpticalBench:
                 "waists": pinfo.get("waists") or [],
             }
 
+        # Reuse the workbench's observation-plane contract, including surface ambiguity,
+        # M² widths and unsupported regions, without interpolating plotted samples.
+        batch = _max_items(OpticalLayout, "observation_planes")
+        sections = []
+        for start in range(0, len(positions), batch):
+            layout = OpticalLayout(system=sys_doc, observation_planes=[
+                {"position_reference": "fixed_z", "uid": str(i), "name": str(i), "z_mm": z}
+                for i, z in enumerate(positions[start:start + batch])
+            ])
+            sections.extend(analyze_sections(layout, analysis)["planes"])
+        probes = []
+        for section in sections:
+            sample = {"z_mm": section["requested_z_mm"]}
+            if "message" in section:
+                sample["message"] = section["message"]
+            else:
+                beam, = section["beams"]
+                sample.update(radii_mm=beam["radii_mm"], width_basis=beam["width_basis"], notes=beam["notes"])
+            probes.append(sample)
+        cold_faces["probes"] = probes
         return {
             "stage_uid": uid,
             "wavelength_nm": sys_doc.get("wavelength_nm"),
@@ -1034,8 +1107,8 @@ class OpticalBench:
             "title": self.title,
             "wavelength_nm": self.wavelength_nm,
             "stages": deepcopy(self.stages),
-            "compiled_graph": self.compiled_graph,
-            "summary": self.summary,
+            "compiled_graph": deepcopy(self.compiled_graph),
+            "summary": deepcopy(self.summary),
         }
 
     def save_json(self, path: str | Path) -> str:
@@ -1046,21 +1119,27 @@ class OpticalBench:
 
     def bom_rows(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
-        info = self.inspect()
-        for sec in info.get("sections") or []:
-            for idx, el in enumerate(sec.get("elements") or [], start=1):
-                rows.append({
-                    "stage": sec.get("label") or sec.get("uid") or "",
-                    "index": idx,
-                    "name": el.get("name") or el.get("uid") or f"Element {idx}",
-                    "kind": el.get("kind") or "",
-                    "z_start_mm": el.get("z_start_mm", ""),
-                    "length_mm": el.get("length_mm", 0),
-                    "radius_mm": el.get("radius_mm", ""),
-                    "focal_mm": el.get("focal_mm", ""),
-                    "n": el.get("n", ""),
-                    "aoi_deg": el.get("aoi_deg", ""),
-                })
+        for node in (self.compiled_graph or {}).get("nodes", []):
+            if node["kind"] != "layout":
+                continue
+            project = node["project"]
+            stage = node.get("label") or node["uid"]
+            paths = [(stage, project["system"])]
+            paths.extend((f"{stage} / {p['uid']}", p) for p in project["incident_paths"])
+            for label, path in paths:
+                for idx, el in enumerate(self._elements(path), start=1):
+                    rows.append({
+                        "stage": label,
+                        "index": idx,
+                        "name": el.get("name") or el.get("uid") or f"Element {idx}",
+                        "kind": el.get("kind") or "",
+                        "z_start_mm": el.get("z_start_mm", ""),
+                        "length_mm": el.get("length_mm", 0),
+                        "radius_mm": el.get("radius_mm", ""),
+                        "focal_mm": el.get("focal_mm", ""),
+                        "n": el.get("n", ""),
+                        "aoi_deg": el.get("aoi_deg", ""),
+                    })
         return rows
 
     def export_bom_csv(self, path: str | Path) -> str:
@@ -1077,8 +1156,6 @@ class OpticalBench:
 
     def export_beam_profile_csv(self, path: str | Path) -> str:
         """Write dense beam-radius w(z) vs axial coordinate z CSV (ready for Origin / MATLAB / Python)."""
-        if not self.analyses_by_node and self.stages:
-            self._compile_preview()
         target = Path(path).resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
         buf = io.StringIO()
@@ -1208,14 +1285,14 @@ button {{ padding: 6px 12px; border: 1px solid #0f766e; background: #0f766e; col
     def load_json(cls, path: str | Path, *, viewer_url: str | None = None) -> "OpticalBench":
         target = Path(path).resolve()
         data = json.loads(target.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict) or not isinstance(data.get("stages"), list):
+            raise ValueError("A bench file requires a stages list.")
         bench = cls(
             title=data.get("title") or target.stem,
-            wavelength_nm=float(data.get("wavelength_nm") or 1064.0),
+            wavelength_nm=float(data.get("wavelength_nm", 1064.0)),
             viewer_url=viewer_url,
         )
-        bench.stages = deepcopy(data.get("stages") or [])
-        if bench.stages:
-            bench._compile_preview()
+        bench._compile_preview(data["stages"])
         return bench
 
 
@@ -1248,13 +1325,13 @@ def run_parameter_scan_atomic(
     parameter2: str | None = None,
     start2: float | None = None,
     stop2: float | None = None,
-    count2: int = 17,
+    count2: int = DEFAULT_SCAN_COUNT2,
 ) -> dict[str, Any]:
-    if not bench.compiled_graph:
-        raise ValueError("Optical bench is empty.")
-    layouts = [n for n in bench.compiled_graph["nodes"] if n["kind"] == "layout"]
-    target = next((n for n in layouts if n["uid"] == stage_uid), layouts[0]) if stage_uid else layouts[0]
-    if parameter2 is not None and element_index2 is not None and start2 is not None and stop2 is not None:
+    target = bench._layout(stage_uid)
+    second_axis = (element_index2, parameter2, start2, stop2)
+    if count2 != DEFAULT_SCAN_COUNT2 or any(v is not None for v in second_axis):
+        if None in second_axis:
+            raise ValueError("A second scan axis requires element_index2, parameter2, start2 and stop2.")
         raw = scan_system_2d({
             "system": target["project"]["system"],
             "x": {
@@ -1262,14 +1339,14 @@ def run_parameter_scan_atomic(
                 "parameter": parameter,
                 "start": start,
                 "stop": stop,
-                "count": max(2, min(int(count), 41)),
+                "count": count,
             },
             "y": {
                 "element_index": element_index2,
                 "parameter": parameter2,
                 "start": start2,
                 "stop": stop2,
-                "count": max(2, min(int(count2), 41)),
+                "count": count2,
             },
         })
         return {
@@ -1287,15 +1364,14 @@ def run_parameter_scan_atomic(
             "grid_points": len(raw.get("x") or []) * len(raw.get("y") or []),
             "scope": raw.get("scope"),
         }
-    raw = scan_system({
+    return scan_system({
         "system": target["project"]["system"],
         "element_index": element_index,
         "parameter": parameter,
         "start": start,
         "stop": stop,
-        "count": max(2, min(int(count), 201)),
+        "count": count,
     })
-    return compact_payload(raw, max_list=40)
 
 
 def run_misalignment_atomic(params: dict[str, Any]) -> dict[str, Any]:

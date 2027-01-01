@@ -1,4 +1,4 @@
-# BeamWeft 2.0.1
+# BeamWeft 2.0.2
 
 **English** · [简体中文](READMEcn.md)
 
@@ -7,7 +7,7 @@ An open-source, deterministic laser & optical system simulation toolkit — comb
 [Download Windows x64 Installer](https://github.com/Tundracally/BeamWeft/releases/latest/download/BeamWeft-Setup-x64.exe) · [PyPI (`pip install beamweft`)](https://pypi.org/project/beamweft/) · [Release Notes & SHA-256](https://github.com/Tundracally/BeamWeft/releases/latest) · [Website](https://beamweft.com/?lang=en) · [Documentation](https://beamweft.com/docs/?lang=en)
 
 **One unified physics core (`beamweft-core`), two streamlined ways to run:**
-1. **Headless CLI + 15-Tool MCP + Live 3D/2D Viewer** (Windows / macOS / Linux, Python 3.11+, 2.39 MB wheel, only 5 runtime deps: `numpy`, `scipy`, `pydantic`, `mpmath`, `mcp`). Ideal for **Claude Code / Antigravity / Cursor / Windsurf** and automated Python/CI workflows.
+1. **Headless CLI + 15-Tool MCP + Live 3D/2D Viewer** (Windows / macOS / Linux, Python 3.11+, wheel, only 5 runtime deps: `numpy`, `scipy`, `pydantic`, `mpmath`, `mcp`). Ideal for **Claude Code / Antigravity / Cursor / Windsurf** and automated Python/CI workflows.
 2. **Desktop Workbench** (Windows x64 `BeamWeft-Setup-x64.exe`, Docker, or local source). Full offline interactive workbench with Weft Agent, inventory management, `.beamweft` portable projects, and bundled `BeamWeft-MCP.exe`.
 
 ---
@@ -17,7 +17,7 @@ An open-source, deterministic laser & optical system simulation toolkit — comb
 Requires Python 3.11+ (no Node.js, no SQLite, no FastAPI required):
 
 ```bash
-# Install from PyPI (2.39 MB self-contained wheel bundling the 3D/2D Live Viewer & 355 nm demo)
+# Install from PyPI (self-contained wheel bundling the 3D/2D Live Viewer & 355 nm demo)
 pip install beamweft
 # Or try instantly without a global install:
 # uvx beamweft viewer --demo

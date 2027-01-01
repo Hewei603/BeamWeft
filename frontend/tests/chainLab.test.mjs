@@ -278,13 +278,40 @@ test('spatial samples retain gaps and local coordinates and reject an ambiguous 
   const mixed=sectionProfiles(section([beam,{...beam,wavelength_nm:515}]),local);
   assert.ok(mixed.omitted.has('primary'));
   assert.deepEqual(mixed.analysis.planes.tangential.profile,result.analysis.planes.tangential.profile);
-  const polPair=sectionProfiles(section([
-    {...beam,channel_uid:'shg_ktp-x'},
-    {...beam,channel_uid:'shg_ktp-y'},
-  ]),local,true);
-  assert.ok(!polPair.omitted.has('primary'));
-  assert.deepEqual(polPair.analysis.planes.tangential.profile,result.analysis.planes.tangential.profile);
-  assert.equal(polPair.additional.length,0);
+  assert.ok(sectionProfiles(section(['tag-x','tag-y'].map(channel_uid=>({...beam,channel_uid}))),local,true)
+    .omitted.has('primary'));
+});
+
+test('only a linked polarization projection permits a common envelope across stages',()=>{
+  const graph=setup();
+  const projection={source:'incoming',angle_deg:32,x_channel:'ordinary',y_channel:'extraordinary'};
+  graph.nodes[1].stage_output={node:'C',port:'waveform'};
+  graph.nodes[2].method='nonlinear_waveform_cascade';
+  graph.nodes.push({uid:'launch',kind:'study',method:'prepare_crystal_drive',section:'A',inputs:{projection}},
+    {uid:'first',kind:'study',method:'nonlinear_waveform_cascade',section:'A'});
+  graph.edges=['launch','first'].map((from_node,i)=>({from_node,from_port:'waveform',to_node:['first','C'][i],to_input:'waveform'}));
+  const a={...beam,channel_uid:projection.x_channel};
+  const b={...beam,channel_uid:projection.y_channel,samples:beam.samples.slice(0,2)};
+  const draw=segments=>overview(graph,{segments}).profiles[1];
+  for(const pair of [[a,b],[b,a]]){
+    const profile=draw(pair);
+    assert.ok(!profile.omitted.has('primary'));
+    assert.deepEqual(profile.analysis.planes.tangential.profile,[[0,.2],[2,.24],[12,.11]]);
+    assert.equal(profile.additional.length,0);
+  }
+  for(const different of [{channel_uid:'unrelated'},{time_ns:9},{basis:'other'}]){
+    assert.ok(draw([a,{...b,...different}]).omitted.has('primary'));
+  }
+  const drive={uid:'drive',kind:'study',method:'prepare_crystal_drive',section:'B',inputs:{seeds:[{uid:'seed'}]}};
+  graph.nodes.push(drive);
+  graph.edges.push({...graph.edges[1],from_node:drive.uid});
+  graph.edges[1].to_node=drive.uid;
+  assert.ok(!draw([a,b]).omitted.has('primary'));
+  drive.inputs.projection={source:projection.x_channel,x_channel:'u',y_channel:'v',angle_deg:55};
+  drive.inputs.seeds[0].uid=projection.x_channel;
+  assert.ok(draw([a,b]).omitted.has('primary'));
+  graph.edges.pop();
+  assert.ok(draw([a,b]).omitted.has('primary'));
 });
 
 test('a hot cavity profile keeps its solver basis without reusing a cold radius',()=>{

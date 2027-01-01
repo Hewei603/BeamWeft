@@ -1,4 +1,4 @@
-import {adjustableGap,benchLayout, incidentControl, moveAlongAxis, moveIncidentElement, moveObservationPlane, observationControl, positionControl} from './benchGeometry.js';
+import {adjustableGap,benchLayout, incidentControl, moveAlongAxis, moveIncidentElement, moveObservationPlane, objectRange, observationControl, positionControl} from './benchGeometry.js';
 import {terminalControl,moveTerminal} from './observationMotion.js';
 import {pumpInput} from './beamProbe.js';
 import {opticalMedia} from './opticalMedia.js';
@@ -38,7 +38,7 @@ function opticKind(element, medium) {
   if (element.kind !== 'space') return kinds[element.kind] || 'generic';
   const role = String(element.medium_role || '').toLowerCase();
   if (medium.crystal || ['active','cap','absorber'].includes(medium.region) ||
-      ['gain','undoped_endcap','endcap','saturable_absorber','absorber','nonlinear'].includes(role) ||
+      ['gain','undoped_endcap','endcap','bonded_endcap','saturable_absorber','absorber','nonlinear'].includes(role) ||
       role.startsWith('nonlinear_')) return 'crystal';
   if (medium.region !== 'air') return 'plate';
   return element.clear_aperture ? 'aperture' : null;
@@ -115,11 +115,6 @@ export function benchScene(project, analysis, {pathUid, allPaths=false, addition
   }
   function addTrain(rows,owner,offset,prefix,path) {
     const media=opticalMedia(owner.system.elements,owner.component_context,owner.parts);
-    const assembliesByUid=new Map();
-    for (const asm of owner.assemblies || []) {
-      if ((asm.path_uid || 'primary') !== path) continue;
-      for (const uid of asm.element_uids || []) assembliesByUid.set(uid, asm);
-    }
     for (let ri = 0; ri < rows.length; ri++) {
       const {element,index,start,end} = rows[ri];
       const kind=opticKind(element,media[index]);
@@ -129,33 +124,21 @@ export function benchScene(project, analysis, {pathUid, allPaths=false, addition
           terminalKey:path==='primary'&&system.mode==='single_pass'&&index===rows.length-1&&element.uid&&adjustableGap(project,index)?'tail:'+element.uid:null});
         continue;
       }
-      // Merge contiguous diffusion-bonded composite crystal segments (e.g. 5YAG + 10Nd:YAG + 5YAG)
-      // into ONE single rod + ONE copper heatsink pedestal instead of 3 colliding mounts.
+      // Rendering and dragging must use the same physical object boundaries.
       if (kind === 'crystal' && isCompositeSegment(element, media[index])) {
-        const group = [{element, index, start, end, medium: media[index]}];
-        const asm0 = element.uid ? assembliesByUid.get(element.uid) : null;
-        while (ri + 1 < rows.length) {
-          const next = rows[ri + 1];
-          const nextKind = opticKind(next.element, media[next.index]);
-          const sameAsm = asm0 && next.element.uid && assembliesByUid.get(next.element.uid) === asm0;
-          const touching = Math.abs(next.start - group.at(-1).end) <= 1e-6;
-          if (nextKind === 'crystal' && touching && (sameAsm || isCompositeSegment(next.element, media[next.index]))) {
-            group.push({...next, medium: media[next.index]});
-            ri++;
-          } else {
-            break;
-          }
-        }
-        if (group.length > 1) {
+        const range = objectRange(owner, index);
+        const group = range.first === index && range.last > index ? rows.slice(index, range.last + 1) : [];
+        if (group.length && group.every(row => isCompositeSegment(row.element, media[row.index]))) {
+          ri = range.last;
           const first = group[0], last = group.at(-1);
           const totalLen = Math.max(last.end - first.start, 1e-6);
           const gainEntry = group.find(g => (g.element.medium_role || '').toLowerCase() === 'gain') || first;
           const key = prefix + (gainEntry.element.uid ?? gainEntry.index);
-          const label = asm0?.name || group.map(g => g.element.name || g.element.uid).join(' + ');
+          const label = range.group.name;
           const segments = group.map(g => ({
             offsetRatio: ((g.start + g.end) / 2 - (first.start + last.end) / 2) / totalLen,
             lengthRatio: (g.end - g.start) / totalLen,
-            role: (g.element.medium_role || g.medium?.region || 'cap').toLowerCase(),
+            role: (g.element.medium_role || media[g.index].region).toLowerCase(),
           }));
           items.push({
             key, kind: 'crystal', label, z: first.start + offset, end: last.end + offset,

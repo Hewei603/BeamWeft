@@ -78,16 +78,16 @@ beamweft viewer --port 8765
 | 分类 | 工具名 | 功能说明 |
 | :--- | :--- | :--- |
 | **统一光路台** | `bench_create` | 创建/重置连续光学实验台（标题、主波长、可选直接打开 Viewer） |
-| | `bench_inspect` | 查看当前所有分级、元件坐标、波长与最新求解摘要 |
+| | `bench_inspect` | 查看处方级编号 `stage_uids`、布局 `sections`、波长与求解摘要。一个处方级可展开为多个布局 |
 | | `bench_set_elements` | 自由放置/替换任意一级上的光学元件（镜片、透镜、晶体、空气段、光阑等） |
-| | `bench_add_stage` | 追加完整物理级（振荡器、放大器、倍频/和频/差频/拉曼转换、准直接收） |
-| | `bench_remove_stage` | 按 `stage_uid` 移除指定级 |
+| | `bench_add_stage` | 省略 `uid` 时自动编号。替换时使用返回的 `stage_uids` 中的编号 |
+| | `bench_remove_stage` | 传入处方级的 `uid` 移除该级 |
 | | `bench_solve` | 耦合求解全链路（热腔、调 Q、非线性转换与可选 2D 空间走离）并同步至 Viewer |
 | | `bench_save_load` | 读写 `.beamweft.json` 便携文件，或导出 `w(z)` 原始数据 CSV (`export_profile`)、BOM CSV (`export_bom`) 与可打印工程报告 (`export_report`) |
 | **物理专项与诊断** | `solve_thermal_cavity` | 端泵热腔扫描（支持 `front_endcap_mm` / `rear_endcap_mm` 键合复合晶体端帽边界） |
 | | `solve_nonlinear_crystal` | 非线性晶体相位匹配角 $(\theta,\phi)$、$d_{\text{eff}}$、走离角与接收带宽 |
-| | `probe_bench` | 探针读取指定 $z$ 处光斑（$w_T, w_S, d_{1/e^2}, d_{\text{FWHM}}, d_{90}$）、泵浦模式重叠与峰值光强 |
-| | `scan_parameter` | 对任意元件参数执行快速 1D 扫描或双参数 2D 稳定区图扫描（同步写入 Live Viewer 示波器） |
+| | `probe_bench` | 探针读取指定 $z$ 处光斑（$w_T, w_S, d_{1/e^2}, d_{\text{FWHM}}, d_{90}$）、泵浦模式重叠与峰值光强。每次最多 12 个截面，逐点读数见 `cold_paraxial.probes`。密集曲线用 `export_profile` |
+| | `scan_parameter` | 对任意元件参数执行快速 1D 扫描或双参数 2D 稳定区图扫描。长数组在 MCP 响应中精简，完整扫描同步至 Live Viewer |
 | | `analyze_misalignment` | 腔镜倾斜（µrad）与透镜偏心（µm）闭光线失调灵敏度分析 |
 | | `analyze_coating` | 80 位精度多层薄膜 TMM（`exact_stack` / `vendor_curve` / `archetype`） |
 | | `lookup_material` | 多词 OR 检索光学材料 Sellmeier 折射率 $n(\lambda, T)$、增益介质卡片与非线性晶体 |

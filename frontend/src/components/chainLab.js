@@ -98,11 +98,32 @@ function localAxes(traces,offset) {
   return axes;
 }
 
+// Residual channels can cross several converters. Only follow the waveform
+// feeding this section, never a projection on an unrelated branch.
+function linkedProjection(graph,section,channels) {
+  const out=section.node?.stage_output;
+  if(out?.port!=='waveform'||!graph)return null;
+  let node=graph.nodes.find(n=>n.uid===out.node&&n.section===section.uid);
+  const seen=new Set();
+  while(node&&!seen.has(node.uid)){
+    seen.add(node.uid);
+    if(node.method==='prepare_crystal_drive'){
+      const projection=node.inputs?.projection;
+      if(node.inputs?.seeds?.some(seed=>channels.has(seed.uid)))return null;
+      if(projection&&(channels.has(projection.x_channel)||channels.has(projection.y_channel)))return projection;
+    }else if(node.method!=='nonlinear_waveform_cascade')return null;
+    const inputs=graph.edges.filter(e=>e.to_node===node.uid&&e.to_input==='waveform');
+    if(inputs.length!==1||inputs[0].from_port!=='waveform')return null;
+    node=graph.nodes.find(n=>n.uid===inputs[0].from_node);
+  }
+  return null;
+}
+
 // A waveform or a geometric registration is not a transverse field. Never
 // use a section's nominal Gaussian in place of its missing upstream samples.
 // Preserve each solved segment's boundaries and do not superpose distinct
 // channels or pulse times into a single solid envelope.
-export function sectionProfiles(section,analysis,allWavelengths=false) {
+export function sectionProfiles(section,analysis,allWavelengths=false,graph) {
   const suppressSource=new Set(),omitted=new Set(),sampled=new Set(),additional=[];
   function profile(path,wavelength,local) {
     const upstream=section.deferredFields.some(field=>field.pathUid===path);
@@ -130,19 +151,15 @@ export function sectionProfiles(section,analysis,allWavelengths=false) {
         if(!byChannel.has(ck))byChannel.set(ck,[]);
         byChannel.get(ck).push(t);
       }
-      // Type-II frequency conversion splits one beam into orthogonal -x / -y
-      // polarization components at the exact same wavelength, time, and basis.
-      // Pick the full-span representative envelope without double-drawing overlapping cones.
+      // A declared pair shares one envelope at the same time and basis.
       let entries=[...byChannel.values()];
       if(entries.length===2){
-        const [a,b]=entries;
-        const na=String(a[0]?.name||''), nb=String(b[0]?.name||'');
-        const sameBasis=a[0]?.time_ns===b[0]?.time_ns&&a[0]?.solution_basis===b[0]?.solution_basis;
-        const isPolPair=sameBasis&&(
-          (na.endsWith('-x')&&nb===na.slice(0,-2)+'-y')||
-          (nb.endsWith('-x')&&na===nb.slice(0,-2)+'-y')
-        );
-        if(!isPolPair){omitted.add(path);continue;}
+        const channels=new Map(entries.map(list=>[list[0].name,list]));
+        const projection=path==='primary'&&linkedProjection(graph,section,channels);
+        const a=channels.get(projection?.x_channel),b=channels.get(projection?.y_channel);
+        if(!a||!b||a===b||a[0].time_ns!==b[0].time_ns||a[0].solution_basis!==b[0].solution_basis){
+          omitted.add(path);continue;
+        }
         const span=list=>{
           let lo=Infinity,hi=-Infinity;
           for(const tr of list)for(const seg of tr.segments)for(const [z] of seg){
@@ -150,8 +167,7 @@ export function sectionProfiles(section,analysis,allWavelengths=false) {
           }
           return hi-lo;
         };
-        const sa=span(a), sb=span(b);
-        entries=[sb>sa+1e-6||(Math.abs(sb-sa)<=1e-6&&nb.endsWith('-x'))?b:a];
+        entries=[span(b)>span(a)+1e-6?b:a];
       }else if(entries.length!==1){
         omitted.add(path);continue;
       }
@@ -176,7 +192,7 @@ export function labProfiles(graph,section,analysis,run,updating,localReady,allWa
   const mode=thermalDisplay(graph,section,run,updating,localReady);
   // Replacing a cavity mode must not change the field of its incoming pump.
   const local=mode?{...section,traces:section.traces.filter(t=>t.path_uid!=='primary'||t.field_basis!=='solved-field')}:section;
-  const profiles=sectionProfiles(local,mode==='no-field'?{...analysis,planes:{}}:analysis,allWavelengths);
+  const profiles=sectionProfiles(local,mode==='no-field'?{...analysis,planes:{}}:analysis,allWavelengths,graph);
   return {section,mode,...profiles};
 }
 

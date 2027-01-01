@@ -1,4 +1,6 @@
 """Milestone 2 verification: unified headless runtime, 15-tool MCP, safe mcp install, and live SSE viewer."""
+import asyncio
+import csv
 import json
 import math
 from pathlib import Path
@@ -371,6 +373,7 @@ def test_headless_2d_stability_atlas_and_deliverable_exports(tmp_path):
     study2d = build_study_telemetry("scan_parameter", {"parameter": "length_mm", "parameter2": "radius_mm"}, scan2d)
     assert study2d is not None and study2d["kind"] == "stability_2d"
     assert len(study2d["heatmap"]["z"]) == 5
+    assert f"{scan2d['stable_count']}/{scan2d['grid_points']}" in study2d["subtitle"]
 
     bench.solve(include_spatial=True)
     bom_path = tmp_path / "demo-bom.csv"
@@ -381,11 +384,202 @@ def test_headless_2d_stability_atlas_and_deliverable_exports(tmp_path):
     bench.export_report_html(rep_path)
     bom_raw = bom_path.read_text(encoding="utf-8-sig")
     assert "Nd:YAG" in bom_raw and "\n\n" not in bom_raw
+    expected = [(f"{node['label'] or node['uid']} / {path['uid']}", element["name"])
+                for node in bench.compiled_graph["nodes"] if node["kind"] == "layout"
+                for path in node["project"]["incident_paths"] for element in path["elements"]]
+    assert expected
+    stages = {stage for stage, _ in expected}
+    assert [(r["Stage"], r["Element"]) for r in csv.DictReader(bom_raw.splitlines()) if r["Stage"] in stages] == expected
     prof_lines = [ln for ln in profile_path.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
     assert prof_lines[0] == "Stage,Channel,Wavelength (nm),Axis,z (mm),Radius w (um),Diameter 2w (um),Basis"
     assert len(prof_lines) > 200 and any("1064" in ln for ln in prof_lines[1:]) and any("532" in ln for ln in prof_lines[1:])
     html_text = rep_path.read_text(encoding="utf-8")
     assert "Optical Bill of Materials" in html_text and "window.print()" in html_text and "uv_out-receiver" in html_text
+
+
+def _flight(length):
+    return {"uid": "path", "name": "Free path", "kind": "space", "length_mm": length}
+
+
+def test_rejected_edit_never_changes_saved_bench(tmp_path):
+    bench = OpticalBench()
+    bench.auto_discover_viewer = False
+    bench.set_elements([_flight(48)], mode="single_pass", input_radius_mm=.2)
+    bench.solve(include_spatial=False)
+    before = json.loads(json.dumps(bench.to_dict()))
+    revision = bench.revision
+    with pytest.raises(ValueError):
+        bench.set_elements([_flight(-2)], mode="single_pass", wavelength_nm=810)
+    with pytest.raises(ValueError):
+        bench.add_stage({"type": "receiver", "uid": "end", "elements": [_flight(-1)]})
+    path = tmp_path / "model.json"
+    bench.save_json(path)
+    assert json.loads(path.read_text("utf8")) == before
+    assert OpticalBench.load_json(path).stages == bench.stages
+    assert bench.revision == revision and bench.inspect()["solved"]
+
+
+def test_generated_stage_identity_survives_replace_reload_and_remove(tmp_path):
+    bench = OpticalBench()
+    bench.auto_discover_viewer = False
+    spec = {"type": "oscillator", "operation": "injected", "inputs": {"power_w": 4}}
+    state = bench.add_stage(spec)
+    section, = state["sections"]
+    uid = section["uid"]
+    assert state["stage_uids"] == [uid] and "uid" not in spec
+    bench.add_stage({**spec, "uid": uid, "label": "Renamed"})
+    before = bench.to_dict()
+    for invalid in (uid, "", " "):
+        with pytest.raises(ValueError):
+            bench.add_stage({**spec, "uid": invalid}, replace=False)
+        assert bench.to_dict() == before
+    path = tmp_path / "bench.json"
+    bench.save_json(path)
+    restored = OpticalBench.load_json(path)
+    restored.auto_discover_viewer = False
+    assert restored.inspect()["stage_uids"] == [uid]
+    assert restored.remove_stage(uid)["stage_count"] == 0
+
+
+def test_implicit_uid_belongs_to_prescription_not_expanded_layouts(tmp_path):
+    path = tmp_path / "bench.json"
+    stages = [{"type": "cw_or_q_oscillator", "operation": "injected", "inputs": {"power_w": 1}},
+              {"type": "frequency_conversion_stage", "operation": "thg"}]
+    path.write_text(json.dumps({"stages": stages}), encoding="utf8")
+    bench = OpticalBench.load_json(path)
+    bench.auto_discover_viewer = False
+    state = bench.inspect()
+    source, conversion = state["stage_uids"]
+    assert len(state["sections"]) > len(stages)
+    assert bench.remove_stage(conversion)["stage_uids"] == [source]
+
+
+def test_mcp_generated_stage_diff_and_operations_agree():
+    server, engine = build_fastmcp_server()
+    b = engine.bench
+    b.auto_discover_viewer = False
+    try:
+        asyncio.run(server.call_tool("bench_add_stage", {"stage": {"type": "oscillator", "operation": "injected"}}))
+        uid, = b.inspect()["stage_uids"]
+        added, = b.operations[-1]["diff"]
+        assert added["stage"] == b.operations[-1]["stage_uid"] == uid
+        asyncio.run(server.call_tool("bench_remove_stage", {"uid": uid}))
+        assert not b.stages
+    finally:
+        engine.shutdown()
+
+
+def test_export_is_detached_from_solved_prescription():
+    b = OpticalBench()
+    b.auto_discover_viewer = False
+    b.set_elements([_flight(123)], mode="single_pass", input_radius_mm=.22)
+    b.solve(include_spatial=False)
+    exported = b.to_dict()
+    exported["compiled_graph"]["nodes"].clear()
+    exported["stages"].clear()
+    exported["summary"].clear()
+    assert b.inspect()["sections"] and b.summary
+    b.solve(include_spatial=False)
+    assert b.probe(z_mm=75)["total_length_mm"] == 123
+
+
+def test_edited_bench_never_exports_previous_results(tmp_path):
+    b = OpticalBench()
+    b.auto_discover_viewer = False
+    b.set_elements([_flight(30)], mode="single_pass", input_radius_mm=.15, wavelength_nm=790)
+    b.solve()
+    assert b.spatial_result and b.summary
+    b.set_elements([_flight(70)], mode="single_pass", input_radius_mm=.21, wavelength_nm=940)
+    profile = tmp_path / "profile.csv"
+    b.export_beam_profile_csv(profile)
+    with profile.open(encoding="utf-8-sig") as f:
+        assert {float(r["Wavelength (nm)"]) for r in csv.DictReader(f)} == {b.wavelength_nm}
+    assert not b.inspect()["solved"] and b.summary is None and not b.records
+    assert not b.spatial_result and not b.receiver_intensity
+    b.solve(include_spatial=False)
+    b.remove_stage(b.stages[0]["uid"])
+    assert not b.stages and not b.summary and not b.compiled_graph
+
+
+def test_probe_samples_requested_planes_and_rejects_unknown_layouts():
+    b = OpticalBench(wavelength_nm=912)
+    b.auto_discover_viewer = False
+    waist = .12
+    b.set_elements([_flight(120)], mode="single_pass", input_radius_mm=waist)
+    positions = [13.5, 81.2, 0]
+    rows = b.probe(z_mm=positions)["cold_paraxial"]["probes"]
+    assert [row["z_mm"] for row in rows] == positions
+    for row in rows:
+        expected = waist * math.hypot(1, row["z_mm"] * b.wavelength_nm * 1e-6 / (math.pi * waist ** 2))
+        assert row["radii_mm"]["tangential"] == pytest.approx(expected)
+    for count in (1, 48, 49, 64):
+        positions = list(reversed(range(count)))
+        assert [r["z_mm"] for r in b.probe(z_mm=positions)["cold_paraxial"]["probes"]] == positions
+    for z in (-1, 121, [], math.nan, list(range(65))):
+        with pytest.raises(ValueError):
+            b.probe(z_mm=z)
+    with pytest.raises(ValueError):
+        b.probe(stage_uid="missing")
+    with pytest.raises(ValueError):
+        run_parameter_scan_atomic(b, stage_uid="missing")
+
+
+def test_mcp_probe_limit_preserves_readings_and_previous_state():
+    server, engine = build_fastmcp_server()
+    bench = engine.bench
+    bench.auto_discover_viewer = False
+    try:
+        bench.set_elements([_flight(125)], mode="single_pass", input_radius_mm=.3)
+        positions = list(range(12))
+        asyncio.run(server.call_tool("probe_bench", {"z_mm": positions}))
+        before = bench.active_probe
+        assert before["cold_paraxial"] == bench.probe(z_mm=positions)["cold_paraxial"]
+        with pytest.raises(Exception, match="12.*batches.*export_profile"):
+            asyncio.run(server.call_tool("probe_bench", {"z_mm": [*positions, 90]}))
+        assert bench.active_probe is before
+    finally:
+        engine.shutdown()
+
+
+def test_invalid_load_does_not_replace_active_bench(tmp_path):
+    server, engine = build_fastmcp_server()
+    bench = engine.bench
+    bench.auto_discover_viewer = False
+    try:
+        bench.set_elements([_flight(57)], mode="single_pass", input_radius_mm=.18)
+        before = bench.to_dict()
+        path = tmp_path / "invalid.json"
+        for invalid in ({}, {"stages": None}, {"stages": False}, {"stages": 0}):
+            path.write_text(json.dumps(invalid), encoding="utf8")
+            with pytest.raises(Exception, match="stages list"):
+                asyncio.run(server.call_tool("bench_save_load", {"action": "load", "path": str(path)}))
+            assert engine.bench is bench and engine.bench.to_dict() == before
+    finally:
+        engine.shutdown()
+
+
+def test_scan_preserves_viewer_series_before_mcp_compaction():
+    server, engine = build_fastmcp_server()
+    bench = engine.bench
+    bench.auto_discover_viewer = False
+    try:
+        bench.set_elements([_flight(40)], mode="single_pass", input_radius_mm=.18)
+        for count in (2, 3, 4, 5, 40, 41, 501):
+            response = asyncio.run(server.call_tool("scan_parameter", {"count": count}))
+            assert len(bench.studies[-1]["x"]) == count
+            assert f"{count}/{count}" in bench.studies[-1]["subtitle"]
+            assert bench.studies[-1]["subtitle"] == bench.operations[-1]["result_summary"]
+            assert len(str(response).encode()) < 16000
+        bench.solve(include_spatial=False)
+        assert bench.studies
+        bench.set_elements([_flight(33)], mode="single_pass", input_radius_mm=.19)
+        assert not bench.studies
+        for kwargs in ({"parameter2": "length_mm"}, {"start2": 1, "stop2": 5}, {"count2": 9},
+                       {"count": 0}, {"count": 1}, {"count": 502}):
+            with pytest.raises(ValueError):
+                run_parameter_scan_atomic(bench, **kwargs)
+    finally:
+        engine.shutdown()
 
 
 def test_desktop_runtime_manifest_has_no_missing_files():

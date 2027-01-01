@@ -79,6 +79,28 @@ test('bench report and BOM use only current readings and label a draft separatel
   assert.equal(preview.bomRows[0].w_s_um, '');
 });
 
+test('bench and chain BOMs include each incident optic once, scoped to its own path', () => {
+  const draft=project();
+  draft.incident_paths=['north','south'].map((uid,i)=>({uid,target_uid:'L1',through_uid:'L1',elements:[
+    {uid:'air',kind:'space',length_mm:8+i},{uid:'L1',kind:'lens',focal_mm:20+i},
+  ]}));
+  draft.incident_paths.push({uid:'direct',target_uid:'L1',through_uid:'L1'});
+  const result={planes:{tangential:{radii_mm:[0.2]}},material_indices:[
+    {path_uid:'north',element_uid:'air',n:1.0002},{path_uid:'south',element_uid:'air',n:1.0003},
+  ]};
+  const graph={nodes:[{kind:'layout',label:'Train',uid:'unit',project:draft}]};
+  for(const [stage,rows] of [['Bench',benchExportSnapshot({draft,result},en).bomRows],
+    ['Train',chainExportSnapshot({graph},en).bomRows]]){
+    assert.equal(rows.length,5);
+    assert.deepEqual(rows.filter(r=>r.kind==='lens').map(r=>[r.stage,r.z_start_mm,r.focal_mm]),[
+      [stage,0,50],[stage+' / north',8,20],[stage+' / south',9,21],
+    ]);
+    assert.equal(rows[0].w_t_um,stage==='Bench'?200:'');
+    assert.deepEqual([rows[1].n,rows[3].n],stage==='Bench'?[1.0002,1.0003]:['','']);
+    assert.ok(rows.slice(1).every(r=>r.w_t_um===''));
+  }
+});
+
 test('chain design export excludes old execution, receiver and receipt metadata after editing or save-only', () => {
   const graph = {nodes:[{kind:'layout', uid:'path', project:project()}, {uid:'receiver', inputs:{wavelength_nm:532}}]};
   const run = {chain_id:18,id:25,status:'completed',nodes:[{uid:'receiver', outputs:{

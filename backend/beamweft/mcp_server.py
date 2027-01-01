@@ -15,6 +15,7 @@ import time
 from typing import Any, Callable
 
 from .bench import (
+    DEFAULT_SCAN_COUNT2,
     OpticalBench,
     lookup_material_atomic,
     run_coating_atomic,
@@ -23,6 +24,7 @@ from .bench import (
     run_parameter_scan_atomic,
     run_thermal_cavity_atomic,
 )
+from .compact import compact_payload
 from .viewer import LiveViewerServer, discover_live_viewer
 
 TOOL_NAMES = (
@@ -89,8 +91,8 @@ def _sanitize_args(args: dict[str, Any], max_items: int = 6) -> dict[str, Any]:
 def compute_stage_diff(before_stages: list[dict[str, Any]], after_stages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Compute concise, transparent optical diffs between two bench stage lists."""
     diffs: list[dict[str, Any]] = []
-    before_by_uid = {str(s.get("uid") or f"stage_{i}"): s for i, s in enumerate(before_stages)}
-    after_by_uid = {str(s.get("uid") or f"stage_{i}"): s for i, s in enumerate(after_stages)}
+    before_by_uid = {s["uid"]: s for s in before_stages}
+    after_by_uid = {s["uid"]: s for s in after_stages}
 
     for uid, stage in after_by_uid.items():
         if uid not in before_by_uid:
@@ -189,7 +191,7 @@ def build_study_telemetry(tool: str, args: dict[str, Any], result: dict[str, Any
             return {
                 "kind": "stability_2d",
                 "title": f"2D 稳定区图 · {xl} × {yl}",
-                "subtitle": f"双平面稳定 {result.get('stable_count', 0)}/{result.get('grid_points', 0)} 格",
+                "subtitle": _summarize_result(tool, result),
                 "heatmap": {
                     "x": result.get("x") or [],
                     "y": result.get("y") or [],
@@ -224,7 +226,7 @@ def build_study_telemetry(tool: str, args: dict[str, Any], result: dict[str, Any
         return {
             "kind": "scan_parameter",
             "title": f"参数扫描 · {el_name} ({param_name})",
-            "subtitle": f"稳定点 {result.get('stable_count', sum(stable_flags))}/{len(xs)} · {param_name}",
+            "subtitle": _summarize_result(tool, result),
             "xLabel": param_name,
             "yLabel": "束腰半径 (µm)",
             "x": xs,
@@ -400,7 +402,10 @@ def _summarize_result(tool: str, result: Any) -> str:
             return f"w_p/w_c = {mm['pump_to_mode_ratio']:.2f} · 探针 {len(result.get('hot_cavity_probes') or [])} 点"
         return f"冷腔探针 {result.get('stage_uid')} (L={result.get('total_length_mm')} mm)"
     if tool == "scan_parameter":
-        return f"扫描 {result.get('parameter')} · 稳定 {result.get('stable_count', 0)}/{result.get('grid_points', 0)} 点"
+        total = result["grid_points"]
+        if result["mode"] == "single_pass":
+            return f"完成 {result['completed_count']}/{total} 点"
+        return f"双平面稳定 {result['stable_count']}/{total} 点"
     if tool == "solve_thermal_cavity":
         return f"热腔收敛 {result.get('converged_points', 0)}/{result.get('attempted', 0)} 点"
     if tool == "solve_nonlinear_crystal":
@@ -481,8 +486,10 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
     """Build the MCP stdio server exposing the 15 unified laser-physics tools (supports mcp 1.x and 2.x)."""
     try:
         from mcp.server.mcpserver import MCPServer
+        from mcp.server.mcpserver.exceptions import ToolError
     except ImportError:
         from mcp.server.fastmcp import FastMCP as MCPServer
+        from mcp.server.fastmcp.exceptions import ToolError
     from mcp.types import ToolAnnotations
 
     engine = HeadlessMCPEngine(bench_file=bench_file, auto_viewer=auto_viewer, viewer_port=viewer_port)
@@ -532,18 +539,25 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
             res = fn()
         except Exception as exc:
             elapsed = int((time.perf_counter() - t0) * 1000)
+            message = str(exc)
+            if len(message) > 160:
+                message = message[:159] + "…"
             engine.bench.finish_operation(
                 op_id,
                 status="failed",
                 duration_ms=elapsed,
-                result_summary=str(exc)[:160],
+                result_summary=message,
                 action_kind=action_kind,
                 parent_rev=parent_rev,
                 stage_uid=stage_uid,
             )
+            if isinstance(exc, ValueError):
+                raise ToolError(message) from exc
             raise
         elapsed = int((time.perf_counter() - t0) * 1000)
         diffs = compute_stage_diff(before_stages, engine.bench.stages) if before_stages is not None else []
+        if tool == "bench_add_stage" and stage_uid is None:
+            stage_uid, = (change["stage"] for change in diffs if change["kind"] == "added")
         study = build_study_telemetry(tool, args, res) if emit_study else None
         probe = res if emit_probe and isinstance(res, dict) else None
         status = "completed"
@@ -626,8 +640,8 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
         """Append or update a physical stage on the continuous bench.
         stage.type accepts: oscillator | amplifier | conversion | shg | sfg | thg | compressor | delivery.
         """
-        suid = str(stage.get("uid") or stage.get("type") or "stage")
-        slabel = str(stage.get("label") or suid)
+        suid = stage.get("uid")
+        slabel = str(stage.get("label") or suid or stage.get("type"))
         return _run_tracked(
             "bench_add_stage", "ASSEMBLY", f"装配光学级 · {slabel}",
             {"stage": stage, "replace": replace},
@@ -680,13 +694,11 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
             if act == "load":
                 prev_client = engine.bench.client_name
                 prev_ops = engine.bench.operations
-                prev_studies = engine.bench.studies
                 prev_hist = engine.bench._history
                 prev_seq = engine.bench._op_seq
                 engine.bench = OpticalBench.load_json(path, viewer_url=engine.bench.viewer_url)
                 engine.bench.client_name = prev_client
                 engine.bench.operations = prev_ops
-                engine.bench.studies = prev_studies
                 engine.bench._history = prev_hist
                 engine.bench._op_seq = prev_seq
                 engine.bench.sync_viewer()
@@ -734,7 +746,11 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
 
     @server.tool(annotations=ro)
     def probe_bench(z_mm: float | list[float] | None = None, stage_uid: str | None = None) -> dict[str, Any]:
-        """Probe spot sizes (w_T, w_S, d_1e2, d_FWHM, d90), pump-to-cavity mode overlap, circulating power, and irradiance."""
+        """Sample up to 12 local z_mm stations on the specified layout (default first). Cold radii are in
+        cold_paraxial.probes[].radii_mm. Hot-cavity probes and mode matching require a thermal solution."""
+        if isinstance(z_mm, list) and len(z_mm) > 12:
+            raise ToolError("probe_bench accepts at most 12 stations per call. Split into batches or use "
+                            "bench_save_load(action='export_profile', path=...) for a dense w(z) CSV.")
         z_label = f"z={z_mm}" if z_mm is not None else "关键截面"
         return _run_tracked(
             "probe_bench", "PROBE", f"激光探针采样 · {z_label}",
@@ -755,14 +771,15 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
         parameter2: str | None = None,
         start2: float | None = None,
         stop2: float | None = None,
-        count2: int = 17,
+        count2: int = DEFAULT_SCAN_COUNT2,
     ) -> dict[str, Any]:
         """Run a fast 1D parameter scan or 2D stability atlas map (pass element_index2/parameter2/start2/stop2 for 2D)
         and stream the stability curve/heatmap live to the Viewer Oscilloscope.
         """
-        is_2d = parameter2 is not None and element_index2 is not None
+        stage_uid = engine.bench._layout(stage_uid)["uid"]
+        is_2d = any(v is not None for v in (element_index2, parameter2, start2, stop2))
         lbl = f"2D 稳定区扫参 · {parameter} × {parameter2}" if is_2d else f"参数扫参 · {parameter} [{start}..{stop}]"
-        return _run_tracked(
+        result = _run_tracked(
             "scan_parameter", "SCAN", lbl,
             {"stage_uid": stage_uid, "element_index": element_index, "parameter": parameter, "start": start, "stop": stop, "count": count,
              **({"element_index2": element_index2, "parameter2": parameter2, "start2": start2, "stop2": stop2, "count2": count2} if is_2d else {})},
@@ -782,6 +799,8 @@ def build_fastmcp_server(*, bench_file: str | Path | None = None, auto_viewer: b
             ),
             action_kind="solve", stage_uid=stage_uid, emit_study=True,
         )
+        # The Viewer needs every grid point. Only reduce the outbound model response.
+        return compact_payload(result, max_list=3)
 
     @server.tool(annotations=ro)
     def analyze_misalignment(params: dict[str, Any]) -> dict[str, Any]:

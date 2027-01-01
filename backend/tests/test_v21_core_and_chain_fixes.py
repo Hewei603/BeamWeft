@@ -15,8 +15,10 @@ from app.physics.thermo_resonator import (
     thermal_profile,
 )
 from app.workbench.chain_builder import CONVERT, DETECT, OSC, compile_laser_chain
+from app.workbench.crystal_drive import LinearPolarization
 from app.workbench.saved_thermal_cavity import SavedCavityStudy, scan_saved_cavity
 from app.workbench.thermo_laser_study import CoupledLaserScan
+from beamweft.bench import OpticalBench
 
 
 PHYSICS_DIR = Path(__file__).resolve().parents[1] / "app" / "physics"
@@ -207,6 +209,19 @@ def test_chain_builder_convert_custom_elements_and_relay_lens_no_500(client):
     assert lbo_els[0].length_mm > 0 and lbo_els[-1].length_mm > 0
 
 
+@pytest.mark.parametrize("names", [{}, {"x_channel": "horizontal", "y_channel": "vertical"}])
+def test_compiled_drive_carries_resolved_polarization(names):
+    projection = {"angle_deg": 38, **names}
+    stage = {"type": CONVERT, "operation": "shg", "crystal": {"pm_type": "II"}, "projection": projection}
+    spec = {"stages": [{"type": OSC, "operation": "injected"}, stage]}
+    graph = compile_laser_chain(spec)
+    drive, = [n for n in graph.nodes if n.kind == "study" and n.method == "prepare_crystal_drive"]
+    assert drive.inputs["projection"] == LinearPolarization.model_validate(projection).model_dump()
+    del projection["angle_deg"]
+    with pytest.raises(ValueError, match="angle_deg"):
+        compile_laser_chain(spec)
+
+
 def test_stage_pump_routes_coaxially_through_front_mirror_and_endcap():
     elements = [
         {"uid": "m1", "kind": "mirror", "name": "M1"},
@@ -251,3 +266,51 @@ def test_stage_pump_routes_coaxially_through_front_mirror_and_endcap():
     assert inc.downstream[1].n == pytest.approx(1.824)
     assert inc.tangential.radius_mm == pytest.approx(0.0525)
     assert inc.tangential.m2 == pytest.approx(math.pi * 0.0525 * 0.22 / 0.000808, rel=1e-6)
+
+
+@pytest.mark.parametrize("operation", ["cw", "active_q"])
+def test_headless_operating_point_follows_the_routed_thermal_port(operation):
+    bench = OpticalBench()
+    bench.auto_discover_viewer = False
+    powers = [8., 24.]
+    rate = 13500.
+    bench.add_stage({"type": OSC, "operation": operation, "pump_row": 1,
+                     "inputs": {"pump_powers_w": powers, "pump_radius_mm": .3, "repetition_rate_hz": rate}})
+    bench.add_stage({"type": DETECT})
+    result = bench.solve(include_spatial=False)
+    osc, receiver = result["oscillator"], result["receivers"][0]
+    point = bench.records[osc["node_uid"]]["output"]["rows"][1]
+    assert result["status"] == "completed"
+    assert osc["pump_w"] == powers[1]
+    assert osc["average_power_w"] == point["output_w"]
+    assert receiver["average_power_w"] == pytest.approx(point["output_w"], rel=1e-4)
+    expected_rate = rate / 1000 if operation == "active_q" else None
+    assert osc["repetition_rate_khz"] == receiver["repetition_rate_khz"] == expected_rate
+    assert (receiver["fwhm_ns"] is None) == (operation == "cw")
+    overlap = bench.probe()["mode_matching"]
+    assert overlap["cavity_mode_radius_um"] == round(point["mode_radius_mm"] * 1000, 2)
+
+
+@pytest.mark.parametrize("window_ns", [1., 7.5])
+def test_headless_continuous_conversion_preserves_mean_power_independent_of_window(window_ns):
+    bench = OpticalBench()
+    bench.auto_discover_viewer = False
+    power = 3.5
+    bench.add_stage({"type": OSC, "operation": "injected", "inputs": {"power_w": power, "window_ns": window_ns}})
+    bench.add_stage({"type": CONVERT, "operation": "shg"})
+    bench.add_stage({"type": DETECT})
+    result = bench.solve(include_spatial=False)
+    channels, receiver = result["conversions"][0]["channels"], result["receivers"][0]
+    assert all(ch["fwhm_ns"] is None for ch in [*channels, receiver])
+    assert sum(ch["average_power_w"] for ch in channels) == pytest.approx(power)
+    assert receiver["average_power_w"] == pytest.approx(receiver["peak_power_kw"] * 1000, abs=0.)
+    assert receiver["repetition_rate_khz"] is None
+
+
+@pytest.mark.parametrize("operation", ["cw", "active_q"])
+@pytest.mark.parametrize(("powers", "row", "error"), [([12.], 1, "pump_row"), (None, 0, "pump_powers_w")])
+def test_headless_invalid_pump_row_is_rejected_even_without_receiver(operation, powers, row, error):
+    bench = OpticalBench()
+    bench.auto_discover_viewer = False
+    with pytest.raises(ValueError, match=error):
+        bench.add_stage({"type": OSC, "operation": operation, "inputs": {"pump_powers_w": powers}, "pump_row": row})

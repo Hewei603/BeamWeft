@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.2 · Build 1
+
+- Stage IDs assigned during compilation now persist across edits, saves and reloads. Use `stage_uids` for replacements and removal, including stages that expand into multiple layouts.
+- Bench edits validate before commit and clear stale results. Invalid targets and ambiguous inputs fail explicitly. Exported state is detached from the live prescription.
+- MCP reports individual probe readings for up to 12 planes per call and summarizes long scans. The Python API retains 64 planes. All 15 tools remain available.
+- Corrected optical layout, viewer and export handling. See the [reproducible benchmarks](https://github.com/Tundracally/beamweft-benchmarks) for the numerical checks.
+
 ## 2.0.1 · Build 1 (Frameless Dark-Field Live Viewer, Publication Deliverables & Type-II Beam Continuity)
 
 - **Frameless Dark-Field Headless Live Viewer & Deep-Space Optical Stage**: Redesigned the Headless `beamweft viewer` into a 100vw×100vh frameless optical companion for any external AI agent (Claude Code, Antigravity, Codex, WorkBuddy, DeepSeek Harness, Cursor) — floating anodized black breadboard over a lightweight camera-ray GLSL Milky Way starfield dissolving naturally into pitch black at the bottom, zero desktop chrome/box clutter.

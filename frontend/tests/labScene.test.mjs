@@ -34,6 +34,26 @@ test('passive mounts stay dark and slide separately even with a depth-bound prob
   }
 });
 
+test('touching crystal segments share a mount and move together only in the same assembly',()=>{
+  const project=emptyProject();
+  const crystal=(uid,length_mm)=>({kind:'space',uid,length_mm,medium_role:'gain',n:1.7});
+  project.system.elements=[freeSpace('before',10),crystal('left',4),crystal('right',5),freeSpace('after',10)];
+  const rods=p=>benchScene(p).items.filter(i=>i.kind==='crystal');
+  const shift=()=>{
+    const key=labControls(project,benchLayout(project)).get('main:left');
+    return moveOnTable(project,key,key.control.value-1);
+  };
+  assert.deepEqual(rods(project).map(i=>i.key),['main:left','main:right']);
+  assert.deepEqual(rods(shift()).map(i=>i.z),[9,14]);
+  project.assemblies=[{uid:'pair',path_uid:'primary',name:'Pair',element_uids:['left','right']}];
+  const moved=rods(shift());
+  assert.equal(moved.length,1);
+  assert.deepEqual([moved[0].z,moved[0].end,moved[0].segments.length],[9,18,2]);
+  project.system.elements.splice(2,0,{uid:'middle',kind:'lens',focal_mm:100});
+  project.assemblies[0].element_uids.splice(1,0,'middle');
+  assert.deepEqual(benchScene(project).items.map(i=>i.key),['main:left','main:middle','main:right']);
+});
+
 test('a measured radius without a wavefront is one cross section, not a propagation',()=>{
   const p=starterProject('single_pass');
   p.system.source={tangential:{radius_mm:.22,wavefront:'unknown'}};

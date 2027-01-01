@@ -1,7 +1,7 @@
 // Publication-grade SVG/2x-PNG, Optical BOM CSV, and standalone HTML/Print-PDF export engine.
 import {downloadBlob} from './downloadFile.js';
 import {formatQuantity, significant} from './formatQuantity.js';
-import {benchPositions} from './benchGeometry.js';
+import {benchLayout} from './benchGeometry.js';
 
 const STYLE_PROPS = [
   'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray',
@@ -199,25 +199,22 @@ function formatElementFocal(el) {
   return '';
 }
 
-export function buildOpticalBomRows(project, analysis) {
-  const elements = project?.system?.elements || [];
-  const positions = benchPositions({ system: { elements } });
-  const tPlane = analysis?.planes?.tangential;
-  const sPlane = analysis?.planes?.sagittal;
+function pathBomRows(positions, stage, pathUid, planes, materialReadings) {
+  const tPlane = planes?.tangential;
+  const sPlane = planes?.sagittal;
   const tList = tPlane?.elements || [];
   const sList = sPlane?.elements || [];
   const tRadii = tPlane?.radii_mm || [];
   const sRadii = sPlane?.radii_mm || [];
-  const materialReadings = analysis?.material_indices || [];
   return positions.map((row, idx) => {
     const el = row.element || {};
     const tRadiusMm = Number.isFinite(tList[idx]?.radius_mm) ? tList[idx].radius_mm : tRadii[idx];
     const sRadiusMm = Number.isFinite(sList[idx]?.radius_mm) ? sList[idx].radius_mm : sRadii[idx];
     const resolvedN = Number.isFinite(el.n)
       ? el.n
-      : materialReadings.find(m => m.path_uid === 'primary' && m.element_uid === el.uid && Number.isFinite(m.n))?.n;
+      : materialReadings.find(m => m.path_uid === pathUid && m.element_uid === el.uid && Number.isFinite(m.n))?.n;
     return {
-      stage: project?.title || 'Main path',
+      stage,
       index: idx + 1,
       name: el.name || el.uid || `Element ${idx + 1}`,
       kind: el.kind || '',
@@ -225,7 +222,7 @@ export function buildOpticalBomRows(project, analysis) {
       length_mm: Number.isFinite(el.length_mm) ? Number(el.length_mm.toFixed(4)) : 0,
       radius_mm: formatElementRadius(el),
       focal_mm: formatElementFocal(el),
-      n: Number.isFinite(resolvedN) ? Number(resolvedN.toPrecision(6)) : '',
+      n: resolvedN ?? '',
       aoi_deg: Number.isFinite(el.aoi_deg) ? el.aoi_deg : '',
       w_t_um: Number.isFinite(tRadiusMm) ? Number((tRadiusMm * 1000).toFixed(3)) : '',
       w_s_um: Number.isFinite(sRadiusMm) ? Number((sRadiusMm * 1000).toFixed(3)) : '',
@@ -233,31 +230,21 @@ export function buildOpticalBomRows(project, analysis) {
   });
 }
 
-export function buildChainBomRows(graph) {
-  const rows = [];
-  for (const node of graph?.nodes || []) {
-    if (node.kind !== 'layout' || !node.project?.system?.elements) continue;
-    const positions = benchPositions({ system: { elements: node.project.system.elements } });
-    for (let idx = 0; idx < positions.length; idx++) {
-      const row = positions[idx];
-      const el = row.element || {};
-      rows.push({
-        stage: node.label || node.uid,
-        index: idx + 1,
-        name: el.name || el.uid || `Element ${idx + 1}`,
-        kind: el.kind || '',
-        z_start_mm: Number.isFinite(row.start) ? Number(row.start.toFixed(4)) : '',
-        length_mm: Number.isFinite(el.length_mm) ? Number(el.length_mm.toFixed(4)) : 0,
-        radius_mm: formatElementRadius(el),
-        focal_mm: formatElementFocal(el),
-        n: Number.isFinite(el.n) ? el.n : '',
-        aoi_deg: Number.isFinite(el.aoi_deg) ? el.aoi_deg : '',
-        w_t_um: '',
-        w_s_um: '',
-      });
-    }
+export function buildOpticalBomRows(project, analysis, stage = project?.title || 'Main path') {
+  if (!project?.system?.elements) return [];
+  const { positions, routes } = benchLayout(project);
+  const materials = analysis?.material_indices || [];
+  const rows = pathBomRows(positions, stage, 'primary', analysis?.planes, materials);
+  for (const {path, rows: privateRows} of routes) {
+    const axes = analysis?.sections?.paths?.find(p => p.uid === path.uid)?.axes;
+    rows.push(...pathBomRows(privateRows, `${stage} / ${path.uid}`, path.uid, axes, materials));
   }
   return rows;
+}
+
+export function buildChainBomRows(graph) {
+  return (graph?.nodes || []).filter(node => node.kind === 'layout')
+    .flatMap(node => buildOpticalBomRows(node.project, undefined, node.label || node.uid));
 }
 
 export function exportBomCsv(rows, filenameBase, lang = 'zh', source = '') {

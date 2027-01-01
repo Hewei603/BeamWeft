@@ -223,6 +223,11 @@ export default function LiveViewerApp() {
   }, []);
 
   const spatialReceivers = spatial?.receivers || [];
+  const hasSpots = spatialReceivers.length > 0;
+  const hasStudies = studies.length > 0;
+  if ((view === 'spot' && !hasSpots) || (view === 'studies' && !hasStudies)) {
+    setView('3d');
+  }
   const osc = summary?.oscillator;
   const boundary = osc?.thermal_boundary_model;
   const conversions = summary?.conversions || [];
@@ -249,9 +254,9 @@ export default function LiveViewerApp() {
 
   const remoteProbe = useMemo(() => {
     if (!activeProbe || !fancy) return null;
-    const probes = activeProbe.hot_cavity_probes || [];
-    const targetProbe = probes.length ? probes[Math.floor(probes.length / 2)] : null;
-    const zVal = targetProbe?.z_mm ?? (activeProbe.total_length_mm ? activeProbe.total_length_mm / 2 : 0);
+    const probes = activeProbe.cold_paraxial?.probes;
+    if (!probes?.length) return null;
+    const zVal = probes[Math.floor(probes.length / 2)].z_mm;
     const mm = activeProbe.mode_matching;
     const summaryBits = [
       `z ${fmt(zVal, 3)} mm`,
@@ -440,7 +445,7 @@ export default function LiveViewerApp() {
                   beginMove={() => ({ update() {}, finish() {}, cancel() {} })}
                   disabled
                   missionFx={missionFx}
-                  onReceivers={spatialReceivers.length ? () => setView('spot') : undefined}
+                  onReceivers={hasSpots ? () => setView('spot') : undefined}
                   onReturn={() => setView('2d')}
                 />
               </div>
@@ -457,7 +462,7 @@ export default function LiveViewerApp() {
                   outputStates={outputStates}
                   showCavityModes={showCavityModes}
                   onShowCavityModes={setShowCavityModes}
-                  onShowReceivers={spatialReceivers.length ? () => setView('spot') : undefined}
+                  onShowReceivers={hasSpots ? () => setView('spot') : undefined}
                 />
               </div>
             ) : view === 'spot' ? (
@@ -517,12 +522,12 @@ export default function LiveViewerApp() {
               <button type="button" role="tab" aria-selected={view === '2d'} onClick={() => setView('2d')}>
                 2D 光斑-z
               </button>
-              {spatialReceivers.length > 0 && (
+              {hasSpots && (
                 <button type="button" role="tab" aria-selected={view === 'spot'} onClick={() => setView('spot')}>
                   光斑
                 </button>
               )}
-              {studies.length > 0 && (
+              {hasStudies && (
                 <button
                   type="button"
                   role="tab"

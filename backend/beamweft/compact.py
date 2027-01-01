@@ -26,6 +26,7 @@ LARGE_ARRAY_KEYS = frozenset({
     "center_profile",
     "thermal_map",
     "points",
+    "stable_both",
 })
 
 # Synonyms that improve physics-oriented search recall without hurting precision.

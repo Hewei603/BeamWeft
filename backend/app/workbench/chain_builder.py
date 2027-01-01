@@ -8,7 +8,8 @@ from ..physics.crystal_orientation import crystal_temperature_evidence
 from ..physics.gain_medium import resolve_medium_preset
 from ..physics.materials import MaterialError, index_info, n_real
 from ..study_api import StrictInput
-from .chain_schema import SystemChain
+from .chain_schema import Identifier, SystemChain
+from .crystal_drive import LinearPolarization
 from .nonlinear_power import CascadeStage
 
 OSC = "cw_or_q_oscillator"
@@ -129,7 +130,7 @@ class StagePump(StrictInput):
 class StageSpec(StrictInput):
     type: Literal["cw_or_q_oscillator","mopa_amplifier_stage","frequency_conversion_stage",
                   "ultrafast_dispersion_stage","delivery_and_receiver_stage"] = Field(validation_alias=AliasChoices("type","kind","template"))
-    uid: str | None = None
+    uid: Identifier | None = None
     label: str | None = None
     project: dict | None = None
     wavelength_nm: float | None = Field(default=None, gt=0,
@@ -195,6 +196,13 @@ class LaserChainSpec(StrictInput):
     title: str = "全链路工程"
     stages: list[StageSpec] = Field(min_length=1)
     wavelength_nm: float = Field(default=1064, gt=0)
+
+    def compile(self) -> tuple[SystemChain, list[str]]:
+        """Return one identity per prescription stage, even for multi-layout stages."""
+        graph = {"title": self.title, "nodes": [], "edges": [], "physical_links": []}
+        wavelength = self.wavelength_nm if "wavelength_nm" in self.model_fields_set else None
+        uids = [_append(graph, stage, wavelength) for stage in self.stages]
+        return SystemChain.model_validate(graph), uids
 
 
 def _space(uid, name, length, **values):
@@ -538,9 +546,11 @@ def _append(graph, s, default_wavelength):
     sections = [n for n in graph["nodes"] if n["kind"]=="layout"]
     previous = sections[-1] if sections else None
     upstream = _editable_output(graph,previous) if previous else None
+    if s.projection is not None:
+        s = s.model_copy(update={"projection": LinearPolarization.model_validate(s.projection).model_dump()})
     s = _mixing_inputs(graph, s, upstream)
     uid = s.uid
-    if not uid:
+    if uid is None:
         # Edited graphs can have gaps or surviving child nodes such as
         # stage04-thermal. Reserve each entire stage namespace on append.
         reserved = {n["uid"].partition("-")[0] for n in graph["nodes"]}
@@ -597,12 +607,12 @@ def _append(graph, s, default_wavelength):
                 next_stage = ({"operation":"sfg","second_nm":wavelength,"second_channel":primary,"channel_uid":s.channel_uid or "third"}
                               if s.operation == "thg" else {"operation":"shg","channel_uid":s.channel_uid or "fourth"})
                 _append(graph,s.model_copy(update={**next_stage,"uid":uid+"-output","wavelength_nm":wavelength/2}),wavelength/2)
-                return
+                return uid
         if (s.operation or "shg") == "shg" and s.crystal.get("pm_type") == "II":
             source = (upstream or {}).get("channel_uid","fundamental")
             projection = s.projection or {"source":source,"angle_deg":45,"x_channel":uid+"-x","y_channel":uid+"-y"}
             s = s.model_copy(update={"operation":"sfg","projection":projection,
-                                      "second_channel":projection.get("y_channel","y"),"second_nm":wavelength})
+                                      "second_channel":projection["y_channel"],"second_nm":wavelength})
         custom_crystal = None
         if elements is not None:
             custom_crystal = _locate_nonlinear_crystal(elements, stage_uid=uid)
@@ -612,7 +622,7 @@ def _append(graph, s, default_wavelength):
         area = s.crystal.get("effective_area_mm2",math.pi*s.input_radius_mm**2)
         incident = s.first_channel or (upstream or {}).get("channel_uid","fundamental")
         if s.projection:
-            incident = s.projection.get("x_channel","x")
+            incident = s.projection["x_channel"]
         conversion,out_nm,indices,walkoff,orientation = _crystal_parameters(s,incident,wavelength,length,area)
         if elements is None:
             crystal_name = _format_crystal_name(s.crystal.get("material"), length)
@@ -710,7 +720,7 @@ def _append(graph, s, default_wavelength):
             if power_w is None:
                 if channel:
                     raise ValueError("注入源须提供 inputs.power_w 或工程输入功率才能发布 channel_uid。")
-                return
+                return uid
             target = study("source","continuous_power_waveform",{"power_w":power_w,**args,**channel})
             wire(uid,"v1/primary/wavelength",target,"wavelength_nm")
             port = "waveform"
@@ -840,6 +850,7 @@ def _append(graph, s, default_wavelength):
                           wavelength_nm=project["system"]["wavelength_nm"])
     if "node" in output:
         sec["stage_output"] = output
+    return uid
 
 
 def compile_laser_chain(spec):
@@ -847,11 +858,8 @@ def compile_laser_chain(spec):
         return spec
     if "nodes" in spec:
         return SystemChain.model_validate(spec)
-    spec = LaserChainSpec.model_validate(spec)
-    graph = {"title":spec.title,"nodes":[],"edges":[],"physical_links":[]}
-    for stage in spec.stages:
-        _append(graph,stage,spec.wavelength_nm if "wavelength_nm" in spec.model_fields_set else None)
-    return SystemChain.model_validate(graph)
+    graph, _ = LaserChainSpec.model_validate(spec).compile()
+    return graph
 
 
 def append_chain_stage(chain, stage_spec):
